@@ -111,12 +111,12 @@ struct test_profile {
   std::string                      name         = "default";
   std::string                      description  = "Runs all combinations.";
   subcarrier_spacing               scs          = subcarrier_spacing::kHz15;
-  std::vector<unsigned>            rv_set       = {0};
+  std::vector<unsigned>            rv_set       = {0, 1, 2, 3};
   cyclic_prefix                    cp           = cyclic_prefix::NORMAL;
   unsigned                         start_symbol = 2;
-  mimo_topology                    mimo         = mimo_topology::one_port_one_layer;
-  unsigned                         nof_symbols  = get_nsymb_per_slot(cyclic_prefix::NORMAL) - 2;
-  std::vector<unsigned>            nof_prb_set  = {25, 52, 106, 270};
+  mimo_topology                    mimo         = mimo_topology::four_port_four_layer;
+  unsigned                         nof_symbols  = get_nsymb_per_slot(cyclic_prefix::NORMAL) - start_symbol;
+  std::vector<unsigned>            nof_prb_set  = {270};
   std::vector<sch_mcs_description> mcs_set      = {{modulation_scheme::QPSK, 120.0F},
                                                    {modulation_scheme::QAM16, 658.0F},
                                                    {modulation_scheme::QAM64, 873.0F},
@@ -269,8 +269,7 @@ static const std::vector<test_profile> profile_set = {
 static void usage(const char* prog)
 {
   fmt::print("Usage: {} [-m benchmark mode] [-R repetitions] [-B Batch size per thread] [-T number of threads] [-D "
-             "LDPC type] [-M rate "
-             "matcher type] [-P profile] [-w] [-x] [-y] [-z error|warning|info|debug] [-h] [eal_args ...]\n",
+             "LDPC type] [-P profile] [-w] [-x] [-y] [-z error|warning|info|debug] [-h] [eal_args ...]\n",
              prog);
   fmt::print("\t-m Benchmark mode. [Default {}]\n", to_string(benchmark_mode));
   fmt::print("\t\t {:<20}It does not print any result.\n", to_string(benchmark_modes::silent));
@@ -283,7 +282,8 @@ static void usage(const char* prog)
   fmt::print("\t-R Repetitions [Default {}]\n", nof_repetitions);
   fmt::print("\t-B Batch size [Default {}]\n", batch_size_per_thread);
   fmt::print("\t-T Number of threads [Default {}, max. {}]\n", nof_threads, max_nof_threads);
-  fmt::print("\t-D LDPC encoder type. [Default {}]\n", ldpc_encoder_type);
+  fmt::print("\t-D LDPC encoder type (auto, generic, avx2, packed_generic, packed_avx2). [Default {}]\n",
+             ldpc_encoder_type);
   fmt::print("\t-t PDSCH processor type. [Default {}]\n", pdsch_processor_type);
   fmt::print("\t\t generic        Unoptimized generic implementation.\n");
   fmt::print("\t\t lite           Flexible implementation configured for memory-optimized single thread.\n");
@@ -353,6 +353,16 @@ static int parse_args(int argc, char** argv)
         break;
       case 'D':
         ldpc_encoder_type = std::string(optarg);
+        if ((ldpc_encoder_type != "auto") && (ldpc_encoder_type != "generic") && (ldpc_encoder_type != "avx2") &&
+            (ldpc_encoder_type != "packed_generic") && (ldpc_encoder_type != "packed_avx2") &&
+            (ldpc_encoder_type != "acc100")) {
+          fmt::print(stderr,
+                     "Invalid LDPC encoder type '{}'. Valid values: auto, generic, avx2, packed_generic, "
+                     "packed_avx2, acc100.\n",
+                     ldpc_encoder_type);
+          usage(argv[0]);
+          return -1;
+        }
         break;
       case 't':
         pdsch_processor_type = std::string(optarg);
@@ -484,12 +494,13 @@ static std::vector<test_case_type> generate_test_cases(const test_profile& profi
             .start_symbol_index          = profile.start_symbol,
             .nof_symbols                 = profile.nof_symbols,
             .ldpc_base_graph             = get_ldpc_base_graph(mcs.get_normalised_target_code_rate(), units::bits(tbs)),
-            .tbs_lbrm                    = units::bits(ldpc::MAX_CODEBLOCK_SIZE).truncate_to_bytes(),
-            .reserved                    = {},
-            .ptrs                        = std::nullopt,
-            .ratio_pdsch_dmrs_to_sss_dB  = 0.0,
-            .ratio_pdsch_data_to_sss_dB  = 0.0,
-            .precoding                   = precoding_config};
+            //.tbs_lbrm                    = units::bits(ldpc::MAX_CODEBLOCK_SIZE).truncate_to_bytes(),
+            .tbs_lbrm                   = units::bits(1277992).truncate_to_bytes(),
+            .reserved                   = {},
+            .ptrs                       = std::nullopt,
+            .ratio_pdsch_dmrs_to_sss_dB = 0.0,
+            .ratio_pdsch_data_to_sss_dB = 0.0,
+            .precoding                  = precoding_config};
         test_case_set.emplace_back(std::tuple<pdsch_processor::pdu_t, unsigned>(config, tbs.value()));
       }
     }
@@ -503,7 +514,8 @@ create_sw_pdsch_encoder_factory(std::shared_ptr<crc_calculator_factory> crc_calc
   std::shared_ptr<ldpc_encoder_factory> ldpc_encoder_factory = create_ldpc_encoder_factory_sw(ldpc_encoder_type);
   TESTASSERT(ldpc_encoder_factory);
 
-  std::shared_ptr<ldpc_rate_matcher_factory> ldpc_rate_matcher_factory = create_ldpc_rate_matcher_factory_sw();
+  std::shared_ptr<ldpc_rate_matcher_factory> ldpc_rate_matcher_factory =
+      create_ldpc_rate_matcher_factory_sw(ldpc_encoder_type);
   TESTASSERT(ldpc_rate_matcher_factory);
 
   std::shared_ptr<ldpc_segmenter_tx_factory> segmenter_factory =
@@ -608,7 +620,7 @@ static pdsch_processor_factory& get_processor_factory()
   TESTASSERT(ldpc_enc_factory);
 
   // Create LDPC rate matcher factory.
-  std::shared_ptr<ldpc_rate_matcher_factory> ldpc_rm_factory = create_ldpc_rate_matcher_factory_sw();
+  std::shared_ptr<ldpc_rate_matcher_factory> ldpc_rm_factory = create_ldpc_rate_matcher_factory_sw(ldpc_encoder_type);
   TESTASSERT(ldpc_rm_factory);
 
   // Create LDPC segmenter factory.

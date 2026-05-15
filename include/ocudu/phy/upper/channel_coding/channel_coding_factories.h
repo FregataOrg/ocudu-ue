@@ -73,6 +73,7 @@ public:
 };
 
 std::shared_ptr<ldpc_rate_matcher_factory> create_ldpc_rate_matcher_factory_sw();
+std::shared_ptr<ldpc_rate_matcher_factory> create_ldpc_rate_matcher_factory_sw(const std::string& type);
 
 class ldpc_segmenter_rx_factory
 {

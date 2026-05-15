@@ -20,7 +20,10 @@
 #include "polar/polar_rate_dematcher_impl.h"
 #include "polar/polar_rate_matcher_impl.h"
 #include "short/short_block_detector_impl.h"
+#include "ocudu/phy/upper/channel_coding/ldpc/tx_packed/ldpc_encoder_packed_adapter.h"
+#include "ocudu/phy/upper/channel_coding/ldpc/tx_packed/ldpc_rate_matcher_packed_adapter.h"
 #include "ocudu/support/cpu_features.h"
+// Note: packed_avx2 adapter classes are only available on x86_64 (guarded below).
 
 #ifdef __x86_64__
 #include "crc_calculator_clmul_impl.h"
@@ -196,6 +199,44 @@ public:
   std::unique_ptr<ldpc_rate_matcher> create() override { return std::make_unique<ldpc_rate_matcher_impl>(); }
 };
 
+/// Factory producing packed generic LDPC encoder instances.
+class ldpc_encoder_factory_packed_generic : public ldpc_encoder_factory
+{
+public:
+  std::unique_ptr<ldpc_encoder> create() override { return std::make_unique<ldpc_encoder_packed_generic_adapter>(); }
+};
+
+#ifdef __x86_64__
+/// Factory producing packed AVX2 LDPC encoder instances.
+class ldpc_encoder_factory_packed_avx2 : public ldpc_encoder_factory
+{
+public:
+  std::unique_ptr<ldpc_encoder> create() override { return std::make_unique<ldpc_encoder_packed_avx2_adapter>(); }
+};
+#endif // __x86_64__
+
+/// Factory producing packed generic LDPC rate matcher instances.
+class ldpc_rate_matcher_factory_packed_generic : public ldpc_rate_matcher_factory
+{
+public:
+  std::unique_ptr<ldpc_rate_matcher> create() override
+  {
+    return std::make_unique<ldpc_rate_matcher_packed_generic_adapter>();
+  }
+};
+
+#ifdef __x86_64__
+/// Factory producing packed AVX2 LDPC rate matcher instances.
+class ldpc_rate_matcher_factory_packed_avx2 : public ldpc_rate_matcher_factory
+{
+public:
+  std::unique_ptr<ldpc_rate_matcher> create() override
+  {
+    return std::make_unique<ldpc_rate_matcher_packed_avx2_adapter>();
+  }
+};
+#endif // __x86_64__
+
 class ldpc_segmenter_tx_factory_sw : public ldpc_segmenter_tx_factory
 {
 private:
@@ -272,6 +313,23 @@ ocudu::create_ldpc_decoder_factory_sw(const std::string&                        
 
 std::shared_ptr<ldpc_encoder_factory> ocudu::create_ldpc_encoder_factory_sw(const std::string& enc_type)
 {
+  if (enc_type == "auto") {
+#ifdef __x86_64__
+    if (cpu_supports_feature(cpu_feature::avx2)) {
+      return std::make_shared<ldpc_encoder_factory_packed_avx2>();
+    }
+#endif // __x86_64__
+    return std::make_shared<ldpc_encoder_factory_packed_generic>();
+  }
+
+  if (enc_type == "packed_generic") {
+    return std::make_shared<ldpc_encoder_factory_packed_generic>();
+  }
+#ifdef __x86_64__
+  if (enc_type == "packed_avx2") {
+    return std::make_shared<ldpc_encoder_factory_packed_avx2>();
+  }
+#endif // __x86_64__
   return std::make_unique<ldpc_encoder_factory_sw>(enc_type);
 }
 
@@ -283,6 +341,28 @@ ocudu::create_ldpc_rate_dematcher_factory_sw(const std::string& dematcher_type)
 
 std::shared_ptr<ldpc_rate_matcher_factory> ocudu::create_ldpc_rate_matcher_factory_sw()
 {
+  return create_ldpc_rate_matcher_factory_sw("auto");
+}
+
+std::shared_ptr<ldpc_rate_matcher_factory> ocudu::create_ldpc_rate_matcher_factory_sw(const std::string& type)
+{
+  if (type == "auto") {
+#ifdef __x86_64__
+    if (cpu_supports_feature(cpu_feature::avx2)) {
+      return std::make_shared<ldpc_rate_matcher_factory_packed_avx2>();
+    }
+#endif // __x86_64__
+    return std::make_shared<ldpc_rate_matcher_factory_packed_generic>();
+  }
+
+  if (type == "packed_generic") {
+    return std::make_shared<ldpc_rate_matcher_factory_packed_generic>();
+  }
+#ifdef __x86_64__
+  if (type == "packed_avx2") {
+    return std::make_shared<ldpc_rate_matcher_factory_packed_avx2>();
+  }
+#endif // __x86_64__
   return std::make_shared<ldpc_rate_matcher_factory_sw>();
 }
 

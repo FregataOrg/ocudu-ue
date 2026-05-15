@@ -10,6 +10,7 @@
 #include "ocudu/ran/precoding/precoding_codebooks.h"
 #include "fmt/ostream.h"
 #include "gtest/gtest.h"
+#include <array>
 #include <regex>
 
 using namespace ocudu;
@@ -171,94 +172,145 @@ const std::vector<test_case_t> pdsch_processor_validator_test_data = {
      R"(Reserved REs collide with DM-RS\.)"},
 };
 
-class pdschProcessorFixture : public ::testing::TestWithParam<test_case_t>
+static std::shared_ptr<pdsch_processor_factory> create_pdsch_factory(const std::string& ldpc_impl)
+{
+  // Create pseudo-random sequence generator.
+  std::shared_ptr<pseudo_random_generator_factory> prg_factory = create_pseudo_random_generator_sw_factory();
+  if (!prg_factory) {
+    return nullptr;
+  }
+
+  // Create demodulator mapper factory.
+  std::shared_ptr<modulation_mapper_factory> chan_modulation_factory = create_modulation_mapper_factory();
+  if (!chan_modulation_factory) {
+    return nullptr;
+  }
+
+  // Create CRC calculator factory.
+  std::shared_ptr<crc_calculator_factory> crc_calc_factory = create_crc_calculator_factory_sw("auto");
+  if (!crc_calc_factory) {
+    return nullptr;
+  }
+
+  // Create LDPC encoder factory.
+  std::shared_ptr<ldpc_encoder_factory> ldpc_enc_factory = create_ldpc_encoder_factory_sw(ldpc_impl);
+  if (!ldpc_enc_factory) {
+    return nullptr;
+  }
+
+  // Create LDPC rate matcher factory.
+  std::shared_ptr<ldpc_rate_matcher_factory> ldpc_rm_factory = create_ldpc_rate_matcher_factory_sw(ldpc_impl);
+  if (!ldpc_rm_factory) {
+    return nullptr;
+  }
+
+  // Create LDPC desegmenter factory.
+  std::shared_ptr<ldpc_segmenter_tx_factory> ldpc_segm_tx_factory =
+      create_ldpc_segmenter_tx_factory_sw(crc_calc_factory);
+  if (!ldpc_segm_tx_factory) {
+    return nullptr;
+  }
+
+  // Create channel precoding factory.
+  std::shared_ptr<channel_precoder_factory> precoding_factory = create_channel_precoder_factory("auto");
+  if (!precoding_factory) {
+    return nullptr;
+  }
+
+  // Create resource grid mapper factory.
+  std::shared_ptr<resource_grid_mapper_factory> rg_mapper_factory =
+      create_resource_grid_mapper_factory(precoding_factory);
+  if (!rg_mapper_factory) {
+    return nullptr;
+  }
+
+  // Create DM-RS for pdsch channel estimator.
+  std::shared_ptr<dmrs_pdsch_processor_factory> dmrs_pdsch_proc_factory =
+      create_dmrs_pdsch_processor_factory_sw(prg_factory, rg_mapper_factory);
+  if (!dmrs_pdsch_proc_factory) {
+    return nullptr;
+  }
+
+  // Create PT-RS for pdsch channel estimator.
+  std::shared_ptr<ptrs_pdsch_generator_factory> ptrs_pdsch_gen_factory =
+      create_ptrs_pdsch_generator_generic_factory(prg_factory, rg_mapper_factory);
+  if (!ptrs_pdsch_gen_factory) {
+    return nullptr;
+  }
+
+  // Create PDSCH demodulator factory.
+  std::shared_ptr<pdsch_modulator_factory> pdsch_mod_factory =
+      create_pdsch_modulator_factory_sw(chan_modulation_factory, prg_factory, rg_mapper_factory);
+  if (!pdsch_mod_factory) {
+    return nullptr;
+  }
+
+  // Create PDSCH decoder factory.
+  pdsch_encoder_factory_sw_configuration pdsch_enc_config;
+  pdsch_enc_config.encoder_factory                         = ldpc_enc_factory;
+  pdsch_enc_config.rate_matcher_factory                    = ldpc_rm_factory;
+  pdsch_enc_config.segmenter_factory                       = ldpc_segm_tx_factory;
+  std::shared_ptr<pdsch_encoder_factory> pdsch_enc_factory = create_pdsch_encoder_factory_sw(pdsch_enc_config);
+  if (!pdsch_enc_factory) {
+    return nullptr;
+  }
+
+  // Create PDSCH processor.
+  std::shared_ptr<pdsch_processor_factory> pdsch_proc_factory = create_pdsch_processor_factory_sw(
+      pdsch_enc_factory, pdsch_mod_factory, dmrs_pdsch_proc_factory, ptrs_pdsch_gen_factory);
+  if (!pdsch_proc_factory) {
+    return nullptr;
+  }
+
+  return pdsch_proc_factory;
+}
+
+struct validator_test_case_t {
+  std::string ldpc_impl;
+  test_case_t test_case;
+};
+
+std::ostream& operator<<(std::ostream& os, const validator_test_case_t& test_case)
+{
+  os << "ldpc_impl=" << test_case.ldpc_impl << "; ";
+  return os << test_case.test_case;
+}
+
+static std::vector<validator_test_case_t> generate_validator_cases()
+{
+  std::vector<validator_test_case_t>      out;
+  static const std::array<std::string, 3> ldpc_impls = {"auto", "packed_avx2", "packed_generic"};
+
+  for (const std::string& ldpc_impl : ldpc_impls) {
+    for (const test_case_t& test_case : pdsch_processor_validator_test_data) {
+      out.push_back({ldpc_impl, test_case});
+    }
+  }
+  return out;
+}
+
+static const std::vector<validator_test_case_t> pdsch_processor_validator_cases = generate_validator_cases();
+
+class pdschProcessorValidatorFixture : public ::testing::TestWithParam<validator_test_case_t>
 {
 protected:
-  static std::unique_ptr<pdsch_processor>     pdsch_proc;
-  static std::unique_ptr<pdsch_pdu_validator> pdu_validator;
+  std::unique_ptr<pdsch_processor>     pdsch_proc;
+  std::unique_ptr<pdsch_pdu_validator> pdu_validator;
 
-  static void SetUpTestSuite()
+  void SetUp() override
   {
-    if (pdsch_proc && pdu_validator) {
-      return;
-    }
+    const std::string&                       ldpc_impl          = GetParam().ldpc_impl;
+    std::shared_ptr<pdsch_processor_factory> pdsch_proc_factory = create_pdsch_factory(ldpc_impl);
 
-    // Create pseudo-random sequence generator.
-    std::shared_ptr<pseudo_random_generator_factory> prg_factory = create_pseudo_random_generator_sw_factory();
-    ASSERT_NE(prg_factory, nullptr);
-
-    // Create demodulator mapper factory.
-    std::shared_ptr<modulation_mapper_factory> chan_modulation_factory = create_modulation_mapper_factory();
-    ASSERT_NE(chan_modulation_factory, nullptr);
-
-    // Create CRC calculator factory.
-    std::shared_ptr<crc_calculator_factory> crc_calc_factory = create_crc_calculator_factory_sw("auto");
-    ASSERT_NE(crc_calc_factory, nullptr);
-
-    // Create LDPC decoder factory.
-    std::shared_ptr<ldpc_encoder_factory> ldpc_enc_factory = create_ldpc_encoder_factory_sw("auto");
-    ASSERT_NE(ldpc_enc_factory, nullptr);
-
-    // Create LDPC rate dematcher factory.
-    std::shared_ptr<ldpc_rate_matcher_factory> ldpc_rm_factory = create_ldpc_rate_matcher_factory_sw();
-    ASSERT_NE(ldpc_rm_factory, nullptr);
-
-    // Create LDPC desegmenter factory.
-    std::shared_ptr<ldpc_segmenter_tx_factory> ldpc_segm_tx_factory =
-        create_ldpc_segmenter_tx_factory_sw(crc_calc_factory);
-    ASSERT_NE(ldpc_segm_tx_factory, nullptr);
-
-    // Create channel precoding factory.
-    std::shared_ptr<channel_precoder_factory> precoding_factory = create_channel_precoder_factory("auto");
-    ASSERT_NE(precoding_factory, nullptr);
-
-    // Create resource grid mapper factory.
-    std::shared_ptr<resource_grid_mapper_factory> rg_mapper_factory =
-        create_resource_grid_mapper_factory(precoding_factory);
-    ASSERT_NE(rg_mapper_factory, nullptr);
-
-    // Create DM-RS for pdsch channel estimator.
-    std::shared_ptr<dmrs_pdsch_processor_factory> dmrs_pdsch_proc_factory =
-        create_dmrs_pdsch_processor_factory_sw(prg_factory, rg_mapper_factory);
-    ASSERT_NE(dmrs_pdsch_proc_factory, nullptr);
-
-    // Create PT-RS for pdsch channel estimator.
-    std::shared_ptr<ptrs_pdsch_generator_factory> ptrs_pdsch_gen_factory =
-        create_ptrs_pdsch_generator_generic_factory(prg_factory, rg_mapper_factory);
-    ASSERT_NE(ptrs_pdsch_gen_factory, nullptr);
-
-    // Create PDSCH demodulator factory.
-    std::shared_ptr<pdsch_modulator_factory> pdsch_mod_factory =
-        create_pdsch_modulator_factory_sw(chan_modulation_factory, prg_factory, rg_mapper_factory);
-    ASSERT_NE(pdsch_mod_factory, nullptr);
-
-    // Create PDSCH decoder factory.
-    pdsch_encoder_factory_sw_configuration pdsch_enc_config;
-    pdsch_enc_config.encoder_factory                         = ldpc_enc_factory;
-    pdsch_enc_config.rate_matcher_factory                    = ldpc_rm_factory;
-    pdsch_enc_config.segmenter_factory                       = ldpc_segm_tx_factory;
-    std::shared_ptr<pdsch_encoder_factory> pdsch_enc_factory = create_pdsch_encoder_factory_sw(pdsch_enc_config);
-    ASSERT_NE(pdsch_enc_factory, nullptr);
-
-    // Create PDSCH processor.
-    std::shared_ptr<pdsch_processor_factory> pdsch_proc_factory = create_pdsch_processor_factory_sw(
-        pdsch_enc_factory, pdsch_mod_factory, dmrs_pdsch_proc_factory, ptrs_pdsch_gen_factory);
-    ASSERT_NE(pdsch_proc_factory, nullptr);
-
-    // Create actual PDSCH processor.
     pdsch_proc = pdsch_proc_factory->create();
     ASSERT_NE(pdsch_proc, nullptr);
 
-    // Create actual PDSCH PDU validator.
     pdu_validator = pdsch_proc_factory->create_validator();
     ASSERT_NE(pdu_validator, nullptr);
   }
 };
 
-std::unique_ptr<pdsch_processor>     pdschProcessorFixture::pdsch_proc;
-std::unique_ptr<pdsch_pdu_validator> pdschProcessorFixture::pdu_validator;
-
-TEST_P(pdschProcessorFixture, pdschProcessorValidatorDeathTest)
+TEST_P(pdschProcessorValidatorFixture, pdschProcessorValidatorDeathTest)
 {
   // Use thread safe death test.
   ::testing::GTEST_FLAG(death_test_style) = "threadsafe";
@@ -266,18 +318,20 @@ TEST_P(pdschProcessorFixture, pdschProcessorValidatorDeathTest)
   ASSERT_NE(pdsch_proc, nullptr);
   ASSERT_NE(pdu_validator, nullptr);
 
-  const test_case_t& param = GetParam();
+  const validator_test_case_t& param = GetParam();
 
   // Make sure the configuration is invalid.
-  error_type<std::string> validator_out = pdu_validator->is_valid(param.get_pdu());
+  error_type<std::string> validator_out = pdu_validator->is_valid(param.test_case.get_pdu());
   ASSERT_FALSE(validator_out.has_value()) << "Validation should fail.";
-  ASSERT_TRUE(std::regex_match(validator_out.error(), std::regex(param.expr))) << fmt::format(
-      R"(The assertion message "{}" doesn't match the expected pattern "{}".)", validator_out.error(), param.expr);
+  ASSERT_TRUE(std::regex_match(validator_out.error(), std::regex(param.test_case.expr)))
+      << fmt::format(R"(The assertion message "{}" doesn't match the expected pattern "{}".)",
+                     validator_out.error(),
+                     param.test_case.expr);
 }
 
 // Creates test suite that combines all possible parameters.
 INSTANTIATE_TEST_SUITE_P(pdschProcessorValidatorDeathTest,
-                         pdschProcessorFixture,
-                         ::testing::ValuesIn(pdsch_processor_validator_test_data));
+                         pdschProcessorValidatorFixture,
+                         ::testing::ValuesIn(pdsch_processor_validator_cases));
 
 } // namespace

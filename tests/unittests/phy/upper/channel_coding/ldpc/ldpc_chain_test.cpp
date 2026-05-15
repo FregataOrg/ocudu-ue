@@ -101,6 +101,14 @@ public:
       enc_factory_neon = create_ldpc_encoder_factory_sw("neon");
       ASSERT_NE(enc_factory_neon, nullptr);
     }
+    if (!enc_factory_packed_generic) {
+      enc_factory_packed_generic = create_ldpc_encoder_factory_sw("packed_generic");
+      ASSERT_NE(enc_factory_packed_generic, nullptr);
+    }
+    if (!enc_factory_packed_avx2) {
+      enc_factory_packed_avx2 = create_ldpc_encoder_factory_sw("packed_avx2");
+      ASSERT_NE(enc_factory_packed_avx2, nullptr);
+    }
 
     ldpc_decoder_factory::ldpc_decoder_factory_configuration cfg = {.force_decoding      = false,
                                                                     .early_stop_syndrome = false};
@@ -134,8 +142,16 @@ public:
     }
 
     if (!rate_matcher_factory) {
-      rate_matcher_factory = create_ldpc_rate_matcher_factory_sw();
+      rate_matcher_factory = create_ldpc_rate_matcher_factory_sw("generic");
       ASSERT_NE(rate_matcher_factory, nullptr);
+    }
+    if (!rate_matcher_factory_packed_generic) {
+      rate_matcher_factory_packed_generic = create_ldpc_rate_matcher_factory_sw("packed_generic");
+      ASSERT_NE(rate_matcher_factory_packed_generic, nullptr);
+    }
+    if (!rate_matcher_factory_packed_avx2) {
+      rate_matcher_factory_packed_avx2 = create_ldpc_rate_matcher_factory_sw("packed_avx2");
+      ASSERT_NE(rate_matcher_factory_packed_avx2, nullptr);
     }
 
     if (!rate_dematcher_factory_generic) {
@@ -168,6 +184,8 @@ protected:
     ASSERT_NE(enc_factory_generic, nullptr);
     ASSERT_NE(enc_factory_avx2, nullptr);
     ASSERT_NE(enc_factory_neon, nullptr);
+    ASSERT_NE(enc_factory_packed_generic, nullptr);
+    ASSERT_NE(enc_factory_packed_avx2, nullptr);
     ASSERT_NE(dec_factory_generic, nullptr);
     ASSERT_NE(dec_factory_avx2, nullptr);
     ASSERT_NE(dec_factory_avx512, nullptr);
@@ -175,6 +193,8 @@ protected:
     ASSERT_NE(segmenter_tx_factory, nullptr);
     ASSERT_NE(segmenter_rx_factory, nullptr);
     ASSERT_NE(rate_matcher_factory, nullptr);
+    ASSERT_NE(rate_matcher_factory_packed_generic, nullptr);
+    ASSERT_NE(rate_matcher_factory_packed_avx2, nullptr);
     ASSERT_NE(rate_dematcher_factory_generic, nullptr);
     ASSERT_NE(rate_dematcher_factory_avx2, nullptr);
     ASSERT_NE(rate_dematcher_factory_avx512, nullptr);
@@ -186,6 +206,8 @@ protected:
       ASSERT_NE(encoder_test, nullptr);
       decoder_test = dec_factory_generic->create();
       ASSERT_NE(decoder_test, nullptr);
+      rate_matcher = rate_matcher_factory->create();
+      ASSERT_NE(rate_matcher, nullptr);
       rate_dematcher = rate_dematcher_factory_generic->create();
       ASSERT_NE(rate_dematcher, nullptr);
     } else if (implementation == "avx2") {
@@ -193,6 +215,8 @@ protected:
       ASSERT_NE(encoder_test, nullptr);
       decoder_test = dec_factory_avx2->create();
       ASSERT_NE(decoder_test, nullptr);
+      rate_matcher = rate_matcher_factory->create();
+      ASSERT_NE(rate_matcher, nullptr);
       rate_dematcher = rate_dematcher_factory_avx2->create();
       ASSERT_NE(rate_dematcher, nullptr);
     } else if (implementation == "avx512") {
@@ -200,6 +224,8 @@ protected:
       ASSERT_NE(encoder_test, nullptr);
       decoder_test = dec_factory_avx512->create();
       ASSERT_NE(decoder_test, nullptr);
+      rate_matcher = rate_matcher_factory->create();
+      ASSERT_NE(rate_matcher, nullptr);
       rate_dematcher = rate_dematcher_factory_avx512->create();
       ASSERT_NE(rate_dematcher, nullptr);
     } else if (implementation == "neon") {
@@ -207,7 +233,27 @@ protected:
       ASSERT_NE(encoder_test, nullptr);
       decoder_test = dec_factory_neon->create();
       ASSERT_NE(decoder_test, nullptr);
+      rate_matcher = rate_matcher_factory->create();
+      ASSERT_NE(rate_matcher, nullptr);
       rate_dematcher = rate_dematcher_factory_neon->create();
+      ASSERT_NE(rate_dematcher, nullptr);
+    } else if (implementation == "packed_generic") {
+      encoder_test = enc_factory_packed_generic->create();
+      ASSERT_NE(encoder_test, nullptr);
+      decoder_test = dec_factory_generic->create();
+      ASSERT_NE(decoder_test, nullptr);
+      rate_matcher = rate_matcher_factory_packed_generic->create();
+      ASSERT_NE(rate_matcher, nullptr);
+      rate_dematcher = rate_dematcher_factory_generic->create();
+      ASSERT_NE(rate_dematcher, nullptr);
+    } else if (implementation == "packed_avx2") {
+      encoder_test = enc_factory_packed_avx2->create();
+      ASSERT_NE(encoder_test, nullptr);
+      decoder_test = dec_factory_avx2->create();
+      ASSERT_NE(decoder_test, nullptr);
+      rate_matcher = rate_matcher_factory_packed_avx2->create();
+      ASSERT_NE(rate_matcher, nullptr);
+      rate_dematcher = rate_dematcher_factory_avx2->create();
       ASSERT_NE(rate_dematcher, nullptr);
     } else {
       FAIL() << fmt::format("Invalid implementation type {}.", implementation);
@@ -217,8 +263,6 @@ protected:
     ASSERT_NE(segmenter_tx, nullptr);
     segmenter_rx = segmenter_rx_factory->create();
     ASSERT_NE(segmenter_rx, nullptr);
-    rate_matcher = rate_matcher_factory->create();
-    ASSERT_NE(rate_matcher, nullptr);
   }
 
   static std::shared_ptr<ldpc_encoder_factory>        enc_factory_generic;
@@ -227,10 +271,14 @@ protected:
   static std::shared_ptr<ldpc_decoder_factory>        dec_factory_avx2;
   static std::shared_ptr<ldpc_decoder_factory>        dec_factory_avx512;
   static std::shared_ptr<ldpc_encoder_factory>        enc_factory_neon;
+  static std::shared_ptr<ldpc_encoder_factory>        enc_factory_packed_generic;
+  static std::shared_ptr<ldpc_encoder_factory>        enc_factory_packed_avx2;
   static std::shared_ptr<ldpc_decoder_factory>        dec_factory_neon;
   static std::shared_ptr<ldpc_segmenter_tx_factory>   segmenter_tx_factory;
   static std::shared_ptr<ldpc_segmenter_rx_factory>   segmenter_rx_factory;
   static std::shared_ptr<ldpc_rate_matcher_factory>   rate_matcher_factory;
+  static std::shared_ptr<ldpc_rate_matcher_factory>   rate_matcher_factory_packed_generic;
+  static std::shared_ptr<ldpc_rate_matcher_factory>   rate_matcher_factory_packed_avx2;
   static std::shared_ptr<ldpc_rate_dematcher_factory> rate_dematcher_factory_generic;
   static std::shared_ptr<ldpc_rate_dematcher_factory> rate_dematcher_factory_avx2;
   static std::shared_ptr<ldpc_rate_dematcher_factory> rate_dematcher_factory_avx512;
@@ -244,20 +292,24 @@ protected:
   std::unique_ptr<ldpc_rate_dematcher> rate_dematcher;
 };
 
-std::shared_ptr<ldpc_encoder_factory>        LDPCChainFixture::enc_factory_generic            = nullptr;
-std::shared_ptr<ldpc_decoder_factory>        LDPCChainFixture::dec_factory_generic            = nullptr;
-std::shared_ptr<ldpc_encoder_factory>        LDPCChainFixture::enc_factory_avx2               = nullptr;
-std::shared_ptr<ldpc_decoder_factory>        LDPCChainFixture::dec_factory_avx2               = nullptr;
-std::shared_ptr<ldpc_decoder_factory>        LDPCChainFixture::dec_factory_avx512             = nullptr;
-std::shared_ptr<ldpc_encoder_factory>        LDPCChainFixture::enc_factory_neon               = nullptr;
-std::shared_ptr<ldpc_decoder_factory>        LDPCChainFixture::dec_factory_neon               = nullptr;
-std::shared_ptr<ldpc_segmenter_tx_factory>   LDPCChainFixture::segmenter_tx_factory           = nullptr;
-std::shared_ptr<ldpc_segmenter_rx_factory>   LDPCChainFixture::segmenter_rx_factory           = nullptr;
-std::shared_ptr<ldpc_rate_matcher_factory>   LDPCChainFixture::rate_matcher_factory           = nullptr;
-std::shared_ptr<ldpc_rate_dematcher_factory> LDPCChainFixture::rate_dematcher_factory_generic = nullptr;
-std::shared_ptr<ldpc_rate_dematcher_factory> LDPCChainFixture::rate_dematcher_factory_avx2    = nullptr;
-std::shared_ptr<ldpc_rate_dematcher_factory> LDPCChainFixture::rate_dematcher_factory_avx512  = nullptr;
-std::shared_ptr<ldpc_rate_dematcher_factory> LDPCChainFixture::rate_dematcher_factory_neon    = nullptr;
+std::shared_ptr<ldpc_encoder_factory>        LDPCChainFixture::enc_factory_generic                 = nullptr;
+std::shared_ptr<ldpc_decoder_factory>        LDPCChainFixture::dec_factory_generic                 = nullptr;
+std::shared_ptr<ldpc_encoder_factory>        LDPCChainFixture::enc_factory_avx2                    = nullptr;
+std::shared_ptr<ldpc_decoder_factory>        LDPCChainFixture::dec_factory_avx2                    = nullptr;
+std::shared_ptr<ldpc_decoder_factory>        LDPCChainFixture::dec_factory_avx512                  = nullptr;
+std::shared_ptr<ldpc_encoder_factory>        LDPCChainFixture::enc_factory_neon                    = nullptr;
+std::shared_ptr<ldpc_encoder_factory>        LDPCChainFixture::enc_factory_packed_generic          = nullptr;
+std::shared_ptr<ldpc_encoder_factory>        LDPCChainFixture::enc_factory_packed_avx2             = nullptr;
+std::shared_ptr<ldpc_decoder_factory>        LDPCChainFixture::dec_factory_neon                    = nullptr;
+std::shared_ptr<ldpc_segmenter_tx_factory>   LDPCChainFixture::segmenter_tx_factory                = nullptr;
+std::shared_ptr<ldpc_segmenter_rx_factory>   LDPCChainFixture::segmenter_rx_factory                = nullptr;
+std::shared_ptr<ldpc_rate_matcher_factory>   LDPCChainFixture::rate_matcher_factory                = nullptr;
+std::shared_ptr<ldpc_rate_matcher_factory>   LDPCChainFixture::rate_matcher_factory_packed_generic = nullptr;
+std::shared_ptr<ldpc_rate_matcher_factory>   LDPCChainFixture::rate_matcher_factory_packed_avx2    = nullptr;
+std::shared_ptr<ldpc_rate_dematcher_factory> LDPCChainFixture::rate_dematcher_factory_generic      = nullptr;
+std::shared_ptr<ldpc_rate_dematcher_factory> LDPCChainFixture::rate_dematcher_factory_avx2         = nullptr;
+std::shared_ptr<ldpc_rate_dematcher_factory> LDPCChainFixture::rate_dematcher_factory_avx512       = nullptr;
+std::shared_ptr<ldpc_rate_dematcher_factory> LDPCChainFixture::rate_dematcher_factory_neon         = nullptr;
 
 TEST_P(LDPCChainFixture, LDPCChainTest)
 {
@@ -365,10 +417,12 @@ TEST_P(LDPCChainFixture, LDPCChainTest)
 static std::vector<test_parameters> generate_cases()
 {
   std::vector<test_parameters> out;
-  static const auto            implementation = to_array<std::string>({"generic"
+  static const auto            implementation = to_array<std::string>({"generic",
+                                                                       "packed_generic"
 #ifdef __AVX2__
                                                             ,
-                                                            "avx2"
+                                                            "avx2",
+                                                            "packed_avx2"
 #endif // __AVX2__
 #if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VBMI__)
                                                             ,

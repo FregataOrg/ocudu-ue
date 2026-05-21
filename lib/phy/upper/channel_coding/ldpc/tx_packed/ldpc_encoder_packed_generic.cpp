@@ -15,19 +15,22 @@ namespace ldpcrt {
 template <GenericLiftSizeAlignment mode>
 void ldpc_encoder_packed_generic::getCoreParityBitsGeneric(ldpc_packed_bits& inputVec)
 {
-  const auto& h    = m_lpdcMatrixImproved.getHinner();
-  const auto& hadj = m_ldpcAdjMatrix.getAdjInner();
-
   for (uint32_t cn = 0; cn < ldpc_parameters::BASE_CORE_PARITY_BITS; cn++) {
-    const auto* const hadjRow = hadj[cn];
-    const auto* const hRow    = h[cn].data();
+    const auto& row = m_current_graph->get_adjacency_row(cn);
 
     uint64_t accum[GENERIC_Z_BLOCK_U64] = {0};
-    for (auto vn = 0u; vn < m_ldpcAdjMatrix.getDegInner()[cn]; vn++) {
-      const auto col        = hadjRow[vn];
-      const auto rotate     = hRow[vn];
-      const auto byteOffset = m_per_col_byte_offset[col];
-      GenericCircShift::circshift_accu_aligned_twin(rotate, m_twin_aligned_data, byteOffset, accum, m_zMask);
+    for (uint16_t col : row) {
+      if ((col >= m_encParams.Kbase()) || (col == ocudu::ldpc::NO_EDGE)) {
+        break;
+      }
+
+      const uint16_t rotate = m_current_graph->get_lifted_node(cn, col);
+      if (rotate == ocudu::ldpc::NO_EDGE) {
+        break;
+      }
+
+      GenericCircShift::circshift_accu_aligned_twin(
+          rotate, m_twin_aligned_data, m_per_col_byte_offset[col], accum, m_zMask);
     }
     m_tmp[cn].store(accum);
   }
@@ -319,24 +322,40 @@ void ldpc_encoder_packed_generic::computeExtensionNodes(ldpc_packed_bits& dest,
                                                         uint32_t          bitInFirst,
                                                         uint32_t          totalBits) const
 {
-  const auto&       h          = m_lpdcMatrixImproved.getHouter();
-  const auto&       hadj       = m_ldpcAdjMatrix.getAdjOuter();
-  const auto* const degOuter   = m_ldpcAdjMatrix.getDegOuter();
-  const auto        Zc         = m_encParams.m_Zc_liftSize;
-  const auto        bytesPerZc = Zc / 8;
-  const auto        nodeCount  = (totalBits + bitInFirst + Zc - 1) / Zc;
+  const auto Zc         = m_encParams.m_Zc_liftSize;
+  const auto bytesPerZc = Zc / 8;
+  const auto nodeCount  = (totalBits + bitInFirst + Zc - 1) / Zc;
 
   auto byteOffset = 0u;
   for (auto i = 0u; i < nodeCount; ++i, byteOffset += bytesPerZc) {
-    const auto        nodeIdx = startNodeIdx + i;
-    const auto* const hadjRow = hadj[nodeIdx];
-    const auto* const hRow    = h[nodeIdx].data();
-    const auto        degree  = degOuter[nodeIdx];
+    const auto nodeIdx = startNodeIdx + i;
+    const auto m       = ldpc_parameters::BASE_CORE_PARITY_BITS + nodeIdx;
+    const auto& row    = m_current_graph->get_adjacency_row(m);
 
     uint64_t accum[GENERIC_Z_BLOCK_U64] = {0};
-    for (auto vn = 0u; vn < degree; vn++)
+    for (uint16_t col : row) {
+      if ((col >= m_encParams.Kbase()) || (col == ocudu::ldpc::NO_EDGE)) {
+        break;
+      }
+
+      const uint16_t rotate = m_current_graph->get_lifted_node(m, col);
+      if (rotate == ocudu::ldpc::NO_EDGE) {
+        break;
+      }
+
       GenericCircShift::circshift_accu_aligned_twin(
-          hRow[vn], m_twin_aligned_data, m_per_col_byte_offset[hadjRow[vn]], accum, m_zMask);
+          rotate, m_twin_aligned_data, m_per_col_byte_offset[col], accum, m_zMask);
+    }
+
+    for (uint32_t k = 0; k < ldpc_parameters::BASE_CORE_PARITY_BITS; ++k) {
+      const uint16_t col    = static_cast<uint16_t>(m_encParams.Kbase() + k);
+      const uint16_t rotate = m_current_graph->get_lifted_node(m, col);
+      if (rotate == ocudu::ldpc::NO_EDGE) {
+        continue;
+      }
+      GenericCircShift::circshift_accu_aligned_twin(
+          rotate, m_twin_aligned_data, m_per_col_byte_offset[col], accum, m_zMask);
+    }
 
     std::memcpy(m_extensionBuf.getDataPtr() + byteOffset, accum, bytesPerZc);
   }

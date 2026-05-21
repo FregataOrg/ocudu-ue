@@ -7,7 +7,8 @@
 
 #pragma once
 
-#include "ldpc_matrix_generator.h"
+#include "../ldpc_graph_impl.h"
+#include "../ldpc_luts_impl.h"
 #include "ldpc_packed_bits.h"
 #include "ldpc_parameters.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/tx_packed/ldpc_encoder_packed.h"
@@ -48,9 +49,8 @@ protected:
   InnerInvEnum            m_encodeOptionInnerInverse;
   AlignmentEnum           m_liftSizeAlignment;
   ZMaskType               m_zMask;
-  ldpc_encoder_parameters m_encParams;
-  ldpc_matrix_generator   m_lpdcMatrixImproved;
-  ldpc_adj_matrix         m_ldpcAdjMatrix;
+  ldpc_encoder_parameters         m_encParams;
+  const ocudu::ldpc_graph_impl* m_current_graph = nullptr;
 
   std::vector<ZDataType>   m_tmp{ldpc_parameters::BASE_CORE_PARITY_BITS};
   std::vector<ZDataType>   m_parity_inner{ldpc_parameters::BASE_CORE_PARITY_BITS};
@@ -91,9 +91,13 @@ protected:
             ? ((m_encParams.m_iLS == 6) ? Derived::INV_BG1_ILS_EQ_6 : Derived::INV_BG1_ILS_NEQ_6)
             : (((m_encParams.m_iLS == 3) | (m_encParams.m_iLS == 7)) ? Derived::INV_BG2_ILS_EQ_3_7
                                                                      : Derived::INV_BG2_ILS_NEQ_3_7);
-    m_lpdcMatrixImproved.generatePCM(m_encParams.m_numBaseGraph, m_encParams.m_iLS, m_encParams.m_Zc_liftSize);
-    m_ldpcAdjMatrix.init(m_encParams.m_numBaseGraph);
-    m_zMask = ZMaskType::fromZSize(m_encParams.m_Zc_liftSize);
+    const auto bg = (m_encParams.m_numBaseGraph == 1) ? ocudu::ldpc_base_graph_type::BG1
+                                                      : ocudu::ldpc_base_graph_type::BG2;
+    const auto ls = static_cast<ocudu::ldpc::lifting_size_t>(m_encParams.m_Zc_liftSize);
+    const uint8_t pos  = ocudu::ldpc::get_lifting_size_position(ls);
+    const unsigned skip = (bg == ocudu::ldpc_base_graph_type::BG2) ? ocudu::ldpc::NOF_LIFTING_SIZES : 0;
+    m_current_graph     = &ocudu::ldpc::graph_array[skip + pos];
+    m_zMask             = ZMaskType::fromZSize(m_encParams.m_Zc_liftSize);
   }
 
   static std::vector<ZDataType> splitDataIntoLiftSizeParts(const ldpc_packed_bits& inputData, uint16_t liftSizeBits)
@@ -124,17 +128,20 @@ protected:
   // Unaligned core parity bits — identical scalar path in both encoders
   void getCoreParityBitsUnaligned(ldpc_packed_bits& inputVec, const std::vector<ZDataType>* inputVecSplit)
   {
-    const auto& h    = m_lpdcMatrixImproved.getHinner();
-    const auto& hadj = m_ldpcAdjMatrix.getAdjInner();
-
     for (uint32_t cn = 0; cn < ldpc_parameters::BASE_CORE_PARITY_BITS; cn++) {
-      const auto* const hadjRow = hadj[cn];
-      const auto* const hRow    = h[cn].data();
+      const auto& row = m_current_graph->get_adjacency_row(cn);
 
       uint64_t data = 0;
-      for (auto vn = 0u; vn < m_ldpcAdjMatrix.getDegInner()[cn]; vn++) {
-        const auto col    = hadjRow[vn];
-        const auto rotate = hRow[vn];
+      for (uint16_t col : row) {
+        if ((col >= m_encParams.Kbase()) || (col == ocudu::ldpc::NO_EDGE)) {
+          break;
+        }
+
+        const uint16_t rotate = m_current_graph->get_lifted_node(cn, col);
+        if (rotate == ocudu::ldpc::NO_EDGE) {
+          break;
+        }
+
         m_tmp[cn].circshift_accu_leq64(rotate, (*inputVecSplit)[col], data, m_zMask);
       }
       m_tmp[cn].store64(data, m_zMask);
@@ -172,26 +179,42 @@ protected:
                                       uint32_t          bitInFirst,
                                       uint32_t          totalBits) const
   {
-    const auto&       h         = m_lpdcMatrixImproved.getHouter();
-    const auto&       hadj      = m_ldpcAdjMatrix.getAdjOuter();
-    const auto* const degOuter  = m_ldpcAdjMatrix.getDegOuter();
-    const auto        Zc        = m_encParams.m_Zc_liftSize;
-    const auto        nodeCount = (totalBits + bitInFirst + Zc - 1) / Zc;
+    const auto Zc        = m_encParams.m_Zc_liftSize;
+    const auto nodeCount = (totalBits + bitInFirst + Zc - 1) / Zc;
 
     auto remaining = totalBits;
     auto bitOff    = bitInFirst;
 
     for (auto i = 0u; i < nodeCount; ++i, bitOff = 0) {
-      const auto        nodeIdx = startNodeIdx + i;
-      const auto* const hadjRow = hadj[nodeIdx];
-      const auto* const hRow    = h[nodeIdx].data();
-      const auto        degree  = degOuter[nodeIdx];
+      const auto nodeIdx = startNodeIdx + i;
+      const auto m       = ldpc_parameters::BASE_CORE_PARITY_BITS + nodeIdx;
+      const auto& row    = m_current_graph->get_adjacency_row(m);
 
       ZDataType scratch;
       scratch.setZSize(Zc);
       uint64_t data = 0;
-      for (auto vn = 0u; vn < degree; vn++)
-        scratch.circshift_accu_leq64(hRow[vn], m_unalignedDataAndCoreBits[hadjRow[vn]], data, m_zMask);
+      for (uint16_t col : row) {
+        if ((col >= m_encParams.Kbase()) || (col == ocudu::ldpc::NO_EDGE)) {
+          break;
+        }
+
+        const uint16_t rotate = m_current_graph->get_lifted_node(m, col);
+        if (rotate == ocudu::ldpc::NO_EDGE) {
+          break;
+        }
+
+        scratch.circshift_accu_leq64(rotate, m_unalignedDataAndCoreBits[col], data, m_zMask);
+      }
+
+      for (uint32_t k = 0; k < ldpc_parameters::BASE_CORE_PARITY_BITS; ++k) {
+        const uint16_t col    = static_cast<uint16_t>(m_encParams.Kbase() + k);
+        const uint16_t rotate = m_current_graph->get_lifted_node(m, col);
+        if (rotate == ocudu::ldpc::NO_EDGE) {
+          continue;
+        }
+        scratch.circshift_accu_leq64(rotate, m_unalignedDataAndCoreBits[col], data, m_zMask);
+      }
+
       scratch.store64(data, m_zMask);
 
       alignas(64) uint8_t nodeBuf[64];

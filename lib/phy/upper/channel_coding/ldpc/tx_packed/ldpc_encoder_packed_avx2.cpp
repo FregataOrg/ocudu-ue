@@ -17,28 +17,23 @@ namespace ldpcrt {
 template <ldpcrt::LiftSizeAlignment mode>
 void ldpc_encoder_packed_avx2::getCoreParityBitsGeneric(ldpc_packed_bits& inputVec)
 {
-  // inner portion of the PCM/adjacency matrix
-  const auto& h    = m_lpdcMatrixImproved.getHinner();
-  const auto& hadj = m_ldpcAdjMatrix.getAdjInner();
-
-  // calculate inner parity bits
-  // byte-aligned lift sizes: LEQ_256 uses 1 AVX2 register, GT_256 uses 2
-  // For LEQ_256, dataSimdHigh stays zero and related ops are optimized away.
   for (uint32_t cn = 0; cn < ldpc_parameters::BASE_CORE_PARITY_BITS; cn++) {
-    // local, const pointers to the cn-th row:
-    const auto* const hadjRow = hadj[cn];
-    const auto* const hRow    = h[cn].data();
+    const auto& row = m_current_graph->get_adjacency_row(cn);
 
     static constexpr bool isGt256 = (mode == BYTE_ALIGNED_GT_256);
-    // initialize 256-bit registers with zero
     __m256i dataSimdLow  = _mm256_setzero_si256();
     __m256i dataSimdHigh = _mm256_setzero_si256();
-    // rotate and accumulate (using the 256-bit registers), until check node degree is reached
-    for (auto vn = 0u; vn < m_ldpcAdjMatrix.getDegInner()[cn]; vn++) {
-      const auto col        = hadjRow[vn];
-      const auto rotate     = hRow[vn];
-      const auto byteOffset = m_per_col_byte_offset[col];
-      // do the rotation and accumulation according to the PCM
+    for (uint16_t col : row) {
+      if ((col >= m_encParams.Kbase()) || (col == ocudu::ldpc::NO_EDGE)) {
+        break;
+      }
+
+      const uint16_t rotate     = m_current_graph->get_lifted_node(cn, col);
+      const auto     byteOffset = m_per_col_byte_offset[col];
+      if (rotate == ocudu::ldpc::NO_EDGE) {
+        break;
+      }
+
       if constexpr (isGt256)
         LdpcCircShift::circshift_accu_gt256_twin(rotate, m_twin_aligned_data, byteOffset, dataSimdLow, dataSimdHigh);
       else
@@ -330,32 +325,52 @@ void ldpc_encoder_packed_avx2::computeExtensionNodes(ldpc_packed_bits& dest,
                                                      uint32_t          bitInFirst,
                                                      uint32_t          totalBits) const
 {
-  const auto&       h          = m_lpdcMatrixImproved.getHouter();
-  const auto&       hadj       = m_ldpcAdjMatrix.getAdjOuter();
-  const auto* const degOuter   = m_ldpcAdjMatrix.getDegOuter();
-  const auto        Zc         = m_encParams.m_Zc_liftSize;
-  const auto        bytesPerZc = Zc / 8;
-  const auto        nodeCount  = (totalBits + bitInFirst + Zc - 1) / Zc;
+  const auto Zc         = m_encParams.m_Zc_liftSize;
+  const auto bytesPerZc = Zc / 8;
+  const auto nodeCount  = (totalBits + bitInFirst + Zc - 1) / Zc;
 
   static constexpr bool          isGt256    = (alignment == BYTE_ALIGNED_GT_256);
   [[maybe_unused]] const __m128i store_mask = _mm256_castsi256_si128(m_zMask.high);
 
   auto byteOffset = 0u;
   for (auto i = 0u; i < nodeCount; ++i, byteOffset += bytesPerZc) {
-    const auto        nodeIdx = startNodeIdx + i;
-    const auto* const hadjRow = hadj[nodeIdx];
-    const auto* const hRow    = h[nodeIdx].data();
-    const auto        degree  = degOuter[nodeIdx];
+    const auto nodeIdx = startNodeIdx + i;
+    const auto m       = ldpc_parameters::BASE_CORE_PARITY_BITS + nodeIdx;
+    const auto& row    = m_current_graph->get_adjacency_row(m);
 
     __m256i dataSimdLow  = _mm256_setzero_si256();
     __m256i dataSimdHigh = _mm256_setzero_si256();
-    for (auto vn = 0u; vn < degree; vn++) {
+    for (uint16_t col : row) {
+      if ((col >= m_encParams.Kbase()) || (col == ocudu::ldpc::NO_EDGE)) {
+        break;
+      }
+
+      const uint16_t rotate = m_current_graph->get_lifted_node(m, col);
+      if (rotate == ocudu::ldpc::NO_EDGE) {
+        break;
+      }
+
       if constexpr (isGt256)
         LdpcCircShift::circshift_accu_gt256_twin(
-            hRow[vn], m_twin_aligned_data, m_per_col_byte_offset[hadjRow[vn]], dataSimdLow, dataSimdHigh);
+            rotate, m_twin_aligned_data, m_per_col_byte_offset[col], dataSimdLow, dataSimdHigh);
       else
         LdpcCircShift::circshift_accu_leq256_twin(
-            hRow[vn], m_twin_aligned_data, m_per_col_byte_offset[hadjRow[vn]], dataSimdLow, m_zMask);
+            rotate, m_twin_aligned_data, m_per_col_byte_offset[col], dataSimdLow, m_zMask);
+    }
+
+    for (uint32_t k = 0; k < ldpc_parameters::BASE_CORE_PARITY_BITS; ++k) {
+      const uint16_t col    = static_cast<uint16_t>(m_encParams.Kbase() + k);
+      const uint16_t rotate = m_current_graph->get_lifted_node(m, col);
+      if (rotate == ocudu::ldpc::NO_EDGE) {
+        continue;
+      }
+
+      if constexpr (isGt256)
+        LdpcCircShift::circshift_accu_gt256_twin(
+            rotate, m_twin_aligned_data, m_per_col_byte_offset[col], dataSimdLow, dataSimdHigh);
+      else
+        LdpcCircShift::circshift_accu_leq256_twin(
+            rotate, m_twin_aligned_data, m_per_col_byte_offset[col], dataSimdLow, m_zMask);
     }
     if constexpr (isGt256)
       m_extensionBuf.storeSimdData384(byteOffset, dataSimdLow, dataSimdHigh, store_mask);

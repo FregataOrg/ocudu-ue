@@ -55,7 +55,7 @@ public:
 
   static constexpr AlignmentEnum UNALIGNED_VALUE = GENERIC_UNALIGNED;
 
-  ldpc_encoder_packed_generic() { this->m_lpdcMatrixImproved.precomputeAllMatrices(); }
+  ldpc_encoder_packed_generic() = default;
 
   void encodeCodeBlockCore(const ldpc_encoder_parameters& encParams, ldpc_packed_bits& codeBlock) override;
 

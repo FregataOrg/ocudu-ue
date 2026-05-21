@@ -6,3 +6,7 @@
 add_executable(ldpc_chain_test ldpc_chain_test.cpp)
 target_link_libraries(ldpc_chain_test ocudu_channel_coding ocudulog GTest::gtest GTest::gtest_main)
 add_test(ldpc_chain_test ldpc_chain_test)
+
+add_executable(ldpc_packed_encoder_vs_generic_test ldpc_packed_encoder_vs_generic_test.cpp)
+target_link_libraries(ldpc_packed_encoder_vs_generic_test ocudu_channel_coding ocudulog GTest::gtest GTest::gtest_main)
+add_test(ldpc_packed_encoder_vs_generic_test ldpc_packed_encoder_vs_generic_test)

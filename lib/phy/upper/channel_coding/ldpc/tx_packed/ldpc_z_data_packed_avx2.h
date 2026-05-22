@@ -7,9 +7,10 @@
 
 #pragma once
 #include "ldpc_packed_bits.h"
+#include <cstring>
 #include <immintrin.h>
 
-namespace ldpcrt {
+namespace ocudu::ldpc::packed::ldpc_z_data {
 
 constexpr std::size_t AVX2_REG_SIZE_BYTES     = 32;
 constexpr std::size_t MAX_LIFTING_SIZE_BYTES  = 48;
@@ -22,6 +23,7 @@ constexpr uint32_t BITWISE_SHIFT_OP_THRESHOLD_BYTES =
 constexpr uint32_t LOG2_BITWISE_SHIFT_OP_THRESHOLD_BYTES =
     LOG2_BITWISE_SHIFT_OP_THRESHOLD -
     3; // log2 of the above threshold in bytes, used for shift amounts in bitwise shift operations
+constexpr std::size_t AVX2_REGISTER_BYTES = 32;
 
 // Lightweight mask pair derived from lift size Z, shared across all LdpcZData
 // instances with the same Z. Store once per encoder; pass by const reference.
@@ -221,4 +223,29 @@ inline void circshift_gt256_twin(uint16_t       numBitPositions,
 }
 } // namespace LdpcCircShift
 
-} // namespace ldpcrt
+// AVX2-specific SIMD store helpers for ldpc_packed_bits (only used in AVX2 encoder)
+inline void store_simd_data256(ldpc_packed_bits&   dest,
+                               uint32_t            dest_byte_idx,
+                               __m256i             simd_data,
+                               __m256i             mask,
+                               uint32_t            num_bytes)
+{
+  alignas(32) uint8_t temp[AVX2_REGISTER_BYTES];
+  _mm256_store_si256(reinterpret_cast<__m256i*>(temp), _mm256_and_si256(simd_data, mask));
+  std::memcpy(&dest.getDataPtr()[dest_byte_idx], temp, num_bytes);
+}
+
+inline void store_simd_data384(ldpc_packed_bits& dest,
+                               uint32_t          dest_byte_idx,
+                               __m256i           simd_data_low,
+                               __m256i           simd_data_high,
+                               __m128i           mask_high)
+{
+  _mm256_storeu_si256(reinterpret_cast<__m256i*>(&dest.getDataPtr()[dest_byte_idx]), simd_data_low);
+  __m128i simd_data_high128 = _mm256_castsi256_si128(simd_data_high);
+  _mm_maskstore_epi32(reinterpret_cast<int*>(&dest.getDataPtr()[dest_byte_idx + AVX2_REGISTER_BYTES]),
+                      mask_high,
+                      simd_data_high128);
+}
+
+} // namespace ocudu::ldpc::packed::ldpc_z_data

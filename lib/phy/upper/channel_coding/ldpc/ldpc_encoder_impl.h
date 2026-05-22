@@ -41,7 +41,7 @@ private:
 
 protected:
   /// Number of base graph parity nodes in the high-rate region.
-  static constexpr unsigned bg_hr_parity_nodes = 4;
+  static constexpr unsigned bg_hr_parity_nodes = ldpc::bg_hr_parity_nodes;
   /// Pointer to the Tanner graph (~ parity check matrix) used by the encoding algorithm.
   const ldpc_graph_impl* current_graph = nullptr;
   /// Lifting size as a natural number (as opposed to an element from ocudu::ldpc::lifting_size_t).

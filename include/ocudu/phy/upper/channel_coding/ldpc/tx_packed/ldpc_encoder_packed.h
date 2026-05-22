@@ -7,23 +7,23 @@
 
 #pragma once
 
+#include "ocudu/adt/span.h"
+#include "ocudu/phy/upper/channel_coding/ldpc/ldpc_encoder.h"
 #include <cstdint>
 
-namespace ldpcrt {
+namespace ocudu::ldpc::packed {
 class ldpc_packed_bits;
-struct ldpc_encoder_parameters;
 
 // Abstract base class for LDPC encoders.
 // Defines the public interface shared by all encoder implementations
 // (e.g., AVX2 packed, generic packed).
-class ldpc_encoder_packed
+class ldpc_encoder_packed : public ocudu::ldpc_encoder
 {
 public:
-  virtual ~ldpc_encoder_packed() = default;
+  ~ldpc_encoder_packed() override = default;
 
-  // Initialize the encoder for the given LDPC encoder parameters (lift size, base graph, iLS)
-  // and encode systematic + core parity bits into internal buffer.
-  virtual void encodeCodeBlockCore(const ldpc_encoder_parameters& encParams, ldpc_packed_bits& codeBlock) = 0;
+  // Encode systematic + core parity bits into internal buffer for the given OCUDU configuration.
+  virtual void encodeCodeBlockCore(const ocudu::ldpc_encoder::configuration& cfg, ldpc_packed_bits& codeBlock) = 0;
 
   // Write numBits of the encoded codeblock starting at offset into dest.
   // Transparently computes extension parity nodes on-demand.
@@ -32,4 +32,4 @@ public:
   // Number of bits in the core region (systematic + 4 core parity, after puncturing).
   virtual uint32_t getCoreRegionBits() const = 0;
 };
-} // namespace ldpcrt
+} // namespace ocudu::ldpc::packed

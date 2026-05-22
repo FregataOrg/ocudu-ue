@@ -9,8 +9,10 @@
 
 #include "../ldpc_graph_impl.h"
 #include "../ldpc_luts_impl.h"
+#include "ldpc_encoder_buffer_packed.h"
 #include "ldpc_packed_bits.h"
-#include "ldpc_parameters.h"
+#include "ocudu/ocuduvec/bit.h"
+#include "ocudu/phy/upper/channel_coding/ldpc/ldpc_encoder.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/tx_packed/ldpc_encoder_packed.h"
 #include <algorithm>
 #include <cassert>
@@ -18,7 +20,7 @@
 #include <iterator>
 #include <vector>
 
-namespace ldpcrt {
+namespace ocudu::ldpc::packed {
 // ------------------------------------------------------------------
 // Traits must be specialized for each Derived encoder BEFORE the class
 // definition, to break the CRTP incomplete-type cycle.
@@ -45,59 +47,98 @@ protected:
   using AlignmentEnum = typename Traits::AlignmentEnum;
   using InnerInvEnum  = typename Traits::InnerInvEnum;
 
-  // ---- shared member data ----
+  // ---- shared member data (set by init()) ----
   InnerInvEnum            m_encodeOptionInnerInverse;
   AlignmentEnum           m_liftSizeAlignment;
   ZMaskType               m_zMask;
-  ldpc_encoder_parameters         m_encParams;
+  uint16_t                m_Zc  = 0;     ///< Lifting size
+  uint32_t                m_bg  = 0;     ///< Base graph: 1 for BG1, 2 for BG2
+  uint32_t                m_iLS = 0;     ///< Lifting-size set index (0-7)
   const ocudu::ldpc_graph_impl* m_current_graph = nullptr;
 
-  std::vector<ZDataType>   m_tmp{ldpc_parameters::BASE_CORE_PARITY_BITS};
-  std::vector<ZDataType>   m_parity_inner{ldpc_parameters::BASE_CORE_PARITY_BITS};
-  ldpc_packed_bits         m_coreOutput{ldpc_parameters::MAX_ENC_CB_BUFFER_SIZE};
-  mutable ldpc_packed_bits m_extensionBuf{ldpc_parameters::MAX_ENC_CB_BUFFER_SIZE};
-  mutable ldpc_packed_bits m_twin_aligned_data{
-      (ldpc_parameters::MAX_CB_BUFFER_SIZE + ldpc_parameters::BASE_CORE_PARITY_BITS) * 2};
+  /// Number of systematic (information) base-graph columns.
+  uint32_t Kbase() const
+  {
+    return (m_bg == 1u) ? (ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M)
+                        : (ocudu::ldpc::BG2_N_FULL - ocudu::ldpc::BG2_M);
+  }
+
+    static constexpr unsigned input_buffer_bits =
+      (ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M + ocudu::ldpc::bg_hr_parity_nodes) *
+      ocudu::ldpc::MAX_LIFTING_SIZE;
+    static constexpr unsigned twin_aligned_bits =
+      ((ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M + ocudu::ldpc::bg_hr_parity_nodes) *
+         ocudu::ldpc::MAX_LIFTING_SIZE +
+       ocudu::ldpc::bg_hr_parity_nodes) *
+      2;
+
+  std::vector<ZDataType>   m_tmp{ocudu::ldpc::bg_hr_parity_nodes};
+  std::vector<ZDataType>   m_parity_inner{ocudu::ldpc::bg_hr_parity_nodes};
+    static_ldpc_packed_bits<input_buffer_bits> m_input_dv;
+  ldpc_encoder_buffer_packed m_out_buffer;
+    static_ldpc_packed_bits<ocudu::ldpc::MAX_CODEBLOCK_SIZE> m_coreOutput;
+    mutable static_ldpc_packed_bits<ocudu::ldpc::MAX_CODEBLOCK_SIZE> m_extensionBuf;
+    mutable static_ldpc_packed_bits<twin_aligned_bits>               m_twin_aligned_data;
   std::vector<ZDataType> m_unalignedDataAndCoreBits;
-  uint32_t m_per_col_byte_offset[ldpc_parameters::BASE_CORE_INFO_BITS[0] + ldpc_parameters::BASE_CORE_PARITY_BITS] = {
+  uint32_t m_per_col_byte_offset[(ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M) + ocudu::ldpc::bg_hr_parity_nodes] = {
       0};
 
   // ---- helpers ----
   Derived&       derived() { return static_cast<Derived&>(*this); }
   const Derived& derived() const { return static_cast<const Derived&>(*this); }
 
+public:
+  const ldpc_encoder_buffer& encode(const bit_buffer& input, const ldpc_encoder::configuration& cfg) override
+  {
+    const unsigned num_bits  = static_cast<unsigned>(input.size());
+    const unsigned num_bytes = (num_bits + 7U) / 8U;
+    ocuduvec::reverse_bits_per_byte(m_input_dv.getDataPtr(), input.get_buffer().data(), num_bytes);
+    m_input_dv.setNumOfBits(num_bits);
+
+    derived().encodeCodeBlockCore(cfg, m_input_dv);
+
+    static constexpr unsigned base_total_cols[2] = {66, 50};
+    const unsigned            bg_idx             = (cfg.base_graph == ldpc_base_graph_type::BG1) ? 0 : 1;
+    const unsigned            cb_len = base_total_cols[bg_idx] * static_cast<unsigned>(cfg.lifting_size);
+    m_out_buffer.set(&derived(), cb_len);
+
+    return m_out_buffer;
+  }
+
   // ---- shared implementations ----
 
   void initBuffers()
   {
     for (auto& entry : m_tmp)
-      entry.setZSize(m_encParams.m_Zc_liftSize);
+      entry.setZSize(m_Zc);
     for (auto& entry : m_parity_inner)
-      entry.setZSize(m_encParams.m_Zc_liftSize);
+      entry.setZSize(m_Zc);
   }
 
-  void init(const ldpc_encoder_parameters& encParams)
+  /// Initialise encoder state from an OCUDU encoder configuration.
+  /// Called internally at the start of encodeCodeBlockCore().
+  void init(const ocudu::ldpc_encoder::configuration& cfg)
   {
-    m_encParams = encParams;
+    m_bg  = (cfg.base_graph == ocudu::ldpc_base_graph_type::BG1) ? 1u : 2u;
+    m_Zc  = static_cast<uint16_t>(cfg.lifting_size);
+    m_iLS = ocudu::ldpc::get_lifting_index(cfg.lifting_size);
+
     initBuffers();
-    m_liftSizeAlignment = derived().classifyAlignment(m_encParams.m_Zc_liftSize);
-    uint32_t bytesPerZc = m_encParams.m_Zc_liftSize / 8;
-    for (uint32_t col = 0; col < ldpc_parameters::BASE_CORE_INFO_BITS[0] + ldpc_parameters::BASE_CORE_PARITY_BITS;
+    m_liftSizeAlignment = derived().classifyAlignment(m_Zc);
+    uint32_t bytesPerZc = m_Zc / 8;
+    for (uint32_t col = 0;
+         col < (ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M) + ocudu::ldpc::bg_hr_parity_nodes;
          col++)
       m_per_col_byte_offset[col] = col * bytesPerZc;
 
     m_encodeOptionInnerInverse =
-        (m_encParams.m_numBaseGraph == 1)
-            ? ((m_encParams.m_iLS == 6) ? Derived::INV_BG1_ILS_EQ_6 : Derived::INV_BG1_ILS_NEQ_6)
-            : (((m_encParams.m_iLS == 3) | (m_encParams.m_iLS == 7)) ? Derived::INV_BG2_ILS_EQ_3_7
-                                                                     : Derived::INV_BG2_ILS_NEQ_3_7);
-    const auto bg = (m_encParams.m_numBaseGraph == 1) ? ocudu::ldpc_base_graph_type::BG1
-                                                      : ocudu::ldpc_base_graph_type::BG2;
-    const auto ls = static_cast<ocudu::ldpc::lifting_size_t>(m_encParams.m_Zc_liftSize);
-    const uint8_t pos  = ocudu::ldpc::get_lifting_size_position(ls);
-    const unsigned skip = (bg == ocudu::ldpc_base_graph_type::BG2) ? ocudu::ldpc::NOF_LIFTING_SIZES : 0;
+        (m_bg == 1)
+            ? ((m_iLS == 6) ? Derived::INV_BG1_ILS_EQ_6 : Derived::INV_BG1_ILS_NEQ_6)
+            : (((m_iLS == 3) | (m_iLS == 7)) ? Derived::INV_BG2_ILS_EQ_3_7 : Derived::INV_BG2_ILS_NEQ_3_7);
+    const uint8_t pos  = ocudu::ldpc::get_lifting_size_position(cfg.lifting_size);
+    const unsigned skip = (m_bg == 2) ? ocudu::ldpc::NOF_LIFTING_SIZES : 0;
     m_current_graph     = &ocudu::ldpc::graph_array[skip + pos];
-    m_zMask             = ZMaskType::fromZSize(m_encParams.m_Zc_liftSize);
+    m_zMask             = ZMaskType::fromZSize(m_Zc);
   }
 
   static std::vector<ZDataType> splitDataIntoLiftSizeParts(const ldpc_packed_bits& inputData, uint16_t liftSizeBits)
@@ -128,12 +169,12 @@ protected:
   // Unaligned core parity bits — identical scalar path in both encoders
   void getCoreParityBitsUnaligned(ldpc_packed_bits& inputVec, const std::vector<ZDataType>* inputVecSplit)
   {
-    for (uint32_t cn = 0; cn < ldpc_parameters::BASE_CORE_PARITY_BITS; cn++) {
+    for (uint32_t cn = 0; cn < ocudu::ldpc::bg_hr_parity_nodes; cn++) {
       const auto& row = m_current_graph->get_adjacency_row(cn);
 
       uint64_t data = 0;
       for (uint16_t col : row) {
-        if ((col >= m_encParams.Kbase()) || (col == ocudu::ldpc::NO_EDGE)) {
+        if ((col >= Kbase()) || (col == ocudu::ldpc::NO_EDGE)) {
           break;
         }
 
@@ -154,11 +195,13 @@ protected:
   // Encode core for unaligned lift sizes — shared between both encoders
   void encodeCoreUnaligned(ldpc_packed_bits& inputData, ldpc_packed_bits& output)
   {
-    auto inputDataSplitted = splitDataIntoLiftSizeParts(inputData, m_encParams.m_Zc_liftSize);
+    auto inputDataSplitted = splitDataIntoLiftSizeParts(inputData, m_Zc);
     getCoreParityBitsUnaligned(inputData, &inputDataSplitted);
 
-    const auto puncturedBits = ldpc_parameters::PUNCTURED_BASE_BITS * m_encParams.m_Zc_liftSize;
-    output.reset();
+    const auto puncturedBits = ocudu::ldpc::bg_punctured_nodes * m_Zc;
+    const auto systematicBits = inputData.getNumOfBits() - puncturedBits;
+    const auto parityBits     = static_cast<uint32_t>(m_parity_inner.size()) * m_Zc;
+    output.reset(systematicBits + parityBits);
     output.attachBits(inputData.getDataPtr(), inputData.getNumOfBits() - puncturedBits, puncturedBits);
     for (const auto& segment : m_parity_inner) {
       const uint8_t* bytes = reinterpret_cast<const uint8_t*>(segment.m_data);
@@ -179,7 +222,7 @@ protected:
                                       uint32_t          bitInFirst,
                                       uint32_t          totalBits) const
   {
-    const auto Zc        = m_encParams.m_Zc_liftSize;
+    const auto Zc        = m_Zc;
     const auto nodeCount = (totalBits + bitInFirst + Zc - 1) / Zc;
 
     auto remaining = totalBits;
@@ -187,14 +230,14 @@ protected:
 
     for (auto i = 0u; i < nodeCount; ++i, bitOff = 0) {
       const auto nodeIdx = startNodeIdx + i;
-      const auto m       = ldpc_parameters::BASE_CORE_PARITY_BITS + nodeIdx;
+      const auto m       = ocudu::ldpc::bg_hr_parity_nodes + nodeIdx;
       const auto& row    = m_current_graph->get_adjacency_row(m);
 
       ZDataType scratch;
       scratch.setZSize(Zc);
       uint64_t data = 0;
       for (uint16_t col : row) {
-        if ((col >= m_encParams.Kbase()) || (col == ocudu::ldpc::NO_EDGE)) {
+        if ((col >= Kbase()) || (col == ocudu::ldpc::NO_EDGE)) {
           break;
         }
 
@@ -206,8 +249,8 @@ protected:
         scratch.circshift_accu_leq64(rotate, m_unalignedDataAndCoreBits[col], data, m_zMask);
       }
 
-      for (uint32_t k = 0; k < ldpc_parameters::BASE_CORE_PARITY_BITS; ++k) {
-        const uint16_t col    = static_cast<uint16_t>(m_encParams.Kbase() + k);
+      for (uint32_t k = 0; k < ocudu::ldpc::bg_hr_parity_nodes; ++k) {
+        const uint16_t col    = static_cast<uint16_t>(Kbase() + k);
         const uint16_t rotate = m_current_graph->get_lifted_node(m, col);
         if (rotate == ocudu::ldpc::NO_EDGE) {
           continue;
@@ -240,7 +283,7 @@ protected:
       numBits -= coreBits;
     }
 
-    const uint32_t Zc        = m_encParams.m_Zc_liftSize;
+    const uint32_t Zc        = m_Zc;
     const uint32_t extOffset = offset - coreEnd;
     computeExtensionNodesUnaligned(dest, extOffset / Zc, extOffset % Zc, numBits);
   }
@@ -248,8 +291,8 @@ protected:
 public:
   uint32_t getCoreRegionBits() const override
   {
-    return (m_encParams.Kbase() + ldpc_parameters::BASE_CORE_PARITY_BITS - ldpc_parameters::PUNCTURED_BASE_BITS) *
-           m_encParams.m_Zc_liftSize;
+    return (Kbase() + ocudu::ldpc::bg_hr_parity_nodes - ocudu::ldpc::bg_punctured_nodes) *
+           m_Zc;
   }
 };
-} // namespace ldpcrt
+} // namespace ocudu::ldpc::packed

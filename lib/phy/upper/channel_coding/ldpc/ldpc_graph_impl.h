@@ -33,6 +33,10 @@ constexpr unsigned BG2_N_SHORT = 50;
 constexpr unsigned MAX_BG_N_FULL = std::max(BG1_N_FULL, BG2_N_FULL);
 /// Maximum number of parity check nodes in a base graph.
 constexpr unsigned MAX_BG_M = std::max(BG1_M, BG2_M);
+/// Number of parity-check nodes in the high-rate region of both base graphs (TS38.212 §5.3.2).
+constexpr unsigned bg_hr_parity_nodes = 4;
+/// Number of punctured variable nodes at the start of both base graphs (TS38.212 §5.4.2.1).
+constexpr unsigned bg_punctured_nodes = 2;
 /// Maximum lifting size.
 constexpr unsigned MAX_LIFTING_SIZE = 384;
 

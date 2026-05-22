@@ -9,7 +9,7 @@
 #include "ldpc_encoder_packed_base.h"
 #include "ldpc_z_data_packed_generic.h"
 
-namespace ldpcrt {
+namespace ocudu::ldpc::packed {
 // Inner inverse encoding options, mirrored from the AVX2 encoder
 enum GenericEncodeOptionInnerInverse {
   GENERIC_BG1_ILS_NEQ_6   = 0,
@@ -36,7 +36,8 @@ struct ldpc_encoder_traits<ldpc_encoder_packed_generic> {
 template <GenericEncodeOptionInnerInverse option, GenericLiftSizeAlignment alignment>
 void encodeInnerInvCase(const std::vector<GenericZData>& input_vec,
                         std::vector<GenericZData>&       output,
-                        const ldpc_encoder_parameters&   param,
+                        uint16_t                         Zc,
+                        uint32_t                         kbase_val,
                         ldpc_packed_bits&                input_stream,
                         const GenericZMask&              zMask);
 
@@ -57,7 +58,7 @@ public:
 
   ldpc_encoder_packed_generic() = default;
 
-  void encodeCodeBlockCore(const ldpc_encoder_parameters& encParams, ldpc_packed_bits& codeBlock) override;
+  void encodeCodeBlockCore(const ocudu::ldpc_encoder::configuration& cfg, ldpc_packed_bits& codeBlock) override;
 
   void writeCodeblock(ldpc_packed_bits& dest, uint32_t offset, uint32_t numBits) const override;
 
@@ -77,19 +78,19 @@ private:
       switch (this->m_encodeOptionInnerInverse) {
         case GENERIC_BG1_ILS_EQ_6:
           encodeInnerInvCase<GENERIC_BG1_ILS_EQ_6, GENERIC_UNALIGNED>(
-              tmp, parity_inner, this->m_encParams, inputVec, this->m_zMask);
+              tmp, parity_inner, this->m_Zc, this->Kbase(), inputVec, this->m_zMask);
           break;
         case GENERIC_BG1_ILS_NEQ_6:
           encodeInnerInvCase<GENERIC_BG1_ILS_NEQ_6, GENERIC_UNALIGNED>(
-              tmp, parity_inner, this->m_encParams, inputVec, this->m_zMask);
+              tmp, parity_inner, this->m_Zc, this->Kbase(), inputVec, this->m_zMask);
           break;
         case GENERIC_BG2_ILS_EQ_3_7:
           encodeInnerInvCase<GENERIC_BG2_ILS_EQ_3_7, GENERIC_UNALIGNED>(
-              tmp, parity_inner, this->m_encParams, inputVec, this->m_zMask);
+              tmp, parity_inner, this->m_Zc, this->Kbase(), inputVec, this->m_zMask);
           break;
         case GENERIC_BG2_ILS_NEQ_3_7:
           encodeInnerInvCase<GENERIC_BG2_ILS_NEQ_3_7, GENERIC_UNALIGNED>(
-              tmp, parity_inner, this->m_encParams, inputVec, this->m_zMask);
+              tmp, parity_inner, this->m_Zc, this->Kbase(), inputVec, this->m_zMask);
           break;
       }
     }
@@ -104,7 +105,7 @@ private:
                              std::vector<GenericZData>&       output,
                              ldpc_packed_bits&                input_stream)
   {
-    encodeInnerInvCase<option, alignment>(input_vec, output, this->m_encParams, input_stream, this->m_zMask);
+    encodeInnerInvCase<option, alignment>(input_vec, output, this->m_Zc, this->Kbase(), input_stream, this->m_zMask);
   }
 
   template <GenericLiftSizeAlignment alignment>
@@ -114,4 +115,4 @@ private:
   void
   computeExtensionNodes(ldpc_packed_bits& dest, uint32_t startNodeIdx, uint32_t bitInFirst, uint32_t totalBits) const;
 };
-} // namespace ldpcrt
+} // namespace ocudu::ldpc::packed

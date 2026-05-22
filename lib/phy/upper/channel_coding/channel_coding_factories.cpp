@@ -11,6 +11,8 @@
 #include "ldpc/ldpc_rate_matcher_impl.h"
 #include "ldpc/ldpc_segmenter_rx_impl.h"
 #include "ldpc/ldpc_segmenter_tx_impl.h"
+#include "ldpc/tx_packed/ldpc_encoder_packed_generic.h"
+#include "ldpc/tx_packed/ldpc_rate_matcher_packed_generic.h"
 #include "polar/polar_allocator_impl.h"
 #include "polar/polar_code_impl.h"
 #include "polar/polar_deallocator_impl.h"
@@ -20,10 +22,7 @@
 #include "polar/polar_rate_dematcher_impl.h"
 #include "polar/polar_rate_matcher_impl.h"
 #include "short/short_block_detector_impl.h"
-#include "ocudu/phy/upper/channel_coding/ldpc/tx_packed/ldpc_encoder_packed_adapter.h"
-#include "ocudu/phy/upper/channel_coding/ldpc/tx_packed/ldpc_rate_matcher_packed_adapter.h"
 #include "ocudu/support/cpu_features.h"
-// Note: packed_avx2 adapter classes are only available on x86_64 (guarded below).
 
 #ifdef __x86_64__
 #include "crc_calculator_clmul_impl.h"
@@ -32,6 +31,8 @@
 #include "ldpc/ldpc_encoder_avx2.h"
 #include "ldpc/ldpc_rate_dematcher_avx2_impl.h"
 #include "ldpc/ldpc_rate_dematcher_avx512_impl.h"
+#include "ldpc/tx_packed/ldpc_encoder_packed_avx2.h"
+#include "ldpc/tx_packed/ldpc_rate_matcher_packed_avx2.h"
 #endif // __x86_64__
 
 #ifdef __ARM_NEON
@@ -203,7 +204,7 @@ public:
 class ldpc_encoder_factory_packed_generic : public ldpc_encoder_factory
 {
 public:
-  std::unique_ptr<ldpc_encoder> create() override { return std::make_unique<ldpc_encoder_packed_generic_adapter>(); }
+  std::unique_ptr<ldpc_encoder> create() override { return std::make_unique<ldpc::packed::ldpc_encoder_packed_generic>(); }
 };
 
 #ifdef __x86_64__
@@ -211,7 +212,7 @@ public:
 class ldpc_encoder_factory_packed_avx2 : public ldpc_encoder_factory
 {
 public:
-  std::unique_ptr<ldpc_encoder> create() override { return std::make_unique<ldpc_encoder_packed_avx2_adapter>(); }
+  std::unique_ptr<ldpc_encoder> create() override { return std::make_unique<ldpc::packed::ldpc_encoder_packed_avx2>(); }
 };
 #endif // __x86_64__
 
@@ -221,7 +222,7 @@ class ldpc_rate_matcher_factory_packed_generic : public ldpc_rate_matcher_factor
 public:
   std::unique_ptr<ldpc_rate_matcher> create() override
   {
-    return std::make_unique<ldpc_rate_matcher_packed_generic_adapter>();
+    return std::make_unique<ldpc::packed::ldpc_rate_matcher_packed_generic>();
   }
 };
 
@@ -232,7 +233,7 @@ class ldpc_rate_matcher_factory_packed_avx2 : public ldpc_rate_matcher_factory
 public:
   std::unique_ptr<ldpc_rate_matcher> create() override
   {
-    return std::make_unique<ldpc_rate_matcher_packed_avx2_adapter>();
+    return std::make_unique<ldpc::packed::ldpc_rate_matcher_packed_avx2>();
   }
 };
 #endif // __x86_64__

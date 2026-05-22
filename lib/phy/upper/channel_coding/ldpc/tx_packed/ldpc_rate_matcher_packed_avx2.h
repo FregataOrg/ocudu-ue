@@ -9,7 +9,7 @@
 #include "ldpc_rate_matcher_packed_base.h"
 #include <immintrin.h>
 
-namespace ldpcrt {
+namespace ocudu::ldpc::packed {
 // Alias type for safe type-punned stores — compiles to direct mov at all -O levels
 using uint32_alias __attribute__((may_alias)) = uint32_t;
 
@@ -21,10 +21,11 @@ public:
 
   // On-demand variant: the encoder provides core-encoded output internally and computes
   // extension parity nodes lazily during bit selection (only when needed for the current RV/bit set).
-  void doRateMatching(const ldpc_rate_matcher_parameters& rmParams,
-                      const ldpc_encoder_packed&          encoder,
-                      ldpc_packed_bits&                   temp,
-                      ldpc_packed_bits&                   output) override;
+  void doRateMatching(const ocudu::codeblock_metadata& cfg,
+                      unsigned                         output_bits,
+                      const ldpc_encoder_packed&       encoder,
+                      ldpc_packed_bits&                temp,
+                      ldpc_packed_bits&                output) override;
 
 private:
   friend class ldpc_rate_matcher_packed_base<ldpc_rate_matcher_packed_avx2>;
@@ -63,8 +64,8 @@ private:
   template <unsigned Qm>
   static inline void interleave_bytes_Qm(const ldpc_packed_bits&    input,
                                          uint32_t                   byteOffsetAll,
-                                         array_view<const uint8_t>  bitOffset,
-                                         array_view<const uint32_t> byteOffset,
+                                         ocudu::span<const uint8_t>  bitOffset,
+                                         ocudu::span<const uint32_t> byteOffset,
                                          uint8_t*                   output);
 
   static inline const __m256i m_bit_select = _mm256_setr_epi32(0x01010101,
@@ -112,4 +113,4 @@ private:
   static inline const __m256i m_perm_lane  = _mm256_setr_epi32(0, 4, 2, 6, 1, 5, 3, 7);
   static inline const __m256i m_mask       = _mm256_set1_epi32(0x01010101);
 };
-} // namespace ldpcrt
+} // namespace ocudu::ldpc::packed

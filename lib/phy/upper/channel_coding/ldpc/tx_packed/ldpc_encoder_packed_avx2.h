@@ -10,7 +10,8 @@
 #include "ldpc_z_data_packed_avx2.h"
 #include <immintrin.h>
 
-namespace ldpcrt {
+namespace ocudu::ldpc::packed {
+using namespace ldpc_z_data;
 // define encoding options for inner inverse encoding
 // based on base graph and lifting size index, this step is slightly different for a few parameter sets
 enum EncodeOptionInnerInverse { BG1_ILS_NEQ_6 = 0, BG1_ILS_EQ_6 = 1, BG2_ILS_NEQ_3_7 = 2, BG2_ILS_EQ_3_7 = 3 };
@@ -37,9 +38,10 @@ struct ldpc_encoder_traits<ldpc_encoder_packed_avx2> {
 template <EncodeOptionInnerInverse option, LiftSizeAlignment alignment>
 void encodeInnerInvCase(const std::vector<LdpcZData>&  input_vec,
                         std::vector<LdpcZData>&        output,
-                        const ldpc_encoder_parameters& param,
-                        ldpc_packed_bits&              input_stream,
-                        const ZMask&                   zMask);
+                        uint16_t                                     Zc,
+                        uint32_t                                     kbase_val,
+                        ldpc_packed_bits&                            input_stream,
+                        const ZMask&                    zMask);
 
 class ldpc_encoder_packed_avx2 : public ldpc_encoder_packed_base<ldpc_encoder_packed_avx2>
 {
@@ -58,7 +60,7 @@ public:
 
   ldpc_encoder_packed_avx2() = default;
 
-  void encodeCodeBlockCore(const ldpc_encoder_parameters& encParams, ldpc_packed_bits& codeBlock) override;
+  void encodeCodeBlockCore(const ocudu::ldpc_encoder::configuration& cfg, ldpc_packed_bits& codeBlock) override;
 
   void writeCodeblock(ldpc_packed_bits& dest, uint32_t offset, uint32_t numBits) const override;
 
@@ -79,16 +81,16 @@ private:
     if constexpr (isUnaligned) {
       switch (this->m_encodeOptionInnerInverse) {
         case BG1_ILS_EQ_6:
-          encodeInnerInvCase<BG1_ILS_EQ_6, UNALIGNED>(tmp, parity_inner, this->m_encParams, inputVec, this->m_zMask);
+          encodeInnerInvCase<BG1_ILS_EQ_6, UNALIGNED>(tmp, parity_inner, this->m_Zc, this->Kbase(), inputVec, this->m_zMask);
           break;
         case BG1_ILS_NEQ_6:
-          encodeInnerInvCase<BG1_ILS_NEQ_6, UNALIGNED>(tmp, parity_inner, this->m_encParams, inputVec, this->m_zMask);
+          encodeInnerInvCase<BG1_ILS_NEQ_6, UNALIGNED>(tmp, parity_inner, this->m_Zc, this->Kbase(), inputVec, this->m_zMask);
           break;
         case BG2_ILS_EQ_3_7:
-          encodeInnerInvCase<BG2_ILS_EQ_3_7, UNALIGNED>(tmp, parity_inner, this->m_encParams, inputVec, this->m_zMask);
+          encodeInnerInvCase<BG2_ILS_EQ_3_7, UNALIGNED>(tmp, parity_inner, this->m_Zc, this->Kbase(), inputVec, this->m_zMask);
           break;
         case BG2_ILS_NEQ_3_7:
-          encodeInnerInvCase<BG2_ILS_NEQ_3_7, UNALIGNED>(tmp, parity_inner, this->m_encParams, inputVec, this->m_zMask);
+          encodeInnerInvCase<BG2_ILS_NEQ_3_7, UNALIGNED>(tmp, parity_inner, this->m_Zc, this->Kbase(), inputVec, this->m_zMask);
           break;
       }
     }
@@ -103,7 +105,7 @@ private:
                              std::vector<LdpcZData>&       output,
                              ldpc_packed_bits&             input_stream)
   {
-    encodeInnerInvCase<option, alignment>(input_vec, output, this->m_encParams, input_stream, this->m_zMask);
+    encodeInnerInvCase<option, alignment>(input_vec, output, this->m_Zc, this->Kbase(), input_stream, this->m_zMask);
   }
 
   template <LiftSizeAlignment alignment>
@@ -113,4 +115,4 @@ private:
   void
   computeExtensionNodes(ldpc_packed_bits& dest, uint32_t startNodeIdx, uint32_t bitInFirst, uint32_t totalBits) const;
 };
-} // namespace ldpcrt
+} // namespace ocudu::ldpc::packed

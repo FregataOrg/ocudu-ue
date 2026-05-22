@@ -9,16 +9,17 @@
 #include "ldpc_rate_matcher_packed_base.h"
 #include <array>
 
-namespace ldpcrt {
+namespace ocudu::ldpc::packed {
 class ldpc_rate_matcher_packed_generic : public ldpc_rate_matcher_packed_base<ldpc_rate_matcher_packed_generic>
 {
 public:
   ldpc_rate_matcher_packed_generic() = default;
 
-  void doRateMatching(const ldpc_rate_matcher_parameters& rmParams,
-                      const ldpc_encoder_packed&          encoder,
-                      ldpc_packed_bits&                   temp,
-                      ldpc_packed_bits&                   output) override;
+  void doRateMatching(const ocudu::codeblock_metadata& cfg,
+                      unsigned                         output_bits,
+                      const ldpc_encoder_packed&       encoder,
+                      ldpc_packed_bits&                temp,
+                      ldpc_packed_bits&                output) override;
 
 private:
   friend class ldpc_rate_matcher_packed_base<ldpc_rate_matcher_packed_generic>;
@@ -56,9 +57,9 @@ private:
   template <unsigned Qm>
   static inline void interleave_bytes_Qm(const ldpc_packed_bits&    input,
                                          uint32_t                   byteOffsetAll,
-                                         array_view<const uint8_t>  bitOffset,
-                                         array_view<const uint32_t> byteOffset,
+                                         ocudu::span<const uint8_t>  bitOffset,
+                                         ocudu::span<const uint32_t> byteOffset,
                                          uint8_t*                   output);
 };
 
-} // namespace ldpcrt
+} // namespace ocudu::ldpc::packed

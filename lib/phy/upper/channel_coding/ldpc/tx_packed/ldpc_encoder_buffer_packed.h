@@ -3,26 +3,27 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 /// \file
-/// \brief Packed LDPC encoder buffer — wraps a ldpcrt packed encoder for zero-copy rate matching.
+/// \brief Packed LDPC encoder buffer — wraps an \c ocudu::ldpc::packed encoder for zero-copy rate matching.
 #pragma once
 
 #include "ldpc_packed_bits.h"
-#include "ldpc_parameters.h"
+#include "ocudu/adt/bit_buffer.h"
+#include "ocudu/ocuduvec/bit.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/ldpc_encoder_buffer.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/tx_packed/ldpc_encoder_packed.h"
 #include <cstdint>
 
 namespace ocudu {
 
-/// \brief LDPC encoder buffer wrapping a ldpcrt packed encoder.
+/// \brief LDPC encoder buffer wrapping an \c ocudu::ldpc::packed encoder.
 ///
 /// The paired packed rate matcher accesses the encoder directly via \c get_encoder(),
 /// bypassing the per-bit extraction of the generic \c write_codeblock() fallback.
 class ldpc_encoder_buffer_packed : public ldpc_encoder_buffer
 {
 public:
-  /// Associates the buffer with an ldpcrt packed encoder and codeblock length.
-  void set(const ldpcrt::ldpc_encoder_packed* encoder, unsigned cb_length_bits)
+  /// Associates the buffer with an \c ocudu::ldpc::packed encoder and codeblock length.
+  void set(const ocudu::ldpc::packed::ldpc_encoder_packed* encoder, unsigned cb_length_bits)
   {
     encoder_       = encoder;
     codeblock_len_ = cb_length_bits;
@@ -36,23 +37,24 @@ public:
   {
     temp_dv_.reset(data.size());
     encoder_->writeCodeblock(temp_dv_, offset, data.size());
-    const uint8_t* ptr = temp_dv_.getDataPtr();
-    for (unsigned i = 0, e = data.size(); i != e; ++i) {
-      data[i] = (ptr[i >> 3] >> (i & 7u)) & 1u;
-    }
+    uint8_t* ptr       = temp_dv_.getDataPtr();
+    unsigned num_bytes = (data.size() + 7U) / 8U;
+    ocuduvec::reverse_bits_per_byte({ptr, num_bytes});
+    bit_buffer packed = bit_buffer::from_bytes({ptr, num_bytes}).first(data.size());
+    ocuduvec::bit_unpack(data, packed);
   }
 
   /// Direct encoder access (fast path for paired packed rate matcher).
-  const ldpcrt::ldpc_encoder_packed* get_encoder() const { return encoder_; }
+  const ocudu::ldpc::packed::ldpc_encoder_packed* get_encoder() const { return encoder_; }
 
   /// Sentinel tag so the packed rate matcher can verify the buffer type.
   static constexpr uint32_t PACKED_TAG = 0x504b4c44; // "PKLD"
   uint32_t                  tag() const { return PACKED_TAG; }
 
 private:
-  const ldpcrt::ldpc_encoder_packed* encoder_       = nullptr;
+  const ocudu::ldpc::packed::ldpc_encoder_packed* encoder_ = nullptr;
   unsigned                           codeblock_len_ = 0;
-  mutable ldpcrt::ldpc_packed_bits   temp_dv_{ldpcrt::ldpc_parameters::MAX_ENC_CB_BUFFER_SIZE};
+  mutable ocudu::ldpc::packed::static_ldpc_packed_bits<ocudu::ldpc::MAX_CODEBLOCK_SIZE> temp_dv_;
 };
 
 } // namespace ocudu

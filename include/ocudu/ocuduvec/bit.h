@@ -89,5 +89,44 @@ void copy_offset(bit_buffer&       output,
                  unsigned          in_offset,
                  unsigned          nof_bits);
 
+/// \brief Copy \c num_bits between byte buffers using LSB-first indices (overwrite semantics).
+void copy_offset_lsb(span<uint8_t>       dst,
+                     unsigned            dst_start_bit,
+                     span<const uint8_t> src,
+                     unsigned            src_start_bit,
+                     unsigned            num_bits);
+
+/// \brief Copy \c num_bits between byte buffers using LSB-first indices (OR-merge semantics).
+///
+/// Destination bits in range are merged with source bits via OR, matching packed LDPC append behavior.
+void copy_offset_lsb_or(span<uint8_t>       dst,
+                        unsigned            dst_start_bit,
+                        span<const uint8_t> src,
+                        unsigned            src_start_bit,
+                        unsigned            num_bits);
+
+/// \brief Extract \c count bits from \c bytes at LSB-first bit index \c start (bit 0 = LSB of byte 0).
+template <typename Integer = uint8_t>
+Integer extract_lsb(span<const uint8_t> bytes, unsigned start, unsigned count);
+
+/// \brief Insert \c count LSBs of \c value at LSB-first bit index \c start.
+template <typename Integer>
+void insert_lsb(span<uint8_t> bytes, Integer value, unsigned start, unsigned count);
+
+/// \brief Fast-path LSB copy when source and destination are byte-aligned.
+///
+/// Preconditions: \c dst_start_bit, \c src_start_bit and \c num_bits are multiples of 8.
+void copy_offset_lsb_byte_aligned(span<uint8_t>       dst,
+                                  unsigned            dst_start_bit,
+                                  span<const uint8_t> src,
+                                  unsigned            src_start_bit,
+                                  unsigned            num_bits);
+
+/// Reverses bits within each byte in place (MSB-first <-> LSB-first byte layout).
+void reverse_bits_per_byte(span<uint8_t> bytes);
+
+/// Reverses bits within each byte from \c src into \c dst (may be the same buffer).
+void reverse_bits_per_byte(uint8_t* __restrict dst, const uint8_t* __restrict src, unsigned nbytes);
+
 } // namespace ocuduvec
 } // namespace ocudu

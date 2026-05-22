@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <cstring>
 
-namespace ldpcrt {
+namespace ocudu::ldpc::packed {
 
 constexpr std::size_t GENERIC_Z_BLOCK_U64 = 6; // 6 * 64 = 384 bits max
 
@@ -178,4 +178,4 @@ inline void circshift_aligned_twin(uint16_t            numBitPositions,
 
 } // namespace GenericCircShift
 
-} // namespace ldpcrt
+} // namespace ocudu::ldpc::packed

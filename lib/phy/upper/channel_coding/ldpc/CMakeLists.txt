@@ -15,9 +15,7 @@ set(ldpc_sources
         ldpc_segmenter_tx_impl.cpp
         ldpc_segmenter_rx_impl.cpp
         tx_packed/ldpc_encoder_packed_generic.cpp
-        tx_packed/ldpc_encoder_packed_generic_adapter.cpp
         tx_packed/ldpc_rate_matcher_packed_generic.cpp
-        tx_packed/ldpc_rate_matcher_packed_generic_adapter.cpp
         )
 
 if (${CMAKE_SYSTEM_PROCESSOR} MATCHES "x86_64")
@@ -28,18 +26,15 @@ if (${CMAKE_SYSTEM_PROCESSOR} MATCHES "x86_64")
             ldpc_rate_dematcher_avx2_impl.cpp
             ldpc_rate_dematcher_avx512_impl.cpp
             tx_packed/ldpc_encoder_packed_avx2.cpp
-            tx_packed/ldpc_encoder_packed_avx2_adapter.cpp
             tx_packed/ldpc_rate_matcher_packed_avx2.cpp
-            tx_packed/ldpc_rate_matcher_packed_avx2_adapter.cpp)
+            )
     set_source_files_properties(ldpc_rate_dematcher_avx2_impl.cpp PROPERTIES COMPILE_OPTIONS "-mavx2;")
-    set_source_files_properties(ldpc_rate_dematcher_avx512_impl.cpp PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512bw;-mavx512vbmi;")
     set_source_files_properties(ldpc_encoder_avx2.cpp PROPERTIES COMPILE_OPTIONS "-mavx2;")
     set_source_files_properties(ldpc_decoder_avx2.cpp PROPERTIES COMPILE_OPTIONS "-mavx2;")
-    set_source_files_properties(ldpc_decoder_avx512.cpp PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512bw;")
     set_source_files_properties(tx_packed/ldpc_encoder_packed_avx2.cpp PROPERTIES COMPILE_OPTIONS "-mavx2;")
-    set_source_files_properties(tx_packed/ldpc_encoder_packed_avx2_adapter.cpp PROPERTIES COMPILE_OPTIONS "-mavx2;")
     set_source_files_properties(tx_packed/ldpc_rate_matcher_packed_avx2.cpp PROPERTIES COMPILE_OPTIONS "-mavx2;")
-    set_source_files_properties(tx_packed/ldpc_rate_matcher_packed_avx2_adapter.cpp PROPERTIES COMPILE_OPTIONS "-mavx2;")
+    set_source_files_properties(ldpc_rate_dematcher_avx512_impl.cpp PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512bw;-mavx512vbmi;")
+    set_source_files_properties(ldpc_decoder_avx512.cpp PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512bw;")
 endif (${CMAKE_SYSTEM_PROCESSOR} MATCHES "x86_64")
 
 if (${CMAKE_SYSTEM_PROCESSOR} MATCHES "aarch64")
@@ -50,4 +45,4 @@ endif (${CMAKE_SYSTEM_PROCESSOR} MATCHES "aarch64")
 
 add_library(ocudu_ldpc STATIC ${ldpc_sources})
 
-target_link_libraries(ocudu_ldpc log_likelihood_ratio)
+target_link_libraries(ocudu_ldpc log_likelihood_ratio ocuduvec)

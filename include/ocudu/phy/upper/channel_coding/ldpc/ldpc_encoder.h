@@ -37,7 +37,6 @@ public:
   /// \param[in]  input   Message: original information bits, with the filler bits (if any) set to zero.
   /// \param[in]  cfg     Encoder configuration for the current codeblock.
   /// \return A reference to the LDPC encoder buffer.
-  /// \note The length of the output codeblock is deduced from the size of parameter \c output.
   virtual const ldpc_encoder_buffer& encode(const bit_buffer& input, const configuration& cfg) = 0;
 };
 

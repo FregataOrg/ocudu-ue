@@ -9,7 +9,7 @@
 #include <cassert>
 #include <cstring>
 
-namespace ldpcrt {
+namespace ocudu::ldpc::packed {
 
 // SIMD function implementations (kept inline for performance)
 template <unsigned Qm>
@@ -209,8 +209,8 @@ inline __m256i ldpc_rate_matcher_packed_avx2::shuffle_8x32(__m256i vec)
 template <unsigned Qm>
 inline void ldpc_rate_matcher_packed_avx2::interleave_bytes_Qm(const ldpc_packed_bits&    input,
                                                                uint32_t                   byteOffsetAll,
-                                                               array_view<const uint8_t>  bitOffset,
-                                                               array_view<const uint32_t> byteOffset,
+                                                               ocudu::span<const uint8_t>  bitOffset,
+                                                               ocudu::span<const uint32_t> byteOffset,
                                                                uint8_t*                   output)
 {
   if constexpr (Qm == 10) {
@@ -241,13 +241,15 @@ inline void ldpc_rate_matcher_packed_avx2::interleave_bytes_Qm(const ldpc_packed
   }
 }
 
-void ldpc_rate_matcher_packed_avx2::doRateMatching(const ldpc_rate_matcher_parameters& rmParams,
-                                                   const ldpc_encoder_packed&          encoder,
-                                                   ldpc_packed_bits&                   temp,
-                                                   ldpc_packed_bits&                   output)
+void ldpc_rate_matcher_packed_avx2::doRateMatching(const ocudu::codeblock_metadata& cfg,
+                                                   unsigned                         output_bits,
+                                                   const ldpc_encoder_packed&       encoder,
+                                                   ldpc_packed_bits&                temp,
+                                                   ldpc_packed_bits&                output)
 {
-  doBitSelection(rmParams, encoder, temp);
-  doInterleaving(temp, output, rmParams.m_q_m);
+  init(cfg, output_bits);
+  doBitSelection(encoder, temp);
+  doInterleaving(temp, output, m_q_m);
 }
 
-} // namespace ldpcrt
+} // namespace ocudu::ldpc::packed

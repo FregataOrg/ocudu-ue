@@ -149,26 +149,26 @@ inline void ldpc_rate_matcher_packed_avx2::pack_avx2_10(__m256i v0, __m256i v1, 
   memcpy(output + 35, &high_bytes, 5); // syms 28-31
 }
 
-inline __m256i ldpc_rate_matcher_packed_avx2::interleave_segment_0(const ldpc_packed_bits& input,
+inline __m256i ldpc_rate_matcher_packed_avx2::interleave_segment_0(const ocudu::lsb_bit_buffer_view& input,
                                                                     uint32_t                byte_offset_all,
                                                                     const uint8_t           bit_offset,
                                                                     const uint32_t          byte_offset)
 {
   uint32_t input_segment = (bit_offset == 0 && byte_offset == 0)
-                               ? input.get4BytesAligned(byte_offset_all)
-                               : input.get4Bytes(byte_offset_all + byte_offset, bit_offset);
+                               ? extract_batch_size_bits_aligned(input, byte_offset_all)
+                               : extract_batch_size_bits(input, byte_offset_all + byte_offset, bit_offset);
   __m256i  vec           = _mm256_set1_epi32(input_segment);
   vec                    = _mm256_and_si256(vec, m_bit_select);
   return _mm256_min_epu8(vec, m_one);
 }
 
-inline __m256i ldpc_rate_matcher_packed_avx2::interleave_segment_n(const ldpc_packed_bits& input,
+inline __m256i ldpc_rate_matcher_packed_avx2::interleave_segment_n(const ocudu::lsb_bit_buffer_view& input,
                                                                     uint32_t                byte_offset_all,
                                                                     const uint8_t           bit_offset,
                                                                     const uint32_t          byte_offset,
                                                                     int8_t                  seg)
 {
-  uint32_t input_segment = input.get4Bytes(byte_offset_all + byte_offset, bit_offset);
+  uint32_t input_segment = extract_batch_size_bits(input, byte_offset_all + byte_offset, bit_offset);
   __m256i  temp          = _mm256_set1_epi32(input_segment);
   temp                   = _mm256_and_si256(temp, m_bit_select);
   temp                   = _mm256_min_epu8(temp, m_one);
@@ -182,7 +182,7 @@ inline __m256i ldpc_rate_matcher_packed_avx2::shuffle_8x32(__m256i vec)
 }
 
 template <unsigned Qm>
-inline void ldpc_rate_matcher_packed_avx2::interleave_batch_qm(const ldpc_packed_bits&    input,
+inline void ldpc_rate_matcher_packed_avx2::interleave_batch_qm(const ocudu::lsb_bit_buffer_view&    input,
                                                                uint32_t                   byte_offset_all,
                                                                ocudu::span<const uint8_t>  bit_offset,
                                                                ocudu::span<const uint32_t> byte_offset,
@@ -216,27 +216,27 @@ inline void ldpc_rate_matcher_packed_avx2::interleave_batch_qm(const ldpc_packed
   }
 }
 
-template void ldpc_rate_matcher_packed_avx2::interleave_batch_qm<2>(const ldpc_packed_bits&,
+template void ldpc_rate_matcher_packed_avx2::interleave_batch_qm<2>(const ocudu::lsb_bit_buffer_view&,
                                                                      uint32_t,
                                                                      ocudu::span<const uint8_t>,
                                                                      ocudu::span<const uint32_t>,
                                                                      uint8_t*);
-template void ldpc_rate_matcher_packed_avx2::interleave_batch_qm<4>(const ldpc_packed_bits&,
+template void ldpc_rate_matcher_packed_avx2::interleave_batch_qm<4>(const ocudu::lsb_bit_buffer_view&,
                                                                      uint32_t,
                                                                      ocudu::span<const uint8_t>,
                                                                      ocudu::span<const uint32_t>,
                                                                      uint8_t*);
-template void ldpc_rate_matcher_packed_avx2::interleave_batch_qm<6>(const ldpc_packed_bits&,
+template void ldpc_rate_matcher_packed_avx2::interleave_batch_qm<6>(const ocudu::lsb_bit_buffer_view&,
                                                                      uint32_t,
                                                                      ocudu::span<const uint8_t>,
                                                                      ocudu::span<const uint32_t>,
                                                                      uint8_t*);
-template void ldpc_rate_matcher_packed_avx2::interleave_batch_qm<8>(const ldpc_packed_bits&,
+template void ldpc_rate_matcher_packed_avx2::interleave_batch_qm<8>(const ocudu::lsb_bit_buffer_view&,
                                                                      uint32_t,
                                                                      ocudu::span<const uint8_t>,
                                                                      ocudu::span<const uint32_t>,
                                                                      uint8_t*);
-template void ldpc_rate_matcher_packed_avx2::interleave_batch_qm<10>(const ldpc_packed_bits&,
+template void ldpc_rate_matcher_packed_avx2::interleave_batch_qm<10>(const ocudu::lsb_bit_buffer_view&,
                                                                       uint32_t,
                                                                       ocudu::span<const uint8_t>,
                                                                       ocudu::span<const uint32_t>,

@@ -38,7 +38,7 @@ void encodeInnerInvCase(const std::vector<GenericZData>& input_vec,
                         std::vector<GenericZData>&       output,
                         uint16_t                         Zc,
                         uint32_t                         kbase_val,
-                        ldpc_packed_bits&                input_stream,
+                        ocudu::lsb_bit_buffer_view&                input_stream,
                         const GenericZMask&              zMask);
 
 class ldpc_encoder_packed_generic : public ldpc_encoder_packed_base<ldpc_encoder_packed_generic>
@@ -58,12 +58,12 @@ public:
 
   ldpc_encoder_packed_generic() = default;
 
-  void encodeCodeBlockCore(const ocudu::ldpc_encoder::configuration& cfg, ldpc_packed_bits& codeBlock) override;
+  void encodeCodeBlockCore(const ocudu::ldpc_encoder::configuration& cfg, ocudu::lsb_bit_buffer_view& codeBlock) override;
 
-  void write_codeblock(ldpc_packed_bits& dest, uint32_t offset, uint32_t numBits) const override;
+  void write_codeblock(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t numBits) const override;
 
   template <GenericLiftSizeAlignment alignment>
-  void writeCodeblockImpl(ldpc_packed_bits& dest, uint32_t srcBitOffset, uint32_t numBits) const;
+  void writeCodeblockImpl(ocudu::lsb_bit_buffer_view& dest, uint32_t srcBitOffset, uint32_t numBits) const;
 
 private:
   // ---- CRTP hook: classify alignment from lift size ----
@@ -72,7 +72,7 @@ private:
   // ---- CRTP hook: dispatch inner inverse encoding (unaligned vs aligned) ----
   template <bool isUnaligned>
   void
-  dispatchInnerInv(std::vector<GenericZData>& tmp, std::vector<GenericZData>& parity_inner, ldpc_packed_bits& inputVec)
+  dispatchInnerInv(std::vector<GenericZData>& tmp, std::vector<GenericZData>& parity_inner, ocudu::lsb_bit_buffer_view& inputVec)
   {
     if constexpr (isUnaligned) {
       switch (this->m_encodeOptionInnerInverse) {
@@ -98,21 +98,21 @@ private:
 
   // ---- Generic-specific aligned methods ----
   template <GenericLiftSizeAlignment mode>
-  void getCoreParityBitsGeneric(ldpc_packed_bits& inputVec);
+  void getCoreParityBitsGeneric(ocudu::lsb_bit_buffer_view& inputVec);
 
   template <GenericEncodeOptionInnerInverse option, GenericLiftSizeAlignment alignment>
   inline void encodeInnerInv(const std::vector<GenericZData>& input_vec,
                              std::vector<GenericZData>&       output,
-                             ldpc_packed_bits&                input_stream)
+                             ocudu::lsb_bit_buffer_view&                input_stream)
   {
     encodeInnerInvCase<option, alignment>(input_vec, output, this->m_Zc, this->Kbase(), input_stream, this->m_zMask);
   }
 
   template <GenericLiftSizeAlignment alignment>
-  void encodeCore(ldpc_packed_bits& inputData, ldpc_packed_bits& output);
+  void encodeCore(ocudu::lsb_bit_buffer_view& inputData, ocudu::lsb_bit_buffer_view& output);
 
   template <GenericLiftSizeAlignment alignment>
   void
-  computeExtensionNodes(ldpc_packed_bits& dest, uint32_t startNodeIdx, uint32_t bitInFirst, uint32_t totalBits) const;
+  computeExtensionNodes(ocudu::lsb_bit_buffer_view& dest, uint32_t startNodeIdx, uint32_t bitInFirst, uint32_t totalBits) const;
 };
 } // namespace ocudu::ldpc::packed

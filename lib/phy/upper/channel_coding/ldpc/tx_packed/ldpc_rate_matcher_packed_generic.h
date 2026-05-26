@@ -28,13 +28,13 @@ private:
   }
 
   // Interleave segment 0: extract bit 0 from each byte of 32-bit input, per-lane
-  static inline u64x4 interleave_segment_0(const ldpc_packed_bits& input,
+  static inline u64x4 interleave_segment_0(const ocudu::lsb_bit_buffer_view& input,
                                            uint32_t                byte_offset_all,
                                            const uint8_t           bit_offset  = 0,
                                            const uint32_t          byte_offset = 0);
 
   // Interleave segment n: extract bit (lane-index) from each byte, shift left by seg
-  static inline u64x4 interleave_segment_n(const ldpc_packed_bits& input,
+  static inline u64x4 interleave_segment_n(const ocudu::lsb_bit_buffer_view& input,
                                            uint32_t                byte_offset_all,
                                            const uint8_t           bit_offset,
                                            const uint32_t          byte_offset,
@@ -50,7 +50,7 @@ private:
   static inline void pack_generic_10(const u64x4& v0, const u64x4& v1, uint8_t output[40]);
 
   template <unsigned Qm>
-  static void interleave_batch_qm(const ldpc_packed_bits&    input,
+  static void interleave_batch_qm(const ocudu::lsb_bit_buffer_view&    input,
                                   uint32_t                   byte_offset_all,
                                   ocudu::span<const uint8_t>  bit_offset,
                                   ocudu::span<const uint32_t> byte_offset,

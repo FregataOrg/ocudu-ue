@@ -11,7 +11,7 @@ namespace ocudu::ldpc::packed {
 using namespace ldpc_z_data;
 // encoding function for byte-aligned lift sizes (common case)
 template <LiftSizeAlignment mode>
-void ldpc_encoder_packed_avx2::getCoreParityBitsGeneric(ldpc_packed_bits& inputVec)
+void ldpc_encoder_packed_avx2::getCoreParityBitsGeneric(ocudu::lsb_bit_buffer_view& inputVec)
 {
   for (uint32_t cn = 0; cn < ocudu::ldpc::bg_hr_parity_nodes; cn++) {
     const auto& row = m_current_graph->get_adjacency_row(cn);
@@ -67,7 +67,7 @@ template <EncodeOptionInnerInverse option, LiftSizeAlignment alignment>
 void encodeInnerInvCase(const std::vector<LdpcZData>&  input_vec,
                         std::vector<LdpcZData>&        output,
                         uint16_t Zc, uint32_t kbase_val,
-                        ldpc_packed_bits&              input_stream,
+                        ocudu::lsb_bit_buffer_view&              input_stream,
                         const ZMask&                   zMask)
 {
   if constexpr (alignment == UNALIGNED) {
@@ -273,14 +273,14 @@ void encodeInnerInvCase(const std::vector<LdpcZData>&  input_vec,
 }
 
 template <LiftSizeAlignment alignment>
-void ldpc_encoder_packed_avx2::encodeCore(ldpc_packed_bits& inputData, ldpc_packed_bits& output)
+void ldpc_encoder_packed_avx2::encodeCore(ocudu::lsb_bit_buffer_view& inputData, ocudu::lsb_bit_buffer_view& output)
 {
   // Prepare twin-aligned data for systematic bits
   m_twin_aligned_data.set_size(0);
   for (uint32_t col = 0; col < Kbase(); ++col) {
-    m_twin_aligned_data.attachBitsAligned(inputData.get_data_ptr() + m_per_col_byte_offset[col],
+    m_twin_aligned_data.append_bits_aligned(inputData.data() + m_per_col_byte_offset[col],
                                           m_Zc);
-    m_twin_aligned_data.attachBitsAligned(inputData.get_data_ptr() + m_per_col_byte_offset[col],
+    m_twin_aligned_data.append_bits_aligned(inputData.data() + m_per_col_byte_offset[col],
                                           m_Zc);
   }
 
@@ -293,15 +293,15 @@ void ldpc_encoder_packed_avx2::encodeCore(ldpc_packed_bits& inputData, ldpc_pack
   // Build output: systematic bits (after 2*Zc punctured) + core parity
   const auto puncturedBits = ocudu::ldpc::bg_punctured_nodes * m_Zc;
   output.set_size(0);
-  output.attachBitsAligned(inputData.get_data_ptr(), inputData.get_size() - puncturedBits, puncturedBits);
+  output.append_bits_aligned(inputData.data(), inputData.size() - puncturedBits, puncturedBits);
 }
 
 // Explicit template instantiations
-template void ldpc_encoder_packed_avx2::encodeCore<BYTE_ALIGNED_GT_256>(ldpc_packed_bits&, ldpc_packed_bits&);
-template void ldpc_encoder_packed_avx2::encodeCore<BYTE_ALIGNED_LEQ_256>(ldpc_packed_bits&, ldpc_packed_bits&);
+template void ldpc_encoder_packed_avx2::encodeCore<BYTE_ALIGNED_GT_256>(ocudu::lsb_bit_buffer_view&, ocudu::lsb_bit_buffer_view&);
+template void ldpc_encoder_packed_avx2::encodeCore<BYTE_ALIGNED_LEQ_256>(ocudu::lsb_bit_buffer_view&, ocudu::lsb_bit_buffer_view&);
 
 void ldpc_encoder_packed_avx2::encodeCodeBlockCore(const ocudu::ldpc_encoder::configuration& cfg,
-                                                   ldpc_packed_bits&                         codeBlock)
+                                                   ocudu::lsb_bit_buffer_view&                         codeBlock)
 {
   init(cfg);
   if (__builtin_expect(m_liftSizeAlignment == BYTE_ALIGNED_GT_256, 1)) {
@@ -315,7 +315,7 @@ void ldpc_encoder_packed_avx2::encodeCodeBlockCore(const ocudu::ldpc_encoder::co
 
 // Compute consecutive extension nodes and append to dest (SIMD paths only).
 template <LiftSizeAlignment alignment>
-void ldpc_encoder_packed_avx2::computeExtensionNodes(ldpc_packed_bits& dest,
+void ldpc_encoder_packed_avx2::computeExtensionNodes(ocudu::lsb_bit_buffer_view& dest,
                                                      uint32_t          startNodeIdx,
                                                      uint32_t          bitInFirst,
                                                      uint32_t          totalBits) const
@@ -373,19 +373,19 @@ void ldpc_encoder_packed_avx2::computeExtensionNodes(ldpc_packed_bits& dest,
       store_simd_data256(m_extensionBuf, byteOffset, dataSimdLow, m_zMask.low, bytesPerZc);
   }
 
-  dest.attachBits(m_extensionBuf.get_data_ptr(), totalBits, bitInFirst, 0);
+  dest.append_bits(m_extensionBuf.data(), totalBits, bitInFirst, 0);
 }
 
 // Template version of writeCodeblockImpl dispatched by alignment (aligned paths only)
 template <LiftSizeAlignment alignment>
-void ldpc_encoder_packed_avx2::writeCodeblockImpl(ldpc_packed_bits& dest, uint32_t offset, uint32_t numBits) const
+void ldpc_encoder_packed_avx2::writeCodeblockImpl(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t numBits) const
 {
   const auto coreEnd = getCoreRegionBits();
 
   // 1) Copy core-region portion (if any)
   if (offset < coreEnd) {
     auto coreBits = std::min(numBits, coreEnd - offset);
-    dest.attachBits(m_coreOutput, coreBits, offset, 0);
+    dest.append_bits(m_coreOutput, coreBits, offset, 0);
     if (coreBits == numBits)
       return;
     offset = coreEnd;
@@ -398,8 +398,8 @@ void ldpc_encoder_packed_avx2::writeCodeblockImpl(ldpc_packed_bits& dest, uint32
        col < Kbase() + ocudu::ldpc::bg_hr_parity_nodes - ocudu::ldpc::bg_punctured_nodes;
        ++col) {
     const uint32_t coreOutputByteOffset = m_per_col_byte_offset[col];
-    m_twin_aligned_data.attachBitsAligned(m_coreOutput.get_data_ptr() + coreOutputByteOffset, m_Zc);
-    m_twin_aligned_data.attachBitsAligned(m_coreOutput.get_data_ptr() + coreOutputByteOffset, m_Zc);
+    m_twin_aligned_data.append_bits_aligned(m_coreOutput.data() + coreOutputByteOffset, m_Zc);
+    m_twin_aligned_data.append_bits_aligned(m_coreOutput.data() + coreOutputByteOffset, m_Zc);
   }
 
   const uint32_t Zc        = m_Zc;
@@ -408,7 +408,7 @@ void ldpc_encoder_packed_avx2::writeCodeblockImpl(ldpc_packed_bits& dest, uint32
   computeExtensionNodes<alignment>(dest, extOffset / Zc, extOffset % Zc, numBits);
 }
 
-void ldpc_encoder_packed_avx2::write_codeblock(ldpc_packed_bits& dest, uint32_t offset, uint32_t numBits) const
+void ldpc_encoder_packed_avx2::write_codeblock(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t numBits) const
 {
   if (__builtin_expect(m_liftSizeAlignment == BYTE_ALIGNED_GT_256, 1))
     writeCodeblockImpl<BYTE_ALIGNED_GT_256>(dest, offset, numBits);
@@ -420,8 +420,8 @@ void ldpc_encoder_packed_avx2::write_codeblock(ldpc_packed_bits& dest, uint32_t 
 
 // Explicit template instantiations for writeCodeblockImpl
 template void
-ldpc_encoder_packed_avx2::writeCodeblockImpl<BYTE_ALIGNED_GT_256>(ldpc_packed_bits&, uint32_t, uint32_t) const;
+ldpc_encoder_packed_avx2::writeCodeblockImpl<BYTE_ALIGNED_GT_256>(ocudu::lsb_bit_buffer_view&, uint32_t, uint32_t) const;
 template void
-ldpc_encoder_packed_avx2::writeCodeblockImpl<BYTE_ALIGNED_LEQ_256>(ldpc_packed_bits&, uint32_t, uint32_t) const;
+ldpc_encoder_packed_avx2::writeCodeblockImpl<BYTE_ALIGNED_LEQ_256>(ocudu::lsb_bit_buffer_view&, uint32_t, uint32_t) const;
 
 } // namespace ocudu::ldpc::packed

@@ -15,14 +15,14 @@ ldpc_rate_matcher_packed_generic::~ldpc_rate_matcher_packed_generic() = default;
 // ---- Interleave helpers using 4 x uint64_t ----
 
 inline ldpc_rate_matcher_packed_generic::u64x4
-ldpc_rate_matcher_packed_generic::interleave_segment_0(const ldpc_packed_bits& input,
+ldpc_rate_matcher_packed_generic::interleave_segment_0(const ocudu::lsb_bit_buffer_view& input,
                                                        uint32_t                byte_offset_all,
                                                        const uint8_t           bit_offset,
                                                        const uint32_t          byte_offset)
 {
   uint32_t input_segment = (bit_offset == 0 && byte_offset == 0)
-                               ? input.get4BytesAligned(byte_offset_all)
-                               : input.get4Bytes(byte_offset_all + byte_offset, bit_offset);
+                               ? extract_batch_size_bits_aligned(input, byte_offset_all)
+                               : extract_batch_size_bits(input, byte_offset_all + byte_offset, bit_offset);
 
   // Replicate AVX2 Variant B: mask bit positions per lane and normalize to 0/1 per byte.
   // u64[k] holds lanes 2k (lo 32 bits) and 2k+1 (hi 32 bits).
@@ -39,13 +39,13 @@ ldpc_rate_matcher_packed_generic::interleave_segment_0(const ldpc_packed_bits& i
 }
 
 inline ldpc_rate_matcher_packed_generic::u64x4
-ldpc_rate_matcher_packed_generic::interleave_segment_n(const ldpc_packed_bits& input,
+ldpc_rate_matcher_packed_generic::interleave_segment_n(const ocudu::lsb_bit_buffer_view& input,
                                                        uint32_t                byte_offset_all,
                                                        const uint8_t           bit_offset,
                                                        const uint32_t          byte_offset,
                                                        int8_t                  seg)
 {
-  uint32_t input_segment = input.get4Bytes(byte_offset_all + byte_offset, bit_offset);
+  uint32_t input_segment = extract_batch_size_bits(input, byte_offset_all + byte_offset, bit_offset);
   static constexpr uint32_t bit_select[8] = {
       0x01010101U, 0x02020202U, 0x04040404U, 0x08080808U, 0x10101010U, 0x20202020U, 0x40404040U, 0x80808080U};
 
@@ -80,7 +80,7 @@ template <unsigned Qm>
 inline void ldpc_rate_matcher_packed_generic::pack_generic(const u64x4& v, uint8_t* output)
 {
   static_assert(Qm == 2 || Qm == 4 || Qm == 6, "pack_generic supports Qm = 2, 4, 6");
-  constexpr uint32_t mask         = (1U << Qm) - 1;
+  constexpr uint32_t mask          = (1U << Qm) - 1;
   constexpr uint32_t bytes_per_lane = (4 * Qm) / 8; // Qm=2→1, Qm=4→2, Qm=6→3
 
   const uint32_t* lanes = reinterpret_cast<const uint32_t*>(v.data());
@@ -108,12 +108,13 @@ inline void ldpc_rate_matcher_packed_generic::pack_generic_10(const u64x4& v0, c
       sym &= 0x03ff; // 10 bits
       packed |= static_cast<uint64_t>(sym) << (10 * s);
     }
-    std::memcpy(output + g * 5, &packed, 5);
+    uint8_t* dst = output + g * 5;
+    std::memcpy(dst, &packed, 5);
   }
 }
 
 template <unsigned Qm>
-inline void ldpc_rate_matcher_packed_generic::interleave_batch_qm(const ldpc_packed_bits&    input,
+inline void ldpc_rate_matcher_packed_generic::interleave_batch_qm(const ocudu::lsb_bit_buffer_view&    input,
                                                                   uint32_t                   byte_offset_all,
                                                                   ocudu::span<const uint8_t>  bit_offset,
                                                                   ocudu::span<const uint32_t> byte_offset,
@@ -147,27 +148,27 @@ inline void ldpc_rate_matcher_packed_generic::interleave_batch_qm(const ldpc_pac
   }
 }
 
-template void ldpc_rate_matcher_packed_generic::interleave_batch_qm<2>(const ldpc_packed_bits&,
+template void ldpc_rate_matcher_packed_generic::interleave_batch_qm<2>(const ocudu::lsb_bit_buffer_view&,
                                                                         uint32_t,
                                                                         ocudu::span<const uint8_t>,
                                                                         ocudu::span<const uint32_t>,
                                                                         uint8_t*);
-template void ldpc_rate_matcher_packed_generic::interleave_batch_qm<4>(const ldpc_packed_bits&,
+template void ldpc_rate_matcher_packed_generic::interleave_batch_qm<4>(const ocudu::lsb_bit_buffer_view&,
                                                                         uint32_t,
                                                                         ocudu::span<const uint8_t>,
                                                                         ocudu::span<const uint32_t>,
                                                                         uint8_t*);
-template void ldpc_rate_matcher_packed_generic::interleave_batch_qm<6>(const ldpc_packed_bits&,
+template void ldpc_rate_matcher_packed_generic::interleave_batch_qm<6>(const ocudu::lsb_bit_buffer_view&,
                                                                         uint32_t,
                                                                         ocudu::span<const uint8_t>,
                                                                         ocudu::span<const uint32_t>,
                                                                         uint8_t*);
-template void ldpc_rate_matcher_packed_generic::interleave_batch_qm<8>(const ldpc_packed_bits&,
+template void ldpc_rate_matcher_packed_generic::interleave_batch_qm<8>(const ocudu::lsb_bit_buffer_view&,
                                                                         uint32_t,
                                                                         ocudu::span<const uint8_t>,
                                                                         ocudu::span<const uint32_t>,
                                                                         uint8_t*);
-template void ldpc_rate_matcher_packed_generic::interleave_batch_qm<10>(const ldpc_packed_bits&,
+template void ldpc_rate_matcher_packed_generic::interleave_batch_qm<10>(const ocudu::lsb_bit_buffer_view&,
                                                                          uint32_t,
                                                                          ocudu::span<const uint8_t>,
                                                                          ocudu::span<const uint32_t>,

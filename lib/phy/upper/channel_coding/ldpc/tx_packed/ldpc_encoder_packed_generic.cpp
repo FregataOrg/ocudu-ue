@@ -11,7 +11,7 @@
 namespace ocudu::ldpc::packed {
 // Aligned-only core parity bits — uses uint64_t[6] scalar path
 template <GenericLiftSizeAlignment mode>
-void ldpc_encoder_packed_generic::getCoreParityBitsGeneric(ldpc_packed_bits& inputVec)
+void ldpc_encoder_packed_generic::getCoreParityBitsGeneric(ocudu::lsb_bit_buffer_view& inputVec)
 {
   for (uint32_t cn = 0; cn < ocudu::ldpc::bg_hr_parity_nodes; cn++) {
     const auto& row = m_current_graph->get_adjacency_row(cn);
@@ -71,20 +71,20 @@ static inline void copy6(uint64_t dst[GENERIC_Z_BLOCK_U64], const uint64_t src[G
   std::memcpy(dst, src, GENERIC_Z_BLOCK_U64 * sizeof(uint64_t));
 }
 
-// Helper: store uint64_t[6] to ldpc_packed_bits at byte offset
-static inline void storeToDataVector(ldpc_packed_bits& dv,
+// Helper: store uint64_t[6] to ocudu::lsb_bit_buffer_view at byte offset
+static inline void storeToDataVector(ocudu::lsb_bit_buffer_view& dv,
                                      uint32_t          byteOffset,
                                      const uint64_t    data[GENERIC_Z_BLOCK_U64],
                                      uint32_t          bytesPerZc)
 {
-  std::memcpy(dv.get_data_ptr() + byteOffset, data, bytesPerZc);
+  std::memcpy(dv.data() + byteOffset, data, bytesPerZc);
 }
 
 template <GenericEncodeOptionInnerInverse option, GenericLiftSizeAlignment alignment>
 void encodeInnerInvCase(const std::vector<GenericZData>& input_vec,
                         std::vector<GenericZData>&       output,
                         uint16_t Zc, uint32_t kbase_val,
-                        ldpc_packed_bits&                input_stream,
+                        ocudu::lsb_bit_buffer_view&                input_stream,
                         const GenericZMask&              zMask)
 {
   if constexpr (alignment == GENERIC_UNALIGNED) {
@@ -244,53 +244,53 @@ void encodeInnerInvCase(const std::vector<GenericZData>& input_vec,
 template void encodeInnerInvCase<GENERIC_BG1_ILS_EQ_6, GENERIC_UNALIGNED>(const std::vector<GenericZData>&,
                                                                           std::vector<GenericZData>&,
                                                                           uint16_t, uint32_t,
-                                                                          ldpc_packed_bits&,
+                                                                          ocudu::lsb_bit_buffer_view&,
                                                                           const GenericZMask&);
 template void encodeInnerInvCase<GENERIC_BG1_ILS_NEQ_6, GENERIC_UNALIGNED>(const std::vector<GenericZData>&,
                                                                            std::vector<GenericZData>&,
                                                                            uint16_t, uint32_t,
-                                                                           ldpc_packed_bits&,
+                                                                           ocudu::lsb_bit_buffer_view&,
                                                                            const GenericZMask&);
 template void encodeInnerInvCase<GENERIC_BG2_ILS_EQ_3_7, GENERIC_UNALIGNED>(const std::vector<GenericZData>&,
                                                                             std::vector<GenericZData>&,
                                                                             uint16_t, uint32_t,
-                                                                            ldpc_packed_bits&,
+                                                                            ocudu::lsb_bit_buffer_view&,
                                                                             const GenericZMask&);
 template void encodeInnerInvCase<GENERIC_BG2_ILS_NEQ_3_7, GENERIC_UNALIGNED>(const std::vector<GenericZData>&,
                                                                              std::vector<GenericZData>&,
                                                                              uint16_t, uint32_t,
-                                                                             ldpc_packed_bits&,
+                                                                             ocudu::lsb_bit_buffer_view&,
                                                                              const GenericZMask&);
 template void encodeInnerInvCase<GENERIC_BG1_ILS_EQ_6, GENERIC_ALIGNED>(const std::vector<GenericZData>&,
                                                                         std::vector<GenericZData>&,
                                                                         uint16_t, uint32_t,
-                                                                        ldpc_packed_bits&,
+                                                                        ocudu::lsb_bit_buffer_view&,
                                                                         const GenericZMask&);
 template void encodeInnerInvCase<GENERIC_BG1_ILS_NEQ_6, GENERIC_ALIGNED>(const std::vector<GenericZData>&,
                                                                          std::vector<GenericZData>&,
                                                                          uint16_t, uint32_t,
-                                                                         ldpc_packed_bits&,
+                                                                         ocudu::lsb_bit_buffer_view&,
                                                                          const GenericZMask&);
 template void encodeInnerInvCase<GENERIC_BG2_ILS_EQ_3_7, GENERIC_ALIGNED>(const std::vector<GenericZData>&,
                                                                           std::vector<GenericZData>&,
                                                                           uint16_t, uint32_t,
-                                                                          ldpc_packed_bits&,
+                                                                          ocudu::lsb_bit_buffer_view&,
                                                                           const GenericZMask&);
 template void encodeInnerInvCase<GENERIC_BG2_ILS_NEQ_3_7, GENERIC_ALIGNED>(const std::vector<GenericZData>&,
                                                                            std::vector<GenericZData>&,
                                                                            uint16_t, uint32_t,
-                                                                           ldpc_packed_bits&,
+                                                                           ocudu::lsb_bit_buffer_view&,
                                                                            const GenericZMask&);
 
 template <GenericLiftSizeAlignment alignment>
-void ldpc_encoder_packed_generic::encodeCore(ldpc_packed_bits& inputData, ldpc_packed_bits& output)
+void ldpc_encoder_packed_generic::encodeCore(ocudu::lsb_bit_buffer_view& inputData, ocudu::lsb_bit_buffer_view& output)
 {
   // Prepare twin-aligned data for systematic bits
   m_twin_aligned_data.set_size(0);
   for (uint32_t col = 0; col < Kbase(); ++col) {
-    m_twin_aligned_data.attachBitsAligned(inputData.get_data_ptr() + m_per_col_byte_offset[col],
+    m_twin_aligned_data.append_bits_aligned(inputData.data() + m_per_col_byte_offset[col],
                                           m_Zc);
-    m_twin_aligned_data.attachBitsAligned(inputData.get_data_ptr() + m_per_col_byte_offset[col],
+    m_twin_aligned_data.append_bits_aligned(inputData.data() + m_per_col_byte_offset[col],
                                           m_Zc);
   }
 
@@ -298,13 +298,13 @@ void ldpc_encoder_packed_generic::encodeCore(ldpc_packed_bits& inputData, ldpc_p
 
   const auto puncturedBits = ocudu::ldpc::bg_punctured_nodes * m_Zc;
   output.set_size(0);
-  output.attachBitsAligned(inputData.get_data_ptr(), inputData.get_size() - puncturedBits, puncturedBits);
+  output.append_bits_aligned(inputData.data(), inputData.size() - puncturedBits, puncturedBits);
 }
 
-template void ldpc_encoder_packed_generic::encodeCore<GENERIC_ALIGNED>(ldpc_packed_bits&, ldpc_packed_bits&);
+template void ldpc_encoder_packed_generic::encodeCore<GENERIC_ALIGNED>(ocudu::lsb_bit_buffer_view&, ocudu::lsb_bit_buffer_view&);
 
 void ldpc_encoder_packed_generic::encodeCodeBlockCore(const ocudu::ldpc_encoder::configuration& cfg,
-                                                      ldpc_packed_bits&                         codeBlock)
+                                                      ocudu::lsb_bit_buffer_view&                         codeBlock)
 {
   init(cfg);
   if (m_liftSizeAlignment == GENERIC_ALIGNED)
@@ -315,7 +315,7 @@ void ldpc_encoder_packed_generic::encodeCodeBlockCore(const ocudu::ldpc_encoder:
 
 // Compute aligned extension nodes — uses uint64_t[6] scalar path
 template <GenericLiftSizeAlignment alignment>
-void ldpc_encoder_packed_generic::computeExtensionNodes(ldpc_packed_bits& dest,
+void ldpc_encoder_packed_generic::computeExtensionNodes(ocudu::lsb_bit_buffer_view& dest,
                                                         uint32_t          startNodeIdx,
                                                         uint32_t          bitInFirst,
                                                         uint32_t          totalBits) const
@@ -355,21 +355,21 @@ void ldpc_encoder_packed_generic::computeExtensionNodes(ldpc_packed_bits& dest,
           rotate, m_twin_aligned_data, m_per_col_byte_offset[col], accum, m_zMask);
     }
 
-    std::memcpy(m_extensionBuf.get_data_ptr() + byteOffset, accum, bytesPerZc);
+    std::memcpy(m_extensionBuf.data() + byteOffset, accum, bytesPerZc);
   }
 
-  dest.attachBits(m_extensionBuf.get_data_ptr(), totalBits, bitInFirst, 0);
+  dest.append_bits(m_extensionBuf.data(), totalBits, bitInFirst, 0);
 }
 
 // Aligned writeCodeblockImpl
 template <GenericLiftSizeAlignment alignment>
-void ldpc_encoder_packed_generic::writeCodeblockImpl(ldpc_packed_bits& dest, uint32_t offset, uint32_t numBits) const
+void ldpc_encoder_packed_generic::writeCodeblockImpl(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t numBits) const
 {
   const auto coreEnd = getCoreRegionBits();
 
   if (offset < coreEnd) {
     auto coreBits = std::min(numBits, coreEnd - offset);
-    dest.attachBits(m_coreOutput, coreBits, offset, 0);
+    dest.append_bits(m_coreOutput, coreBits, offset, 0);
     if (coreBits == numBits)
       return;
     offset = coreEnd;
@@ -381,8 +381,8 @@ void ldpc_encoder_packed_generic::writeCodeblockImpl(ldpc_packed_bits& dest, uin
        col < Kbase() + ocudu::ldpc::bg_hr_parity_nodes - ocudu::ldpc::bg_punctured_nodes;
        ++col) {
     const uint32_t coreOutputByteOffset = m_per_col_byte_offset[col];
-    m_twin_aligned_data.attachBitsAligned(m_coreOutput.get_data_ptr() + coreOutputByteOffset, m_Zc);
-    m_twin_aligned_data.attachBitsAligned(m_coreOutput.get_data_ptr() + coreOutputByteOffset, m_Zc);
+    m_twin_aligned_data.append_bits_aligned(m_coreOutput.data() + coreOutputByteOffset, m_Zc);
+    m_twin_aligned_data.append_bits_aligned(m_coreOutput.data() + coreOutputByteOffset, m_Zc);
   }
 
   const uint32_t Zc        = m_Zc;
@@ -391,7 +391,7 @@ void ldpc_encoder_packed_generic::writeCodeblockImpl(ldpc_packed_bits& dest, uin
   computeExtensionNodes<alignment>(dest, extOffset / Zc, extOffset % Zc, numBits);
 }
 
-void ldpc_encoder_packed_generic::write_codeblock(ldpc_packed_bits& dest, uint32_t offset, uint32_t numBits) const
+void ldpc_encoder_packed_generic::write_codeblock(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t numBits) const
 {
   if (m_liftSizeAlignment == GENERIC_ALIGNED)
     writeCodeblockImpl<GENERIC_ALIGNED>(dest, offset, numBits);
@@ -400,6 +400,6 @@ void ldpc_encoder_packed_generic::write_codeblock(ldpc_packed_bits& dest, uint32
 }
 
 template void
-ldpc_encoder_packed_generic::writeCodeblockImpl<GENERIC_ALIGNED>(ldpc_packed_bits&, uint32_t, uint32_t) const;
+ldpc_encoder_packed_generic::writeCodeblockImpl<GENERIC_ALIGNED>(ocudu::lsb_bit_buffer_view&, uint32_t, uint32_t) const;
 
 } // namespace ocudu::ldpc::packed

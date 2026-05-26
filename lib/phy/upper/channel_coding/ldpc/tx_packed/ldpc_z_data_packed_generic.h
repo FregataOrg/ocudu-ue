@@ -6,7 +6,7 @@
 /// \brief ldpc z data packed generic declarations.
 
 #pragma once
-#include "ldpc_packed_bits.h"
+#include "ocudu/adt/lsb_bit_buffer.h"
 #include <cassert>
 #include <cstdint>
 #include <cstring>
@@ -146,15 +146,15 @@ shift_combine_aligned(const uint8_t* data_ptr, uint16_t numBitPositions, uint64_
   }
 }
 
-// Circular shift + accumulate for aligned Z, reading from twin-aligned ldpc_packed_bits
+// Circular shift + accumulate for aligned Z, reading from twin-aligned ocudu::lsb_bit_buffer_view
 inline void circshift_accu_aligned_twin(uint16_t                numBitPositions,
-                                        const ldpc_packed_bits& b,
+                                        const ocudu::lsb_bit_buffer_view& b,
                                         uint32_t                byteOffset,
                                         uint64_t                x[GENERIC_Z_BLOCK_U64],
                                         const GenericZMask&     mask)
 {
   uint64_t shifted[GENERIC_Z_BLOCK_U64];
-  shift_combine_aligned(b.get_data_ptr() + byteOffset * 2, numBitPositions, shifted);
+  shift_combine_aligned(b.data() + byteOffset * 2, numBitPositions, shifted);
   for (uint32_t i = 0; i < GENERIC_Z_BLOCK_U64; ++i)
     x[i] = (x[i] ^ shifted[i]) & mask.mask[i];
 }

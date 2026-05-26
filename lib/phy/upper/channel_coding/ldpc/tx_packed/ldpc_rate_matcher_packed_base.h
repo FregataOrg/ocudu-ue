@@ -9,7 +9,7 @@
 
 #include "../ldpc_graph_impl.h"
 #include "ldpc_encoder_buffer_packed.h"
-#include "ldpc_packed_bits.h"
+#include "ocudu/adt/lsb_bit_buffer.h"
 #include "ocudu/ocuduvec/bit.h"
 #include "ocudu/support/ocudu_assert.h"
 #include "ocudu/phy/upper/codeblock_metadata.h"
@@ -27,7 +27,7 @@ namespace ocudu::ldpc::packed {
 // Shared logic for bit selection, offset calculation, and interleaving dispatch.
 // Derived must provide:
 //   template <unsigned Qm>
-//   static inline void interleave_batch_qm(const ldpc_packed_bits&, uint32_t, ocudu::span<const uint8_t>,
+//   static inline void interleave_batch_qm(const ocudu::lsb_bit_buffer_view&, uint32_t, ocudu::span<const uint8_t>,
 //                                          ocudu::span<const uint32_t>, uint8_t*)
 template <typename Derived>
 class ldpc_rate_matcher_packed_base : public ocudu::ldpc_rate_matcher
@@ -53,6 +53,22 @@ protected:
 
   static constexpr uint32_t BATCH_SIZE = 32;
 
+  static inline uint32_t extract_batch_size_bits_aligned(const ocudu::lsb_bit_buffer_view& input, uint32_t byte_idx)
+  {
+    uint32_t result = 0;
+    std::memcpy(&result, input.data() + byte_idx, sizeof(result));
+    return result;
+  }
+
+  static inline uint32_t extract_batch_size_bits(const ocudu::lsb_bit_buffer_view& input,
+                                                 uint32_t                          byte_idx,
+                                                 uint8_t                           bit_offset)
+  {
+    uint64_t value = 0;
+    std::memcpy(&value, input.data() + byte_idx, sizeof(value));
+    return static_cast<uint32_t>(value >> bit_offset);
+  }
+
   // ---- per-invocation state (set by init()) ----
   unsigned            m_E                 = 0; ///< Rate matching output length
   unsigned            rv                  = 0; ///< Redundancy version, values in {0, 1, 2, 3}
@@ -63,8 +79,7 @@ protected:
   unsigned            buffer_length       = 0; ///< Circular buffer length
   unsigned            shift_k0            = 0; ///< Shift k0 as defined in TS38.212 Table 5.4.2.1-2
 
-  static_ldpc_packed_bits<ldpc::MAX_CODEBLOCK_RM_SIZE> auxiliary;
-  static_ldpc_packed_bits<ldpc::MAX_CODEBLOCK_RM_SIZE> m_rm_output;
+  ocudu::lsb_static_bit_buffer<ldpc::MAX_CODEBLOCK_RM_SIZE> auxiliary;
 
 public:
   void rate_match(bit_buffer& output, const ldpc_encoder_buffer& input, const codeblock_metadata& cfg) override
@@ -74,20 +89,18 @@ public:
                  "packed LDPC rate matcher requires an ldpc_encoder_buffer_packed input");
 
     const ldpc_encoder_packed* encoder = packed_buf->get_encoder();
-    rate_match_packed(cfg, static_cast<unsigned>(output.size()), *encoder, m_rm_output);
-
-    const unsigned num_bytes = static_cast<unsigned>(output.get_buffer().size());
-    ocuduvec::reverse_bits_per_byte(output.get_buffer().data(), m_rm_output.get_data_ptr(), num_bytes);
+    rate_match_packed(cfg, static_cast<unsigned>(output.size()), *encoder, output.get_buffer());
   }
 
   void rate_match_packed(const ocudu::codeblock_metadata& cfg,
                          unsigned                         output_bits,
                          const ldpc_encoder_packed&       encoder,
-                         ldpc_packed_bits&                output)
+                         ocudu::span<uint8_t>             output)
   {
     init(cfg, output_bits);
     select_bits(encoder, auxiliary);
-    interleave_bits(auxiliary, output, modulation_order);
+    interleave_bits(auxiliary, output.data(), modulation_order);
+    ocuduvec::reverse_bits_per_byte(output);
   }
 
   /// Initialise rate-matcher state from an OCUDU codeblock_metadata and output size.
@@ -130,7 +143,7 @@ public:
                                                       static_cast<double>(N)));
   }
 
-  void select_bits(const ldpc_encoder_packed& encoder, ldpc_packed_bits& temp)
+  void select_bits(const ldpc_encoder_packed& encoder, ocudu::lsb_bit_buffer_view& temp)
   {
     const uint32_t first_filler_bit  = nof_systematic_bits - nof_filler_bits;
     const uint32_t filler_bit_offset = nof_systematic_bits;
@@ -143,8 +156,8 @@ public:
       start_idx = filler_bit_offset;
     }
 
-    while (temp.get_size() < m_E) {
-      uint32_t num_bits_required            = m_E - temp.get_size();
+    while (temp.size() < m_E) {
+      uint32_t num_bits_required            = m_E - temp.size();
       uint32_t num_bits_to_attach_wo_filler = std::min(num_bits_required, buffer_length - start_idx);
       uint32_t num_bits_to_attach           = num_bits_to_attach_wo_filler;
       uint32_t next_start_idx               = 0;
@@ -160,14 +173,13 @@ public:
   }
 
   template <unsigned Qm>
-  static void interleave_bits_qm_impl(const ldpc_packed_bits& input, ldpc_packed_bits& output)
+  static void interleave_bits_qm_impl(const ocudu::lsb_bit_buffer_view& input, uint8_t* output)
   {
     if constexpr (Qm == 1) {
-      size_t num_bytes = (input.get_size() + 7) / 8;
-      output.set_size(input.get_size());
-      std::copy(input.get_data_ptr(), input.get_data_ptr() + num_bytes, output.get_data_ptr());
+      size_t num_bytes = (input.size() + 7) / 8;
+      std::copy(input.data(), input.data() + num_bytes, output);
     } else {
-      uint32_t const             e_qm       = input.get_size() / Qm;
+      uint32_t const             e_qm       = input.size() / Qm;
       auto const                 offsets    = calc_offsets(e_qm);
       ocudu::span<const uint8_t>  bit_offset(offsets.bits);
       ocudu::span<const uint32_t> byte_offset(offsets.bytes);
@@ -175,16 +187,26 @@ public:
       uint32_t           e_qm_batch         = (e_qm + BATCH_SIZE - 1) / BATCH_SIZE;
       constexpr uint32_t num_bytes_per_batch = Qm * BATCH_SIZE / 8;
 
-      uint8_t* out_ptr = output.get_data_ptr();
+      uint8_t*       out_ptr      = output;
+      const uint32_t output_bytes = (input.size() + 7) / 8;
 
       for (uint32_t j = 0; j < e_qm_batch; j++) {
-        Derived::template interleave_batch_qm<Qm>(input, j * BATCH_SIZE / 8, bit_offset, byte_offset, out_ptr);
-        out_ptr += num_bytes_per_batch;
+        const uint32_t bytes_remaining = output_bytes - static_cast<uint32_t>(out_ptr - output);
+        if (bytes_remaining >= num_bytes_per_batch) {
+          Derived::template interleave_batch_qm<Qm>(input, j * BATCH_SIZE / 8, bit_offset, byte_offset, out_ptr);
+          out_ptr += num_bytes_per_batch;
+        } else {
+          // Last partial batch: write to scratch to avoid overflowing the output buffer.
+          alignas(32) uint8_t scratch[num_bytes_per_batch];
+          Derived::template interleave_batch_qm<Qm>(input, j * BATCH_SIZE / 8, bit_offset, byte_offset, scratch);
+          std::memcpy(out_ptr, scratch, bytes_remaining);
+          out_ptr += bytes_remaining;
+        }
       }
     }
   }
 
-  static void interleave_bits(const ldpc_packed_bits& input, ldpc_packed_bits& output, uint8_t q_m)
+  static void interleave_bits(const ocudu::lsb_bit_buffer_view& input, uint8_t* output, uint8_t q_m)
   {
     switch (q_m) {
       case 1:
@@ -206,7 +228,6 @@ public:
         interleave_bits_qm_impl<10>(input, output);
         break;
     }
-    output.set_size(input.get_size());
   }
 };
 

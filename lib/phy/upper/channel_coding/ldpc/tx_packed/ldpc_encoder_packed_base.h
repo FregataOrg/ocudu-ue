@@ -10,7 +10,7 @@
 #include "../ldpc_graph_impl.h"
 #include "../ldpc_luts_impl.h"
 #include "ldpc_encoder_buffer_packed.h"
-#include "ldpc_packed_bits.h"
+#include "ocudu/adt/lsb_bit_buffer.h"
 #include "ocudu/ocuduvec/bit.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/ldpc_encoder.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/tx_packed/ldpc_encoder_packed.h"
@@ -74,11 +74,11 @@ protected:
 
   std::vector<ZDataType>   m_tmp{ocudu::ldpc::bg_hr_parity_nodes};
   std::vector<ZDataType>   m_parity_inner{ocudu::ldpc::bg_hr_parity_nodes};
-    static_ldpc_packed_bits<input_buffer_bits> m_input_dv;
+    ocudu::lsb_static_bit_buffer<input_buffer_bits> m_input_dv;
   ldpc_encoder_buffer_packed m_out_buffer;
-    static_ldpc_packed_bits<ocudu::ldpc::MAX_CODEBLOCK_SIZE> m_coreOutput;
-    mutable static_ldpc_packed_bits<ocudu::ldpc::MAX_CODEBLOCK_SIZE> m_extensionBuf;
-    mutable static_ldpc_packed_bits<twin_aligned_bits>               m_twin_aligned_data;
+    ocudu::lsb_static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE> m_coreOutput;
+    mutable ocudu::lsb_static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE> m_extensionBuf;
+    mutable ocudu::lsb_static_bit_buffer<twin_aligned_bits>               m_twin_aligned_data;
   std::vector<ZDataType> m_unalignedDataAndCoreBits;
   uint32_t m_per_col_byte_offset[(ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M) + ocudu::ldpc::bg_hr_parity_nodes] = {
       0};
@@ -92,7 +92,7 @@ public:
   {
     const unsigned num_bits  = static_cast<unsigned>(input.size());
     const unsigned num_bytes = (num_bits + 7U) / 8U;
-    ocuduvec::reverse_bits_per_byte(m_input_dv.get_data_ptr(), input.get_buffer().data(), num_bytes);
+    ocuduvec::reverse_bits_per_byte(m_input_dv.data(), input.get_buffer().data(), num_bytes);
     m_input_dv.set_size(num_bits);
 
     derived().encodeCodeBlockCore(cfg, m_input_dv);
@@ -141,9 +141,9 @@ public:
     m_zMask             = ZMaskType::fromZSize(m_Zc);
   }
 
-  static std::vector<ZDataType> splitDataIntoLiftSizeParts(const ldpc_packed_bits& inputData, uint16_t liftSizeBits)
+  static std::vector<ZDataType> splitDataIntoLiftSizeParts(const ocudu::lsb_bit_buffer_view& inputData, uint16_t liftSizeBits)
   {
-    const auto             inputSizeBits = inputData.get_size();
+    const auto             inputSizeBits = inputData.size();
     const auto             numOfElements = inputSizeBits / liftSizeBits;
     std::vector<ZDataType> output{numOfElements};
 
@@ -157,7 +157,7 @@ public:
       const auto byteIdxStartSrc = static_cast<uint32_t>(bitIdxSrc / 8);
       const auto byteIdxEndSrc   = static_cast<uint32_t>((bitIdxSrc + liftSizeBits + 7) / 8);
       uint8_t*   destBytes       = reinterpret_cast<uint8_t*>(output[frameIdx].m_data);
-      std::copy(&inputData.get_data_ptr()[byteIdxStartSrc], &inputData.get_data_ptr()[byteIdxEndSrc], destBytes);
+      std::copy(&inputData.data()[byteIdxStartSrc], &inputData.data()[byteIdxEndSrc], destBytes);
 
       const uint8_t bitsToClearLow = bitIdxSrc % 8;
       output[frameIdx].shiftRight(bitsToClearLow);
@@ -167,7 +167,7 @@ public:
   }
 
   // Unaligned core parity bits — identical scalar path in both encoders
-  void getCoreParityBitsUnaligned(ldpc_packed_bits& inputVec, const std::vector<ZDataType>* inputVecSplit)
+  void getCoreParityBitsUnaligned(ocudu::lsb_bit_buffer_view& inputVec, const std::vector<ZDataType>* inputVecSplit)
   {
     for (uint32_t cn = 0; cn < ocudu::ldpc::bg_hr_parity_nodes; cn++) {
       const auto& row = m_current_graph->get_adjacency_row(cn);
@@ -193,19 +193,19 @@ public:
   }
 
   // Encode core for unaligned lift sizes — shared between both encoders
-  void encodeCoreUnaligned(ldpc_packed_bits& inputData, ldpc_packed_bits& output)
+  void encodeCoreUnaligned(ocudu::lsb_bit_buffer_view& inputData, ocudu::lsb_bit_buffer_view& output)
   {
     auto inputDataSplitted = splitDataIntoLiftSizeParts(inputData, m_Zc);
     getCoreParityBitsUnaligned(inputData, &inputDataSplitted);
 
     const auto puncturedBits = ocudu::ldpc::bg_punctured_nodes * m_Zc;
-    const auto systematicBits = inputData.get_size() - puncturedBits;
+    const auto systematicBits = inputData.size() - puncturedBits;
     const auto parityBits     = static_cast<uint32_t>(m_parity_inner.size()) * m_Zc;
     output.reset(systematicBits + parityBits);
-    output.attachBits(inputData.get_data_ptr(), inputData.get_size() - puncturedBits, puncturedBits);
+    output.append_bits(inputData.data(), inputData.size() - puncturedBits, puncturedBits);
     for (const auto& segment : m_parity_inner) {
       const uint8_t* bytes = reinterpret_cast<const uint8_t*>(segment.m_data);
-      output.attachBits(bytes, segment.m_Z_numOfBits);
+      output.append_bits(bytes, segment.m_Z_numOfBits);
     }
 
     m_unalignedDataAndCoreBits.clear();
@@ -217,7 +217,7 @@ public:
   }
 
   // Compute unaligned extension nodes — shared between both encoders
-  void computeExtensionNodesUnaligned(ldpc_packed_bits& dest,
+  void computeExtensionNodesUnaligned(ocudu::lsb_bit_buffer_view& dest,
                                       uint32_t          startNodeIdx,
                                       uint32_t          bitInFirst,
                                       uint32_t          totalBits) const
@@ -264,19 +264,19 @@ public:
       std::memcpy(nodeBuf, reinterpret_cast<const uint8_t*>(scratch.m_data), (Zc + 7) / 8);
 
       uint32_t count = std::min(remaining, Zc - bitOff);
-      dest.attachBits(nodeBuf, count, bitOff, 0);
+      dest.append_bits(nodeBuf, count, bitOff, 0);
       remaining -= count;
     }
   }
 
   // Write codeblock — unaligned path shared between both encoders
-  void writeCodeblockUnaligned(ldpc_packed_bits& dest, uint32_t offset, uint32_t numBits) const
+  void writeCodeblockUnaligned(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t numBits) const
   {
     const auto coreEnd = derived().getCoreRegionBits();
 
     if (offset < coreEnd) {
       auto coreBits = std::min(numBits, coreEnd - offset);
-      dest.attachBits(m_coreOutput, coreBits, offset, 0);
+      dest.append_bits(m_coreOutput, coreBits, offset, 0);
       if (coreBits == numBits)
         return;
       offset = coreEnd;

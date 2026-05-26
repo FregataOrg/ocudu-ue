@@ -7,12 +7,13 @@
 
 #pragma once
 
+#include "ocudu/adt/lsb_bit_buffer.h"
 #include "ocudu/adt/span.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/ldpc_encoder.h"
 #include <cstdint>
 
 namespace ocudu::ldpc::packed {
-class ldpc_packed_bits;
+using lsb_bit_buffer_view = ocudu::lsb_bit_buffer_view;
 
 // Abstract base class for LDPC encoders.
 // Defines the public interface shared by all encoder implementations
@@ -23,11 +24,11 @@ public:
   ~ldpc_encoder_packed() override = default;
 
   // Encode systematic + core parity bits into internal buffer for the given OCUDU configuration.
-  virtual void encodeCodeBlockCore(const ocudu::ldpc_encoder::configuration& cfg, ldpc_packed_bits& codeBlock) = 0;
+  virtual void encodeCodeBlockCore(const ocudu::ldpc_encoder::configuration& cfg, lsb_bit_buffer_view& codeBlock) = 0;
 
   // Write numBits of the encoded codeblock starting at offset into dest.
   // Transparently computes extension parity nodes on-demand.
-  virtual void write_codeblock(ldpc_packed_bits& dest, uint32_t offset, uint32_t numBits) const = 0;
+  virtual void write_codeblock(lsb_bit_buffer_view& dest, uint32_t offset, uint32_t numBits) const = 0;
 
   // Number of bits in the core region (systematic + 4 core parity, after puncturing).
   virtual uint32_t getCoreRegionBits() const = 0;

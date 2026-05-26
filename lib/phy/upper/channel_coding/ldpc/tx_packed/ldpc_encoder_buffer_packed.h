@@ -6,7 +6,7 @@
 /// \brief Packed LDPC encoder buffer — wraps an \c ocudu::ldpc::packed encoder for zero-copy rate matching.
 #pragma once
 
-#include "ldpc_packed_bits.h"
+#include "ocudu/adt/lsb_bit_buffer.h"
 #include "ocudu/adt/bit_buffer.h"
 #include "ocudu/ocuduvec/bit.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/ldpc_encoder_buffer.h"
@@ -37,7 +37,7 @@ public:
   {
     temp_dv_.reset(data.size());
     encoder_->write_codeblock(temp_dv_, offset, data.size());
-    uint8_t* ptr       = temp_dv_.get_data_ptr();
+    uint8_t* ptr       = temp_dv_.data();
     unsigned num_bytes = (data.size() + 7U) / 8U;
     ocuduvec::reverse_bits_per_byte({ptr, num_bytes});
     bit_buffer packed = bit_buffer::from_bytes({ptr, num_bytes}).first(data.size());
@@ -54,7 +54,7 @@ public:
 private:
   const ocudu::ldpc::packed::ldpc_encoder_packed* encoder_ = nullptr;
   unsigned                           codeblock_len_ = 0;
-  mutable ocudu::ldpc::packed::static_ldpc_packed_bits<ocudu::ldpc::MAX_CODEBLOCK_SIZE> temp_dv_;
+  mutable ocudu::lsb_static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE> temp_dv_;
 };
 
 } // namespace ocudu

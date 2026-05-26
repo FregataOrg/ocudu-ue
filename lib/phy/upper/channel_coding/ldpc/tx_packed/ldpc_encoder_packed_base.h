@@ -92,8 +92,8 @@ public:
   {
     const unsigned num_bits  = static_cast<unsigned>(input.size());
     const unsigned num_bytes = (num_bits + 7U) / 8U;
-    ocuduvec::reverse_bits_per_byte(m_input_dv.getDataPtr(), input.get_buffer().data(), num_bytes);
-    m_input_dv.setNumOfBits(num_bits);
+    ocuduvec::reverse_bits_per_byte(m_input_dv.get_data_ptr(), input.get_buffer().data(), num_bytes);
+    m_input_dv.set_size(num_bits);
 
     derived().encodeCodeBlockCore(cfg, m_input_dv);
 
@@ -143,7 +143,7 @@ public:
 
   static std::vector<ZDataType> splitDataIntoLiftSizeParts(const ldpc_packed_bits& inputData, uint16_t liftSizeBits)
   {
-    const auto             inputSizeBits = inputData.getNumOfBits();
+    const auto             inputSizeBits = inputData.get_size();
     const auto             numOfElements = inputSizeBits / liftSizeBits;
     std::vector<ZDataType> output{numOfElements};
 
@@ -157,7 +157,7 @@ public:
       const auto byteIdxStartSrc = static_cast<uint32_t>(bitIdxSrc / 8);
       const auto byteIdxEndSrc   = static_cast<uint32_t>((bitIdxSrc + liftSizeBits + 7) / 8);
       uint8_t*   destBytes       = reinterpret_cast<uint8_t*>(output[frameIdx].m_data);
-      std::copy(&inputData.getDataPtr()[byteIdxStartSrc], &inputData.getDataPtr()[byteIdxEndSrc], destBytes);
+      std::copy(&inputData.get_data_ptr()[byteIdxStartSrc], &inputData.get_data_ptr()[byteIdxEndSrc], destBytes);
 
       const uint8_t bitsToClearLow = bitIdxSrc % 8;
       output[frameIdx].shiftRight(bitsToClearLow);
@@ -199,10 +199,10 @@ public:
     getCoreParityBitsUnaligned(inputData, &inputDataSplitted);
 
     const auto puncturedBits = ocudu::ldpc::bg_punctured_nodes * m_Zc;
-    const auto systematicBits = inputData.getNumOfBits() - puncturedBits;
+    const auto systematicBits = inputData.get_size() - puncturedBits;
     const auto parityBits     = static_cast<uint32_t>(m_parity_inner.size()) * m_Zc;
     output.reset(systematicBits + parityBits);
-    output.attachBits(inputData.getDataPtr(), inputData.getNumOfBits() - puncturedBits, puncturedBits);
+    output.attachBits(inputData.get_data_ptr(), inputData.get_size() - puncturedBits, puncturedBits);
     for (const auto& segment : m_parity_inner) {
       const uint8_t* bytes = reinterpret_cast<const uint8_t*>(segment.m_data);
       output.attachBits(bytes, segment.m_Z_numOfBits);

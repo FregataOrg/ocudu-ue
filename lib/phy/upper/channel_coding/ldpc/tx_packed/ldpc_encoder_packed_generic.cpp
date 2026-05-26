@@ -6,8 +6,6 @@
 /// \brief ldpc encoder packed generic definitions.
 
 #include "ldpc_encoder_packed_generic.h"
-#include "ldpc_z_data_packed_generic.h"
-#include <cassert>
 #include <cstring>
 
 namespace ocudu::ldpc::packed {
@@ -79,7 +77,7 @@ static inline void storeToDataVector(ldpc_packed_bits& dv,
                                      const uint64_t    data[GENERIC_Z_BLOCK_U64],
                                      uint32_t          bytesPerZc)
 {
-  std::memcpy(dv.getDataPtr() + byteOffset, data, bytesPerZc);
+  std::memcpy(dv.get_data_ptr() + byteOffset, data, bytesPerZc);
 }
 
 template <GenericEncodeOptionInnerInverse option, GenericLiftSizeAlignment alignment>
@@ -238,7 +236,7 @@ void encodeInnerInvCase(const std::vector<GenericZData>& input_vec,
       storeResult(3, d3);
     }
 
-    input_stream.setNumOfBits((kbase_val + ocudu::ldpc::bg_hr_parity_nodes) * Zc);
+    input_stream.set_size((kbase_val + ocudu::ldpc::bg_hr_parity_nodes) * Zc);
   }
 }
 
@@ -288,19 +286,19 @@ template <GenericLiftSizeAlignment alignment>
 void ldpc_encoder_packed_generic::encodeCore(ldpc_packed_bits& inputData, ldpc_packed_bits& output)
 {
   // Prepare twin-aligned data for systematic bits
-  m_twin_aligned_data.setNumOfBits(0);
+  m_twin_aligned_data.set_size(0);
   for (uint32_t col = 0; col < Kbase(); ++col) {
-    m_twin_aligned_data.attachBitsAligned(inputData.getDataPtr() + m_per_col_byte_offset[col],
+    m_twin_aligned_data.attachBitsAligned(inputData.get_data_ptr() + m_per_col_byte_offset[col],
                                           m_Zc);
-    m_twin_aligned_data.attachBitsAligned(inputData.getDataPtr() + m_per_col_byte_offset[col],
+    m_twin_aligned_data.attachBitsAligned(inputData.get_data_ptr() + m_per_col_byte_offset[col],
                                           m_Zc);
   }
 
   getCoreParityBitsGeneric<GENERIC_ALIGNED>(inputData);
 
   const auto puncturedBits = ocudu::ldpc::bg_punctured_nodes * m_Zc;
-  output.setNumOfBits(0);
-  output.attachBitsAligned(inputData.getDataPtr(), inputData.getNumOfBits() - puncturedBits, puncturedBits);
+  output.set_size(0);
+  output.attachBitsAligned(inputData.get_data_ptr(), inputData.get_size() - puncturedBits, puncturedBits);
 }
 
 template void ldpc_encoder_packed_generic::encodeCore<GENERIC_ALIGNED>(ldpc_packed_bits&, ldpc_packed_bits&);
@@ -357,10 +355,10 @@ void ldpc_encoder_packed_generic::computeExtensionNodes(ldpc_packed_bits& dest,
           rotate, m_twin_aligned_data, m_per_col_byte_offset[col], accum, m_zMask);
     }
 
-    std::memcpy(m_extensionBuf.getDataPtr() + byteOffset, accum, bytesPerZc);
+    std::memcpy(m_extensionBuf.get_data_ptr() + byteOffset, accum, bytesPerZc);
   }
 
-  dest.attachBits(m_extensionBuf.getDataPtr(), totalBits, bitInFirst, 0);
+  dest.attachBits(m_extensionBuf.get_data_ptr(), totalBits, bitInFirst, 0);
 }
 
 // Aligned writeCodeblockImpl
@@ -378,13 +376,13 @@ void ldpc_encoder_packed_generic::writeCodeblockImpl(ldpc_packed_bits& dest, uin
     numBits -= coreBits;
   }
 
-  m_twin_aligned_data.setNumOfBits(Kbase() * m_Zc * 2);
+  m_twin_aligned_data.set_size(Kbase() * m_Zc * 2);
   for (uint32_t col = Kbase() - ocudu::ldpc::bg_punctured_nodes;
        col < Kbase() + ocudu::ldpc::bg_hr_parity_nodes - ocudu::ldpc::bg_punctured_nodes;
        ++col) {
     const uint32_t coreOutputByteOffset = m_per_col_byte_offset[col];
-    m_twin_aligned_data.attachBitsAligned(m_coreOutput.getDataPtr() + coreOutputByteOffset, m_Zc);
-    m_twin_aligned_data.attachBitsAligned(m_coreOutput.getDataPtr() + coreOutputByteOffset, m_Zc);
+    m_twin_aligned_data.attachBitsAligned(m_coreOutput.get_data_ptr() + coreOutputByteOffset, m_Zc);
+    m_twin_aligned_data.attachBitsAligned(m_coreOutput.get_data_ptr() + coreOutputByteOffset, m_Zc);
   }
 
   const uint32_t Zc        = m_Zc;
@@ -393,7 +391,7 @@ void ldpc_encoder_packed_generic::writeCodeblockImpl(ldpc_packed_bits& dest, uin
   computeExtensionNodes<alignment>(dest, extOffset / Zc, extOffset % Zc, numBits);
 }
 
-void ldpc_encoder_packed_generic::writeCodeblock(ldpc_packed_bits& dest, uint32_t offset, uint32_t numBits) const
+void ldpc_encoder_packed_generic::write_codeblock(ldpc_packed_bits& dest, uint32_t offset, uint32_t numBits) const
 {
   if (m_liftSizeAlignment == GENERIC_ALIGNED)
     writeCodeblockImpl<GENERIC_ALIGNED>(dest, offset, numBits);

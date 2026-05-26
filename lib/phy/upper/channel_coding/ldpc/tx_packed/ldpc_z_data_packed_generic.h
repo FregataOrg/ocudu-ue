@@ -154,7 +154,7 @@ inline void circshift_accu_aligned_twin(uint16_t                numBitPositions,
                                         const GenericZMask&     mask)
 {
   uint64_t shifted[GENERIC_Z_BLOCK_U64];
-  shift_combine_aligned(b.getDataPtr() + byteOffset * 2, numBitPositions, shifted);
+  shift_combine_aligned(b.get_data_ptr() + byteOffset * 2, numBitPositions, shifted);
   for (uint32_t i = 0; i < GENERIC_Z_BLOCK_U64; ++i)
     x[i] = (x[i] ^ shifted[i]) & mask.mask[i];
 }

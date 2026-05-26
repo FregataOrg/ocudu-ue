@@ -18,14 +18,7 @@ class ldpc_rate_matcher_packed_avx2 : public ldpc_rate_matcher_packed_base<ldpc_
 public:
   // Default constructor
   ldpc_rate_matcher_packed_avx2() = default;
-
-  // On-demand variant: the encoder provides core-encoded output internally and computes
-  // extension parity nodes lazily during bit selection (only when needed for the current RV/bit set).
-  void doRateMatching(const ocudu::codeblock_metadata& cfg,
-                      unsigned                         output_bits,
-                      const ldpc_encoder_packed&       encoder,
-                      ldpc_packed_bits&                temp,
-                      ldpc_packed_bits&                output) override;
+  ~ldpc_rate_matcher_packed_avx2() override;
 
 private:
   friend class ldpc_rate_matcher_packed_base<ldpc_rate_matcher_packed_avx2>;
@@ -37,36 +30,25 @@ private:
   static inline void pack_avx2_10(__m256i v0, __m256i v1, uint8_t output[40]);
 
   // Read and interleave segment 0 - implementations in .cpp file
-  static inline __m256i interleave_segment_0_variantA(const ldpc_packed_bits& input,
-                                                      uint32_t                byteOffsetAll,
-                                                      const uint8_t           bitOffset  = 0,
-                                                      const uint32_t          byteOffset = 0);
+  static inline __m256i interleave_segment_0(const ldpc_packed_bits& input,
+                                             uint32_t                byte_offset_all,
+                                             const uint8_t           bit_offset  = 0,
+                                             const uint32_t          byte_offset = 0);
 
-  static inline __m256i interleave_segment_0_variantB(const ldpc_packed_bits& input,
-                                                      uint32_t                byteOffsetAll,
-                                                      const uint8_t           bitOffset  = 0,
-                                                      const uint32_t          byteOffset = 0);
-
-  static inline __m256i interleave_segment_n_variantA(const ldpc_packed_bits& input,
-                                                      uint32_t                byteOffsetAll,
-                                                      const uint8_t           bitOffset,
-                                                      const uint32_t          byteOffset,
-                                                      int8_t                  seg);
-
-  static inline __m256i interleave_segment_n_variantB(const ldpc_packed_bits& input,
-                                                      uint32_t                byteOffsetAll,
-                                                      const uint8_t           bitOffset,
-                                                      const uint32_t          byteOffset,
-                                                      int8_t                  seg);
+  static inline __m256i interleave_segment_n(const ldpc_packed_bits& input,
+                                             uint32_t                byte_offset_all,
+                                             const uint8_t           bit_offset,
+                                             const uint32_t          byte_offset,
+                                             int8_t                  seg);
 
   static inline __m256i shuffle_8x32(__m256i vec);
 
   template <unsigned Qm>
-  static inline void interleave_bytes_Qm(const ldpc_packed_bits&    input,
-                                         uint32_t                   byteOffsetAll,
-                                         ocudu::span<const uint8_t>  bitOffset,
-                                         ocudu::span<const uint32_t> byteOffset,
-                                         uint8_t*                   output);
+  static void interleave_batch_qm(const ldpc_packed_bits&    input,
+                                  uint32_t                   byte_offset_all,
+                                  ocudu::span<const uint8_t>  bit_offset,
+                                  ocudu::span<const uint32_t> byte_offset,
+                                  uint8_t*                   output);
 
   static inline const __m256i m_bit_select = _mm256_setr_epi32(0x01010101,
                                                                0x02020202,
@@ -77,7 +59,6 @@ private:
                                                                0x40404040,
                                                                static_cast<int>(0x80808080u));
   static inline const __m256i m_one        = _mm256_set1_epi8(1);
-  static inline const __m256i m_shift_val  = _mm256_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7);
   static inline const __m256i m_perm_byte  = _mm256_setr_epi8(0,
                                                              4,
                                                              8,
@@ -111,6 +92,5 @@ private:
                                                              27,
                                                              31);
   static inline const __m256i m_perm_lane  = _mm256_setr_epi32(0, 4, 2, 6, 1, 5, 3, 7);
-  static inline const __m256i m_mask       = _mm256_set1_epi32(0x01010101);
 };
 } // namespace ocudu::ldpc::packed

@@ -32,12 +32,12 @@ public:
   /// Returns the encoded codeblock length in bits.
   unsigned get_codeblock_length() const override { return codeblock_len_; }
 
-  /// Fallback: extracts unpacked bits via the encoder's packed writeCodeblock, then unpacks.
+  /// Fallback: extracts unpacked bits via the encoder's packed write_codeblock, then unpacks.
   void write_codeblock(span<uint8_t> data, unsigned offset) const override
   {
     temp_dv_.reset(data.size());
-    encoder_->writeCodeblock(temp_dv_, offset, data.size());
-    uint8_t* ptr       = temp_dv_.getDataPtr();
+    encoder_->write_codeblock(temp_dv_, offset, data.size());
+    uint8_t* ptr       = temp_dv_.get_data_ptr();
     unsigned num_bytes = (data.size() + 7U) / 8U;
     ocuduvec::reverse_bits_per_byte({ptr, num_bytes});
     bit_buffer packed = bit_buffer::from_bytes({ptr, num_bytes}).first(data.size());

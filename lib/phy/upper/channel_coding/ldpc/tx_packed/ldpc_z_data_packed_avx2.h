@@ -180,7 +180,7 @@ inline void circshift_accu_gt256_twin(uint16_t                numBitPositions,
                                       __m256i&                xhigh)
 {
   __m256i shiftedLow, shiftedHigh;
-  shift_combine_gt256(b.getDataPtr() + byteOffset * 2, numBitPositions, shiftedLow, shiftedHigh);
+  shift_combine_gt256(b.get_data_ptr() + byteOffset * 2, numBitPositions, shiftedLow, shiftedHigh);
   xlow  = _mm256_xor_si256(xlow, shiftedLow);
   xhigh = _mm256_xor_si256(xhigh, shiftedHigh);
 }
@@ -193,7 +193,7 @@ inline void circshift_accu_leq256_twin(uint16_t                numBitPositions,
                                        const ZMask&            mask)
 {
   xlow = _mm256_and_si256(
-      _mm256_xor_si256(xlow, shift_combine_leq256(b.getDataPtr() + byteOffset * 2, numBitPositions)), mask.low);
+      _mm256_xor_si256(xlow, shift_combine_leq256(b.get_data_ptr() + byteOffset * 2, numBitPositions)), mask.low);
 }
 
 // Pure circular shift for Z <= 256, using local twin-aligned temp buffer
@@ -232,7 +232,7 @@ inline void store_simd_data256(ldpc_packed_bits&   dest,
 {
   alignas(32) uint8_t temp[AVX2_REGISTER_BYTES];
   _mm256_store_si256(reinterpret_cast<__m256i*>(temp), _mm256_and_si256(simd_data, mask));
-  std::memcpy(&dest.getDataPtr()[dest_byte_idx], temp, num_bytes);
+  std::memcpy(&dest.get_data_ptr()[dest_byte_idx], temp, num_bytes);
 }
 
 inline void store_simd_data384(ldpc_packed_bits& dest,
@@ -241,9 +241,9 @@ inline void store_simd_data384(ldpc_packed_bits& dest,
                                __m256i           simd_data_high,
                                __m128i           mask_high)
 {
-  _mm256_storeu_si256(reinterpret_cast<__m256i*>(&dest.getDataPtr()[dest_byte_idx]), simd_data_low);
+  _mm256_storeu_si256(reinterpret_cast<__m256i*>(&dest.get_data_ptr()[dest_byte_idx]), simd_data_low);
   __m128i simd_data_high128 = _mm256_castsi256_si128(simd_data_high);
-  _mm_maskstore_epi32(reinterpret_cast<int*>(&dest.getDataPtr()[dest_byte_idx + AVX2_REGISTER_BYTES]),
+  _mm_maskstore_epi32(reinterpret_cast<int*>(&dest.get_data_ptr()[dest_byte_idx + AVX2_REGISTER_BYTES]),
                       mask_high,
                       simd_data_high128);
 }

@@ -14,12 +14,7 @@ class ldpc_rate_matcher_packed_generic : public ldpc_rate_matcher_packed_base<ld
 {
 public:
   ldpc_rate_matcher_packed_generic() = default;
-
-  void doRateMatching(const ocudu::codeblock_metadata& cfg,
-                      unsigned                         output_bits,
-                      const ldpc_encoder_packed&       encoder,
-                      ldpc_packed_bits&                temp,
-                      ldpc_packed_bits&                output) override;
+  ~ldpc_rate_matcher_packed_generic() override;
 
 private:
   friend class ldpc_rate_matcher_packed_base<ldpc_rate_matcher_packed_generic>;
@@ -34,15 +29,15 @@ private:
 
   // Interleave segment 0: extract bit 0 from each byte of 32-bit input, per-lane
   static inline u64x4 interleave_segment_0(const ldpc_packed_bits& input,
-                                           uint32_t                byteOffsetAll,
-                                           const uint8_t           bitOffset  = 0,
-                                           const uint32_t          byteOffset = 0);
+                                           uint32_t                byte_offset_all,
+                                           const uint8_t           bit_offset  = 0,
+                                           const uint32_t          byte_offset = 0);
 
   // Interleave segment n: extract bit (lane-index) from each byte, shift left by seg
   static inline u64x4 interleave_segment_n(const ldpc_packed_bits& input,
-                                           uint32_t                byteOffsetAll,
-                                           const uint8_t           bitOffset,
-                                           const uint32_t          byteOffset,
+                                           uint32_t                byte_offset_all,
+                                           const uint8_t           bit_offset,
+                                           const uint32_t          byte_offset,
                                            int8_t                  seg);
 
   // Byte-level transpose of the 8x4 lane layout to 4x8 output layout
@@ -55,11 +50,11 @@ private:
   static inline void pack_generic_10(const u64x4& v0, const u64x4& v1, uint8_t output[40]);
 
   template <unsigned Qm>
-  static inline void interleave_bytes_Qm(const ldpc_packed_bits&    input,
-                                         uint32_t                   byteOffsetAll,
-                                         ocudu::span<const uint8_t>  bitOffset,
-                                         ocudu::span<const uint32_t> byteOffset,
-                                         uint8_t*                   output);
+  static void interleave_batch_qm(const ldpc_packed_bits&    input,
+                                  uint32_t                   byte_offset_all,
+                                  ocudu::span<const uint8_t>  bit_offset,
+                                  ocudu::span<const uint32_t> byte_offset,
+                                  uint8_t*                   output);
 };
 
 } // namespace ocudu::ldpc::packed

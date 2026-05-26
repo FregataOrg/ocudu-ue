@@ -62,7 +62,7 @@ public:
 
   void encodeCodeBlockCore(const ocudu::ldpc_encoder::configuration& cfg, ldpc_packed_bits& codeBlock) override;
 
-  void writeCodeblock(ldpc_packed_bits& dest, uint32_t offset, uint32_t numBits) const override;
+  void write_codeblock(ldpc_packed_bits& dest, uint32_t offset, uint32_t numBits) const override;
 
   template <LiftSizeAlignment alignment>
   void writeCodeblockImpl(ldpc_packed_bits& dest, uint32_t srcBitOffset, uint32_t numBits) const;

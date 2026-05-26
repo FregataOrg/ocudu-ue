@@ -27,7 +27,7 @@ public:
 
   // Write numBits of the encoded codeblock starting at offset into dest.
   // Transparently computes extension parity nodes on-demand.
-  virtual void writeCodeblock(ldpc_packed_bits& dest, uint32_t offset, uint32_t numBits) const = 0;
+  virtual void write_codeblock(ldpc_packed_bits& dest, uint32_t offset, uint32_t numBits) const = 0;
 
   // Number of bits in the core region (systematic + 4 core parity, after puncturing).
   virtual uint32_t getCoreRegionBits() const = 0;

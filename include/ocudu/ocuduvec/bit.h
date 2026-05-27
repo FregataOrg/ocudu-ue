@@ -113,14 +113,7 @@ Integer extract_lsb(span<const uint8_t> bytes, unsigned start, unsigned count);
 template <typename Integer>
 void insert_lsb(span<uint8_t> bytes, Integer value, unsigned start, unsigned count);
 
-/// \brief Fast-path LSB copy when source and destination are byte-aligned.
-///
-/// Preconditions: \c dst_start_bit, \c src_start_bit and \c num_bits are multiples of 8.
-void copy_offset_lsb_byte_aligned(span<uint8_t>       dst,
-                                  unsigned            dst_start_bit,
-                                  span<const uint8_t> src,
-                                  unsigned            src_start_bit,
-                                  unsigned            num_bits);
+
 
 /// Reverses bits within each byte in place (MSB-first <-> LSB-first byte layout).
 void reverse_bits_per_byte(span<uint8_t> bytes);

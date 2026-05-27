@@ -10,9 +10,6 @@
 #include <immintrin.h>
 
 namespace ocudu::ldpc::packed {
-// Alias type for safe type-punned stores — compiles to direct mov at all -O levels
-using uint32_alias __attribute__((may_alias)) = uint32_t;
-
 class ldpc_rate_matcher_packed_avx2 : public ldpc_rate_matcher_packed_base<ldpc_rate_matcher_packed_avx2>
 {
 public:

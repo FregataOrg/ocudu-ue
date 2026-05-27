@@ -382,18 +382,6 @@ public:
   /// Gets the storage read-only buffer view for advanced usage.
   span<const word_t> get_buffer() const { return buffer.first(nof_words()); }
 
-  /// Updates the logical bit length without changing the underlying storage span.
-  void set_size(size_t new_size)
-  {
-    ocudu_assert(new_size <= buffer.size() * bits_per_word,
-                 "The new size (i.e., {}) exceeds the storage capacity (i.e., {}).",
-                 new_size,
-                 buffer.size() * bits_per_word);
-    current_size = new_size;
-  }
-
-  /// Reverses bits within each byte in place (MSB-first <-> LSB-first byte layout).
-  void reverse_bits_per_byte();
 
 private:
   /// Data storage.

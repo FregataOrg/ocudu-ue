@@ -35,7 +35,8 @@ struct ZMask {
   static ZMask fromZSize(uint16_t numOfBits_Z)
   {
     alignas(64) uint32_t mask[(256 * 2) / 32] = {0};
-    for (uint16_t arrayIdx = 0; (arrayIdx * 32) < numOfBits_Z; arrayIdx++) {
+    const uint16_t nof_words = static_cast<uint16_t>((numOfBits_Z + 31) / 32);
+    for (uint16_t arrayIdx = 0; arrayIdx != nof_words; ++arrayIdx) {
       constexpr uint32_t ALL_BITS_32  = 0xffffffff;
       const uint32_t     numBitsEmpty = 32 - (numOfBits_Z - (arrayIdx * 32));
       mask[arrayIdx]                  = numBitsEmpty < 32 ? ALL_BITS_32 >> numBitsEmpty : ALL_BITS_32;
@@ -123,7 +124,7 @@ public:
     // (x/32)+1, spitDataIntoLiftSizeParts() adds 0-7 more bits than m_Z_numOfBits
     const uint16_t numOfArrayEntries = (m_Z_numOfBits >> 5) + 1;
     const auto     inputData32b      = reinterpret_cast<uint32_t*>(m_data);
-    for (uint16_t i = 0; i < numOfArrayEntries; i++) {
+    for (uint16_t i = 0; i != numOfArrayEntries; ++i) {
       inputData32b[i] = (inputData32b[i] >> numBitPositions) | (inputData32b[i + 1] << (32 - numBitPositions));
     }
   }

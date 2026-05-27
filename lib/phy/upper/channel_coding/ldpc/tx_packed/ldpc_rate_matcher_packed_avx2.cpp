@@ -10,6 +10,11 @@
 
 namespace ocudu::ldpc::packed {
 
+static inline void store_u32_unaligned(uint8_t* ptr, uint32_t value)
+{
+  std::memcpy(ptr, &value, sizeof(value));
+}
+
 ldpc_rate_matcher_packed_avx2::~ldpc_rate_matcher_packed_avx2() = default;
 
 // SIMD function implementations (kept inline for performance)
@@ -65,8 +70,8 @@ inline void ldpc_rate_matcher_packed_avx2::pack_avx2(__m256i v, uint8_t* output)
                                        (char)0x80);
     __m128i       res_lo                         = _mm_shuffle_epi8(lo, shuf);
     __m128i       res_hi                         = _mm_shuffle_epi8(hi, shuf);
-    *reinterpret_cast<uint32_alias*>(output + 0) = static_cast<uint32_t>(_mm_cvtsi128_si32(res_lo));
-    *reinterpret_cast<uint32_alias*>(output + 4) = static_cast<uint32_t>(_mm_cvtsi128_si32(res_hi));
+    store_u32_unaligned(output + 0, static_cast<uint32_t>(_mm_cvtsi128_si32(res_lo)));
+    store_u32_unaligned(output + 4, static_cast<uint32_t>(_mm_cvtsi128_si32(res_hi)));
   } else if constexpr (Qm == 4) {
     const __m128i shuf   = _mm_setr_epi8(0,
                                        1,
@@ -95,10 +100,10 @@ inline void ldpc_rate_matcher_packed_avx2::pack_avx2(__m256i v, uint8_t* output)
     __m128i res_hi = _mm_shuffle_epi8(hi, shuf_mask);
     _mm_storel_epi64(reinterpret_cast<__m128i*>(output + 0), res_lo);
     __m128i tmp                                  = _mm_srli_si128(res_lo, 8);
-    *reinterpret_cast<uint32_alias*>(output + 8) = static_cast<uint32_t>(_mm_cvtsi128_si32(tmp));
+    store_u32_unaligned(output + 8, static_cast<uint32_t>(_mm_cvtsi128_si32(tmp)));
     _mm_storel_epi64(reinterpret_cast<__m128i*>(output + 12), res_hi);
     tmp                                           = _mm_srli_si128(res_hi, 8);
-    *reinterpret_cast<uint32_alias*>(output + 20) = static_cast<uint32_t>(_mm_cvtsi128_si32(tmp));
+    store_u32_unaligned(output + 20, static_cast<uint32_t>(_mm_cvtsi128_si32(tmp)));
   }
 }
 
@@ -190,7 +195,7 @@ inline void ldpc_rate_matcher_packed_avx2::interleave_batch_qm(const ocudu::lsb_
 {
   if constexpr (Qm == 10) {
     __m256i vec = interleave_segment_0(input, byte_offset_all);
-    for (uint8_t seg = 1; seg < 8; seg++) {
+    for (uint8_t seg = 1; seg != 8; ++seg) {
       __m256i temp = interleave_segment_n(input, byte_offset_all, bit_offset[seg], byte_offset[seg], seg);
       vec          = _mm256_or_si256(vec, temp);
     }
@@ -203,7 +208,7 @@ inline void ldpc_rate_matcher_packed_avx2::interleave_batch_qm(const ocudu::lsb_
     pack_avx2_10(shuffled0, shuffled1, output);
   } else {
     __m256i vec = interleave_segment_0(input, byte_offset_all);
-    for (uint8_t seg = 1; seg < Qm; seg++) {
+    for (uint8_t seg = 1; seg != Qm; ++seg) {
       __m256i temp = interleave_segment_n(input, byte_offset_all, bit_offset[seg], byte_offset[seg], seg);
       vec          = _mm256_or_si256(vec, temp);
     }

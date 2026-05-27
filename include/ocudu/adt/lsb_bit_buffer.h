@@ -12,6 +12,7 @@
 
 #include "ocudu/adt/span.h"
 #include "ocudu/ocuduvec/bit.h"
+#include "ocudu/ocuduvec/copy.h"
 #include "ocudu/support/ocudu_assert.h"
 #include <array>
 #include <cstdint>
@@ -19,128 +20,224 @@
 
 namespace ocudu {
 
-/// Non-owning LSB-first read/write view over bytes that back a bit buffer.
+/// Non-owning LSB-first read/write view over bytes backing a bit buffer.
+///
+/// Mirrors the \c bit_buffer / \c bit_buffer_base split: owning subclasses call
+/// \c set_buffer() to register their storage, and size lives as a plain value
+/// (\c current_size_) in this base.  Internal word type, bit-width constant, and
+/// word-count helpers follow the same pattern as \c detail::bit_buffer_base.
 class lsb_bit_buffer_view
 {
-public:
+protected:
+  /// Internal storage word — one byte, matching \c bit_buffer::word_t.
+  using word_t = uint8_t;
+
+  /// Number of bits in one storage word.
+  static constexpr unsigned bits_per_word = sizeof(word_t) * 8U;
+
+  /// Returns the number of words required to hold \c nof_bits bits.
+  static constexpr unsigned calculate_nof_words(unsigned nof_bits)
+  {
+    return (nof_bits + (bits_per_word - 1U)) / bits_per_word;
+  }
+
+  /// Returns the number of words currently used (may include a partial tail word).
+  unsigned nof_words() const { return calculate_nof_words(current_size_); }
+
+  /// Default constructor — leaves the view unbound.  Only for subclass use.
   lsb_bit_buffer_view() = default;
-  lsb_bit_buffer_view(uint8_t* bytes, uint32_t* num_bits, uint32_t capacity_bits) :
-    bytes_(bytes), num_bits_(num_bits), capacity_bits_(capacity_bits)
+
+  /// Registers backing storage.  Called by owning subclasses.
+  void set_buffer(word_t* buf, unsigned capacity, unsigned sz = 0)
   {
+    buffer_        = buf;
+    capacity_bits_ = capacity;
+    current_size_  = sz;
   }
 
-  uint32_t size() const { return *num_bits_; }
-  void     set_size(uint32_t n)
+public:
+  lsb_bit_buffer_view(const lsb_bit_buffer_view&)            = default;
+  lsb_bit_buffer_view& operator=(const lsb_bit_buffer_view&) = default;
+  lsb_bit_buffer_view(lsb_bit_buffer_view&&)                 = default;
+  lsb_bit_buffer_view& operator=(lsb_bit_buffer_view&&)      = default;
+  ~lsb_bit_buffer_view()                                     = default;
+
+  /// Gets the current bit count.
+  unsigned size() const { return current_size_; }
+
+  /// Returns true if the buffer holds no bits.
+  bool is_empty() const { return current_size_ == 0; }
+
+  /// Resizes to \c nof_bits bits.  Asserts \c nof_bits does not exceed the capacity.
+  void resize(unsigned nof_bits)
   {
-    ocudu_assert(n <= capacity_bits_, "LSB view size {} exceeds capacity {}", n, capacity_bits_);
-    *num_bits_ = n;
+    ocudu_assert(nof_bits <= capacity_bits_, "LSB view size {} exceeds capacity {}", nof_bits, capacity_bits_);
+    current_size_ = nof_bits;
   }
 
-  uint8_t*       data() { return bytes_; }
-  const uint8_t* data() const { return bytes_; }
+  word_t*       data() { return buffer_; }
+  const word_t* data() const { return buffer_; }
 
-  void reset()
+  /// Gets the currently used storage as a writable byte span.
+  span<word_t> get_buffer() { return {buffer_, nof_words()}; }
+
+  /// Gets the currently used storage as a read-only byte span.
+  span<const word_t> get_buffer() const { return {buffer_, nof_words()}; }
+
+  /// Fills the current bits with zeros and resets the size to zero.
+  void zero()
   {
-    const uint32_t num_bytes = (capacity_bits_ + 7U) / 8U;
-    if (num_bytes > 0) {
-      std::memset(bytes_, 0, num_bytes);
-    }
-    *num_bits_ = 0;
+    std::memset(buffer_, 0, nof_words());
+    current_size_ = 0;
   }
 
-  void reset(uint32_t num_bits_to_reset)
+  /// Zeroes the first \c nof_bits bits and resets the size to zero.
+  void zero(unsigned nof_bits)
   {
-    ocudu_assert(num_bits_to_reset <= capacity_bits_,
-                 "LSB view reset size {} exceeds capacity {}",
-                 num_bits_to_reset,
+    ocudu_assert(nof_bits <= capacity_bits_,
+                 "LSB view zero size {} exceeds capacity {}",
+                 nof_bits,
                  capacity_bits_);
-    const uint32_t num_bytes = (num_bits_to_reset + 7U) / 8U;
-    if (num_bytes > 0) {
-      std::memset(bytes_, 0, num_bytes);
-    }
-    *num_bits_ = 0;
+    std::memset(buffer_, 0, calculate_nof_words(nof_bits));
+    current_size_ = 0;
   }
 
-  /// Appends \c num_bits from \c src using LSB-first indices.
-  void append_bits(const uint8_t* src, uint32_t num_bits, uint32_t src_bit_off = 0, uint32_t dest_bit_off = 0)
+  /// Appends \c nof_bits bits from the raw pointer \c src using LSB-first indices.
+  void append_bits(const word_t* src, unsigned nof_bits, unsigned src_bit_off = 0)
   {
-    if (num_bits == 0) {
+    if (nof_bits == 0) {
       return;
     }
-    const uint32_t src_bytes = (num_bits + src_bit_off + 7U) / 8U + 1U;
-    ocuduvec::copy_offset_lsb_or(bytes_span(), size() + dest_bit_off, {src, src_bytes}, src_bit_off, num_bits);
-    set_size(size() + num_bits + dest_bit_off);
+    ocudu_assert(current_size_ + nof_bits <= capacity_bits_,
+                 "Append of {} bits exceeds buffer capacity {} (current size: {})",
+                 nof_bits,
+                 capacity_bits_,
+                 current_size_);
+    const unsigned src_bytes = calculate_nof_words(nof_bits + src_bit_off);
+    ocuduvec::copy_offset_lsb_or(get_span(), current_size_, {src, src_bytes}, src_bit_off, nof_bits);
+    current_size_ += nof_bits;
   }
 
   /// Fast-path append for byte-aligned source offset and bit count.
-  void append_bits_aligned(const uint8_t* src, uint32_t num_bits, uint32_t src_bit_off = 0)
+  void append_bits_aligned(const word_t* src, unsigned nof_bits, unsigned src_bit_off = 0)
   {
-    ocudu_assert((size() % 8U) == 0, "Destination start bit must be byte-aligned");
-    ocudu_assert((src_bit_off % 8U) == 0, "Source start bit must be byte-aligned");
-    ocudu_assert((num_bits % 8U) == 0, "Number of bits must be byte-aligned");
-    ocuduvec::copy_offset_lsb_byte_aligned(
-      bytes_span(), size(), {src, (num_bits + src_bit_off) / 8U}, src_bit_off, num_bits);
-    set_size(size() + num_bits);
+    ocudu_assert((current_size_ % bits_per_word) == 0, "Destination start bit must be byte-aligned");
+    ocudu_assert((src_bit_off % bits_per_word) == 0, "Source start bit must be byte-aligned");
+    ocudu_assert((nof_bits % bits_per_word) == 0, "Number of bits must be byte-aligned");
+    ocudu_assert(current_size_ + nof_bits <= capacity_bits_,
+                 "Append of {} bits exceeds buffer capacity {} (current size: {})",
+                 nof_bits,
+                 capacity_bits_,
+                 current_size_);
+    ocudu::ocuduvec::copy(get_span().subspan(current_size_ / bits_per_word, nof_bits / bits_per_word),
+                          span<const word_t>(src + src_bit_off / bits_per_word, nof_bits / bits_per_word));
+    current_size_ += nof_bits;
   }
 
+  /// Appends all bits from \c src.
   void append_bits(const lsb_bit_buffer_view& src)
   {
-    if ((size() % 8U == 0U) && (src.size() % 8U == 0U)) {
-      append_bits_aligned(src.data(), src.size());
+    if ((current_size_ % bits_per_word == 0U) && (src.current_size_ % bits_per_word == 0U)) {
+      append_bits_aligned(src.buffer_, src.current_size_);
       return;
     }
-    append_bits(src.data(), src.size());
+    append_bits(src.buffer_, src.current_size_);
   }
 
-  void append_bits(const lsb_bit_buffer_view& src, uint32_t num_bits_to_add)
+  /// Appends the first \c nof_bits bits from \c src.
+  void append_bits(const lsb_bit_buffer_view& src, unsigned nof_bits)
   {
-    append_bits(src.data(), num_bits_to_add);
+    ocudu_assert(nof_bits <= src.current_size_,
+                 "Requested {} bits exceeds source size {}",
+                 nof_bits,
+                 src.current_size_);
+    if ((current_size_ % bits_per_word == 0U) && (nof_bits % bits_per_word == 0U)) {
+      append_bits_aligned(src.buffer_, nof_bits);
+      return;
+    }
+    append_bits(src.buffer_, nof_bits);
   }
 
-  void append_bits(const lsb_bit_buffer_view& src,
-                   uint32_t                   num_bits_to_add,
-                   uint32_t                   src_bit_off,
-                   uint32_t                   dest_bit_off)
+  /// Appends \c nof_bits bits from \c src starting at \c src_bit_off with an optional \c dest_bit_off gap.
+  /// Appends \c nof_bits bits from \c src starting at \c src_bit_off.
+  void append_bits(const lsb_bit_buffer_view& src, unsigned nof_bits, unsigned src_bit_off)
   {
-    append_bits(src.data(), num_bits_to_add, src_bit_off, dest_bit_off);
+    ocudu_assert(src_bit_off + nof_bits <= src.current_size_,
+                 "Source range [{}, {}) exceeds source size {}",
+                 src_bit_off,
+                 src_bit_off + nof_bits,
+                 src.current_size_);
+    append_bits(src.buffer_, nof_bits, src_bit_off);
   }
 
-protected:
-  void bind_storage(uint8_t* bytes, uint32_t* num_bits, uint32_t capacity_bits)
+  /// Equal-to operator: true if both buffers hold the same number of bits with identical content.
+  bool operator==(const lsb_bit_buffer_view& other) const
   {
-    bytes_         = bytes;
-    num_bits_      = num_bits;
-    capacity_bits_ = capacity_bits;
+    if (current_size_ != other.current_size_) {
+      return false;
+    }
+    // Compare all fully occupied words.
+    const unsigned nof_full = current_size_ / bits_per_word;
+    if (std::memcmp(buffer_, other.buffer_, nof_full) != 0) {
+      return false;
+    }
+    // Compare the used LSBs of the tail word (if any).
+    const unsigned remainder = current_size_ % bits_per_word;
+    if (remainder == 0) {
+      return true;
+    }
+    const word_t mask = static_cast<word_t>((1U << remainder) - 1U);
+    return (buffer_[nof_full] & mask) == (other.buffer_[nof_full] & mask);
   }
+
+  /// Not-equal-to operator.
+  bool operator!=(const lsb_bit_buffer_view& other) const { return !(*this == other); }
 
 private:
-  span<uint8_t> bytes_span() const { return {bytes_, (capacity_bits_ + 7U) / 8U}; }
+  /// Returns a span over all capacity bytes — used by copy helpers that write into unused tail bytes.
+  span<word_t> get_span() const { return {buffer_, calculate_nof_words(capacity_bits_)}; }
 
-  uint8_t* bytes_         = nullptr;
-  uint32_t* num_bits_      = nullptr;
-  uint32_t capacity_bits_ = 0;
+  word_t*  buffer_        = nullptr;
+  unsigned capacity_bits_ = 0;
+  unsigned current_size_  = 0;
 };
 
-/// Owning static LSB-first bit buffer.
+/// Owning static LSB-first bit buffer with compile-time maximum capacity.
 template <unsigned MaxBits>
 class lsb_static_bit_buffer : public lsb_bit_buffer_view
 {
 public:
   static constexpr unsigned max_bits = MaxBits;
 
-  lsb_static_bit_buffer() { bind_storage(bytes_.data(), &num_bits_, MaxBits); }
+  lsb_static_bit_buffer() { set_buffer(bytes_.data(), MaxBits); }
 
-  explicit lsb_static_bit_buffer(unsigned num_bits) : lsb_static_bit_buffer() { set_size(num_bits); }
+  explicit lsb_static_bit_buffer(unsigned nof_bits) : lsb_static_bit_buffer() { resize(nof_bits); }
 
-  uint32_t get_num_bits() const { return size(); }
-  void     set_num_bits(uint32_t n) { set_size(n); }
+  /// Copy is deleted: the base stores a raw pointer into this object's storage.
+  lsb_static_bit_buffer(const lsb_static_bit_buffer&)            = delete;
+  lsb_static_bit_buffer& operator=(const lsb_static_bit_buffer&) = delete;
 
-  uint8_t*       get_data_ptr() { return data(); }
-  const uint8_t* get_data_ptr() const { return data(); }
+  /// Move constructor: copies storage bytes, then rebinds base pointer to own array.
+  lsb_static_bit_buffer(lsb_static_bit_buffer&& other) noexcept : lsb_static_bit_buffer()
+  {
+    bytes_ = other.bytes_;
+    resize(other.size());
+  }
+
+  /// Move assignment: copies storage bytes (base pointer already targets own array).
+  lsb_static_bit_buffer& operator=(lsb_static_bit_buffer&& other) noexcept
+  {
+    if (this != &other) {
+      bytes_ = other.bytes_;
+      resize(other.size());
+    }
+    return *this;
+  }
+
+  ~lsb_static_bit_buffer() = default;
 
 private:
-  std::array<uint8_t, (MaxBits + 7U) / 8U> bytes_{};
-  uint32_t                                 num_bits_ = 0;
+  std::array<word_t, calculate_nof_words(MaxBits)> bytes_{};
 };
 
 } // namespace ocudu

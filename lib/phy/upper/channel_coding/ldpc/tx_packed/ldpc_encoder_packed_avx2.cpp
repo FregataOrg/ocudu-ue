@@ -13,7 +13,7 @@ using namespace ldpc_z_data;
 template <LiftSizeAlignment mode>
 void ldpc_encoder_packed_avx2::getCoreParityBitsGeneric(ocudu::lsb_bit_buffer_view& inputVec)
 {
-  for (uint32_t cn = 0; cn < ocudu::ldpc::bg_hr_parity_nodes; cn++) {
+  for (uint32_t cn = 0; cn != ocudu::ldpc::bg_hr_parity_nodes; ++cn) {
     const auto& row = m_current_graph->get_adjacency_row(cn);
 
     static constexpr bool isGt256 = (mode == BYTE_ALIGNED_GT_256);
@@ -268,7 +268,7 @@ void encodeInnerInvCase(const std::vector<LdpcZData>&  input_vec,
       data3_high = _mm256_xor_si256(data2_high, data3_high);
       storeParity(3, data3_low, data3_high);
     }
-    input_stream.set_size((kbase_val + ocudu::ldpc::bg_hr_parity_nodes) * Zc);
+    input_stream.resize((kbase_val + ocudu::ldpc::bg_hr_parity_nodes) * Zc);
   } // end else (SIMD path)
 }
 
@@ -276,8 +276,8 @@ template <LiftSizeAlignment alignment>
 void ldpc_encoder_packed_avx2::encodeCore(ocudu::lsb_bit_buffer_view& inputData, ocudu::lsb_bit_buffer_view& output)
 {
   // Prepare twin-aligned data for systematic bits
-  m_twin_aligned_data.set_size(0);
-  for (uint32_t col = 0; col < Kbase(); ++col) {
+  m_twin_aligned_data.resize(0);
+  for (uint32_t col = 0; col != Kbase(); ++col) {
     m_twin_aligned_data.append_bits_aligned(inputData.data() + m_per_col_byte_offset[col],
                                           m_Zc);
     m_twin_aligned_data.append_bits_aligned(inputData.data() + m_per_col_byte_offset[col],
@@ -292,7 +292,7 @@ void ldpc_encoder_packed_avx2::encodeCore(ocudu::lsb_bit_buffer_view& inputData,
 
   // Build output: systematic bits (after 2*Zc punctured) + core parity
   const auto puncturedBits = ocudu::ldpc::bg_punctured_nodes * m_Zc;
-  output.set_size(0);
+  output.resize(0);
   output.append_bits_aligned(inputData.data(), inputData.size() - puncturedBits, puncturedBits);
 }
 
@@ -328,7 +328,7 @@ void ldpc_encoder_packed_avx2::computeExtensionNodes(ocudu::lsb_bit_buffer_view&
   [[maybe_unused]] const __m128i store_mask = _mm256_castsi256_si128(m_zMask.high);
 
   auto byteOffset = 0u;
-  for (auto i = 0u; i < nodeCount; ++i, byteOffset += bytesPerZc) {
+  for (auto i = 0u; i != nodeCount; ++i, byteOffset += bytesPerZc) {
     const auto nodeIdx = startNodeIdx + i;
     const auto m       = ocudu::ldpc::bg_hr_parity_nodes + nodeIdx;
     const auto& row    = m_current_graph->get_adjacency_row(m);
@@ -353,7 +353,7 @@ void ldpc_encoder_packed_avx2::computeExtensionNodes(ocudu::lsb_bit_buffer_view&
             rotate, m_twin_aligned_data, m_per_col_byte_offset[col], dataSimdLow, m_zMask);
     }
 
-    for (uint32_t k = 0; k < ocudu::ldpc::bg_hr_parity_nodes; ++k) {
+    for (uint32_t k = 0; k != ocudu::ldpc::bg_hr_parity_nodes; ++k) {
       const uint16_t col    = static_cast<uint16_t>(Kbase() + k);
       const uint16_t rotate = m_current_graph->get_lifted_node(m, col);
       if (rotate == ocudu::ldpc::NO_EDGE) {
@@ -373,7 +373,7 @@ void ldpc_encoder_packed_avx2::computeExtensionNodes(ocudu::lsb_bit_buffer_view&
       store_simd_data256(m_extensionBuf, byteOffset, dataSimdLow, m_zMask.low, bytesPerZc);
   }
 
-  dest.append_bits(m_extensionBuf.data(), totalBits, bitInFirst, 0);
+  dest.append_bits(m_extensionBuf.data(), totalBits, bitInFirst);
 }
 
 // Template version of writeCodeblockImpl dispatched by alignment (aligned paths only)
@@ -385,7 +385,7 @@ void ldpc_encoder_packed_avx2::writeCodeblockImpl(ocudu::lsb_bit_buffer_view& de
   // 1) Copy core-region portion (if any)
   if (offset < coreEnd) {
     auto coreBits = std::min(numBits, coreEnd - offset);
-    dest.append_bits(m_coreOutput, coreBits, offset, 0);
+    dest.append_bits(m_coreOutput, coreBits, offset);
     if (coreBits == numBits)
       return;
     offset = coreEnd;
@@ -393,10 +393,8 @@ void ldpc_encoder_packed_avx2::writeCodeblockImpl(ocudu::lsb_bit_buffer_view& de
   }
 
   // 2) Extension region: append core parity columns to twin-aligned data on-demand
-  m_twin_aligned_data.set_size(Kbase() * m_Zc * 2);
-  for (uint32_t col = Kbase() - ocudu::ldpc::bg_punctured_nodes;
-       col < Kbase() + ocudu::ldpc::bg_hr_parity_nodes - ocudu::ldpc::bg_punctured_nodes;
-       ++col) {
+  m_twin_aligned_data.resize(Kbase() * m_Zc * 2);
+  for (uint32_t col = Kbase() - ocudu::ldpc::bg_punctured_nodes; col != Kbase() + ocudu::ldpc::bg_hr_parity_nodes - ocudu::ldpc::bg_punctured_nodes; ++col) {
     const uint32_t coreOutputByteOffset = m_per_col_byte_offset[col];
     m_twin_aligned_data.append_bits_aligned(m_coreOutput.data() + coreOutputByteOffset, m_Zc);
     m_twin_aligned_data.append_bits_aligned(m_coreOutput.data() + coreOutputByteOffset, m_Zc);

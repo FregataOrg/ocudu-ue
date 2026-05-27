@@ -23,7 +23,7 @@ struct GenericZMask {
   static GenericZMask fromZSize(uint16_t numOfBits_Z)
   {
     GenericZMask m;
-    for (uint16_t i = 0; i < GENERIC_Z_BLOCK_U64; ++i) {
+    for (uint16_t i = 0; i != GENERIC_Z_BLOCK_U64; ++i) {
       uint16_t bitStart = i * 64;
       if (bitStart >= numOfBits_Z) {
         m.mask[i] = 0;
@@ -58,7 +58,7 @@ public:
   inline void store64(uint64_t data, const GenericZMask& mask)
   {
     m_data[0] = data & mask.low64;
-    for (uint16_t i = 1; i < GENERIC_Z_BLOCK_U64; ++i)
+    for (uint16_t i = 1; i != GENERIC_Z_BLOCK_U64; ++i)
       m_data[i] = 0;
   }
 
@@ -101,7 +101,7 @@ public:
 
     const uint16_t numOfArrayEntries = (m_Z_numOfBits >> 5) + 1;
     auto*          inputData32b      = reinterpret_cast<uint32_t*>(m_data);
-    for (uint16_t i = 0; i < numOfArrayEntries; i++) {
+    for (uint16_t i = 0; i != numOfArrayEntries; ++i) {
       inputData32b[i] = (inputData32b[i] >> numBitPositions) | (inputData32b[i + 1] << (32 - numBitPositions));
     }
   }
@@ -141,7 +141,7 @@ shift_combine_aligned(const uint8_t* data_ptr, uint16_t numBitPositions, uint64_
   auto*    lo32      = reinterpret_cast<uint32_t*>(lo);
   auto*    hi32      = reinterpret_cast<uint32_t*>(hi);
   auto*    res32     = reinterpret_cast<uint32_t*>(result);
-  for (uint32_t i = 0; i < GENERIC_Z_BLOCK_U64 * 2; ++i) {
+  for (uint32_t i = 0; i != GENERIC_Z_BLOCK_U64 * 2; ++i) {
     res32[i] = (lo32[i] >> shiftBitsRem) | (hi32[i] << compShift);
   }
 }
@@ -155,7 +155,7 @@ inline void circshift_accu_aligned_twin(uint16_t                numBitPositions,
 {
   uint64_t shifted[GENERIC_Z_BLOCK_U64];
   shift_combine_aligned(b.data() + byteOffset * 2, numBitPositions, shifted);
-  for (uint32_t i = 0; i < GENERIC_Z_BLOCK_U64; ++i)
+  for (uint32_t i = 0; i != GENERIC_Z_BLOCK_U64; ++i)
     x[i] = (x[i] ^ shifted[i]) & mask.mask[i];
 }
 
@@ -172,7 +172,7 @@ inline void circshift_aligned_twin(uint16_t            numBitPositions,
 
   uint64_t result[GENERIC_Z_BLOCK_U64];
   shift_combine_aligned(temp, numBitPositions, result);
-  for (uint32_t i = 0; i < GENERIC_Z_BLOCK_U64; ++i)
+  for (uint32_t i = 0; i != GENERIC_Z_BLOCK_U64; ++i)
     x[i] = result[i] & mask.mask[i];
 }
 

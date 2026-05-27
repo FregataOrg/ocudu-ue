@@ -30,7 +30,7 @@ ldpc_rate_matcher_packed_generic::interleave_segment_0(const ocudu::lsb_bit_buff
       0x01010101U, 0x02020202U, 0x04040404U, 0x08080808U, 0x10101010U, 0x20202020U, 0x40404040U, 0x80808080U};
 
   u64x4 result;
-  for (int k = 0; k < 4; k++) {
+  for (int k = 0; k != 4; ++k) {
     uint32_t lo = ((input_segment & bit_select[2 * k]) >> (2 * k)) & 0x01010101U;
     uint32_t hi = ((input_segment & bit_select[2 * k + 1]) >> (2 * k + 1)) & 0x01010101U;
     result[k]   = static_cast<uint64_t>(hi) << 32 | lo;
@@ -50,7 +50,7 @@ ldpc_rate_matcher_packed_generic::interleave_segment_n(const ocudu::lsb_bit_buff
       0x01010101U, 0x02020202U, 0x04040404U, 0x08080808U, 0x10101010U, 0x20202020U, 0x40404040U, 0x80808080U};
 
   u64x4 result;
-  for (int k = 0; k < 4; k++) {
+  for (int k = 0; k != 4; ++k) {
     uint32_t lo = ((((input_segment & bit_select[2 * k]) >> (2 * k)) & 0x01010101U) << seg);
     uint32_t hi = ((((input_segment & bit_select[2 * k + 1]) >> (2 * k + 1)) & 0x01010101U) << seg);
     result[k]   = static_cast<uint64_t>(hi) << 32 | lo;
@@ -68,7 +68,7 @@ inline ldpc_rate_matcher_packed_generic::u64x4 ldpc_rate_matcher_packed_generic:
   const uint8_t* src = reinterpret_cast<const uint8_t*>(vec.data());
   u64x4          result;
   uint8_t*       dst = reinterpret_cast<uint8_t*>(result.data());
-  for (int i = 0; i < 32; i++) {
+  for (int i = 0; i != 32; ++i) {
     dst[i] = src[perm[i]];
   }
   return result;
@@ -84,7 +84,7 @@ inline void ldpc_rate_matcher_packed_generic::pack_generic(const u64x4& v, uint8
   constexpr uint32_t bytes_per_lane = (4 * Qm) / 8; // Qm=2→1, Qm=4→2, Qm=6→3
 
   const uint32_t* lanes = reinterpret_cast<const uint32_t*>(v.data());
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i != 8; ++i) {
     uint32_t lane   = lanes[i];
     uint32_t a      = lane & mask;
     uint32_t b      = ((lane >> 8) & mask) << Qm;
@@ -101,9 +101,9 @@ inline void ldpc_rate_matcher_packed_generic::pack_generic_10(const u64x4& v0, c
   const uint8_t* bytes1 = reinterpret_cast<const uint8_t*>(v1.data());
 
   // 8 groups of 4 symbols, each 10 bits → 40 bits = 5 bytes per group
-  for (int g = 0; g < 8; g++) {
+  for (int g = 0; g != 8; ++g) {
     uint64_t packed = 0;
-    for (int s = 0; s < 4; s++) {
+    for (int s = 0; s != 4; ++s) {
       uint16_t sym = bytes0[g * 4 + s] | (static_cast<uint16_t>(bytes1[g * 4 + s]) << 8);
       sym &= 0x03ff; // 10 bits
       packed |= static_cast<uint64_t>(sym) << (10 * s);
@@ -122,7 +122,7 @@ inline void ldpc_rate_matcher_packed_generic::interleave_batch_qm(const ocudu::l
 {
   if constexpr (Qm == 10) {
     u64x4 vec = interleave_segment_0(input, byte_offset_all);
-    for (uint8_t seg = 1; seg < 8; seg++) {
+    for (uint8_t seg = 1; seg != 8; ++seg) {
       u64x4 temp = interleave_segment_n(input, byte_offset_all, bit_offset[seg], byte_offset[seg], seg);
       vec        = or_u64x4(vec, temp);
     }
@@ -135,7 +135,7 @@ inline void ldpc_rate_matcher_packed_generic::interleave_batch_qm(const ocudu::l
     pack_generic_10(shuffled0, shuffled1, output);
   } else {
     u64x4 vec = interleave_segment_0(input, byte_offset_all);
-    for (uint8_t seg = 1; seg < Qm; seg++) {
+    for (uint8_t seg = 1; seg != Qm; ++seg) {
       u64x4 temp = interleave_segment_n(input, byte_offset_all, bit_offset[seg], byte_offset[seg], seg);
       vec        = or_u64x4(vec, temp);
     }

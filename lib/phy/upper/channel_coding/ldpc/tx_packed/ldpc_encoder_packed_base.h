@@ -93,7 +93,7 @@ public:
     const unsigned num_bits  = static_cast<unsigned>(input.size());
     const unsigned num_bytes = (num_bits + 7U) / 8U;
     ocuduvec::reverse_bits_per_byte(m_input_dv.data(), input.get_buffer().data(), num_bytes);
-    m_input_dv.set_size(num_bits);
+    m_input_dv.resize(num_bits);
 
     derived().encodeCodeBlockCore(cfg, m_input_dv);
 
@@ -126,9 +126,7 @@ public:
     initBuffers();
     m_liftSizeAlignment = derived().classifyAlignment(m_Zc);
     uint32_t bytesPerZc = m_Zc / 8;
-    for (uint32_t col = 0;
-         col < (ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M) + ocudu::ldpc::bg_hr_parity_nodes;
-         col++)
+    for (uint32_t col = 0; col != (ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M) + ocudu::ldpc::bg_hr_parity_nodes; ++col)
       m_per_col_byte_offset[col] = col * bytesPerZc;
 
     m_encodeOptionInnerInverse =
@@ -151,7 +149,7 @@ public:
     const uint16_t byteIdxHighZdim      = (liftSizeBits - relevantBitsHighZdim) / 8;
     const auto     maskHighZdim         = static_cast<uint8_t>((1 << relevantBitsHighZdim) - 1);
 
-    for (uint32_t frameIdx = 0; frameIdx < numOfElements; frameIdx++) {
+    for (uint32_t frameIdx = 0; frameIdx != numOfElements; ++frameIdx) {
       output[frameIdx].setZSize(liftSizeBits);
       const auto bitIdxSrc       = liftSizeBits * frameIdx;
       const auto byteIdxStartSrc = static_cast<uint32_t>(bitIdxSrc / 8);
@@ -169,7 +167,7 @@ public:
   // Unaligned core parity bits — identical scalar path in both encoders
   void getCoreParityBitsUnaligned(ocudu::lsb_bit_buffer_view& inputVec, const std::vector<ZDataType>* inputVecSplit)
   {
-    for (uint32_t cn = 0; cn < ocudu::ldpc::bg_hr_parity_nodes; cn++) {
+    for (uint32_t cn = 0; cn != ocudu::ldpc::bg_hr_parity_nodes; ++cn) {
       const auto& row = m_current_graph->get_adjacency_row(cn);
 
       uint64_t data = 0;
@@ -201,7 +199,7 @@ public:
     const auto puncturedBits = ocudu::ldpc::bg_punctured_nodes * m_Zc;
     const auto systematicBits = inputData.size() - puncturedBits;
     const auto parityBits     = static_cast<uint32_t>(m_parity_inner.size()) * m_Zc;
-    output.reset(systematicBits + parityBits);
+    output.zero(systematicBits + parityBits);
     output.append_bits(inputData.data(), inputData.size() - puncturedBits, puncturedBits);
     for (const auto& segment : m_parity_inner) {
       const uint8_t* bytes = reinterpret_cast<const uint8_t*>(segment.m_data);
@@ -228,7 +226,7 @@ public:
     auto remaining = totalBits;
     auto bitOff    = bitInFirst;
 
-    for (auto i = 0u; i < nodeCount; ++i, bitOff = 0) {
+    for (auto i = 0u; i != nodeCount; ++i, bitOff = 0) {
       const auto nodeIdx = startNodeIdx + i;
       const auto m       = ocudu::ldpc::bg_hr_parity_nodes + nodeIdx;
       const auto& row    = m_current_graph->get_adjacency_row(m);
@@ -249,7 +247,7 @@ public:
         scratch.circshift_accu_leq64(rotate, m_unalignedDataAndCoreBits[col], data, m_zMask);
       }
 
-      for (uint32_t k = 0; k < ocudu::ldpc::bg_hr_parity_nodes; ++k) {
+      for (uint32_t k = 0; k != ocudu::ldpc::bg_hr_parity_nodes; ++k) {
         const uint16_t col    = static_cast<uint16_t>(Kbase() + k);
         const uint16_t rotate = m_current_graph->get_lifted_node(m, col);
         if (rotate == ocudu::ldpc::NO_EDGE) {
@@ -264,7 +262,7 @@ public:
       std::memcpy(nodeBuf, reinterpret_cast<const uint8_t*>(scratch.m_data), (Zc + 7) / 8);
 
       uint32_t count = std::min(remaining, Zc - bitOff);
-      dest.append_bits(nodeBuf, count, bitOff, 0);
+      dest.append_bits(nodeBuf, count, bitOff);
       remaining -= count;
     }
   }
@@ -276,7 +274,7 @@ public:
 
     if (offset < coreEnd) {
       auto coreBits = std::min(numBits, coreEnd - offset);
-      dest.append_bits(m_coreOutput, coreBits, offset, 0);
+      dest.append_bits(m_coreOutput, coreBits, offset);
       if (coreBits == numBits)
         return;
       offset = coreEnd;

@@ -8,17 +8,17 @@
 #pragma once
 
 #include "../ldpc_graph_impl.h"
+#include "../ldpc_luts_impl.h"
 #include "ldpc_encoder_buffer_packed.h"
 #include "ocudu/adt/lsb_bit_buffer.h"
 #include "ocudu/ocuduvec/bit.h"
-#include "ocudu/support/ocudu_assert.h"
 #include "ocudu/phy/upper/codeblock_metadata.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/ldpc_rate_matcher.h"
-#include <cmath>
-#include "../ldpc_luts_impl.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/tx_packed/ldpc_encoder_packed.h"
+#include "ocudu/support/ocudu_assert.h"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -44,7 +44,7 @@ protected:
   static interleaving_offsets calc_offsets(uint32_t E_Qm)
   {
     interleaving_offsets offsets{};
-    for (uint32_t i = 1; i < MAX_MODULATION_ORDER; i++) {
+    for (uint32_t i = 1; i != MAX_MODULATION_ORDER; ++i) {
       offsets.bits[i]  = (E_Qm * i) % 8;
       offsets.bytes[i] = E_Qm * i / 8;
     }
@@ -149,7 +149,7 @@ public:
     const uint32_t filler_bit_offset = nof_systematic_bits;
     const bool     has_filler_bits   = (nof_filler_bits != 0);
 
-    temp.reset(m_E);
+    temp.zero(m_E);
 
     uint32_t start_idx = shift_k0;
     if ((shift_k0 < filler_bit_offset) && (shift_k0 >= first_filler_bit) && has_filler_bits) {
@@ -190,7 +190,7 @@ public:
       uint8_t*       out_ptr      = output;
       const uint32_t output_bytes = (input.size() + 7) / 8;
 
-      for (uint32_t j = 0; j < e_qm_batch; j++) {
+      for (uint32_t j = 0; j != e_qm_batch; ++j) {
         const uint32_t bytes_remaining = output_bytes - static_cast<uint32_t>(out_ptr - output);
         if (bytes_remaining >= num_bytes_per_batch) {
           Derived::template interleave_batch_qm<Qm>(input, j * BATCH_SIZE / 8, bit_offset, byte_offset, out_ptr);

@@ -7,11 +7,8 @@
 #include "ocudu/adt/span.h"
 #include <stdint.h>
 
-namespace ocudu::ldpc::packed {
-class ldpc_encoder_packed;
-}
-
 namespace ocudu {
+class lsb_bit_buffer_view;
 
 /// \brief LDPC encoder output buffer interface.
 ///
@@ -34,8 +31,15 @@ public:
   /// \param[in]  offset Initial read position.
   virtual void write_codeblock(span<uint8_t> data, unsigned offset) const = 0;
 
-  /// Returns a packed-encoder view when available, otherwise nullptr.
-  virtual const ldpc::packed::ldpc_encoder_packed* as_packed_encoder() const { return nullptr; }
+  /// Optional packed read path used by packed rate matchers.
+  ///
+  /// Implementations that expose packed storage should append \c num_bits bits
+  /// starting at bit \c offset into \c dest and return true.
+  /// Implementations without packed access return false.
+  virtual bool write_codeblock(lsb_bit_buffer_view& dest, uint32_t offset, uint32_t num_bits) const
+  {
+    return false;
+  }
 };
 
 } // namespace ocudu

@@ -6,10 +6,30 @@
 /// \brief ldpc encoder packed avx2 definitions.
 
 #include "ldpc_encoder_packed_avx2.h"
+#include <algorithm>
+#include <iterator>
 
 namespace ocudu::ldpc::packed {
 using namespace ldpc_z_data;
-// encoding function for byte-aligned lift sizes (common case)
+
+// ---- Methods moved from CRTP base ----
+
+void ldpc_encoder_packed_avx2::init(const ocudu::ldpc_encoder::configuration& cfg)
+{
+  init_typed_state(cfg,
+                   m_tmp,
+                   m_parity_inner,
+                   m_liftSizeAlignment,
+                   m_encodeOptionInnerInverse,
+                   m_zMask,
+                   [this](uint16_t zc) { return classifyAlignment(zc); },
+                   BG1_ILS_EQ_6,
+                   BG1_ILS_NEQ_6,
+                   BG2_ILS_EQ_3_7,
+                   BG2_ILS_NEQ_3_7);
+}
+
+// ---- Byte-aligned encoding (common case) ----
 template <LiftSizeAlignment mode>
 void ldpc_encoder_packed_avx2::getCoreParityBitsGeneric(ocudu::lsb_bit_buffer_view& inputVec)
 {
@@ -309,7 +329,15 @@ void ldpc_encoder_packed_avx2::encodeCodeBlockCore(const ocudu::ldpc_encoder::co
   } else if (__builtin_expect(m_liftSizeAlignment == BYTE_ALIGNED_LEQ_256, 1)) {
     encodeCore<BYTE_ALIGNED_LEQ_256>(codeBlock, m_coreOutput);
   } else {
-    encodeCoreUnaligned(codeBlock, m_coreOutput);
+    encode_core_unaligned(codeBlock,
+                          m_coreOutput,
+                          m_tmp,
+                          m_parity_inner,
+                          m_unalignedDataAndCoreBits,
+                          m_zMask,
+                          [this](auto& tmp, auto& parity_inner, auto& input_vec) {
+                            dispatchInnerInv<true>(tmp, parity_inner, input_vec);
+                          });
   }
 }
 
@@ -406,14 +434,22 @@ void ldpc_encoder_packed_avx2::writeCodeblockImpl(ocudu::lsb_bit_buffer_view& de
   computeExtensionNodes<alignment>(dest, extOffset / Zc, extOffset % Zc, numBits);
 }
 
-void ldpc_encoder_packed_avx2::write_codeblock(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t numBits) const
+bool ldpc_encoder_packed_avx2::write_codeblock(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t numBits) const
 {
   if (__builtin_expect(m_liftSizeAlignment == BYTE_ALIGNED_GT_256, 1))
     writeCodeblockImpl<BYTE_ALIGNED_GT_256>(dest, offset, numBits);
   else if (__builtin_expect(m_liftSizeAlignment == BYTE_ALIGNED_LEQ_256, 1))
     writeCodeblockImpl<BYTE_ALIGNED_LEQ_256>(dest, offset, numBits);
   else
-    writeCodeblockUnaligned(dest, offset, numBits);
+    write_codeblock_unaligned(dest,
+                              offset,
+                              numBits,
+                              [this](ocudu::lsb_bit_buffer_view& out, uint32_t start_node_idx, uint32_t bit_in_first, uint32_t total_bits) {
+                                compute_extension_nodes_unaligned(
+                                    out, start_node_idx, bit_in_first, total_bits, m_unalignedDataAndCoreBits, m_zMask);
+                              });
+
+  return true;
 }
 
 // Explicit template instantiations for writeCodeblockImpl

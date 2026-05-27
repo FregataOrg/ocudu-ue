@@ -6,7 +6,7 @@
 /// \brief ldpc encoder packed generic declarations.
 
 #pragma once
-#include "ldpc_encoder_packed_base.h"
+#include "ldpc_encoder_packed_impl.h"
 #include "ldpc_z_data_packed_generic.h"
 
 namespace ocudu::ldpc::packed {
@@ -22,17 +22,7 @@ enum GenericEncodeOptionInnerInverse {
 // or aligned (Z byte-aligned, any size up to 384)
 enum GenericLiftSizeAlignment { GENERIC_UNALIGNED = 0, GENERIC_ALIGNED = 1 };
 
-// Traits specialization — must appear before class definition
-class ldpc_encoder_packed_generic;
-template <>
-struct ldpc_encoder_traits<ldpc_encoder_packed_generic> {
-  using ZDataType     = GenericZData;
-  using ZMaskType     = GenericZMask;
-  using AlignmentEnum = GenericLiftSizeAlignment;
-  using InnerInvEnum  = GenericEncodeOptionInnerInverse;
-};
-
-// Forward declaration of the free function used by encodeInnerInv.
+// Forward declaration of the free function used by dispatchInnerInv.
 template <GenericEncodeOptionInnerInverse option, GenericLiftSizeAlignment alignment>
 void encodeInnerInvCase(const std::vector<GenericZData>& input_vec,
                         std::vector<GenericZData>&       output,
@@ -41,35 +31,39 @@ void encodeInnerInvCase(const std::vector<GenericZData>& input_vec,
                         ocudu::lsb_bit_buffer_view&                input_stream,
                         const GenericZMask&              zMask);
 
-class ldpc_encoder_packed_generic : public ldpc_encoder_packed_base<ldpc_encoder_packed_generic>
+class ldpc_encoder_packed_generic : public ldpc_encoder_packed_impl
 {
-  friend class ldpc_encoder_packed_base<ldpc_encoder_packed_generic>;
 
 public:
   using AlignmentEnum = GenericLiftSizeAlignment;
   using InnerInvEnum  = GenericEncodeOptionInnerInverse;
 
-  static constexpr InnerInvEnum INV_BG1_ILS_EQ_6    = GENERIC_BG1_ILS_EQ_6;
-  static constexpr InnerInvEnum INV_BG1_ILS_NEQ_6   = GENERIC_BG1_ILS_NEQ_6;
-  static constexpr InnerInvEnum INV_BG2_ILS_EQ_3_7  = GENERIC_BG2_ILS_EQ_3_7;
-  static constexpr InnerInvEnum INV_BG2_ILS_NEQ_3_7 = GENERIC_BG2_ILS_NEQ_3_7;
-
-  static constexpr AlignmentEnum UNALIGNED_VALUE = GENERIC_UNALIGNED;
-
   ldpc_encoder_packed_generic() = default;
 
   void encodeCodeBlockCore(const ocudu::ldpc_encoder::configuration& cfg, ocudu::lsb_bit_buffer_view& codeBlock) override;
 
-  void write_codeblock(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t numBits) const override;
+  bool write_codeblock(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t numBits) const override;
 
   template <GenericLiftSizeAlignment alignment>
   void writeCodeblockImpl(ocudu::lsb_bit_buffer_view& dest, uint32_t srcBitOffset, uint32_t numBits) const;
 
 private:
-  // ---- CRTP hook: classify alignment from lift size ----
-  AlignmentEnum classifyAlignment(uint16_t Zc) const { return (Zc % 8 == 0) ? GENERIC_ALIGNED : GENERIC_UNALIGNED; }
+  // Typed members (formerly in CRTP base, now owned by this concrete class)
+  GenericEncodeOptionInnerInverse m_encodeOptionInnerInverse = GENERIC_BG1_ILS_NEQ_6;
+  GenericLiftSizeAlignment        m_liftSizeAlignment        = GENERIC_ALIGNED;
+  GenericZMask                    m_zMask{};
+  std::vector<GenericZData>       m_tmp{ocudu::ldpc::bg_hr_parity_nodes};
+  std::vector<GenericZData>       m_parity_inner{ocudu::ldpc::bg_hr_parity_nodes};
+  std::vector<GenericZData>       m_unalignedDataAndCoreBits;
 
-  // ---- CRTP hook: dispatch inner inverse encoding (unaligned vs aligned) ----
+  // Typed initialisation (called from encodeCodeBlockCore)
+  void init(const ocudu::ldpc_encoder::configuration& cfg);
+  GenericLiftSizeAlignment classifyAlignment(uint16_t Zc) const
+  {
+    return (Zc % 8 == 0) ? GENERIC_ALIGNED : GENERIC_UNALIGNED;
+  }
+
+  // Inner inverse dispatch (template — must remain in header)
   template <bool isUnaligned>
   void
   dispatchInnerInv(std::vector<GenericZData>& tmp, std::vector<GenericZData>& parity_inner, ocudu::lsb_bit_buffer_view& inputVec)

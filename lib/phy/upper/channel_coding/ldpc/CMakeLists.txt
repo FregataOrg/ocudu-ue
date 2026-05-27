@@ -14,6 +14,7 @@ set(ldpc_sources
         ldpc_rate_dematcher_impl.cpp
         ldpc_segmenter_tx_impl.cpp
         ldpc_segmenter_rx_impl.cpp
+        tx_packed/ldpc_encoder_packed_impl.cpp
         tx_packed/ldpc_encoder_packed_generic.cpp
         tx_packed/ldpc_rate_matcher_packed_generic.cpp
         )

@@ -6,10 +6,30 @@
 /// \brief ldpc encoder packed generic definitions.
 
 #include "ldpc_encoder_packed_generic.h"
+#include <algorithm>
 #include <cstring>
+#include <iterator>
 
 namespace ocudu::ldpc::packed {
-// Aligned-only core parity bits — uses uint64_t[6] scalar path
+
+// ---- Methods moved from CRTP base ----
+
+void ldpc_encoder_packed_generic::init(const ocudu::ldpc_encoder::configuration& cfg)
+{
+  init_typed_state(cfg,
+                   m_tmp,
+                   m_parity_inner,
+                   m_liftSizeAlignment,
+                   m_encodeOptionInnerInverse,
+                   m_zMask,
+                   [this](uint16_t zc) { return classifyAlignment(zc); },
+                   GENERIC_BG1_ILS_EQ_6,
+                   GENERIC_BG1_ILS_NEQ_6,
+                   GENERIC_BG2_ILS_EQ_3_7,
+                   GENERIC_BG2_ILS_NEQ_3_7);
+}
+
+// ---- Aligned-only core parity bits — uses uint64_t[6] scalar path ----
 template <GenericLiftSizeAlignment mode>
 void ldpc_encoder_packed_generic::getCoreParityBitsGeneric(ocudu::lsb_bit_buffer_view& inputVec)
 {
@@ -310,7 +330,15 @@ void ldpc_encoder_packed_generic::encodeCodeBlockCore(const ocudu::ldpc_encoder:
   if (m_liftSizeAlignment == GENERIC_ALIGNED)
     encodeCore<GENERIC_ALIGNED>(codeBlock, m_coreOutput);
   else
-    encodeCoreUnaligned(codeBlock, m_coreOutput);
+    encode_core_unaligned(codeBlock,
+                          m_coreOutput,
+                          m_tmp,
+                          m_parity_inner,
+                          m_unalignedDataAndCoreBits,
+                          m_zMask,
+                          [this](auto& tmp, auto& parity_inner, auto& input_vec) {
+                            dispatchInnerInv<true>(tmp, parity_inner, input_vec);
+                          });
 }
 
 // Compute aligned extension nodes — uses uint64_t[6] scalar path
@@ -389,12 +417,20 @@ void ldpc_encoder_packed_generic::writeCodeblockImpl(ocudu::lsb_bit_buffer_view&
   computeExtensionNodes<alignment>(dest, extOffset / Zc, extOffset % Zc, numBits);
 }
 
-void ldpc_encoder_packed_generic::write_codeblock(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t numBits) const
+bool ldpc_encoder_packed_generic::write_codeblock(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t numBits) const
 {
   if (m_liftSizeAlignment == GENERIC_ALIGNED)
     writeCodeblockImpl<GENERIC_ALIGNED>(dest, offset, numBits);
   else
-    writeCodeblockUnaligned(dest, offset, numBits);
+    write_codeblock_unaligned(dest,
+                              offset,
+                              numBits,
+                              [this](ocudu::lsb_bit_buffer_view& out, uint32_t start_node_idx, uint32_t bit_in_first, uint32_t total_bits) {
+                                compute_extension_nodes_unaligned(
+                                    out, start_node_idx, bit_in_first, total_bits, m_unalignedDataAndCoreBits, m_zMask);
+                              });
+
+  return true;
 }
 
 template void

@@ -6,7 +6,7 @@
 /// \brief ldpc encoder packed avx2 declarations.
 
 #pragma once
-#include "ldpc_encoder_packed_base.h"
+#include "ldpc_encoder_packed_impl.h"
 #include "ldpc_z_data_packed_avx2.h"
 #include <immintrin.h>
 
@@ -24,17 +24,7 @@ enum LiftSizeAlignment {
   BYTE_ALIGNED_GT_256  = 2  // 2 AVX2 registers required (each 256 bits)
 };
 
-// Traits specialization — must appear before class definition
-class ldpc_encoder_packed_avx2;
-template <>
-struct ldpc_encoder_traits<ldpc_encoder_packed_avx2> {
-  using ZDataType     = LdpcZData;
-  using ZMaskType     = ZMask;
-  using AlignmentEnum = LiftSizeAlignment;
-  using InnerInvEnum  = EncodeOptionInnerInverse;
-};
-
-// Forward declaration of the free function used by encodeInnerInv.
+// Forward declaration of the free function used by dispatchInnerInv.
 template <EncodeOptionInnerInverse option, LiftSizeAlignment alignment>
 void encodeInnerInvCase(const std::vector<LdpcZData>&  input_vec,
                         std::vector<LdpcZData>&        output,
@@ -43,38 +33,39 @@ void encodeInnerInvCase(const std::vector<LdpcZData>&  input_vec,
                         ocudu::lsb_bit_buffer_view&                            input_stream,
                         const ZMask&                    zMask);
 
-class ldpc_encoder_packed_avx2 : public ldpc_encoder_packed_base<ldpc_encoder_packed_avx2>
+class ldpc_encoder_packed_avx2 : public ldpc_encoder_packed_impl
 {
-  friend class ldpc_encoder_packed_base<ldpc_encoder_packed_avx2>;
 
 public:
   using AlignmentEnum = LiftSizeAlignment;
   using InnerInvEnum  = EncodeOptionInnerInverse;
 
-  static constexpr InnerInvEnum INV_BG1_ILS_EQ_6    = BG1_ILS_EQ_6;
-  static constexpr InnerInvEnum INV_BG1_ILS_NEQ_6   = BG1_ILS_NEQ_6;
-  static constexpr InnerInvEnum INV_BG2_ILS_EQ_3_7  = BG2_ILS_EQ_3_7;
-  static constexpr InnerInvEnum INV_BG2_ILS_NEQ_3_7 = BG2_ILS_NEQ_3_7;
-
-  static constexpr AlignmentEnum UNALIGNED_VALUE = UNALIGNED;
-
   ldpc_encoder_packed_avx2() = default;
 
   void encodeCodeBlockCore(const ocudu::ldpc_encoder::configuration& cfg, ocudu::lsb_bit_buffer_view& codeBlock) override;
 
-  void write_codeblock(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t numBits) const override;
+  bool write_codeblock(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t numBits) const override;
 
   template <LiftSizeAlignment alignment>
   void writeCodeblockImpl(ocudu::lsb_bit_buffer_view& dest, uint32_t srcBitOffset, uint32_t numBits) const;
 
 private:
-  // ---- CRTP hook: classify alignment from lift size ----
-  AlignmentEnum classifyAlignment(uint16_t Zc) const
+  // Typed members (formerly in CRTP base, now owned by this concrete class)
+  EncodeOptionInnerInverse m_encodeOptionInnerInverse = BG1_ILS_NEQ_6;
+  LiftSizeAlignment        m_liftSizeAlignment        = BYTE_ALIGNED_GT_256;
+  ZMask                    m_zMask{};
+  std::vector<LdpcZData>   m_tmp{ocudu::ldpc::bg_hr_parity_nodes};
+  std::vector<LdpcZData>   m_parity_inner{ocudu::ldpc::bg_hr_parity_nodes};
+  std::vector<LdpcZData>   m_unalignedDataAndCoreBits;
+
+  // Typed initialisation (called from encodeCodeBlockCore)
+  void init(const ocudu::ldpc_encoder::configuration& cfg);
+  LiftSizeAlignment classifyAlignment(uint16_t Zc) const
   {
     return (Zc > 256) ? BYTE_ALIGNED_GT_256 : (Zc % 8 == 0) ? BYTE_ALIGNED_LEQ_256 : UNALIGNED;
   }
 
-  // ---- CRTP hook: dispatch inner inverse encoding (unaligned vs aligned) ----
+  // Inner inverse dispatch (template — must remain in header)
   template <bool isUnaligned>
   void dispatchInnerInv(std::vector<LdpcZData>& tmp, std::vector<LdpcZData>& parity_inner, ocudu::lsb_bit_buffer_view& inputVec)
   {

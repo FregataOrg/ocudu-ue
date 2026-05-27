@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 /// \brief Compare generic vs packed encode+rate-match on segmenter-built codeblocks (chain-test style).
 
@@ -296,7 +297,6 @@ TEST(LDPCChainRmCompare, Diagnostic_Rb20Cr06Qam64)
 
     total_pack_mismatches += rep_pack.mismatches;
     total_tail_pad_only += rep_pack.tail_pad_mismatches;
-
   }
 
   EXPECT_EQ(total_pack_mismatches, 0U) << summary;

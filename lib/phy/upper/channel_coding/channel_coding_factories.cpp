@@ -204,7 +204,10 @@ public:
 class ldpc_encoder_factory_packed_generic : public ldpc_encoder_factory
 {
 public:
-  std::unique_ptr<ldpc_encoder> create() override { return std::make_unique<ldpc::packed::ldpc_encoder_packed_generic>(); }
+  std::unique_ptr<ldpc_encoder> create() override
+  {
+    return std::make_unique<ldpc::packed::ldpc_encoder_packed_generic>();
+  }
 };
 
 #ifdef __x86_64__

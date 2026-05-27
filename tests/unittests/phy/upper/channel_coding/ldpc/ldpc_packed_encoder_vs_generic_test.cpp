@@ -30,9 +30,9 @@ using namespace ocudu::ldpc;
 // ---------------------------------------------------------------------------
 // Shared factory state — instantiated once for the whole translation unit.
 // ---------------------------------------------------------------------------
-static std::shared_ptr<ldpc_encoder_factory> s_enc_factory_generic;
-static std::shared_ptr<ldpc_encoder_factory> s_enc_factory_packed_generic;
-static std::shared_ptr<ldpc_encoder_factory> s_enc_factory_packed_avx2;
+static std::shared_ptr<ldpc_encoder_factory>      s_enc_factory_generic;
+static std::shared_ptr<ldpc_encoder_factory>      s_enc_factory_packed_generic;
+static std::shared_ptr<ldpc_encoder_factory>      s_enc_factory_packed_avx2;
 static std::shared_ptr<ldpc_rate_matcher_factory> s_rm_factory_generic;
 static std::shared_ptr<ldpc_rate_matcher_factory> s_rm_factory_packed_generic;
 static std::shared_ptr<ldpc_rate_matcher_factory> s_rm_factory_packed_avx2;
@@ -44,7 +44,7 @@ static std::mt19937 s_rng(42);
 
 static std::vector<uint8_t> random_message_bytes(unsigned n_bytes)
 {
-  std::vector<uint8_t>                  buf(n_bytes);
+  std::vector<uint8_t>                   buf(n_bytes);
   std::uniform_int_distribution<uint8_t> dist(0, 255);
   for (auto& b : buf)
     b = dist(s_rng);
@@ -54,9 +54,9 @@ static std::vector<uint8_t> random_message_bytes(unsigned n_bytes)
 // Build a dynamic_bit_buffer from raw bytes (MSB-first, standard packed representation).
 static dynamic_bit_buffer make_message(unsigned n_bits)
 {
-  unsigned              n_bytes = (n_bits + 7) / 8;
-  std::vector<uint8_t>  raw     = random_message_bytes(n_bytes);
-  dynamic_bit_buffer    msg(n_bits);
+  unsigned             n_bytes = (n_bits + 7) / 8;
+  std::vector<uint8_t> raw     = random_message_bytes(n_bytes);
+  dynamic_bit_buffer   msg(n_bits);
   // Copy byte-by-byte via bit_buffer API.
   for (unsigned i = 0; i < n_bits; ++i) {
     unsigned byte_idx = i / 8;
@@ -70,8 +70,8 @@ static dynamic_bit_buffer make_message(unsigned n_bits)
 // Extract the full codeblock as a flat byte vector (1 bit per byte, as returned by write_codeblock).
 static std::vector<uint8_t> extract_codeblock(const ldpc_encoder_buffer& buf)
 {
-  unsigned              len = buf.get_codeblock_length();
-  std::vector<uint8_t>  bits(len, 0);
+  unsigned             len = buf.get_codeblock_length();
+  std::vector<uint8_t> bits(len, 0);
   buf.write_codeblock(bits, 0);
   return bits;
 }
@@ -87,9 +87,9 @@ static unsigned msg_bits(ldpc_base_graph_type bg, unsigned Zc)
 }
 
 static std::string bit_mismatch_statistics(const dynamic_bit_buffer& ref,
-                                          const dynamic_bit_buffer& dut,
-                                          unsigned                  max_positions = 32,
-                                          unsigned                  max_bytes     = 16)
+                                           const dynamic_bit_buffer& dut,
+                                           unsigned                  max_positions = 32,
+                                           unsigned                  max_bytes     = 16)
 {
   std::ostringstream oss;
   const unsigned     nof_bits = std::min<unsigned>(ref.size(), dut.size());
@@ -120,11 +120,10 @@ static std::string bit_mismatch_statistics(const dynamic_bit_buffer& ref,
     oss << "]";
   }
 
-  auto ref_bytes = ref.get_buffer();
-  auto dut_bytes = dut.get_buffer();
-  const unsigned nof_bytes = std::min<unsigned>({max_bytes,
-                                                  static_cast<unsigned>(ref_bytes.size()),
-                                                  static_cast<unsigned>(dut_bytes.size())});
+  auto           ref_bytes = ref.get_buffer();
+  auto           dut_bytes = dut.get_buffer();
+  const unsigned nof_bytes =
+      std::min<unsigned>({max_bytes, static_cast<unsigned>(ref_bytes.size()), static_cast<unsigned>(dut_bytes.size())});
   oss << ", first_byte_xor_nonzero=[";
   bool printed = false;
   for (unsigned i = 0; i != nof_bytes; ++i) {
@@ -199,8 +198,8 @@ TEST_P(PackedEncoderVsGeneric, ExactBitMatch)
   ASSERT_NE(enc_ref, nullptr);
   ASSERT_NE(enc_dut, nullptr);
 
-  unsigned Zc      = static_cast<unsigned>(p.ls);
-  unsigned n_bits  = msg_bits(p.bg, Zc);
+  unsigned Zc     = static_cast<unsigned>(p.ls);
+  unsigned n_bits = msg_bits(p.bg, Zc);
   // The encoder expects a message exactly as long as BG_K * Zc bits (including filler zeros).
   dynamic_bit_buffer msg = make_message(n_bits);
 
@@ -211,8 +210,7 @@ TEST_P(PackedEncoderVsGeneric, ExactBitMatch)
   const ldpc_encoder_buffer& buf_ref = enc_ref->encode(msg, cfg);
   const ldpc_encoder_buffer& buf_dut = enc_dut->encode(msg, cfg);
 
-  ASSERT_EQ(buf_ref.get_codeblock_length(), buf_dut.get_codeblock_length())
-      << "Codeblock length mismatch";
+  ASSERT_EQ(buf_ref.get_codeblock_length(), buf_dut.get_codeblock_length()) << "Codeblock length mismatch";
 
   std::vector<uint8_t> bits_ref = extract_codeblock(buf_ref);
   std::vector<uint8_t> bits_dut = extract_codeblock(buf_dut);
@@ -300,9 +298,9 @@ TEST_P(ExtensionNodesComparison, ExtensionBitsMatch)
   ASSERT_NE(enc_ref, nullptr);
   ASSERT_NE(enc_dut, nullptr);
 
-  unsigned Zc      = static_cast<unsigned>(p.ls);
-  unsigned n_bits  = msg_bits(p.bg, Zc);
-  dynamic_bit_buffer msg = make_message(n_bits);
+  unsigned           Zc     = static_cast<unsigned>(p.ls);
+  unsigned           n_bits = msg_bits(p.bg, Zc);
+  dynamic_bit_buffer msg    = make_message(n_bits);
 
   ldpc_encoder::configuration cfg;
   cfg.base_graph   = p.bg;
@@ -405,9 +403,9 @@ TEST_P(CoreParityComparison, CoreParityBitsMatch)
   ASSERT_NE(enc_ref, nullptr);
   ASSERT_NE(enc_dut, nullptr);
 
-  unsigned Zc      = static_cast<unsigned>(p.ls);
-  unsigned n_bits  = msg_bits(p.bg, Zc);
-  dynamic_bit_buffer msg = make_message(n_bits);
+  unsigned           Zc     = static_cast<unsigned>(p.ls);
+  unsigned           n_bits = msg_bits(p.bg, Zc);
+  dynamic_bit_buffer msg    = make_message(n_bits);
 
   ldpc_encoder::configuration cfg;
   cfg.base_graph   = p.bg;
@@ -418,7 +416,7 @@ TEST_P(CoreParityComparison, CoreParityBitsMatch)
 
   // Extract core parity region.
   // Core parity region: from (K_base+2)*Zc to (K_base+2+4)*Zc.
-  unsigned K_base       = (p.bg == ldpc_base_graph_type::BG1) ? 22U : 10U;
+  unsigned K_base         = (p.bg == ldpc_base_graph_type::BG1) ? 22U : 10U;
   unsigned core_start_bit = (K_base + 2) * Zc;
   unsigned core_num_bits  = 4 * Zc;
 
@@ -532,9 +530,9 @@ TEST_P(PackedEncoderWithRateMatcher, ExactBitMatch)
   ASSERT_NE(rm_ref, nullptr);
   ASSERT_NE(rm_dut, nullptr);
 
-  unsigned Zc      = static_cast<unsigned>(p.ls);
-  unsigned n_bits  = msg_bits(p.bg, Zc);
-  dynamic_bit_buffer msg = make_message(n_bits);
+  unsigned           Zc     = static_cast<unsigned>(p.ls);
+  unsigned           n_bits = msg_bits(p.bg, Zc);
+  dynamic_bit_buffer msg    = make_message(n_bits);
 
   ldpc_encoder::configuration enc_cfg;
   enc_cfg.base_graph   = p.bg;
@@ -547,20 +545,20 @@ TEST_P(PackedEncoderWithRateMatcher, ExactBitMatch)
 
   // Derive a rate-matched length from code_rate, clipped to valid range and
   // rounded down to a multiple of q_m so the bit interleaver input is always aligned.
-  const unsigned q_m = get_bits_per_symbol(p.mod);
-  unsigned rm_length = static_cast<unsigned>(p.code_rate * static_cast<float>(full_cb_bits));
-  rm_length          = std::max(rm_length, q_m);
-  rm_length          = std::min(rm_length, full_cb_bits);
-  rm_length         -= rm_length % q_m; // align down to multiple of q_m
+  const unsigned q_m       = get_bits_per_symbol(p.mod);
+  unsigned       rm_length = static_cast<unsigned>(p.code_rate * static_cast<float>(full_cb_bits));
+  rm_length                = std::max(rm_length, q_m);
+  rm_length                = std::min(rm_length, full_cb_bits);
+  rm_length -= rm_length % q_m; // align down to multiple of q_m
 
   // Build minimal codeblock_metadata for the rate matcher.
   codeblock_metadata meta;
-  meta.tb_common.base_graph   = p.bg;
-  meta.tb_common.lifting_size = p.ls;
-  meta.tb_common.rv           = p.rv;
-  meta.tb_common.mod          = p.mod;
-  meta.tb_common.Nref         = 0; // unlimited buffer
-  meta.tb_common.cw_length    = rm_length;
+  meta.tb_common.base_graph    = p.bg;
+  meta.tb_common.lifting_size  = p.ls;
+  meta.tb_common.rv            = p.rv;
+  meta.tb_common.mod           = p.mod;
+  meta.tb_common.Nref          = 0; // unlimited buffer
+  meta.tb_common.cw_length     = rm_length;
   meta.cb_specific.full_length = full_cb_bits;
   meta.cb_specific.rm_length   = rm_length;
 
@@ -573,8 +571,7 @@ TEST_P(PackedEncoderWithRateMatcher, ExactBitMatch)
   const ldpc_encoder_buffer& buf_dut = enc_dut->encode(msg, enc_cfg);
   rm_dut->rate_match(out_dut, buf_dut, meta);
 
-  ASSERT_EQ(out_ref, out_dut)
-      << "Rate-matched output mismatch: " << bit_mismatch_statistics(out_ref, out_dut);
+  ASSERT_EQ(out_ref, out_dut) << "Rate-matched output mismatch: " << bit_mismatch_statistics(out_ref, out_dut);
 }
 
 // Generate ~1000 rate-matcher test configs.
@@ -582,18 +579,16 @@ static std::vector<RmParam> build_rm_params()
 {
   std::vector<RmParam> out;
 
-  static const lifting_size_t probe_ls[] = {
-      LS2,  LS3,  LS4,  LS5,  LS6,  LS7,  LS8,  LS9,  LS10, LS11, LS12, LS13, LS14, LS15, LS16, LS18, LS20,
-      LS22, LS24, LS26, LS28, LS30, LS32, LS36, LS40, LS44, LS48, LS52, LS56, LS60, LS64, LS72, LS80, LS88,
-      LS96, LS104, LS112, LS120, LS128, LS144, LS160, LS176, LS192, LS208, LS224, LS240, LS256, LS288, LS320,
-      LS352, LS384};
+  static const lifting_size_t probe_ls[] = {LS2,   LS3,   LS4,   LS5,   LS6,   LS7,   LS8,   LS9,   LS10,  LS11,  LS12,
+                                            LS13,  LS14,  LS15,  LS16,  LS18,  LS20,  LS22,  LS24,  LS26,  LS28,  LS30,
+                                            LS32,  LS36,  LS40,  LS44,  LS48,  LS52,  LS56,  LS60,  LS64,  LS72,  LS80,
+                                            LS88,  LS96,  LS104, LS112, LS120, LS128, LS144, LS160, LS176, LS192, LS208,
+                                            LS224, LS240, LS256, LS288, LS320, LS352, LS384};
 
-  static const modulation_scheme mods[]  = {modulation_scheme::QPSK,
-                                             modulation_scheme::QAM16,
-                                             modulation_scheme::QAM64,
-                                             modulation_scheme::QAM256};
-  static const unsigned          rvs[]   = {0, 1, 2, 3};
-  static const float             rates[] = {0.2F, 0.5F, 0.75F, 0.95F};
+  static const modulation_scheme mods[] = {
+      modulation_scheme::QPSK, modulation_scheme::QAM16, modulation_scheme::QAM64, modulation_scheme::QAM256};
+  static const unsigned rvs[]   = {0, 1, 2, 3};
+  static const float    rates[] = {0.2F, 0.5F, 0.75F, 0.95F};
 
   for (const auto* dut : {"packed_generic", "packed_avx2"}) {
     for (auto bg : {ldpc_base_graph_type::BG1, ldpc_base_graph_type::BG2}) {
@@ -642,7 +637,6 @@ INSTANTIATE_TEST_SUITE_P(RateMatcherConfigs,
                              cr_tag = "95";
                            }
                            return p.dut_name + "_BG" + (p.bg == ldpc_base_graph_type::BG1 ? "1" : "2") + "_Zc" +
-                                  std::to_string(static_cast<unsigned>(p.ls)) + "_mod" +
-                                  std::string(to_string(p.mod)) + "_rv" + std::to_string(p.rv) + "_cr" +
-                                  cr_tag;
+                                  std::to_string(static_cast<unsigned>(p.ls)) + "_mod" + std::string(to_string(p.mod)) +
+                                  "_rv" + std::to_string(p.rv) + "_cr" + cr_tag;
                          });

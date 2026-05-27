@@ -515,7 +515,6 @@ bool ue_cell::is_cg_slot(slot_point slot) const
       }
     }
   }
-  ue_cfg->init_bwp().ul.cg_cfg();
 
-  return true;
+  return false;
 }

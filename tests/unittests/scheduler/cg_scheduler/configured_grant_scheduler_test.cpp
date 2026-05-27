@@ -58,19 +58,32 @@ protected:
   }
 
   /// Adds the test UE to the scheduler with CG configuration.
+  /// CG is applied via a reconfiguration (not at creation) to match the DRB-gated CG production flow,
+  /// where add_reconf_ue() is the sole entry point for CG scheduler setup.
   void add_cg_ue(du_ue_index_t ue_idx = to_du_ue_index(0))
   {
     auto ue_req     = sched_config_helper::create_default_sched_ue_creation_request(cell_req.ran);
     ue_req.ue_index = ue_idx;
     ue_req.crnti    = ue_crnti;
-    // The UE config was generated from the cell RAN config, so cg_cfg is already set.
-    // We only need to patch the CS-RNTI.
     ASSERT_TRUE(ue_req.cfg.cells.has_value() and not ue_req.cfg.cells->empty());
     auto& ue_cell = ue_req.cfg.cells->front();
     ASSERT_TRUE(ue_cell.serv_cell_cfg.ul_config.has_value());
     ASSERT_TRUE(ue_cell.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.has_value());
     ue_cell.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg->cs_rnti = cs_rnti;
-    add_ue(ue_req);
+
+    // Step 1: Create the UE without CG — add_reconf_ue() is the sole CG entry point, so CG setup
+    // is deferred to the reconfiguration below. Wait for the creation event to be processed before
+    // issuing the reconfiguration, since handle_ue_reconfiguration_request requires the UE to exist.
+    auto ue_req_no_cg = ue_req;
+    ue_req_no_cg.cfg.cells->front().serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.reset();
+    add_ue(ue_req_no_cg, /*wait_notification=*/true);
+
+    // Step 2: Reconfigure to install the CG config, which triggers add_reconf_ue() in the scheduler.
+    sched_ue_reconfiguration_message reconf;
+    reconf.ue_index = ue_idx;
+    reconf.crnti    = ue_crnti;
+    reconf.cfg      = ue_req.cfg;
+    sched->handle_ue_reconfiguration_request(reconf);
   }
 
   /// Advances the scheduler until a CG PUSCH for cs_rnti is seen in the output, or \c max_slots is exhausted.
@@ -187,16 +200,14 @@ TEST_F(configured_grant_scheduler_test, after_ue_removal_no_more_cg_grants)
   }
 }
 
-/// Test: a UE added to a cell that has CG configured, but whose UE config does NOT include CG (cs_rnti = 0),
-/// does not produce CG grants (the scheduler handles an absent/invalid cs_rnti gracefully).
+/// Test: a UE that is created without a CG reconfiguration does not produce CG grants.
 TEST_F(configured_grant_scheduler_test, ue_with_no_cg_config_produces_no_cg_grants)
 {
-  // Add a UE but intentionally leave cs_rnti unset (zero / invalid).
+  // Create a UE without CG configuration (no reconfiguration issued, so add_reconf_ue() is never called).
   auto ue_req     = sched_config_helper::create_default_sched_ue_creation_request(cell_req.ran);
   ue_req.ue_index = to_du_ue_index(0);
   ue_req.crnti    = ue_crnti;
-  // Do NOT set cs_rnti — leave cg_cfg->cs_rnti at its default (zero / INVALID_RNTI).
-  // The grant wheel uses crnti for tracking, and any resulting PUSCH will have rnti = 0.
+  ue_req.cfg.cells->front().serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.reset();
   add_ue(ue_req);
 
   // Run for 2 periods and verify no PUSCH with cs_rnti = 0xe0ef appears.
@@ -287,7 +298,8 @@ TEST_F(configured_grant_scheduler_test, cg_pusch_absorbs_pucch_harq_ack)
 class cg_csi_mux_test : public configured_grant_scheduler_test
 {
 protected:
-  static constexpr unsigned csi_report_slot_offset = 9; ///< Matches du_csi_params default.
+  // Matches du_csi_params default.
+  static constexpr unsigned csi_report_slot_offset = 9;
 
   cg_csi_mux_test() : configured_grant_scheduler_test(cg_test_params{.slot_offset = csi_report_slot_offset}) {}
 };

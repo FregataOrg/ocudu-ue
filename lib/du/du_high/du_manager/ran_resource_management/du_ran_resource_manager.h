@@ -11,7 +11,7 @@
 namespace ocudu {
 namespace odu {
 
-/// \brief Outcome report of an DU UE Resource allocation request.
+/// \brief Outcome report of a DU UE Resource allocation request.
 struct du_ue_resource_update_response {
   /// \brief Defines whether the UE resource allocation failed during the config update procedure.
   /// If \c procedure_error doesn't contain any error string, then the UE resource update was successful.
@@ -23,7 +23,7 @@ struct du_ue_resource_update_response {
 };
 
 /// \brief This class manages the PHY (e.g. RB and symbols used for PUCCH), MAC (e.g. LCIDs) and RLC resources used
-/// by an UE. It provides an API to update the UE resources on arrival of new UE Context Update Requests, and
+/// by a UE. It provides an API to update the UE resources on arrival of new UE Context Update Requests, and
 /// returns resources back to the DU RAN Resource Manager when the UE is destroyed.
 class ue_ran_resource_configurator
 {

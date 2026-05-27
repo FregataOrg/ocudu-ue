@@ -160,6 +160,9 @@ struct cg_configuration {
   uint8_t configured_grant_timer;
   /// RRC-level resource grant (Type 1 CG). When absent, the grant is activated via DCI (Type 2 CG).
   std::optional<rrc_configured_ul_grant> rrc_configured_ul_grant_cfg;
+  /// Number of PRBs in the UL BWP this configured grant belongs to.
+  /// \remark Not a protocol-level field; required for RIV computation when encoding \c frequencyDomainAllocation.
+  unsigned bwp_nof_prbs = 0;
 
   bool operator==(const cg_configuration& rhs) const
   {

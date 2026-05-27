@@ -240,6 +240,23 @@ du_ran_resource_manager_impl::update_context(du_ue_index_t                      
   resp.failed_drbs.insert(
       resp.failed_drbs.end(), bearer_resp.drbs_failed_to_mod.begin(), bearer_resp.drbs_failed_to_mod.end());
 
+  // > Allocate or deallocate Configured Grant resources based on DRB presence.
+  if (cg_res_mng != nullptr and ue_mcg.cell_group.cells.contains(SERVING_PCELL_IDX)) {
+    const bool has_drbs = not ue_mcg.drbs.empty();
+    const bool cg_active =
+        ue_mcg.cell_group.cells.at(SERVING_PCELL_IDX).serv_cell_cfg.ul_config.has_value() and
+        ue_mcg.cell_group.cells.at(SERVING_PCELL_IDX).serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.has_value();
+    if (has_drbs and not cg_active) {
+      if (not cg_res_mng->alloc_resources(ue_mcg.cell_group)) {
+        resp.procedure_error = make_unexpected(fmt::format("Unable to allocate CG resources for ue={} at cell={}",
+                                                           fmt::underlying(ue_index),
+                                                           fmt::underlying(pcell_idx)));
+      }
+    } else if (not has_drbs and cg_active) {
+      cg_res_mng->dealloc_resources(ue_mcg.cell_group);
+    }
+  }
+
   return resp;
 }
 
@@ -305,17 +322,6 @@ error_type<std::string> du_ran_resource_manager_impl::allocate_cell_resources(du
       ue_res.cell_group.cells.at(SERVING_PCELL_IDX).serv_cell_cfg.init_dl_bwp.pdcch_cfg.reset();
       return make_unexpected(
           fmt::format("Unable to allocate dedicated PUCCH resources for cell={}", fmt::underlying(cell_index)));
-    }
-
-    if (cg_res_mng != nullptr and not cg_res_mng->alloc_resources(ue_res.cell_group)) {
-      // Deallocate previously allocated PUCCH and SRS resources and clear dedicated PDCCH config.
-      pucch_res_mng.dealloc_resources(ue_res.cell_group);
-      srs_res_mng->dealloc_resources(ue_res.cell_group);
-      pdsch_res_mng.alloc_resources(ue_res.cell_group);
-      pusch_res_mng.alloc_resources(ue_res.cell_group);
-      ue_res.cell_group.cells.at(SERVING_PCELL_IDX).serv_cell_cfg.init_dl_bwp.pdcch_cfg.reset();
-      return make_unexpected(
-          fmt::format("Unable to allocate Configured Grant resources for cell={}", fmt::underlying(cell_index)));
     }
 
   } else {

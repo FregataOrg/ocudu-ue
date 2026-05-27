@@ -64,9 +64,24 @@ const ue_cell_configuration* configured_grant_scheduler_impl::get_ue_cfg(rnti_t 
   return nullptr;
 }
 
-void configured_grant_scheduler_impl::add_ue(const ue_cell_configuration& ue_cfg)
+void configured_grant_scheduler_impl::update_harq_reservation(const ue_cell_configuration& ue_cfg)
 {
-  add_ue_to_wheel(ue_cfg);
+  auto* u = ues.find_by_rnti(ue_cfg.crnti);
+  if (u == nullptr) {
+    return;
+  }
+  auto* ue_cc = u->find_cell(cell_cfg.cell_index);
+  if (ue_cc == nullptr) {
+    return;
+  }
+
+  const auto*    ul_ded = ue_cfg.init_bwp().ul.ded();
+  const unsigned nof_cg_reserved =
+      (ul_ded != nullptr and ul_ded->cg_cfg.has_value() and ul_ded->cg_cfg->rrc_configured_ul_grant_cfg.has_value())
+          ? ul_ded->cg_cfg->nrof_harq_processes
+          : 0U;
+
+  ue_cc->harqs.reconfigure(ue_cc->harqs.nof_dl_harqs(), ue_cc->harqs.nof_ul_harqs(), {}, {}, nof_cg_reserved);
 }
 
 void configured_grant_scheduler_impl::add_ue_to_wheel(const ue_cell_configuration& ue_cfg)
@@ -130,8 +145,8 @@ void configured_grant_scheduler_impl::rem_ue(const ue_cell_configuration& ue_cfg
   }
 }
 
-void configured_grant_scheduler_impl::reconf_ue(const ue_cell_configuration& new_ue_cfg,
-                                                const ue_cell_configuration& old_ue_cfg)
+void configured_grant_scheduler_impl::add_reconf_ue(const ue_cell_configuration& new_ue_cfg,
+                                                    const ue_cell_configuration& old_ue_cfg)
 {
   const auto* new_ul_ded = new_ue_cfg.init_bwp().ul.ded();
   const auto* old_ul_ded = old_ue_cfg.init_bwp().ul.ded();
@@ -144,6 +159,7 @@ void configured_grant_scheduler_impl::reconf_ue(const ue_cell_configuration& new
 
   rem_ue(old_ue_cfg);
   add_ue_to_wheel(new_ue_cfg);
+  update_harq_reservation(new_ue_cfg);
 }
 
 void configured_grant_scheduler_impl::run_slot(cell_resource_allocator& cell_alloc)
@@ -214,7 +230,7 @@ bool configured_grant_scheduler_impl::allocate_cg_opportunity(cell_slot_resource
   const harq_id_t           h_id =
       get_harq_id(pusch_slot, pusch_params.symbols.start(), cg_cfg.periodicity, cg_cfg.nrof_harq_processes);
   auto h_ul = ue_cc->harqs.alloc_ul_harq(pusch_slot, nof_harq_retx, h_id, /*select_normal_mode*/ true);
-  ocudu_assert(h_ul.has_value(), "Failed to allocate UL HARQ");
+  ocudu_assert(h_ul.has_value(), "Failed to allocate UL HARQ id={}", fmt::underlying(h_id));
 
   // Build DMRS information from the CG-specific DMRS configuration.
   static constexpr unsigned nof_layers           = 1;

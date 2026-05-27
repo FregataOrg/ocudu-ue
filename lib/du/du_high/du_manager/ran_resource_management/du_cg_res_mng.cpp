@@ -4,6 +4,7 @@
 
 #include "du_cg_res_mng.h"
 #include "du_ue_resource_config.h"
+#include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/scheduler/config/serving_cell_config_factory.h"
 
 using namespace ocudu;
@@ -16,6 +17,10 @@ du_cg_policy_single_ue::du_cg_policy_single_ue(span<const du_cell_config> cell_c
 
 bool du_cg_policy_single_ue::alloc_resources(cell_group_config& cell_grp_cfg)
 {
+
+  ocudulog::fetch_basic_logger("DU-MNG").debug("Allocating CG config");
+
+
   for (auto cell_entry : cell_grp_cfg.cells) {
     auto&                 cell_cfg_ded = cell_entry.second;
     const du_cell_config& cell_cfg     = cell_cfg_list[cell_cfg_ded.serv_cell_cfg.cell_index];
@@ -43,8 +48,9 @@ bool du_cg_policy_single_ue::alloc_resources(cell_group_config& cell_grp_cfg)
     cell_cfg_ded.init_bwp().ul.cg.vrbs      = default_cg_cfg.rrc_configured_ul_grant_cfg->vrbs;
     // NOTE: This is temporary code, a refactor is needed. CS-RNTI cannot be set here, but needs to be handled by an
     // RNTI manager.
-    cell_cfg_ded.init_bwp().ul.cg.cs_rnti = to_rnti(0xe0ef);
-    cell_grp_cfg.pcg_cfg.cs_rnti          = cell_cfg_ded.init_bwp().ul.cg.cs_rnti;
+    cell_cfg_ded.init_bwp().ul.cg.cs_rnti                              = to_rnti(0xe0ef);
+    cell_grp_cfg.pcg_cfg.cs_rnti                                       = cell_cfg_ded.init_bwp().ul.cg.cs_rnti;
+    cell_cfg_ded.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg->cs_rnti = cell_cfg_ded.init_bwp().ul.cg.cs_rnti;
   }
 
   return true;

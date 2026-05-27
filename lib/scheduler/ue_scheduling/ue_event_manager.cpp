@@ -306,7 +306,6 @@ void ue_cell_event_manager::handle_ue_creation(ue_config_update_event ev)
       // Defer UCI/SR scheduling only for UEs awaiting a C-RNTI MAC CE.
       uci_sched.add_ue(ue_cc.cfg());
       srs_sched.add_ue(ue_cc.cfg());
-      cg_sched.add_ue(ue_cc.cfg());
     }
 
     // Add UE to slice scheduler.
@@ -358,7 +357,7 @@ void ue_cell_event_manager::handle_ue_reconfiguration(ue_config_update_event ev)
     if (ue_cc.get_pcell_state().conres_st != ue_conres_state::pending_conres_crnti_ce) {
       uci_sched.reconf_ue(ev.next_config().ue_cell_cfg(ue_cc.cell_index), ue_cc.cfg());
       srs_sched.reconf_ue(ev.next_config().ue_cell_cfg(ue_cc.cell_index), ue_cc.cfg());
-      cg_sched.reconf_ue(ev.next_config().ue_cell_cfg(ue_cc.cell_index), ue_cc.cfg());
+      cg_sched.add_reconf_ue(ev.next_config().ue_cell_cfg(ue_cc.cell_index), ue_cc.cfg());
     }
 
     // Configure existing UE.

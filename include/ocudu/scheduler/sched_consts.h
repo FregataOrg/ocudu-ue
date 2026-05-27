@@ -13,7 +13,7 @@ const unsigned NOF_SSB_OFDM_SYMBOLS    = 4;
 
 /// SIB1 constants.
 /// SIB1 periodicity, see TS 38.331, Section 5.2.1.
-constexpr unsigned SIB1_PERIODICITY = 160;
+constexpr unsigned  SIB1_PERIODICITY = 160;
 /// [Implementation defined] Max numbers of beams, to be used for SIB1 scheduler.
 /// NOTE: This is temporary, and valid only for FR1.
 constexpr unsigned MAX_NUM_BEAMS = 8;

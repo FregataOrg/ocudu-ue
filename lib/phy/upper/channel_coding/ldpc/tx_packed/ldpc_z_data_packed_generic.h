@@ -147,11 +147,11 @@ shift_combine_aligned(const uint8_t* data_ptr, uint16_t numBitPositions, uint64_
 }
 
 // Circular shift + accumulate for aligned Z, reading from twin-aligned ocudu::lsb_bit_buffer_view
-inline void circshift_accu_aligned_twin(uint16_t                numBitPositions,
+inline void circshift_accu_aligned_twin(uint16_t                          numBitPositions,
                                         const ocudu::lsb_bit_buffer_view& b,
-                                        uint32_t                byteOffset,
-                                        uint64_t                x[GENERIC_Z_BLOCK_U64],
-                                        const GenericZMask&     mask)
+                                        uint32_t                          byteOffset,
+                                        uint64_t                          x[GENERIC_Z_BLOCK_U64],
+                                        const GenericZMask&               mask)
 {
   uint64_t shifted[GENERIC_Z_BLOCK_U64];
   shift_combine_aligned(b.data() + byteOffset * 2, numBitPositions, shifted);

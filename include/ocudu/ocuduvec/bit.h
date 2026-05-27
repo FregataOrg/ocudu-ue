@@ -113,8 +113,6 @@ Integer extract_lsb(span<const uint8_t> bytes, unsigned start, unsigned count);
 template <typename Integer>
 void insert_lsb(span<uint8_t> bytes, Integer value, unsigned start, unsigned count);
 
-
-
 /// Reverses bits within each byte in place (MSB-first <-> LSB-first byte layout).
 void reverse_bits_per_byte(span<uint8_t> bytes);
 

@@ -28,24 +28,24 @@ private:
 
   // Read and interleave segment 0 - implementations in .cpp file
   static inline __m256i interleave_segment_0(const ocudu::lsb_bit_buffer_view& input,
-                                             uint32_t                byte_offset_all,
-                                             const uint8_t           bit_offset  = 0,
-                                             const uint32_t          byte_offset = 0);
+                                             uint32_t                          byte_offset_all,
+                                             const uint8_t                     bit_offset  = 0,
+                                             const uint32_t                    byte_offset = 0);
 
   static inline __m256i interleave_segment_n(const ocudu::lsb_bit_buffer_view& input,
-                                             uint32_t                byte_offset_all,
-                                             const uint8_t           bit_offset,
-                                             const uint32_t          byte_offset,
-                                             int8_t                  seg);
+                                             uint32_t                          byte_offset_all,
+                                             const uint8_t                     bit_offset,
+                                             const uint32_t                    byte_offset,
+                                             int8_t                            seg);
 
   static inline __m256i shuffle_8x32(__m256i vec);
 
   template <unsigned Qm>
-  static void interleave_batch_qm(const ocudu::lsb_bit_buffer_view&    input,
-                                  uint32_t                   byte_offset_all,
-                                  ocudu::span<const uint8_t>  bit_offset,
-                                  ocudu::span<const uint32_t> byte_offset,
-                                  uint8_t*                   output);
+  static void interleave_batch_qm(const ocudu::lsb_bit_buffer_view& input,
+                                  uint32_t                          byte_offset_all,
+                                  ocudu::span<const uint8_t>        bit_offset,
+                                  ocudu::span<const uint32_t>       byte_offset,
+                                  uint8_t*                          output);
 
   static inline const __m256i m_bit_select = _mm256_setr_epi32(0x01010101,
                                                                0x02020202,

@@ -382,7 +382,6 @@ public:
   /// Gets the storage read-only buffer view for advanced usage.
   span<const word_t> get_buffer() const { return buffer.first(nof_words()); }
 
-
 private:
   /// Data storage.
   span<word_t> buffer;

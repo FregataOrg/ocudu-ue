@@ -35,7 +35,7 @@ struct ZMask {
   static ZMask fromZSize(uint16_t numOfBits_Z)
   {
     alignas(64) uint32_t mask[(256 * 2) / 32] = {0};
-    const uint16_t nof_words = static_cast<uint16_t>((numOfBits_Z + 31) / 32);
+    const uint16_t       nof_words            = static_cast<uint16_t>((numOfBits_Z + 31) / 32);
     for (uint16_t arrayIdx = 0; arrayIdx != nof_words; ++arrayIdx) {
       constexpr uint32_t ALL_BITS_32  = 0xffffffff;
       const uint32_t     numBitsEmpty = 32 - (numOfBits_Z - (arrayIdx * 32));
@@ -174,11 +174,11 @@ shift_combine_gt256(const uint8_t* data_ptr, uint16_t numBitPositions, __m256i& 
 }
 
 // Circular shift + accumulate for Z > 256, reading from twin-aligned ocudu::lsb_bit_buffer_view
-inline void circshift_accu_gt256_twin(uint16_t                numBitPositions,
+inline void circshift_accu_gt256_twin(uint16_t                          numBitPositions,
                                       const ocudu::lsb_bit_buffer_view& b,
-                                      uint32_t                byteOffset,
-                                      __m256i&                xlow,
-                                      __m256i&                xhigh)
+                                      uint32_t                          byteOffset,
+                                      __m256i&                          xlow,
+                                      __m256i&                          xhigh)
 {
   __m256i shiftedLow, shiftedHigh;
   shift_combine_gt256(b.data() + byteOffset * 2, numBitPositions, shiftedLow, shiftedHigh);
@@ -187,14 +187,14 @@ inline void circshift_accu_gt256_twin(uint16_t                numBitPositions,
 }
 
 // Circular shift + accumulate for Z <= 256, reading from twin-aligned ocudu::lsb_bit_buffer_view
-inline void circshift_accu_leq256_twin(uint16_t                numBitPositions,
+inline void circshift_accu_leq256_twin(uint16_t                          numBitPositions,
                                        const ocudu::lsb_bit_buffer_view& b,
-                                       uint32_t                byteOffset,
-                                       __m256i&                xlow,
-                                       const ZMask&            mask)
+                                       uint32_t                          byteOffset,
+                                       __m256i&                          xlow,
+                                       const ZMask&                      mask)
 {
-  xlow = _mm256_and_si256(
-      _mm256_xor_si256(xlow, shift_combine_leq256(b.data() + byteOffset * 2, numBitPositions)), mask.low);
+  xlow = _mm256_and_si256(_mm256_xor_si256(xlow, shift_combine_leq256(b.data() + byteOffset * 2, numBitPositions)),
+                          mask.low);
 }
 
 // Pure circular shift for Z <= 256, using local twin-aligned temp buffer
@@ -225,11 +225,11 @@ inline void circshift_gt256_twin(uint16_t       numBitPositions,
 } // namespace LdpcCircShift
 
 // AVX2-specific SIMD store helpers for ocudu::lsb_bit_buffer_view (only used in AVX2 encoder)
-inline void store_simd_data256(ocudu::lsb_bit_buffer_view&   dest,
-                               uint32_t            dest_byte_idx,
-                               __m256i             simd_data,
-                               __m256i             mask,
-                               uint32_t            num_bytes)
+inline void store_simd_data256(ocudu::lsb_bit_buffer_view& dest,
+                               uint32_t                    dest_byte_idx,
+                               __m256i                     simd_data,
+                               __m256i                     mask,
+                               uint32_t                    num_bytes)
 {
   alignas(32) uint8_t temp[AVX2_REGISTER_BYTES];
   _mm256_store_si256(reinterpret_cast<__m256i*>(temp), _mm256_and_si256(simd_data, mask));
@@ -237,16 +237,15 @@ inline void store_simd_data256(ocudu::lsb_bit_buffer_view&   dest,
 }
 
 inline void store_simd_data384(ocudu::lsb_bit_buffer_view& dest,
-                               uint32_t          dest_byte_idx,
-                               __m256i           simd_data_low,
-                               __m256i           simd_data_high,
-                               __m128i           mask_high)
+                               uint32_t                    dest_byte_idx,
+                               __m256i                     simd_data_low,
+                               __m256i                     simd_data_high,
+                               __m128i                     mask_high)
 {
   _mm256_storeu_si256(reinterpret_cast<__m256i*>(&dest.data()[dest_byte_idx]), simd_data_low);
   __m128i simd_data_high128 = _mm256_castsi256_si128(simd_data_high);
-  _mm_maskstore_epi32(reinterpret_cast<int*>(&dest.data()[dest_byte_idx + AVX2_REGISTER_BYTES]),
-                      mask_high,
-                      simd_data_high128);
+  _mm_maskstore_epi32(
+      reinterpret_cast<int*>(&dest.data()[dest_byte_idx + AVX2_REGISTER_BYTES]), mask_high, simd_data_high128);
 }
 
 } // namespace ocudu::ldpc::packed::ldpc_z_data

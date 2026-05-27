@@ -9,10 +9,10 @@
 
 namespace ocudu::ldpc::packed {
 
-const ldpc_encoder_buffer&
-ldpc_encoder_packed_impl::encode(const bit_buffer& input, const ldpc_encoder::configuration& cfg)
+const ldpc_encoder_buffer& ldpc_encoder_packed_impl::encode(const bit_buffer&                  input,
+                                                            const ldpc_encoder::configuration& cfg)
 {
-  const unsigned num_bits  = static_cast<unsigned>(input.size());
+  const auto     num_bits  = static_cast<unsigned>(input.size());
   const unsigned num_bytes = (num_bits + 7U) / 8U;
   ocuduvec::reverse_bits_per_byte(m_input_dv.data(), input.get_buffer().data(), num_bytes);
   m_input_dv.resize(num_bits);
@@ -21,7 +21,7 @@ ldpc_encoder_packed_impl::encode(const bit_buffer& input, const ldpc_encoder::co
 
   static constexpr unsigned base_total_cols[2] = {66, 50};
   const unsigned            bg_idx             = (cfg.base_graph == ldpc_base_graph_type::BG1) ? 0 : 1;
-  codeblock_len_ = base_total_cols[bg_idx] * static_cast<unsigned>(cfg.lifting_size);
+  codeblock_len_                               = base_total_cols[bg_idx] * static_cast<unsigned>(cfg.lifting_size);
 
   return *this;
 }
@@ -49,11 +49,10 @@ void ldpc_encoder_packed_impl::init_state(const ocudu::ldpc_encoder::configurati
   m_Zc  = static_cast<uint16_t>(cfg.lifting_size);
   m_iLS = ocudu::ldpc::get_lifting_index(cfg.lifting_size);
 
-  const uint32_t bytesPerZc = m_Zc / 8;
-  for (uint32_t col = 0;
-       col != (ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M) + ocudu::ldpc::bg_hr_parity_nodes;
+  const uint32_t bytes_per_zc = m_Zc / 8;
+  for (uint32_t col = 0; col != (ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M) + ocudu::ldpc::bg_hr_parity_nodes;
        ++col) {
-    m_per_col_byte_offset[col] = col * bytesPerZc;
+    m_per_col_byte_offset[col] = col * bytes_per_zc;
   }
 
   const uint8_t  pos  = ocudu::ldpc::get_lifting_size_position(cfg.lifting_size);

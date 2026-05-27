@@ -59,16 +59,15 @@ public:
   uint32_t getCoreRegionBits() const;
 
 protected:
-  uint32_t                     m_bg  = 0;       ///< Base graph: 1 for BG1, 2 for BG2
-  uint16_t                     m_Zc  = 0;       ///< Lifting size
-  uint32_t                     m_iLS = 0;       ///< Lifting-size set index (0-7)
+  uint32_t                      m_bg            = 0; ///< Base graph: 1 for BG1, 2 for BG2
+  uint16_t                      m_Zc            = 0; ///< Lifting size
+  uint32_t                      m_iLS           = 0; ///< Lifting-size set index (0-7)
   const ocudu::ldpc_graph_impl* m_current_graph = nullptr;
 
   unsigned codeblock_len_ = 0;
 
   static constexpr unsigned input_buffer_bits =
-      (ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M + ocudu::ldpc::bg_hr_parity_nodes) *
-      ocudu::ldpc::MAX_LIFTING_SIZE;
+      (ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M + ocudu::ldpc::bg_hr_parity_nodes) * ocudu::ldpc::MAX_LIFTING_SIZE;
 
   static constexpr unsigned twin_aligned_bits =
       ((ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M + ocudu::ldpc::bg_hr_parity_nodes) *
@@ -76,14 +75,14 @@ protected:
        ocudu::ldpc::bg_hr_parity_nodes) *
       2;
 
-  ocudu::lsb_static_bit_buffer<input_buffer_bits>                  m_input_dv;
-  ocudu::lsb_static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE>    m_coreOutput;
+  ocudu::lsb_static_bit_buffer<input_buffer_bits>                       m_input_dv;
+  ocudu::lsb_static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE>         m_coreOutput;
   mutable ocudu::lsb_static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE> m_temp_dv;
   mutable ocudu::lsb_static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE> m_extensionBuf;
-  mutable ocudu::lsb_static_bit_buffer<twin_aligned_bits>              m_twin_aligned_data;
+  mutable ocudu::lsb_static_bit_buffer<twin_aligned_bits>               m_twin_aligned_data;
 
-  uint32_t m_per_col_byte_offset[(ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M) +
-                                  ocudu::ldpc::bg_hr_parity_nodes] = {0};
+  uint32_t m_per_col_byte_offset[(ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M) + ocudu::ldpc::bg_hr_parity_nodes] = {
+      0};
 
   /// Number of systematic (information) base-graph columns.
   uint32_t Kbase() const
@@ -98,16 +97,16 @@ protected:
 
   template <typename ZDataType, typename AlignmentEnum, typename InnerInvEnum, typename ZMaskType, typename ClassifyFn>
   void init_typed_state(const ocudu::ldpc_encoder::configuration& cfg,
-                        std::vector<ZDataType>&                 tmp,
-                        std::vector<ZDataType>&                 parity_inner,
-                        AlignmentEnum&                          lift_size_alignment,
-                        InnerInvEnum&                           encode_option_inner_inverse,
-                        ZMaskType&                              z_mask,
-                        ClassifyFn&&                            classify_alignment,
-                        InnerInvEnum                            bg1_ils_eq_6,
-                        InnerInvEnum                            bg1_ils_neq_6,
-                        InnerInvEnum                            bg2_ils_eq_3_7,
-                        InnerInvEnum                            bg2_ils_neq_3_7)
+                        std::vector<ZDataType>&                   tmp,
+                        std::vector<ZDataType>&                   parity_inner,
+                        AlignmentEnum&                            lift_size_alignment,
+                        InnerInvEnum&                             encode_option_inner_inverse,
+                        ZMaskType&                                z_mask,
+                        ClassifyFn&&                              classify_alignment,
+                        InnerInvEnum                              bg1_ils_eq_6,
+                        InnerInvEnum                              bg1_ils_neq_6,
+                        InnerInvEnum                              bg2_ils_eq_3_7,
+                        InnerInvEnum                              bg2_ils_neq_3_7)
   {
     init_state(cfg);
 
@@ -118,19 +117,18 @@ protected:
       entry.setZSize(m_Zc);
     }
 
-    lift_size_alignment = std::forward<ClassifyFn>(classify_alignment)(m_Zc);
-    encode_option_inner_inverse =
-        (m_bg == 1) ? ((m_iLS == 6) ? bg1_ils_eq_6 : bg1_ils_neq_6)
-                    : (((m_iLS == 3) || (m_iLS == 7)) ? bg2_ils_eq_3_7 : bg2_ils_neq_3_7);
-    z_mask = ZMaskType::fromZSize(m_Zc);
+    lift_size_alignment         = std::forward<ClassifyFn>(classify_alignment)(m_Zc);
+    encode_option_inner_inverse = (m_bg == 1) ? ((m_iLS == 6) ? bg1_ils_eq_6 : bg1_ils_neq_6)
+                                              : (((m_iLS == 3) || (m_iLS == 7)) ? bg2_ils_eq_3_7 : bg2_ils_neq_3_7);
+    z_mask                      = ZMaskType::fromZSize(m_Zc);
   }
 
   template <typename ZDataType>
-  static std::vector<ZDataType>
-  split_data_into_lift_size_parts(const ocudu::lsb_bit_buffer_view& input_data, uint16_t lift_size_bits)
+  static std::vector<ZDataType> split_data_into_lift_size_parts(const ocudu::lsb_bit_buffer_view& input_data,
+                                                                uint16_t                          lift_size_bits)
   {
-    const auto input_size_bits = input_data.size();
-    const auto num_of_elements = input_size_bits / lift_size_bits;
+    const auto             input_size_bits = input_data.size();
+    const auto             num_of_elements = input_size_bits / lift_size_bits;
     std::vector<ZDataType> output{num_of_elements};
 
     const uint8_t  relevant_bits_high_zdim = lift_size_bits % 8;
@@ -139,7 +137,7 @@ protected:
 
     for (uint32_t frame_idx = 0; frame_idx != num_of_elements; ++frame_idx) {
       output[frame_idx].setZSize(lift_size_bits);
-      const auto bit_idx_src       = lift_size_bits * frame_idx;
+      const auto bit_idx_src        = lift_size_bits * frame_idx;
       const auto byte_idx_start_src = static_cast<uint32_t>(bit_idx_src / 8);
       const auto byte_idx_end_src   = static_cast<uint32_t>((bit_idx_src + lift_size_bits + 7) / 8);
       uint8_t*   dest_bytes         = reinterpret_cast<uint8_t*>(output[frame_idx].m_data);
@@ -153,7 +151,7 @@ protected:
   }
 
   template <typename ZDataType, typename ZMaskType, typename DispatchInnerInvFn>
-  void get_core_parity_bits_unaligned(ocudu::lsb_bit_buffer_view&      input_vec,
+  void get_core_parity_bits_unaligned(ocudu::lsb_bit_buffer_view&   input_vec,
                                       const std::vector<ZDataType>& input_vec_split,
                                       std::vector<ZDataType>&       tmp,
                                       std::vector<ZDataType>&       parity_inner,
@@ -215,11 +213,11 @@ protected:
 
   template <typename ZDataType, typename ZMaskType>
   void compute_extension_nodes_unaligned(ocudu::lsb_bit_buffer_view&   dest,
-                                         uint32_t                       start_node_idx,
-                                         uint32_t                       bit_in_first,
-                                         uint32_t                       total_bits,
-                                         const std::vector<ZDataType>&  unaligned_data_and_core_bits,
-                                         const ZMaskType&               z_mask) const
+                                         uint32_t                      start_node_idx,
+                                         uint32_t                      bit_in_first,
+                                         uint32_t                      total_bits,
+                                         const std::vector<ZDataType>& unaligned_data_and_core_bits,
+                                         const ZMaskType&              z_mask) const
   {
     const auto zc         = m_Zc;
     const auto node_count = (total_bits + bit_in_first + zc - 1) / zc;
@@ -294,8 +292,7 @@ protected:
 private:
   /// Encode the core codeblock (systematic + core parity bits) into \p codeBlock.
   /// Called internally by encode(). Concrete classes implement this with their typed logic.
-  virtual void encodeCodeBlockCore(const ocudu::ldpc_encoder::configuration& cfg,
-                                   lsb_bit_buffer_view&                      codeBlock) = 0;
+  virtual void encodeCodeBlockCore(const ocudu::ldpc_encoder::configuration& cfg, lsb_bit_buffer_view& codeBlock) = 0;
 };
 
 } // namespace ocudu::ldpc::packed

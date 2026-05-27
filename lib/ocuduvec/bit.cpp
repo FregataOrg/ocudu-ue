@@ -5,9 +5,9 @@
 #include "ocudu/ocuduvec/copy.h"
 #include "ocudu/ocuduvec/zero.h"
 #include "ocudu/support/math/bit_ops.h"
-#include <type_traits>
 #include "ocudu/support/math/math_utils.h"
 #include "ocudu/support/ocudu_assert.h"
+#include <type_traits>
 
 #ifdef __x86_64__
 #include <immintrin.h>
@@ -436,11 +436,11 @@ static void update_lsb_partial_byte(uint8_t*       dest_ptr,
                                     unsigned       count,
                                     bool           overwrite)
 {
-  const uint16_t w   = static_cast<uint16_t>(src_ptr[src_byte_idx]) |
-                     (static_cast<uint16_t>(src_ptr[src_byte_idx + 1]) << 8);
-  const uint8_t  val = static_cast<uint8_t>((w >> src_bit_off) & mask_lsb_ones<uint8_t>(count));
+  const uint16_t w =
+      static_cast<uint16_t>(src_ptr[src_byte_idx]) | (static_cast<uint16_t>(src_ptr[src_byte_idx + 1]) << 8);
+  const auto val = static_cast<uint8_t>((w >> src_bit_off) & mask_lsb_ones<uint8_t>(count));
   if (overwrite) {
-    const uint8_t mask = static_cast<uint8_t>(mask_lsb_ones<uint8_t>(count) << dest_bit_off);
+    const auto mask         = static_cast<uint8_t>(mask_lsb_ones<uint8_t>(count) << dest_bit_off);
     dest_ptr[dest_byte_idx] = static_cast<uint8_t>((dest_ptr[dest_byte_idx] & ~mask) | (val << dest_bit_off));
   } else {
     dest_ptr[dest_byte_idx] |= static_cast<uint8_t>(val << dest_bit_off);
@@ -459,16 +459,17 @@ static void copy_offset_lsb_unaligned_bulk(uint8_t*       dest_ptr,
 
 #if defined(__AVX2__)
   while (bits_left >= 256) {
-    __m256i src_data    = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(src_ptr + src_byte_idx));
-    __m256i src_data_p1 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(src_ptr + src_byte_idx + 1));
-    __m256i shifted     = _mm256_srli_epi32(src_data, src_bit_off);
-    __m256i shifted_p1  = _mm256_slli_epi32(src_data_p1, src_bit_off_comp);
+    __m256i src_data     = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(src_ptr + src_byte_idx));
+    __m256i src_data_p1  = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(src_ptr + src_byte_idx + 1));
+    __m256i shifted      = _mm256_srli_epi32(src_data, src_bit_off);
+    __m256i shifted_p1   = _mm256_slli_epi32(src_data_p1, src_bit_off_comp);
     __m256i aligned_data = _mm256_or_si256(shifted, shifted_p1);
     if (overwrite) {
       _mm256_storeu_si256(reinterpret_cast<__m256i*>(dest_ptr + dest_byte_idx), aligned_data);
     } else {
       __m256i existing = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(dest_ptr + dest_byte_idx));
-      _mm256_storeu_si256(reinterpret_cast<__m256i*>(dest_ptr + dest_byte_idx), _mm256_or_si256(existing, aligned_data));
+      _mm256_storeu_si256(reinterpret_cast<__m256i*>(dest_ptr + dest_byte_idx),
+                          _mm256_or_si256(existing, aligned_data));
     }
     dest_byte_idx += 32;
     src_byte_idx += 32;
@@ -535,7 +536,7 @@ static void copy_offset_lsb_impl(span<uint8_t>       dst,
     const unsigned dest_bit_off = dest_cur_bit & 7U;
     const unsigned take         = std::min(k_bits_per_byte - dest_bit_off, bits_left);
     update_lsb_partial_byte(
-      dest_ptr, dest_cur_bit >> 3, dest_bit_off, src_ptr, src_cur_bit >> 3, src_cur_bit & 7U, take, overwrite);
+        dest_ptr, dest_cur_bit >> 3, dest_bit_off, src_ptr, src_cur_bit >> 3, src_cur_bit & 7U, take, overwrite);
     dest_cur_bit += take;
     src_cur_bit += take;
     bits_left -= take;
@@ -553,9 +554,9 @@ static void copy_offset_lsb_impl(span<uint8_t>       dst,
       bits_left -= bytes * k_bits_per_byte;
     } else {
       // Source is bit-offset unaligned: use layered SIMD/scalar fallback
-      unsigned dest_byte_idx = dest_cur_bit >> 3;
-      unsigned src_byte_idx  = src_cur_bit >> 3;
-      const unsigned src_bit_off = src_cur_bit & 7U;
+      unsigned       dest_byte_idx = dest_cur_bit >> 3;
+      unsigned       src_byte_idx  = src_cur_bit >> 3;
+      const unsigned src_bit_off   = src_cur_bit & 7U;
       copy_offset_lsb_unaligned_bulk(dest_ptr, dest_byte_idx, src_ptr, src_byte_idx, src_bit_off, bits_left, overwrite);
       dest_cur_bit = dest_byte_idx * k_bits_per_byte;
       src_cur_bit  = src_byte_idx * k_bits_per_byte + src_bit_off;
@@ -565,13 +566,13 @@ static void copy_offset_lsb_impl(span<uint8_t>       dst,
   // Handle unaligned end bits
   if (bits_left > 0) {
     update_lsb_partial_byte(dest_ptr,
-                dest_cur_bit >> 3,
-                dest_cur_bit & 7U,
-                src_ptr,
-                src_cur_bit >> 3,
-                src_cur_bit & 7U,
-                bits_left,
-                overwrite);
+                            dest_cur_bit >> 3,
+                            dest_cur_bit & 7U,
+                            src_ptr,
+                            src_cur_bit >> 3,
+                            src_cur_bit & 7U,
+                            bits_left,
+                            overwrite);
   }
 }
 
@@ -609,7 +610,7 @@ Integer ocudu::ocuduvec::extract_lsb(span<const uint8_t> bytes, unsigned start, 
   return static_cast<Integer>(word);
 }
 
-template uint8_t ocudu::ocuduvec::extract_lsb<uint8_t>(span<const uint8_t>, unsigned, unsigned);
+template uint8_t  ocudu::ocuduvec::extract_lsb<uint8_t>(span<const uint8_t>, unsigned, unsigned);
 template uint32_t ocudu::ocuduvec::extract_lsb<uint32_t>(span<const uint8_t>, unsigned, unsigned);
 
 template <typename Integer>
@@ -622,11 +623,11 @@ void ocudu::ocuduvec::insert_lsb(span<uint8_t> bytes, Integer value, unsigned st
 
   const unsigned start_word = start / k_bits_per_byte;
   const unsigned start_mod  = start % k_bits_per_byte;
-  const auto     val          = static_cast<uint8_t>(value);
+  const auto     val        = static_cast<uint8_t>(value);
 
   if (start_mod + count <= k_bits_per_byte) {
-    const uint8_t mask = static_cast<uint8_t>(~(mask_lsb_ones<uint8_t>(count) << start_mod));
-    bytes[start_word]  = static_cast<uint8_t>((bytes[start_word] & mask) | (val << start_mod));
+    const auto mask   = static_cast<uint8_t>(~(mask_lsb_ones<uint8_t>(count) << start_mod));
+    bytes[start_word] = static_cast<uint8_t>((bytes[start_word] & mask) | (val << start_mod));
     return;
   }
 
@@ -649,15 +650,15 @@ void ocudu::ocuduvec::copy_offset_lsb(span<uint8_t>       dst,
 }
 
 struct byte_rev_lut {
-  uint8_t t[256];
-  constexpr byte_rev_lut() : t{}
+  uint8_t t[256]{};
+  constexpr byte_rev_lut()
   {
     for (unsigned i = 0; i != 256; ++i) {
-      uint8_t v = static_cast<uint8_t>(i);
-      v         = static_cast<uint8_t>(((v & 0xf0) >> 4) | ((v & 0x0f) << 4));
-      v         = static_cast<uint8_t>(((v & 0xcc) >> 2) | ((v & 0x33) << 2));
-      v         = static_cast<uint8_t>(((v & 0xaa) >> 1) | ((v & 0x55) << 1));
-      t[i]      = v;
+      auto v = static_cast<uint8_t>(i);
+      v      = static_cast<uint8_t>(((v & 0xf0) >> 4) | ((v & 0x0f) << 4));
+      v      = static_cast<uint8_t>(((v & 0xcc) >> 2) | ((v & 0x33) << 2));
+      v      = static_cast<uint8_t>(((v & 0xaa) >> 1) | ((v & 0x55) << 1));
+      t[i]   = v;
     }
   }
 };
@@ -673,10 +674,10 @@ static void reverse_bits_per_byte_impl(uint8_t* __restrict dst, const uint8_t* _
   const unsigned nof_blocks = nbytes / 32;
   for (unsigned blk = 0; blk != nof_blocks; ++blk) {
     const unsigned offset = blk * 32;
-    __m256i v  = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(src + offset));
-    __m256i lo = _mm256_and_si256(v, lo_mask);
-    __m256i hi = _mm256_and_si256(_mm256_srli_epi16(v, 4), lo_mask);
-    __m256i r  = _mm256_or_si256(_mm256_slli_epi16(_mm256_shuffle_epi8(lut, lo), 4), _mm256_shuffle_epi8(lut, hi));
+    __m256i        v      = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(src + offset));
+    __m256i        lo     = _mm256_and_si256(v, lo_mask);
+    __m256i        hi     = _mm256_and_si256(_mm256_srli_epi16(v, 4), lo_mask);
+    __m256i r = _mm256_or_si256(_mm256_slli_epi16(_mm256_shuffle_epi8(lut, lo), 4), _mm256_shuffle_epi8(lut, hi));
     _mm256_storeu_si256(reinterpret_cast<__m256i*>(dst + offset), r);
   }
   i = nof_blocks * 32;

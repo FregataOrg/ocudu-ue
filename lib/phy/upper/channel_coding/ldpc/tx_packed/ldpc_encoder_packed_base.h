@@ -9,7 +9,7 @@
 
 #include "../ldpc_graph_impl.h"
 #include "../ldpc_luts_impl.h"
-#include "ldpc_encoder_buffer_packed.h"
+#include "ocudu/adt/bit_buffer.h"
 #include "ocudu/adt/lsb_bit_buffer.h"
 #include "ocudu/ocuduvec/bit.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/ldpc_encoder.h"
@@ -75,8 +75,9 @@ protected:
   std::vector<ZDataType>   m_tmp{ocudu::ldpc::bg_hr_parity_nodes};
   std::vector<ZDataType>   m_parity_inner{ocudu::ldpc::bg_hr_parity_nodes};
     ocudu::lsb_static_bit_buffer<input_buffer_bits> m_input_dv;
-  ldpc_encoder_buffer_packed m_out_buffer;
+  unsigned codeblock_len_ = 0;
     ocudu::lsb_static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE> m_coreOutput;
+    mutable ocudu::lsb_static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE> m_temp_dv;
     mutable ocudu::lsb_static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE> m_extensionBuf;
     mutable ocudu::lsb_static_bit_buffer<twin_aligned_bits>               m_twin_aligned_data;
   std::vector<ZDataType> m_unalignedDataAndCoreBits;
@@ -99,10 +100,22 @@ public:
 
     static constexpr unsigned base_total_cols[2] = {66, 50};
     const unsigned            bg_idx             = (cfg.base_graph == ldpc_base_graph_type::BG1) ? 0 : 1;
-    const unsigned            cb_len = base_total_cols[bg_idx] * static_cast<unsigned>(cfg.lifting_size);
-    m_out_buffer.set(&derived(), cb_len);
+    codeblock_len_ = base_total_cols[bg_idx] * static_cast<unsigned>(cfg.lifting_size);
 
-    return m_out_buffer;
+    return *this;
+  }
+
+  unsigned get_codeblock_length() const override { return codeblock_len_; }
+
+  void write_codeblock(span<uint8_t> data, unsigned offset) const override
+  {
+    m_temp_dv.zero(data.size());
+    derived().write_codeblock(m_temp_dv, offset, data.size());
+    uint8_t* ptr       = m_temp_dv.data();
+    unsigned num_bytes = (data.size() + 7U) / 8U;
+    ocuduvec::reverse_bits_per_byte({ptr, num_bytes});
+    bit_buffer packed = bit_buffer::from_bytes({ptr, num_bytes}).first(data.size());
+    ocuduvec::bit_unpack(data, packed);
   }
 
   // ---- shared implementations ----

@@ -10,6 +10,7 @@
 #include "ocudu/adt/lsb_bit_buffer.h"
 #include "ocudu/adt/span.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/ldpc_encoder.h"
+#include "ocudu/phy/upper/channel_coding/ldpc/ldpc_encoder_buffer.h"
 #include <cstdint>
 
 namespace ocudu::ldpc::packed {
@@ -18,10 +19,12 @@ using lsb_bit_buffer_view = ocudu::lsb_bit_buffer_view;
 // Abstract base class for LDPC encoders.
 // Defines the public interface shared by all encoder implementations
 // (e.g., AVX2 packed, generic packed).
-class ldpc_encoder_packed : public ocudu::ldpc_encoder
+class ldpc_encoder_packed : public ocudu::ldpc_encoder, public ocudu::ldpc_encoder_buffer
 {
 public:
   ~ldpc_encoder_packed() override = default;
+
+  const ldpc_encoder_packed* as_packed_encoder() const override { return this; }
 
   // Encode systematic + core parity bits into internal buffer for the given OCUDU configuration.
   virtual void encodeCodeBlockCore(const ocudu::ldpc_encoder::configuration& cfg, lsb_bit_buffer_view& codeBlock) = 0;

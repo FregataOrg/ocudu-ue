@@ -9,7 +9,6 @@
 
 #include "../ldpc_graph_impl.h"
 #include "../ldpc_luts_impl.h"
-#include "ldpc_encoder_buffer_packed.h"
 #include "ocudu/adt/lsb_bit_buffer.h"
 #include "ocudu/ocuduvec/bit.h"
 #include "ocudu/phy/upper/codeblock_metadata.h"
@@ -84,11 +83,8 @@ protected:
 public:
   void rate_match(bit_buffer& output, const ldpc_encoder_buffer& input, const codeblock_metadata& cfg) override
   {
-    const auto* packed_buf = static_cast<const ldpc_encoder_buffer_packed*>(&input);
-    ocudu_assert(packed_buf->tag() == ldpc_encoder_buffer_packed::PACKED_TAG,
-                 "packed LDPC rate matcher requires an ldpc_encoder_buffer_packed input");
-
-    const ldpc_encoder_packed* encoder = packed_buf->get_encoder();
+    const ldpc_encoder_packed* encoder = input.as_packed_encoder();
+    ocudu_assert(encoder != nullptr, "packed LDPC rate matcher requires a packed encoder input");
     rate_match_packed(cfg, static_cast<unsigned>(output.size()), *encoder, output.get_buffer());
   }
 

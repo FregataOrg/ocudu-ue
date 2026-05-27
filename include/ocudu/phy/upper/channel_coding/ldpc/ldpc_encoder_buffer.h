@@ -7,6 +7,10 @@
 #include "ocudu/adt/span.h"
 #include <stdint.h>
 
+namespace ocudu::ldpc::packed {
+class ldpc_encoder_packed;
+}
+
 namespace ocudu {
 
 /// \brief LDPC encoder output buffer interface.
@@ -29,6 +33,9 @@ public:
   /// \param[out] data   Read destination.
   /// \param[in]  offset Initial read position.
   virtual void write_codeblock(span<uint8_t> data, unsigned offset) const = 0;
+
+  /// Returns a packed-encoder view when available, otherwise nullptr.
+  virtual const ldpc::packed::ldpc_encoder_packed* as_packed_encoder() const { return nullptr; }
 };
 
 } // namespace ocudu

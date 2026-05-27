@@ -13,24 +13,6 @@
 
 namespace ocudu {
 
-/// \brief Returns the number of DM-RS CDM groups without data for a PUSCH transmission based on the
-/// "Antenna port(s)" field value, for the case of transform precoding disabled, DM-RS type 1, maxLength=1.
-///
-/// The mapping is defined in TS 38.212, Table 7.3.1.1.2-8 (rank=1):
-///   - Values 0–1 → 1 CDM group (CDM group {0})
-///   - Values 2–5 → 2 CDM groups (CDM groups {0,1})
-///   - Values 6–7 → Reserved
-///
-/// This covers both DCI format 0_1 (field "Antenna port(s)") and CG Type 1 (field \c antennaPort in
-/// ConfiguredGrantConfig), per TS 38.214, §6.2.2.
-///
-/// \param antenna_port_idx  The value of the "Antenna port(s)" field (0–5 for rank=1, type 1, maxLength=1).
-inline unsigned get_pusch_dmrs_cdm_grps_no_data_type1_len1(unsigned antenna_port_idx)
-{
-  ocudu_assert(antenna_port_idx <= 5, "Reserved antenna port index {} for type1/maxLength1", antenna_port_idx);
-  return (antenna_port_idx <= 1) ? 1U : 2U;
-}
-
 /// Calculates the number of RE used for DMRS per RB in PDSCH and PUSCH transmissions.
 inline unsigned calculate_nof_dmrs_per_rb(const dmrs_information& dmrs)
 {
@@ -240,13 +222,16 @@ inline dmrs_information make_dmrs_info_dedicated(const pusch_time_domain_resourc
   dmrs.dmrs_scrambling_id = pci;
   dmrs.low_papr_dmrs      = false;
   dmrs.n_scid             = false;
-  // TODO: Derive antenna port mapping (dmrs_ports and num_dmrs_cdm_grps_no_data) from the "Antenna port(s)" DCI
-  // field or configuredGrantConfig::antennaPort, following Tables 7.3.1.1.2-6 to 7.3.1.1.2-23D in TS 38.212.
-  // For now, callers that have the antenna port index (e.g. CG scheduler) must override num_dmrs_cdm_grps_no_data
-  // using get_pusch_dmrs_cdm_grps_no_data_type1_len1() after calling this function.
-  // Default: 2 CDM groups (conservative; valid for antenna port values 2-5 in Table 7.3.1.1.2-8).
+  // TODO: Derive antenna port mapping based on PUSCH-Config and other DMRS configuration parameters.
+  // Since in our configuration transformPrecoder=disabled, dmrs-Type=1, maxLength=1, rank = 1, we refer to
+  // Table 7.3.1.1.2-8 in TS 38.212.
+  // Number of DMRS CDM groups without data indicates whether PUSCH is multiplexed with DMRS or not.
+  // For DMRS configuration type 1:
+  //    num_dmrs_cdm_grps_no_data = 1 (multiplexing of DMRS and PUSCH).
+  //    num_dmrs_cdm_grps_no_data = 2 (no multiplexing of DMRS and PUSCH).
   dmrs.num_dmrs_cdm_grps_no_data = 2;
   // Port 1000.
+  // Since we are setting num_dmrs_cdm_grps_no_data = 2 it corresponds to row 3 in Table 7.3.1.1.2-8 in TS 38.212.
   dmrs.dmrs_ports.resize(12);
   dmrs.dmrs_ports.set(0);
 

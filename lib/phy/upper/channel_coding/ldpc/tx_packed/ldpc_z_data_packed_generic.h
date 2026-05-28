@@ -20,17 +20,14 @@ struct GenericZMask {
   uint64_t mask[GENERIC_Z_BLOCK_U64] = {0};
   uint64_t low64                     = 0; // lowest 64 bits for unaligned (Z <= 64) path
 
-  static GenericZMask fromZSize(uint16_t numOfBits_Z)
+  static GenericZMask from_z_size(uint16_t num_of_bits_z)
   {
     GenericZMask m;
     for (uint16_t i = 0; i != GENERIC_Z_BLOCK_U64; ++i) {
-      uint16_t bitStart = i * 64;
-      if (bitStart >= numOfBits_Z) {
-        m.mask[i] = 0;
-      } else {
-        uint16_t bitsInThisWord = numOfBits_Z - bitStart;
-        m.mask[i]               = (bitsInThisWord >= 64) ? ~uint64_t(0) : (uint64_t(1) << bitsInThisWord) - 1;
-      }
+      uint16_t bit_start    = i * 64;
+      uint16_t remaining    = (num_of_bits_z > bit_start) ? static_cast<uint16_t>(num_of_bits_z - bit_start) : 0;
+      uint16_t bits_in_word = (remaining >= 64) ? 64 : remaining;
+      m.mask[i]             = (bits_in_word == 64) ? ~uint64_t(0) : ((uint64_t(1) << bits_in_word) - 1);
     }
     m.low64 = m.mask[0];
     return m;
@@ -46,7 +43,7 @@ public:
 
   GenericZData() = default;
 
-  void setZSize(uint16_t z) { m_Z_numOfBits = z; }
+  void resize_z(uint16_t z) { m_Z_numOfBits = z; }
 
   GenericZData(const GenericZData&)                = default;
   GenericZData(GenericZData&&) noexcept            = default;
@@ -62,25 +59,12 @@ public:
       m_data[i] = 0;
   }
 
-  // Load from raw bytes into uint64_t[6]
-  inline void loadFromBytes(const uint8_t* src) { std::memcpy(m_data, src, sizeof(m_data)); }
-
-  // Store to raw bytes from uint64_t[6]
-  inline void storeToBytes(uint8_t* dest) const { std::memcpy(dest, m_data, sizeof(m_data)); }
-
   // Circular shift for Z <= 64 (scalar path)
   inline void circshift_leq64(uint16_t numBitPositions, uint64_t& data, const GenericZMask& mask) const
   {
     uint64_t dataLeft  = data << (m_Z_numOfBits - numBitPositions);
     uint64_t dataRight = data >> numBitPositions;
     data               = (dataLeft | dataRight) & mask.low64;
-  }
-
-  inline void circshift_leq64(uint16_t numBitPositions, const GenericZMask& mask)
-  {
-    uint64_t data = m_data[0];
-    circshift_leq64(numBitPositions, data, mask);
-    store64(data, mask);
   }
 
   // Circular shift + accumulate for Z <= 64
@@ -90,20 +74,6 @@ public:
     uint64_t out = b.m_data[0] & mask.low64;
     circshift_leq64(numBitPositions, out, mask);
     data ^= out;
-  }
-
-  // Right-shift for splitDataIntoLiftSizeParts
-  void shiftRight(uint16_t numBitPositions)
-  {
-    assert(numBitPositions < 8 && "shiftRight: caller must pass sub-byte shift (0-7)");
-    if (numBitPositions == 0)
-      return;
-
-    const uint16_t numOfArrayEntries = (m_Z_numOfBits >> 5) + 1;
-    auto*          inputData32b      = reinterpret_cast<uint32_t*>(m_data);
-    for (uint16_t i = 0; i != numOfArrayEntries; ++i) {
-      inputData32b[i] = (inputData32b[i] >> numBitPositions) | (inputData32b[i + 1] << (32 - numBitPositions));
-    }
   }
 };
 

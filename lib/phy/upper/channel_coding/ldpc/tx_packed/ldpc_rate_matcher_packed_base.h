@@ -68,7 +68,7 @@ protected:
   }
 
   // ---- per-invocation state (set by init()) ----
-  unsigned             m_E                 = 0;                         ///< Rate matching output length
+  unsigned             output_length       = 0;                         ///< Rate matching output length
   unsigned             rv                  = 0;                         ///< Redundancy version, values in {0, 1, 2, 3}
   unsigned             modulation_order    = 1;                         ///< Modulation order (bits per symbol)
   ldpc_base_graph_type base_graph          = ldpc_base_graph_type::BG1; ///< Base graph
@@ -118,9 +118,10 @@ public:
                  output_bits,
                  MAX_CODEBLOCK_RM_SIZE);
 
-    m_E              = output_bits;
+    output_length    = output_bits;
     modulation_order = ocudu::get_bits_per_symbol(cfg.tb_common.mod);
-    ocudu_assert(m_E % modulation_order == 0, "The output length should be a multiple of the modulation order.");
+    ocudu_assert(output_length % modulation_order == 0,
+                 "The output length should be a multiple of the modulation order.");
     buffer_length       = (cfg.tb_common.Nref > 0) ? std::min(static_cast<unsigned>(cfg.tb_common.Nref), N) : N;
     nof_systematic_bits = K - ocudu::ldpc::bg_punctured_nodes * Zc;
     ocudu_assert(cfg.cb_specific.nof_filler_bits < nof_systematic_bits,
@@ -138,26 +139,25 @@ public:
 
   void select_bits(const ldpc_encoder_buffer& enc, ocudu::lsb_bit_buffer_view& temp)
   {
-    const uint32_t first_filler_bit  = nof_systematic_bits - nof_filler_bits;
-    const uint32_t filler_bit_offset = nof_systematic_bits;
-    const bool     has_filler_bits   = (nof_filler_bits != 0);
+    const uint32_t first_filler_bit = nof_systematic_bits - nof_filler_bits;
+    const bool     has_filler_bits  = (nof_filler_bits != 0);
 
-    temp.zero(m_E);
+    temp.zero(output_length);
 
     uint32_t start_idx = shift_k0;
-    if ((shift_k0 < filler_bit_offset) && (shift_k0 >= first_filler_bit) && has_filler_bits) {
-      start_idx = filler_bit_offset;
+    if ((shift_k0 < nof_systematic_bits) && (shift_k0 >= first_filler_bit) && has_filler_bits) {
+      start_idx = nof_systematic_bits;
     }
 
-    while (temp.size() < m_E) {
-      uint32_t num_bits_required            = m_E - temp.size();
+    while (temp.size() < output_length) {
+      uint32_t num_bits_required            = output_length - temp.size();
       uint32_t num_bits_to_attach_wo_filler = std::min(num_bits_required, buffer_length - start_idx);
       uint32_t num_bits_to_attach           = num_bits_to_attach_wo_filler;
       uint32_t next_start_idx               = 0;
       if (has_filler_bits && (start_idx <= first_filler_bit)) {
         num_bits_to_attach = std::min(num_bits_to_attach, first_filler_bit - start_idx);
         if (first_filler_bit - start_idx < num_bits_to_attach_wo_filler) {
-          next_start_idx = filler_bit_offset;
+          next_start_idx = nof_systematic_bits;
         }
       }
       bool wrote_packed_bits = enc.write_codeblock(temp, start_idx, num_bits_to_attach);
@@ -170,8 +170,7 @@ public:
   static void interleave_bits_qm_impl(const ocudu::lsb_bit_buffer_view& input, uint8_t* output)
   {
     if constexpr (Qm == 1) {
-      size_t num_bytes = (input.size() + 7) / 8;
-      std::copy(input.data(), input.data() + num_bytes, output);
+      std::copy(input.get_buffer().begin(), input.get_buffer().end(), output);
     } else {
       uint32_t const              e_qm    = input.size() / Qm;
       auto const                  offsets = calc_offsets(e_qm);

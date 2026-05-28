@@ -52,9 +52,9 @@ private:
   GenericEncodeOptionInnerInverse m_encodeOptionInnerInverse = GENERIC_BG1_ILS_NEQ_6;
   GenericLiftSizeAlignment        m_liftSizeAlignment        = GENERIC_ALIGNED;
   GenericZMask                    m_zMask{};
-  std::vector<GenericZData>       m_tmp{ocudu::ldpc::bg_hr_parity_nodes};
-  std::vector<GenericZData>       m_parity_inner{ocudu::ldpc::bg_hr_parity_nodes};
-  std::vector<GenericZData>       m_unalignedDataAndCoreBits;
+  std::vector<GenericZData>       aux_z_blocks{ocudu::ldpc::bg_hr_parity_nodes};
+  std::vector<GenericZData>       core_parity_z_blocks{ocudu::ldpc::bg_hr_parity_nodes};
+  std::vector<GenericZData>       core_region_z_blocks;
 
   // Typed initialisation (called from encodeCodeBlockCore)
   void                     init(const ocudu::ldpc_encoder::configuration& cfg);
@@ -73,19 +73,19 @@ private:
       switch (this->m_encodeOptionInnerInverse) {
         case GENERIC_BG1_ILS_EQ_6:
           encode_inner_inv_case<GENERIC_BG1_ILS_EQ_6, GENERIC_UNALIGNED>(
-              tmp, parity_inner, this->m_Zc, this->Kbase(), inputVec, this->m_zMask);
+              tmp, parity_inner, this->lifting_size, this->K_base(), inputVec, this->m_zMask);
           break;
         case GENERIC_BG1_ILS_NEQ_6:
           encode_inner_inv_case<GENERIC_BG1_ILS_NEQ_6, GENERIC_UNALIGNED>(
-              tmp, parity_inner, this->m_Zc, this->Kbase(), inputVec, this->m_zMask);
+              tmp, parity_inner, this->lifting_size, this->K_base(), inputVec, this->m_zMask);
           break;
         case GENERIC_BG2_ILS_EQ_3_7:
           encode_inner_inv_case<GENERIC_BG2_ILS_EQ_3_7, GENERIC_UNALIGNED>(
-              tmp, parity_inner, this->m_Zc, this->Kbase(), inputVec, this->m_zMask);
+              tmp, parity_inner, this->lifting_size, this->K_base(), inputVec, this->m_zMask);
           break;
         case GENERIC_BG2_ILS_NEQ_3_7:
           encode_inner_inv_case<GENERIC_BG2_ILS_NEQ_3_7, GENERIC_UNALIGNED>(
-              tmp, parity_inner, this->m_Zc, this->Kbase(), inputVec, this->m_zMask);
+              tmp, parity_inner, this->lifting_size, this->K_base(), inputVec, this->m_zMask);
           break;
       }
     }
@@ -100,7 +100,8 @@ private:
                              std::vector<GenericZData>&       output,
                              ocudu::lsb_bit_buffer_view&      input_stream)
   {
-    encode_inner_inv_case<option, alignment>(input_vec, output, this->m_Zc, this->Kbase(), input_stream, this->m_zMask);
+    encode_inner_inv_case<option, alignment>(
+        input_vec, output, this->lifting_size, this->K_base(), input_stream, this->m_zMask);
   }
 
   template <GenericLiftSizeAlignment alignment>

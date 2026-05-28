@@ -20,6 +20,7 @@
 #include "ocudu/ran/sch/modulation_scheme.h"
 #include <algorithm>
 #include <gtest/gtest.h>
+#include <memory>
 #include <random>
 #include <sstream>
 #include <vector>
@@ -36,6 +37,14 @@ static std::shared_ptr<ldpc_encoder_factory>      s_enc_factory_packed_avx2;
 static std::shared_ptr<ldpc_rate_matcher_factory> s_rm_factory_generic;
 static std::shared_ptr<ldpc_rate_matcher_factory> s_rm_factory_packed_generic;
 static std::shared_ptr<ldpc_rate_matcher_factory> s_rm_factory_packed_avx2;
+
+// Reused codec instances across all parameterized test cases.
+static std::unique_ptr<ldpc_encoder>      s_enc_generic;
+static std::unique_ptr<ldpc_encoder>      s_enc_packed_generic;
+static std::unique_ptr<ldpc_encoder>      s_enc_packed_avx2;
+static std::unique_ptr<ldpc_rate_matcher> s_rm_generic;
+static std::unique_ptr<ldpc_rate_matcher> s_rm_packed_generic;
+static std::unique_ptr<ldpc_rate_matcher> s_rm_packed_avx2;
 
 // ---------------------------------------------------------------------------
 // Random bit generation — deterministic seed.
@@ -176,6 +185,21 @@ public:
       ASSERT_NE(s_enc_factory_packed_avx2, nullptr);
     }
 #endif
+
+    if (!s_enc_generic) {
+      s_enc_generic = s_enc_factory_generic->create();
+      ASSERT_NE(s_enc_generic, nullptr);
+    }
+    if (!s_enc_packed_generic) {
+      s_enc_packed_generic = s_enc_factory_packed_generic->create();
+      ASSERT_NE(s_enc_packed_generic, nullptr);
+    }
+#ifdef __AVX2__
+    if (!s_enc_packed_avx2) {
+      s_enc_packed_avx2 = s_enc_factory_packed_avx2->create();
+      ASSERT_NE(s_enc_packed_avx2, nullptr);
+    }
+#endif
   }
 };
 
@@ -189,12 +213,8 @@ TEST_P(PackedEncoderVsGeneric, ExactBitMatch)
   }
 #endif
 
-  auto* dut_factory =
-      (p.dut_name == "packed_generic") ? s_enc_factory_packed_generic.get() : s_enc_factory_packed_avx2.get();
-  ASSERT_NE(dut_factory, nullptr);
-
-  auto enc_ref = s_enc_factory_generic->create();
-  auto enc_dut = dut_factory->create();
+  auto* enc_ref = s_enc_generic.get();
+  auto* enc_dut = (p.dut_name == "packed_generic") ? s_enc_packed_generic.get() : s_enc_packed_avx2.get();
   ASSERT_NE(enc_ref, nullptr);
   ASSERT_NE(enc_dut, nullptr);
 
@@ -276,6 +296,21 @@ public:
       ASSERT_NE(s_enc_factory_packed_avx2, nullptr);
     }
 #endif
+
+    if (!s_enc_generic) {
+      s_enc_generic = s_enc_factory_generic->create();
+      ASSERT_NE(s_enc_generic, nullptr);
+    }
+    if (!s_enc_packed_generic) {
+      s_enc_packed_generic = s_enc_factory_packed_generic->create();
+      ASSERT_NE(s_enc_packed_generic, nullptr);
+    }
+#ifdef __AVX2__
+    if (!s_enc_packed_avx2) {
+      s_enc_packed_avx2 = s_enc_factory_packed_avx2->create();
+      ASSERT_NE(s_enc_packed_avx2, nullptr);
+    }
+#endif
   }
 };
 
@@ -289,12 +324,8 @@ TEST_P(ExtensionNodesComparison, ExtensionBitsMatch)
   }
 #endif
 
-  auto* dut_factory =
-      (p.dut_name == "packed_generic") ? s_enc_factory_packed_generic.get() : s_enc_factory_packed_avx2.get();
-  ASSERT_NE(dut_factory, nullptr);
-
-  auto enc_ref = s_enc_factory_generic->create();
-  auto enc_dut = dut_factory->create();
+  auto* enc_ref = s_enc_generic.get();
+  auto* enc_dut = (p.dut_name == "packed_generic") ? s_enc_packed_generic.get() : s_enc_packed_avx2.get();
   ASSERT_NE(enc_ref, nullptr);
   ASSERT_NE(enc_dut, nullptr);
 
@@ -381,6 +412,21 @@ public:
       ASSERT_NE(s_enc_factory_packed_avx2, nullptr);
     }
 #endif
+
+    if (!s_enc_generic) {
+      s_enc_generic = s_enc_factory_generic->create();
+      ASSERT_NE(s_enc_generic, nullptr);
+    }
+    if (!s_enc_packed_generic) {
+      s_enc_packed_generic = s_enc_factory_packed_generic->create();
+      ASSERT_NE(s_enc_packed_generic, nullptr);
+    }
+#ifdef __AVX2__
+    if (!s_enc_packed_avx2) {
+      s_enc_packed_avx2 = s_enc_factory_packed_avx2->create();
+      ASSERT_NE(s_enc_packed_avx2, nullptr);
+    }
+#endif
   }
 };
 
@@ -394,12 +440,8 @@ TEST_P(CoreParityComparison, CoreParityBitsMatch)
   }
 #endif
 
-  auto* dut_factory =
-      (p.dut_name == "packed_generic") ? s_enc_factory_packed_generic.get() : s_enc_factory_packed_avx2.get();
-  ASSERT_NE(dut_factory, nullptr);
-
-  auto enc_ref = s_enc_factory_generic->create();
-  auto enc_dut = dut_factory->create();
+  auto* enc_ref = s_enc_generic.get();
+  auto* enc_dut = (p.dut_name == "packed_generic") ? s_enc_packed_generic.get() : s_enc_packed_avx2.get();
   ASSERT_NE(enc_ref, nullptr);
   ASSERT_NE(enc_dut, nullptr);
 
@@ -462,12 +504,15 @@ struct RmParam {
   modulation_scheme    mod;
   unsigned             rv;
   float                code_rate; // target rate for computing rm_length
+  unsigned             nof_filler_bits;
+  unsigned             nref; // buffer size: 0 = unlimited, or [2*N/3, N]
 };
 
 std::ostream& operator<<(std::ostream& os, const RmParam& p)
 {
   return os << p.dut_name << "/BG" << (p.bg == ldpc_base_graph_type::BG1 ? 1 : 2) << "/Zc"
-            << static_cast<unsigned>(p.ls) << "/mod" << to_string(p.mod) << "/rv" << p.rv << "/cr" << p.code_rate;
+            << static_cast<unsigned>(p.ls) << "/mod" << to_string(p.mod) << "/rv" << p.rv << "/cr" << p.code_rate
+            << "/filler" << p.nof_filler_bits << "/nref" << p.nref;
 }
 
 class PackedEncoderWithRateMatcher : public ::testing::TestWithParam<RmParam>
@@ -501,6 +546,33 @@ public:
       ASSERT_NE(s_rm_factory_packed_avx2, nullptr);
     }
 #endif
+
+    if (!s_enc_generic) {
+      s_enc_generic = s_enc_factory_generic->create();
+      ASSERT_NE(s_enc_generic, nullptr);
+    }
+    if (!s_enc_packed_generic) {
+      s_enc_packed_generic = s_enc_factory_packed_generic->create();
+      ASSERT_NE(s_enc_packed_generic, nullptr);
+    }
+    if (!s_rm_generic) {
+      s_rm_generic = s_rm_factory_generic->create();
+      ASSERT_NE(s_rm_generic, nullptr);
+    }
+    if (!s_rm_packed_generic) {
+      s_rm_packed_generic = s_rm_factory_packed_generic->create();
+      ASSERT_NE(s_rm_packed_generic, nullptr);
+    }
+#ifdef __AVX2__
+    if (!s_enc_packed_avx2) {
+      s_enc_packed_avx2 = s_enc_factory_packed_avx2->create();
+      ASSERT_NE(s_enc_packed_avx2, nullptr);
+    }
+    if (!s_rm_packed_avx2) {
+      s_rm_packed_avx2 = s_rm_factory_packed_avx2->create();
+      ASSERT_NE(s_rm_packed_avx2, nullptr);
+    }
+#endif
   }
 };
 
@@ -514,17 +586,10 @@ TEST_P(PackedEncoderWithRateMatcher, ExactBitMatch)
   }
 #endif
 
-  auto* dut_enc_factory =
-      (p.dut_name == "packed_generic") ? s_enc_factory_packed_generic.get() : s_enc_factory_packed_avx2.get();
-  auto* dut_rm_factory =
-      (p.dut_name == "packed_generic") ? s_rm_factory_packed_generic.get() : s_rm_factory_packed_avx2.get();
-  ASSERT_NE(dut_enc_factory, nullptr);
-  ASSERT_NE(dut_rm_factory, nullptr);
-
-  auto enc_ref = s_enc_factory_generic->create();
-  auto enc_dut = dut_enc_factory->create();
-  auto rm_ref  = s_rm_factory_generic->create();
-  auto rm_dut  = dut_rm_factory->create();
+  auto* enc_ref = s_enc_generic.get();
+  auto* enc_dut = (p.dut_name == "packed_generic") ? s_enc_packed_generic.get() : s_enc_packed_avx2.get();
+  auto* rm_ref  = s_rm_generic.get();
+  auto* rm_dut  = (p.dut_name == "packed_generic") ? s_rm_packed_generic.get() : s_rm_packed_avx2.get();
   ASSERT_NE(enc_ref, nullptr);
   ASSERT_NE(enc_dut, nullptr);
   ASSERT_NE(rm_ref, nullptr);
@@ -533,6 +598,11 @@ TEST_P(PackedEncoderWithRateMatcher, ExactBitMatch)
   unsigned           Zc     = static_cast<unsigned>(p.ls);
   unsigned           n_bits = msg_bits(p.bg, Zc);
   dynamic_bit_buffer msg    = make_message(n_bits);
+
+  // Per TS38.212, filler bits are appended at the end of the message and must be zero.
+  for (unsigned i = n_bits - p.nof_filler_bits; i != n_bits; ++i) {
+    msg.insert(0U, i, 1);
+  }
 
   ldpc_encoder::configuration enc_cfg;
   enc_cfg.base_graph   = p.bg;
@@ -553,14 +623,15 @@ TEST_P(PackedEncoderWithRateMatcher, ExactBitMatch)
 
   // Build minimal codeblock_metadata for the rate matcher.
   codeblock_metadata meta;
-  meta.tb_common.base_graph    = p.bg;
-  meta.tb_common.lifting_size  = p.ls;
-  meta.tb_common.rv            = p.rv;
-  meta.tb_common.mod           = p.mod;
-  meta.tb_common.Nref          = 0; // unlimited buffer
-  meta.tb_common.cw_length     = rm_length;
-  meta.cb_specific.full_length = full_cb_bits;
-  meta.cb_specific.rm_length   = rm_length;
+  meta.tb_common.base_graph        = p.bg;
+  meta.tb_common.lifting_size      = p.ls;
+  meta.tb_common.rv                = p.rv;
+  meta.tb_common.mod               = p.mod;
+  meta.tb_common.Nref              = p.nref;
+  meta.tb_common.cw_length         = rm_length;
+  meta.cb_specific.full_length     = full_cb_bits;
+  meta.cb_specific.rm_length       = rm_length;
+  meta.cb_specific.nof_filler_bits = p.nof_filler_bits;
 
   dynamic_bit_buffer out_ref(rm_length);
   dynamic_bit_buffer out_dut(rm_length);
@@ -587,35 +658,44 @@ static std::vector<RmParam> build_rm_params()
 
   static const modulation_scheme mods[] = {
       modulation_scheme::QPSK, modulation_scheme::QAM16, modulation_scheme::QAM64, modulation_scheme::QAM256};
-  static const unsigned rvs[]   = {0, 1, 2, 3};
-  static const float    rates[] = {0.2F, 0.5F, 0.75F, 0.95F};
+  static const unsigned rvs[] = {0, 1, 2, 3};
 
-  for (const auto* dut : {"packed_generic", "packed_avx2"}) {
-    for (auto bg : {ldpc_base_graph_type::BG1, ldpc_base_graph_type::BG2}) {
-      for (lifting_size_t ls : probe_ls) {
-        for (modulation_scheme m : mods) {
-          for (unsigned rv : rvs) {
-            for (float cr : rates) {
-              out.push_back({dut, bg, ls, m, rv, cr});
-            }
-          }
-        }
-      }
+  // All test cases use random code rates from 0.05 to 0.95 with random Nref variation.
+  std::vector<RmParam>                    trimmed;
+  static constexpr unsigned               RANDOM_CASES = 1000000;
+  std::mt19937                            cfg_rng(0xc0ffeeu);
+  std::uniform_int_distribution<unsigned> bg_dist(0, 1);
+  std::uniform_int_distribution<unsigned> ls_dist(0, std::size(probe_ls) - 1);
+  std::uniform_int_distribution<unsigned> mod_dist(0, std::size(mods) - 1);
+  std::uniform_int_distribution<unsigned> rv_dist(0, std::size(rvs) - 1);
+  std::uniform_real_distribution<float>   cr_dist(0.05F, 0.95F);
+
+  trimmed.reserve(trimmed.size() + RANDOM_CASES);
+  for (unsigned i = 0; i != RANDOM_CASES; ++i) {
+    const char*          dut = ((i & 1U) == 0U) ? "packed_generic" : "packed_avx2";
+    ldpc_base_graph_type bg  = (bg_dist(cfg_rng) == 0U) ? ldpc_base_graph_type::BG1 : ldpc_base_graph_type::BG2;
+    lifting_size_t       ls  = probe_ls[ls_dist(cfg_rng)];
+    modulation_scheme    mod = mods[mod_dist(cfg_rng)];
+    unsigned             rv  = rvs[rv_dist(cfg_rng)];
+    float                cr  = cr_dist(cfg_rng);
+
+    const unsigned Zc                  = static_cast<unsigned>(ls);
+    const unsigned full_cb_bits        = (bg == ldpc_base_graph_type::BG1) ? 66U * Zc : 50U * Zc;
+    const unsigned nof_systematic_bits = ((bg == ldpc_base_graph_type::BG1) ? (22U - 2U) : (10U - 2U)) * Zc;
+    std::uniform_int_distribution<unsigned> filler_dist(1, nof_systematic_bits - 1);
+    unsigned                                filler_bits = filler_dist(cfg_rng);
+    // Vary Nref: 50% unlimited (0), 50% in range [2*N/3, N]
+    std::bernoulli_distribution use_limited_buf(0.5);
+    unsigned                    nref_val = 0;
+    if (use_limited_buf(cfg_rng)) {
+      unsigned                                min_nref = (2U * full_cb_bits) / 3U;
+      std::uniform_int_distribution<unsigned> nref_dist(min_nref, full_cb_bits);
+      nref_val = nref_dist(cfg_rng);
     }
+
+    trimmed.push_back({dut, bg, ls, mod, rv, cr, filler_bits, nref_val});
   }
-  // Expand coverage while keeping the same matrix axes:
-  // - all RVs: {0, 1, 2, 3}
-  // - existing rates {0.5, 0.95} plus three additional rates {0.2, 0.75, 0.85}
-  // Resulting count: 2*2*51*4*4*5 = 16320 configurations.
-  std::vector<RmParam> trimmed;
-  trimmed.reserve(16320);
-  for (auto& e : out) {
-    const bool keep_rate = (e.code_rate == 0.2F) || (e.code_rate == 0.5F) || (e.code_rate == 0.75F) ||
-                           (e.code_rate == 0.85F) || (e.code_rate == 0.95F);
-    if (keep_rate) {
-      trimmed.push_back(e);
-    }
-  }
+
   return trimmed;
 }
 
@@ -638,5 +718,6 @@ INSTANTIATE_TEST_SUITE_P(RateMatcherConfigs,
                            }
                            return p.dut_name + "_BG" + (p.bg == ldpc_base_graph_type::BG1 ? "1" : "2") + "_Zc" +
                                   std::to_string(static_cast<unsigned>(p.ls)) + "_mod" + std::string(to_string(p.mod)) +
-                                  "_rv" + std::to_string(p.rv) + "_cr" + cr_tag;
+                                  "_rv" + std::to_string(p.rv) + "_cr" + cr_tag + "_f" +
+                                  std::to_string(p.nof_filler_bits) + "_i" + std::to_string(ti.index);
                          });

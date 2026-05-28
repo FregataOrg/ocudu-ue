@@ -18,8 +18,8 @@ void ldpc_encoder_packed_generic::init(const ocudu::ldpc_encoder::configuration&
 {
   init_typed_state(
       cfg,
-      m_tmp,
-      m_parity_inner,
+      aux_z_blocks,
+      core_parity_z_blocks,
       m_liftSizeAlignment,
       m_encodeOptionInnerInverse,
       m_zMask,
@@ -35,39 +35,39 @@ template <GenericLiftSizeAlignment mode>
 void ldpc_encoder_packed_generic::get_core_parity_bits_generic(ocudu::lsb_bit_buffer_view& inputVec)
 {
   for (uint32_t cn = 0; cn != ocudu::ldpc::bg_hr_parity_nodes; ++cn) {
-    const auto& row = m_current_graph->get_adjacency_row(cn);
+    const auto& row = current_graph->get_adjacency_row(cn);
 
     uint64_t accum[GENERIC_Z_BLOCK_U64] = {0};
     for (uint16_t col : row) {
-      if ((col >= Kbase()) || (col == ocudu::ldpc::NO_EDGE)) {
+      if ((col >= K_base()) || (col == ocudu::ldpc::NO_EDGE)) {
         break;
       }
 
-      const uint16_t rotate = m_current_graph->get_lifted_node(cn, col);
+      const uint16_t rotate = current_graph->get_lifted_node(cn, col);
       if (rotate == ocudu::ldpc::NO_EDGE) {
         break;
       }
 
       GenericCircShift::circshift_accu_aligned_twin(
-          rotate, m_twin_aligned_data, m_per_col_byte_offset[col], accum, m_zMask);
+          rotate, m_twin_aligned_data, per_col_byte_offset[col], accum, m_zMask);
     }
-    m_tmp[cn].store(accum);
+    aux_z_blocks[cn].store(accum);
   }
 
   // Inner Inverse Encoding
   constexpr GenericLiftSizeAlignment inner_alignment = mode;
   switch (m_encodeOptionInnerInverse) {
     case GENERIC_BG1_ILS_EQ_6:
-      encodeInnerInv<GENERIC_BG1_ILS_EQ_6, inner_alignment>(m_tmp, m_parity_inner, inputVec);
+      encodeInnerInv<GENERIC_BG1_ILS_EQ_6, inner_alignment>(aux_z_blocks, core_parity_z_blocks, inputVec);
       break;
     case GENERIC_BG1_ILS_NEQ_6:
-      encodeInnerInv<GENERIC_BG1_ILS_NEQ_6, inner_alignment>(m_tmp, m_parity_inner, inputVec);
+      encodeInnerInv<GENERIC_BG1_ILS_NEQ_6, inner_alignment>(aux_z_blocks, core_parity_z_blocks, inputVec);
       break;
     case GENERIC_BG2_ILS_EQ_3_7:
-      encodeInnerInv<GENERIC_BG2_ILS_EQ_3_7, inner_alignment>(m_tmp, m_parity_inner, inputVec);
+      encodeInnerInv<GENERIC_BG2_ILS_EQ_3_7, inner_alignment>(aux_z_blocks, core_parity_z_blocks, inputVec);
       break;
     case GENERIC_BG2_ILS_NEQ_3_7:
-      encodeInnerInv<GENERIC_BG2_ILS_NEQ_3_7, inner_alignment>(m_tmp, m_parity_inner, inputVec);
+      encodeInnerInv<GENERIC_BG2_ILS_NEQ_3_7, inner_alignment>(aux_z_blocks, core_parity_z_blocks, inputVec);
       break;
   }
 }
@@ -322,14 +322,14 @@ void ldpc_encoder_packed_generic::encode_core(ocudu::lsb_bit_buffer_view& inputD
 {
   // Prepare twin-aligned data for systematic bits
   m_twin_aligned_data.resize(0);
-  for (uint32_t col = 0; col != Kbase(); ++col) {
-    m_twin_aligned_data.append_bits_aligned(inputData.data() + m_per_col_byte_offset[col], m_Zc);
-    m_twin_aligned_data.append_bits_aligned(inputData.data() + m_per_col_byte_offset[col], m_Zc);
+  for (uint32_t col = 0; col != K_base(); ++col) {
+    m_twin_aligned_data.append_bits_aligned(inputData.data() + per_col_byte_offset[col], lifting_size);
+    m_twin_aligned_data.append_bits_aligned(inputData.data() + per_col_byte_offset[col], lifting_size);
   }
 
   get_core_parity_bits_generic<GENERIC_ALIGNED>(inputData);
 
-  const auto punctured_bits = ocudu::ldpc::bg_punctured_nodes * m_Zc;
+  const auto punctured_bits = ocudu::ldpc::bg_punctured_nodes * lifting_size;
   output.resize(0);
   output.append_bits_aligned(inputData.data(), inputData.size() - punctured_bits, punctured_bits);
 }
@@ -346,9 +346,9 @@ void ldpc_encoder_packed_generic::encodeCodeBlockCore(const ocudu::ldpc_encoder:
   } else {
     encode_core_unaligned(codeBlock,
                           m_coreOutput,
-                          m_tmp,
-                          m_parity_inner,
-                          m_unalignedDataAndCoreBits,
+                          aux_z_blocks,
+                          core_parity_z_blocks,
+                          core_region_z_blocks,
                           m_zMask,
                           [this](auto& tmp, auto& parity_inner, auto& input_vec) {
                             dispatchInnerInv<true>(tmp, parity_inner, input_vec);
@@ -363,7 +363,7 @@ void ldpc_encoder_packed_generic::compute_extension_nodes(ocudu::lsb_bit_buffer_
                                                           uint32_t                    bitInFirst,
                                                           uint32_t                    totalBits) const
 {
-  const auto zc           = m_Zc;
+  const auto zc           = lifting_size;
   const auto bytes_per_zc = zc / 8;
   const auto node_count   = (totalBits + bitInFirst + zc - 1) / zc;
 
@@ -371,31 +371,31 @@ void ldpc_encoder_packed_generic::compute_extension_nodes(ocudu::lsb_bit_buffer_
   for (auto i = 0u; i != node_count; ++i, byte_offset += bytes_per_zc) {
     const auto  node_idx = startNodeIdx + i;
     const auto  m        = ocudu::ldpc::bg_hr_parity_nodes + node_idx;
-    const auto& row      = m_current_graph->get_adjacency_row(m);
+    const auto& row      = current_graph->get_adjacency_row(m);
 
     uint64_t accum[GENERIC_Z_BLOCK_U64] = {0};
     for (uint16_t col : row) {
-      if ((col >= Kbase()) || (col == ocudu::ldpc::NO_EDGE)) {
+      if ((col >= K_base()) || (col == ocudu::ldpc::NO_EDGE)) {
         break;
       }
 
-      const uint16_t rotate = m_current_graph->get_lifted_node(m, col);
+      const uint16_t rotate = current_graph->get_lifted_node(m, col);
       if (rotate == ocudu::ldpc::NO_EDGE) {
         break;
       }
 
       GenericCircShift::circshift_accu_aligned_twin(
-          rotate, m_twin_aligned_data, m_per_col_byte_offset[col], accum, m_zMask);
+          rotate, m_twin_aligned_data, per_col_byte_offset[col], accum, m_zMask);
     }
 
     for (uint32_t k = 0; k != ocudu::ldpc::bg_hr_parity_nodes; ++k) {
-      const auto     col    = static_cast<uint16_t>(Kbase() + k);
-      const uint16_t rotate = m_current_graph->get_lifted_node(m, col);
+      const auto     col    = static_cast<uint16_t>(K_base() + k);
+      const uint16_t rotate = current_graph->get_lifted_node(m, col);
       if (rotate == ocudu::ldpc::NO_EDGE) {
         continue;
       }
       GenericCircShift::circshift_accu_aligned_twin(
-          rotate, m_twin_aligned_data, m_per_col_byte_offset[col], accum, m_zMask);
+          rotate, m_twin_aligned_data, per_col_byte_offset[col], accum, m_zMask);
     }
 
     std::memcpy(m_extensionBuf.data() + byte_offset, accum, bytes_per_zc);
@@ -410,7 +410,7 @@ void ldpc_encoder_packed_generic::write_codeblock_impl(ocudu::lsb_bit_buffer_vie
                                                        uint32_t                    offset,
                                                        uint32_t                    numBits) const
 {
-  const auto core_end = getCoreRegionBits();
+  const auto core_end = get_nof_bits_core_region();
 
   if (offset < core_end) {
     auto core_bits = std::min(numBits, core_end - offset);
@@ -422,16 +422,16 @@ void ldpc_encoder_packed_generic::write_codeblock_impl(ocudu::lsb_bit_buffer_vie
     numBits -= core_bits;
   }
 
-  m_twin_aligned_data.resize(Kbase() * m_Zc * 2);
-  for (uint32_t col = Kbase() - ocudu::ldpc::bg_punctured_nodes;
-       col != Kbase() + ocudu::ldpc::bg_hr_parity_nodes - ocudu::ldpc::bg_punctured_nodes;
+  m_twin_aligned_data.resize(K_base() * lifting_size * 2);
+  for (uint32_t col = K_base() - ocudu::ldpc::bg_punctured_nodes;
+       col != K_base() + ocudu::ldpc::bg_hr_parity_nodes - ocudu::ldpc::bg_punctured_nodes;
        ++col) {
-    const uint32_t core_output_byte_offset = m_per_col_byte_offset[col];
-    m_twin_aligned_data.append_bits_aligned(m_coreOutput.data() + core_output_byte_offset, m_Zc);
-    m_twin_aligned_data.append_bits_aligned(m_coreOutput.data() + core_output_byte_offset, m_Zc);
+    const uint32_t core_output_byte_offset = per_col_byte_offset[col];
+    m_twin_aligned_data.append_bits_aligned(m_coreOutput.data() + core_output_byte_offset, lifting_size);
+    m_twin_aligned_data.append_bits_aligned(m_coreOutput.data() + core_output_byte_offset, lifting_size);
   }
 
-  const uint32_t zc         = m_Zc;
+  const uint32_t zc         = lifting_size;
   const uint32_t ext_offset = offset - core_end;
 
   compute_extension_nodes<alignment>(dest, ext_offset / zc, ext_offset % zc, numBits);
@@ -450,7 +450,7 @@ bool ldpc_encoder_packed_generic::write_codeblock(ocudu::lsb_bit_buffer_view& de
         numBits,
         [this](ocudu::lsb_bit_buffer_view& out, uint32_t start_node_idx, uint32_t bit_in_first, uint32_t total_bits) {
           compute_extension_nodes_unaligned(
-              out, start_node_idx, bit_in_first, total_bits, m_unalignedDataAndCoreBits, m_zMask);
+              out, start_node_idx, bit_in_first, total_bits, core_region_z_blocks, m_zMask);
         });
   }
 

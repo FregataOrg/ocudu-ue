@@ -164,6 +164,19 @@ public:
     append_bits(src.buffer, nof_bits, src_bit_off);
   }
 
+  /// Copies \\c nof_bits from this buffer starting at \\c src_bit_off into \\p dst.
+  void extract_bits_to(lsb_bit_buffer_view& dst, unsigned src_bit_off, unsigned nof_bits) const
+  {
+    ocudu_assert(src_bit_off + nof_bits <= current_size,
+                 "Source range [{}, {}) exceeds source size {}",
+                 src_bit_off,
+                 src_bit_off + nof_bits,
+                 current_size);
+
+    dst.zero(nof_bits);
+    dst.append_bits(*this, nof_bits, src_bit_off);
+  }
+
   /// Equal-to operator: true if both buffers hold the same number of bits with identical content.
   bool operator==(const lsb_bit_buffer_view& other) const
   {

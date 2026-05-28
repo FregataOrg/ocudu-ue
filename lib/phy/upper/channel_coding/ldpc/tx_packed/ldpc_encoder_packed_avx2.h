@@ -54,13 +54,14 @@ private:
   EncodeOptionInnerInverse m_encodeOptionInnerInverse = BG1_ILS_NEQ_6;
   LiftSizeAlignment        m_liftSizeAlignment        = BYTE_ALIGNED_GT_256;
   ZMask                    m_zMask{};
-  std::vector<LdpcZData>   m_tmp{ocudu::ldpc::bg_hr_parity_nodes};
-  std::vector<LdpcZData>   m_parity_inner{ocudu::ldpc::bg_hr_parity_nodes};
-  std::vector<LdpcZData>   m_unalignedDataAndCoreBits;
+  std::vector<LdpcZData>   aux_z_blocks{ocudu::ldpc::bg_hr_parity_nodes};
+  std::vector<LdpcZData>   core_parity_z_blocks{ocudu::ldpc::bg_hr_parity_nodes};
+  std::vector<LdpcZData>   core_region_z_blocks{ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M +
+                                              ocudu::ldpc::bg_hr_parity_nodes};
 
   // Typed initialisation (called from encodeCodeBlockCore)
   void              init(const ocudu::ldpc_encoder::configuration& cfg);
-  LiftSizeAlignment classifyAlignment(uint16_t Zc) const
+  LiftSizeAlignment classify_alignment(uint16_t Zc) const
   {
     return (Zc > 256) ? BYTE_ALIGNED_GT_256 : (Zc % 8 == 0) ? BYTE_ALIGNED_LEQ_256 : UNALIGNED;
   }
@@ -75,19 +76,19 @@ private:
       switch (this->m_encodeOptionInnerInverse) {
         case BG1_ILS_EQ_6:
           encode_inner_inv_case<BG1_ILS_EQ_6, UNALIGNED>(
-              tmp, parity_inner, this->m_Zc, this->Kbase(), inputVec, this->m_zMask);
+              tmp, parity_inner, this->lifting_size, this->K_base(), inputVec, this->m_zMask);
           break;
         case BG1_ILS_NEQ_6:
           encode_inner_inv_case<BG1_ILS_NEQ_6, UNALIGNED>(
-              tmp, parity_inner, this->m_Zc, this->Kbase(), inputVec, this->m_zMask);
+              tmp, parity_inner, this->lifting_size, this->K_base(), inputVec, this->m_zMask);
           break;
         case BG2_ILS_EQ_3_7:
           encode_inner_inv_case<BG2_ILS_EQ_3_7, UNALIGNED>(
-              tmp, parity_inner, this->m_Zc, this->Kbase(), inputVec, this->m_zMask);
+              tmp, parity_inner, this->lifting_size, this->K_base(), inputVec, this->m_zMask);
           break;
         case BG2_ILS_NEQ_3_7:
           encode_inner_inv_case<BG2_ILS_NEQ_3_7, UNALIGNED>(
-              tmp, parity_inner, this->m_Zc, this->Kbase(), inputVec, this->m_zMask);
+              tmp, parity_inner, this->lifting_size, this->K_base(), inputVec, this->m_zMask);
           break;
       }
     }
@@ -102,7 +103,8 @@ private:
                              std::vector<LdpcZData>&       output,
                              ocudu::lsb_bit_buffer_view&   input_stream)
   {
-    encode_inner_inv_case<option, alignment>(input_vec, output, this->m_Zc, this->Kbase(), input_stream, this->m_zMask);
+    encode_inner_inv_case<option, alignment>(
+        input_vec, output, this->lifting_size, this->K_base(), input_stream, this->m_zMask);
   }
 
   template <LiftSizeAlignment alignment>

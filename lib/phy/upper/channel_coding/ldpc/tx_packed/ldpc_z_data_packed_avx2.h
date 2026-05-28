@@ -6,13 +6,13 @@
 /// \brief ldpc z data packed avx2 declarations.
 
 #pragma once
+#include "../simd_support.h"
 #include "ocudu/adt/lsb_bit_buffer.h"
 #include <cstring>
 #include <immintrin.h>
 
 namespace ocudu::ldpc::packed::ldpc_z_data {
 
-constexpr std::size_t AVX2_REG_SIZE_BYTES     = 32;
 constexpr std::size_t MAX_LIFTING_SIZE_BYTES  = 48;
 constexpr uint32_t BITWISE_SHIFT_OP_THRESHOLD = 32; // threshold for when to switch to bitwise shifts from byte shifts
 constexpr uint32_t LOG2_BITWISE_SHIFT_OP_THRESHOLD =
@@ -23,8 +23,6 @@ constexpr uint32_t BITWISE_SHIFT_OP_THRESHOLD_BYTES =
 constexpr uint32_t LOG2_BITWISE_SHIFT_OP_THRESHOLD_BYTES =
     LOG2_BITWISE_SHIFT_OP_THRESHOLD -
     3; // log2 of the above threshold in bytes, used for shift amounts in bitwise shift operations
-constexpr std::size_t AVX2_REGISTER_BYTES = 32;
-
 // Lightweight mask pair derived from lift size Z, shared across all LdpcZData
 // instances with the same Z. Store once per encoder; pass by const reference.
 struct ZMask {
@@ -32,14 +30,15 @@ struct ZMask {
   __m256i  high  = _mm256_setzero_si256();
   uint64_t low64 = 0; // lowest 64 bits of `low` for quick scalar access
 
-  static ZMask fromZSize(uint16_t numOfBits_Z)
+  static ZMask from_z_size(uint16_t num_of_bits_z)
   {
     alignas(64) uint32_t mask[(256 * 2) / 32] = {0};
-    const uint16_t       nof_words            = static_cast<uint16_t>((numOfBits_Z + 31) / 32);
+    const uint16_t       nof_words            = static_cast<uint16_t>((num_of_bits_z + 31) / 32);
     for (uint16_t arrayIdx = 0; arrayIdx != nof_words; ++arrayIdx) {
-      constexpr uint32_t ALL_BITS_32  = 0xffffffff;
-      const uint32_t     numBitsEmpty = 32 - (numOfBits_Z - (arrayIdx * 32));
-      mask[arrayIdx]                  = numBitsEmpty < 32 ? ALL_BITS_32 >> numBitsEmpty : ALL_BITS_32;
+      uint16_t bit_start    = arrayIdx * 32;
+      uint16_t remaining    = (num_of_bits_z > bit_start) ? static_cast<uint16_t>(num_of_bits_z - bit_start) : 0;
+      uint16_t bits_in_word = (remaining >= 32) ? 32 : remaining;
+      mask[arrayIdx]        = (bits_in_word == 32) ? 0xffffffffu : ((1u << bits_in_word) - 1u);
     }
     ZMask m;
     m.low  = _mm256_load_si256(reinterpret_cast<__m256i*>(mask));
@@ -60,7 +59,7 @@ public:
 
   LdpcZData() = default;
 
-  void setZSize(uint16_t z) { m_Z_numOfBits = z; }
+  void resize_z(uint16_t z) { m_Z_numOfBits = z; }
 
   LdpcZData(const LdpcZData&)                = default;
   LdpcZData(LdpcZData&&) noexcept            = default;
@@ -71,7 +70,7 @@ public:
   {
     _mm256_store_si256(reinterpret_cast<__m256i*>(m_data), dataSimdLow);
     __m128i highLower128 = _mm256_castsi256_si128(dataSimdHigh);
-    _mm_store_si128(reinterpret_cast<__m128i*>(m_data + AVX2_REG_SIZE_BYTES), highLower128);
+    _mm_store_si128(reinterpret_cast<__m128i*>(m_data + AVX2_SIZE_BYTE), highLower128);
   }
 
   inline void store_simd(const __m256i& dataSimdLow)
@@ -80,14 +79,6 @@ public:
   }
 
   inline void store64(uint64_t data, const ZMask& mask) { *reinterpret_cast<uint64_t*>(m_data) = data & mask.low64; }
-
-  // circular shift function of member data for Z <= 64
-  inline void circshift_leq64(uint16_t numBitPositions, const ZMask& mask)
-  {
-    uint64_t data = *reinterpret_cast<const uint64_t*>(m_data);
-    circshift_leq64(numBitPositions, data, mask);
-    store64(data, mask);
-  }
 
   inline void circshift_leq64(uint16_t numBitPositions, uint64_t& data, const ZMask& mask)
   {
@@ -113,20 +104,6 @@ public:
 
     // XOR (ACCUMULATE)
     data ^= out;
-  }
-
-  void shiftRight(uint16_t numBitPositions)
-  {
-    assert(numBitPositions < 8 && "shiftRight: caller must pass sub-byte shift (0-7)");
-    if (numBitPositions == 0)
-      return;
-
-    // (x/32)+1, spitDataIntoLiftSizeParts() adds 0-7 more bits than m_Z_numOfBits
-    const uint16_t numOfArrayEntries = (m_Z_numOfBits >> 5) + 1;
-    const auto     inputData32b      = reinterpret_cast<uint32_t*>(m_data);
-    for (uint16_t i = 0; i != numOfArrayEntries; ++i) {
-      inputData32b[i] = (inputData32b[i] >> numBitPositions) | (inputData32b[i + 1] << (32 - numBitPositions));
-    }
   }
 };
 
@@ -157,7 +134,7 @@ shift_combine_gt256(const uint8_t* data_ptr, uint16_t numBitPositions, __m256i& 
                               << LOG2_BITWISE_SHIFT_OP_THRESHOLD_BYTES;
   const uint8_t* base         = data_ptr + shiftAmountBytes;
   __m256i        low          = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(base));
-  __m128i        high         = _mm_loadu_si128(reinterpret_cast<const __m128i*>(base + AVX2_REG_SIZE_BYTES));
+  __m128i        high         = _mm_loadu_si128(reinterpret_cast<const __m128i*>(base + AVX2_SIZE_BYTE));
   uint16_t       shiftBitsRem = numBitPositions % BITWISE_SHIFT_OP_THRESHOLD;
   if (shiftBitsRem == 0) {
     resultLow  = low;
@@ -166,7 +143,7 @@ shift_combine_gt256(const uint8_t* data_ptr, uint16_t numBitPositions, __m256i& 
   }
   __m256i low_p1 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(base + BITWISE_SHIFT_OP_THRESHOLD_BYTES));
   __m128i high_p1 =
-      _mm_loadu_si128(reinterpret_cast<const __m128i*>(base + AVX2_REG_SIZE_BYTES + BITWISE_SHIFT_OP_THRESHOLD_BYTES));
+      _mm_loadu_si128(reinterpret_cast<const __m128i*>(base + AVX2_SIZE_BYTE + BITWISE_SHIFT_OP_THRESHOLD_BYTES));
   resultLow  = _mm256_or_si256(_mm256_slli_epi32(low_p1, BITWISE_SHIFT_OP_THRESHOLD - shiftBitsRem),
                               _mm256_srli_epi32(low, shiftBitsRem));
   resultHigh = _mm256_castsi128_si256(_mm_or_si128(_mm_slli_epi32(high_p1, BITWISE_SHIFT_OP_THRESHOLD - shiftBitsRem),
@@ -201,7 +178,7 @@ inline void circshift_accu_leq256_twin(uint16_t                          numBitP
 inline void
 circshift_leq256_twin(uint16_t numBitPositions, __m256i& xlow, const ZMask& mask, const uint32_t liftSizeBytes)
 {
-  alignas(32) uint8_t temp[AVX2_REG_SIZE_BYTES * 2];
+  alignas(32) uint8_t temp[AVX2_SIZE_BYTE * 2];
   _mm256_storeu_si256(reinterpret_cast<__m256i*>(temp), xlow);
   _mm256_storeu_si256(reinterpret_cast<__m256i*>(temp + liftSizeBytes), xlow);
   xlow = _mm256_and_si256(shift_combine_leq256(temp, numBitPositions), mask.low);
@@ -217,9 +194,9 @@ inline void circshift_gt256_twin(uint16_t       numBitPositions,
   alignas(32) uint8_t temp[MAX_LIFTING_SIZE_BYTES * 2];
   __m128i             simdDataHigh128 = _mm256_castsi256_si128(xhigh);
   _mm256_storeu_si256(reinterpret_cast<__m256i*>(temp), xlow);
-  _mm_maskstore_epi32(reinterpret_cast<int*>(temp + AVX2_REG_SIZE_BYTES), mask, simdDataHigh128);
+  _mm_maskstore_epi32(reinterpret_cast<int*>(temp + AVX2_SIZE_BYTE), mask, simdDataHigh128);
   _mm256_storeu_si256(reinterpret_cast<__m256i*>(temp + liftSizeBytes), xlow);
-  _mm_maskstore_epi32(reinterpret_cast<int*>(temp + AVX2_REG_SIZE_BYTES + liftSizeBytes), mask, simdDataHigh128);
+  _mm_maskstore_epi32(reinterpret_cast<int*>(temp + AVX2_SIZE_BYTE + liftSizeBytes), mask, simdDataHigh128);
   shift_combine_gt256(temp, numBitPositions, xlow, xhigh);
 }
 } // namespace LdpcCircShift
@@ -231,7 +208,7 @@ inline void store_simd_data256(ocudu::lsb_bit_buffer_view& dest,
                                __m256i                     mask,
                                uint32_t                    num_bytes)
 {
-  alignas(32) uint8_t temp[AVX2_REGISTER_BYTES];
+  alignas(32) uint8_t temp[AVX2_SIZE_BYTE];
   _mm256_store_si256(reinterpret_cast<__m256i*>(temp), _mm256_and_si256(simd_data, mask));
   std::memcpy(&dest.data()[dest_byte_idx], temp, num_bytes);
 }
@@ -245,7 +222,7 @@ inline void store_simd_data384(ocudu::lsb_bit_buffer_view& dest,
   _mm256_storeu_si256(reinterpret_cast<__m256i*>(&dest.data()[dest_byte_idx]), simd_data_low);
   __m128i simd_data_high128 = _mm256_castsi256_si128(simd_data_high);
   _mm_maskstore_epi32(
-      reinterpret_cast<int*>(&dest.data()[dest_byte_idx + AVX2_REGISTER_BYTES]), mask_high, simd_data_high128);
+      reinterpret_cast<int*>(&dest.data()[dest_byte_idx + AVX2_SIZE_BYTE]), mask_high, simd_data_high128);
 }
 
 } // namespace ocudu::ldpc::packed::ldpc_z_data

@@ -17,22 +17,19 @@ using namespace ldpc_z_data;
 void ldpc_encoder_packed_avx2::init(const ocudu::ldpc_encoder::configuration& cfg)
 {
   init_typed_state(
-      cfg,
-      aux_z_blocks,
-      core_parity_z_blocks,
-      m_liftSizeAlignment,
-      m_encodeOptionInnerInverse,
-      m_zMask,
-      [this](uint16_t zc) { return classify_alignment(zc); },
-      BG1_ILS_EQ_6,
-      BG1_ILS_NEQ_6,
-      BG2_ILS_EQ_3_7,
-      BG2_ILS_NEQ_3_7);
+      cfg, aux_z_blocks, core_parity_z_blocks, m_liftSizeAlignment, m_highRateOption, m_zMask, [this](uint16_t zc) {
+        return classify_alignment(zc);
+      });
+}
+
+LiftSizeAlignment ldpc_encoder_packed_avx2::classify_alignment(uint16_t Zc) const
+{
+  return (Zc > 256) ? BYTE_ALIGNED_GT_256 : (Zc % 8 == 0) ? BYTE_ALIGNED_LEQ_256 : UNALIGNED;
 }
 
 // ---- Byte-aligned encoding (common case) ----
 template <LiftSizeAlignment mode>
-void ldpc_encoder_packed_avx2::get_core_parity_bits_generic(ocudu::lsb_bit_buffer_view& inputVec)
+void ldpc_encoder_packed_avx2::get_core_parity_bits_generic(ocudu::lsb_bit_buffer_view& input)
 {
   for (uint32_t cn = 0; cn != ocudu::ldpc::bg_hr_parity_nodes; ++cn) {
     const auto& row = current_graph->get_adjacency_row(cn);
@@ -68,235 +65,304 @@ void ldpc_encoder_packed_avx2::get_core_parity_bits_generic(ocudu::lsb_bit_buffe
 
   // Inner Inverse Encoding
   constexpr LiftSizeAlignment inner_alignment = mode;
-  switch (m_encodeOptionInnerInverse) {
-    case BG1_ILS_EQ_6:
-      encodeInnerInv<BG1_ILS_EQ_6, inner_alignment>(aux_z_blocks, core_parity_z_blocks, inputVec);
+  switch (m_highRateOption) {
+    case BG1_I6:
+      high_rate<BG1_I6, inner_alignment>(aux_z_blocks, core_parity_z_blocks, lifting_size, K_base(), input, m_zMask);
       break;
-    case BG1_ILS_NEQ_6:
-      encodeInnerInv<BG1_ILS_NEQ_6, inner_alignment>(aux_z_blocks, core_parity_z_blocks, inputVec);
+    case BG1_OTHER:
+      high_rate<BG1_OTHER, inner_alignment>(aux_z_blocks, core_parity_z_blocks, lifting_size, K_base(), input, m_zMask);
       break;
-    case BG2_ILS_EQ_3_7:
-      encodeInnerInv<BG2_ILS_EQ_3_7, inner_alignment>(aux_z_blocks, core_parity_z_blocks, inputVec);
+    case BG2_I3_7:
+      high_rate<BG2_I3_7, inner_alignment>(aux_z_blocks, core_parity_z_blocks, lifting_size, K_base(), input, m_zMask);
       break;
-    case BG2_ILS_NEQ_3_7:
-      encodeInnerInv<BG2_ILS_NEQ_3_7, inner_alignment>(aux_z_blocks, core_parity_z_blocks, inputVec);
+    case BG2_OTHER:
+      high_rate<BG2_OTHER, inner_alignment>(aux_z_blocks, core_parity_z_blocks, lifting_size, K_base(), input, m_zMask);
       break;
   }
 }
 
-// Unified inner inverse encoding for both GT_256 (2 AVX2 registers) and LEQ_256 (1 AVX2 register) alignments.
-// XOR logic is identical for both; only the circshift and store operations differ by alignment.
-// For LEQ_256, the _high registers are initialized to zero and their computations are optimized away by the compiler.
-template <EncodeOptionInnerInverse option, LiftSizeAlignment alignment>
-void encode_inner_inv_case(const std::vector<LdpcZData>& input_vec,
-                           std::vector<LdpcZData>&       output,
-                           uint16_t                      Zc,
-                           uint32_t                      kbase_val,
-                           ocudu::lsb_bit_buffer_view&   input_stream,
-                           const ZMask&                  zMask)
+// Lightweight twin-register wrapper for 384-bit AVX2 operations (GT_256) and 256-bit (LEQ_256).
+// For LEQ_256, high is zero and operations are optimized away by compiler.
+namespace {
+struct TwinReg {
+  __m256i low, high;
+};
+} // namespace
+
+// SIMD option implementations for inner inverse encoding
+template <LiftSizeAlignment alignment>
+inline void high_rate_bg1_i6(const TwinReg&              d0,
+                             const TwinReg&              d1,
+                             const TwinReg&              d2,
+                             const TwinReg&              d3,
+                             uint16_t                    Zc,
+                             uint32_t                    kbase_val,
+                             uint32_t                    stride,
+                             uint32_t                    base_addr,
+                             ocudu::lsb_bit_buffer_view& input_stream,
+                             const ZMask&                zMask,
+                             const __m128i&              store_mask)
 {
-  if constexpr (alignment == UNALIGNED) {
-    // Scalar uint64_t path for unaligned lift sizes (Z <= 64)
-    uint64_t data0 = *reinterpret_cast<const uint64_t*>(input_vec[0].m_data) & zMask.low64;
-    uint64_t data1 = *reinterpret_cast<const uint64_t*>(input_vec[1].m_data) & zMask.low64;
-    uint64_t data2 = *reinterpret_cast<const uint64_t*>(input_vec[2].m_data) & zMask.low64;
-    uint64_t data3 = *reinterpret_cast<const uint64_t*>(input_vec[3].m_data) & zMask.low64;
+  auto res0_low  = _mm256_xor_si256(d0.low, d1.low);
+  res0_low       = _mm256_xor_si256(res0_low, d2.low);
+  res0_low       = _mm256_xor_si256(res0_low, d3.low);
+  auto res0_high = _mm256_xor_si256(d0.high, d1.high);
+  res0_high      = _mm256_xor_si256(res0_high, d2.high);
+  res0_high      = _mm256_xor_si256(res0_high, d3.high);
 
-    if constexpr (option == BG1_ILS_EQ_6) {
-      uint64_t res0     = data0 ^ data1 ^ data2 ^ data3;
-      uint16_t rotation = Zc - 105 % Zc;
-      output[0].circshift_leq64(rotation, res0, zMask);
-      output[0].store64(res0, zMask);
-
-      data1 = res0 ^ data0;
-      output[1].store64(data1, zMask);
-
-      data3 = res0 ^ data3;
-      output[3].store64(data3, zMask);
-
-      data2 = data3 ^ data2;
-      output[2].store64(data2, zMask);
-    } else if constexpr (option == BG1_ILS_NEQ_6) {
-      data1 = data0 ^ data1 ^ data2 ^ data3;
-      output[0].store64(data1, zMask);
-
-      output[1].circshift_leq64(1, data1, zMask);
-
-      data3 = data1 ^ data3;
-      output[3].store64(data3, zMask);
-
-      data1 = data1 ^ data0;
-      output[1].store64(data1, zMask);
-
-      uint64_t out2 = data3 ^ data2;
-      output[2].store64(out2, zMask);
-    } else if constexpr (option == BG2_ILS_EQ_3_7) {
-      uint64_t res0 = data0 ^ data2;
-      res0          = data1 ^ res0;
-      res0          = res0 ^ data3;
-
-      output[0].store64(res0, zMask);
-      output[1].circshift_leq64(1, res0, zMask);
-
-      uint64_t res1 = data0 ^ res0;
-      output[1].store64(res1, zMask);
-
-      data2 = res1 ^ data1;
-      output[2].store64(data2, zMask);
-
-      data3 = res0 ^ data3;
-      output[3].store64(data3, zMask);
-    } else if constexpr (option == BG2_ILS_NEQ_3_7) {
-      uint16_t rotation = Zc - 1;
-      data2             = data0 ^ data2;
-      data2             = data1 ^ data2;
-      data2             = data2 ^ data3;
-
-      output[0].circshift_leq64(rotation, data2, zMask);
-      output[0].store64(data2, zMask);
-
-      uint64_t data = data2 ^ data0;
-      output[1].store64(data, zMask);
-
-      data = data ^ data1;
-      output[2].store64(data, zMask);
-
-      data3 = data2 ^ data3;
-      output[3].store64(data3, zMask);
-    }
+  uint16_t rotation = Zc - 105 % Zc;
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    LdpcCircShift::circshift_gt256_twin(rotation, res0_low, res0_high, store_mask, Zc / 8);
+    store_simd_data384(input_stream, base_addr + 0 * stride, res0_low, res0_high, store_mask);
   } else {
-    // SIMD path for byte-aligned lift sizes (LEQ_256 and GT_256)
-    static constexpr bool          isGt256    = (alignment == BYTE_ALIGNED_GT_256);
-    [[maybe_unused]] const __m128i store_mask = _mm256_castsi256_si128(zMask.high);
+    LdpcCircShift::circshift_leq256_twin(rotation, res0_low, zMask, Zc / 8);
+    store_simd_data256(input_stream, base_addr + 0 * stride, res0_low, zMask.low, stride);
+  }
 
-    // load data (low registers always, high registers only for GT_256)
-    __m256i data0_low  = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(input_vec[0].m_data));
-    __m256i data1_low  = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(input_vec[1].m_data));
-    __m256i data2_low  = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(input_vec[2].m_data));
-    __m256i data3_low  = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(input_vec[3].m_data));
-    __m256i data0_high = _mm256_setzero_si256();
-    __m256i data1_high = _mm256_setzero_si256();
-    __m256i data2_high = _mm256_setzero_si256();
-    __m256i data3_high = _mm256_setzero_si256();
-    if constexpr (isGt256) {
-      data0_high = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(input_vec[0].m_data + AVX2_SIZE_BYTE));
-      data1_high = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(input_vec[1].m_data + AVX2_SIZE_BYTE));
-      data2_high = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(input_vec[2].m_data + AVX2_SIZE_BYTE));
-      data3_high = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(input_vec[3].m_data + AVX2_SIZE_BYTE));
-    }
+  auto d1_low  = _mm256_xor_si256(res0_low, d0.low);
+  auto d1_high = _mm256_xor_si256(res0_high, d0.high);
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    store_simd_data384(input_stream, base_addr + 1 * stride, d1_low, d1_high, store_mask);
+  } else {
+    store_simd_data256(input_stream, base_addr + 1 * stride, d1_low, zMask.low, stride);
+  }
 
-    uint32_t const stride    = Zc / 8;
-    uint32_t       base_addr = stride * kbase_val;
+  auto d3_low  = _mm256_xor_si256(res0_low, d3.low);
+  auto d3_high = _mm256_xor_si256(res0_high, d3.high);
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    store_simd_data384(input_stream, base_addr + 3 * stride, d3_low, d3_high, store_mask);
+  } else {
+    store_simd_data256(input_stream, base_addr + 3 * stride, d3_low, zMask.low, stride);
+  }
 
-    // Store parity result at output index (0-3), dispatching to GT_256 or LEQ_256 path
-    auto store_parity = [&](uint32_t idx, __m256i low, __m256i high) {
-      if constexpr (isGt256) {
-        store_simd_data384(input_stream, base_addr + idx * stride, low, high, store_mask);
-      } else {
-        store_simd_data256(input_stream, base_addr + idx * stride, low, zMask.low, stride);
-      }
-    };
+  auto d2_low  = _mm256_xor_si256(d3_low, d2.low);
+  auto d2_high = _mm256_xor_si256(d3_high, d2.high);
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    store_simd_data384(input_stream, base_addr + 2 * stride, d2_low, d2_high, store_mask);
+  } else {
+    store_simd_data256(input_stream, base_addr + 2 * stride, d2_low, zMask.low, stride);
+  }
+}
 
-    auto circshift = [&](uint16_t rotation, __m256i& low, __m256i& high) {
-      if constexpr (isGt256) {
-        LdpcCircShift::circshift_gt256_twin(rotation, low, high, store_mask, Zc / 8);
-      } else {
-        LdpcCircShift::circshift_leq256_twin(rotation, low, zMask, Zc / 8);
-      }
-    };
+template <LiftSizeAlignment alignment>
+inline void high_rate_bg1_other(const TwinReg&              d0,
+                                const TwinReg&              d1,
+                                const TwinReg&              d2,
+                                const TwinReg&              d3,
+                                uint16_t                    Zc,
+                                uint32_t                    kbase_val,
+                                uint32_t                    stride,
+                                uint32_t                    base_addr,
+                                ocudu::lsb_bit_buffer_view& input_stream,
+                                const ZMask&                zMask,
+                                const __m128i&              store_mask)
+{
+  auto d1_low  = _mm256_xor_si256(d0.low, d1.low);
+  d1_low       = _mm256_xor_si256(d1_low, d2.low);
+  d1_low       = _mm256_xor_si256(d1_low, d3.low);
+  auto d1_high = _mm256_xor_si256(d0.high, d1.high);
+  d1_high      = _mm256_xor_si256(d1_high, d2.high);
+  d1_high      = _mm256_xor_si256(d1_high, d3.high);
 
-    if constexpr (option == BG1_ILS_EQ_6) {
-      __m256i res0_low  = _mm256_xor_si256(data0_low, data1_low);
-      res0_low          = _mm256_xor_si256(res0_low, data2_low);
-      res0_low          = _mm256_xor_si256(res0_low, data3_low);
-      __m256i res0_high = _mm256_xor_si256(data0_high, data1_high);
-      res0_high         = _mm256_xor_si256(res0_high, data2_high);
-      res0_high         = _mm256_xor_si256(res0_high, data3_high);
-      uint16_t rotation = Zc - 105 % Zc;
-      circshift(rotation, res0_low, res0_high);
-      store_parity(0, res0_low, res0_high);
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    store_simd_data384(input_stream, base_addr + 0 * stride, d1_low, d1_high, store_mask);
+  } else {
+    store_simd_data256(input_stream, base_addr + 0 * stride, d1_low, zMask.low, stride);
+  }
 
-      data1_low  = _mm256_xor_si256(res0_low, data0_low);
-      data1_high = _mm256_xor_si256(res0_high, data0_high);
-      store_parity(1, data1_low, data1_high);
+  auto tmp_low = d1_low, tmp_high = d1_high;
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    LdpcCircShift::circshift_gt256_twin(1, tmp_low, tmp_high, store_mask, Zc / 8);
+  } else {
+    LdpcCircShift::circshift_leq256_twin(1, tmp_low, zMask, Zc / 8);
+  }
 
-      data3_low  = _mm256_xor_si256(res0_low, data3_low);
-      data3_high = _mm256_xor_si256(res0_high, data3_high);
-      store_parity(3, data3_low, data3_high);
+  auto d3_low  = _mm256_xor_si256(tmp_low, d3.low);
+  auto d3_high = _mm256_xor_si256(tmp_high, d3.high);
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    store_simd_data384(input_stream, base_addr + 3 * stride, d3_low, d3_high, store_mask);
+  } else {
+    store_simd_data256(input_stream, base_addr + 3 * stride, d3_low, zMask.low, stride);
+  }
 
-      data2_low  = _mm256_xor_si256(data3_low, data2_low);
-      data2_high = _mm256_xor_si256(data3_high, data2_high);
-      store_parity(2, data2_low, data2_high);
-    } else if constexpr (option == BG1_ILS_NEQ_6) {
-      data1_low  = _mm256_xor_si256(data0_low, data1_low);
-      data1_low  = _mm256_xor_si256(data1_low, data2_low);
-      data1_low  = _mm256_xor_si256(data1_low, data3_low);
-      data1_high = _mm256_xor_si256(data0_high, data1_high);
-      data1_high = _mm256_xor_si256(data1_high, data2_high);
-      data1_high = _mm256_xor_si256(data1_high, data3_high);
+  d1_low  = _mm256_xor_si256(tmp_low, d0.low);
+  d1_high = _mm256_xor_si256(tmp_high, d0.high);
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    store_simd_data384(input_stream, base_addr + 1 * stride, d1_low, d1_high, store_mask);
+  } else {
+    store_simd_data256(input_stream, base_addr + 1 * stride, d1_low, zMask.low, stride);
+  }
 
-      store_parity(0, data1_low, data1_high);
-      circshift(1, data1_low, data1_high);
+  auto out2_low  = _mm256_xor_si256(d3_low, d2.low);
+  auto out2_high = _mm256_xor_si256(d3_high, d2.high);
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    store_simd_data384(input_stream, base_addr + 2 * stride, out2_low, out2_high, store_mask);
+  } else {
+    store_simd_data256(input_stream, base_addr + 2 * stride, out2_low, zMask.low, stride);
+  }
+}
 
-      data3_low  = _mm256_xor_si256(data1_low, data3_low);
-      data3_high = _mm256_xor_si256(data1_high, data3_high);
-      store_parity(3, data3_low, data3_high);
+template <LiftSizeAlignment alignment>
+inline void high_rate_bg2_i3_7(const TwinReg&              d0,
+                               const TwinReg&              d1,
+                               const TwinReg&              d2,
+                               const TwinReg&              d3,
+                               uint16_t                    Zc,
+                               uint32_t                    kbase_val,
+                               uint32_t                    stride,
+                               uint32_t                    base_addr,
+                               ocudu::lsb_bit_buffer_view& input_stream,
+                               const ZMask&                zMask,
+                               const __m128i&              store_mask)
+{
+  auto res0_low  = _mm256_xor_si256(d0.low, d2.low);
+  res0_low       = _mm256_xor_si256(d1.low, res0_low);
+  res0_low       = _mm256_xor_si256(res0_low, d3.low);
+  auto res0_high = _mm256_xor_si256(d0.high, d2.high);
+  res0_high      = _mm256_xor_si256(d1.high, res0_high);
+  res0_high      = _mm256_xor_si256(res0_high, d3.high);
 
-      data1_low  = _mm256_xor_si256(data1_low, data0_low);
-      data1_high = _mm256_xor_si256(data1_high, data0_high);
-      store_parity(1, data1_low, data1_high);
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    store_simd_data384(input_stream, base_addr + 0 * stride, res0_low, res0_high, store_mask);
+  } else {
+    store_simd_data256(input_stream, base_addr + 0 * stride, res0_low, zMask.low, stride);
+  }
 
-      __m256i out2_low  = _mm256_xor_si256(data3_low, data2_low);
-      __m256i out2_high = _mm256_xor_si256(data3_high, data2_high);
-      store_parity(2, out2_low, out2_high);
-    } else if constexpr (option == BG2_ILS_EQ_3_7) {
-      __m256i res0_low  = _mm256_xor_si256(data0_low, data2_low);
-      res0_low          = _mm256_xor_si256(data1_low, res0_low);
-      res0_low          = _mm256_xor_si256(res0_low, data3_low);
-      __m256i res0_high = _mm256_xor_si256(data0_high, data2_high);
-      res0_high         = _mm256_xor_si256(data1_high, res0_high);
-      res0_high         = _mm256_xor_si256(res0_high, data3_high);
+  auto tmp_low = res0_low, tmp_high = res0_high;
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    LdpcCircShift::circshift_gt256_twin(1, tmp_low, tmp_high, store_mask, Zc / 8);
+  } else {
+    LdpcCircShift::circshift_leq256_twin(1, tmp_low, zMask, Zc / 8);
+  }
 
-      store_parity(0, res0_low, res0_high);
-      circshift(1, res0_low, res0_high);
+  auto res1_low  = _mm256_xor_si256(d0.low, tmp_low);
+  auto res1_high = _mm256_xor_si256(d0.high, tmp_high);
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    store_simd_data384(input_stream, base_addr + 1 * stride, res1_low, res1_high, store_mask);
+  } else {
+    store_simd_data256(input_stream, base_addr + 1 * stride, res1_low, zMask.low, stride);
+  }
 
-      __m256i res1_low  = _mm256_xor_si256(data0_low, res0_low);
-      __m256i res1_high = _mm256_xor_si256(data0_high, res0_high);
-      store_parity(1, res1_low, res1_high);
+  auto d2_low  = _mm256_xor_si256(res1_low, d1.low);
+  auto d2_high = _mm256_xor_si256(res1_high, d1.high);
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    store_simd_data384(input_stream, base_addr + 2 * stride, d2_low, d2_high, store_mask);
+  } else {
+    store_simd_data256(input_stream, base_addr + 2 * stride, d2_low, zMask.low, stride);
+  }
 
-      data2_low  = _mm256_xor_si256(res1_low, data1_low);
-      data2_high = _mm256_xor_si256(res1_high, data1_high);
-      store_parity(2, data2_low, data2_high);
+  auto d3_low  = _mm256_xor_si256(tmp_low, d3.low);
+  auto d3_high = _mm256_xor_si256(tmp_high, d3.high);
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    store_simd_data384(input_stream, base_addr + 3 * stride, d3_low, d3_high, store_mask);
+  } else {
+    store_simd_data256(input_stream, base_addr + 3 * stride, d3_low, zMask.low, stride);
+  }
+}
 
-      data3_low  = _mm256_xor_si256(res0_low, data3_low);
-      data3_high = _mm256_xor_si256(res0_high, data3_high);
-      store_parity(3, data3_low, data3_high);
-    } else if constexpr (option == BG2_ILS_NEQ_3_7) {
-      uint16_t rotation = Zc - 1;
-      data2_low         = _mm256_xor_si256(data0_low, data2_low);
-      data2_low         = _mm256_xor_si256(data1_low, data2_low);
-      data2_low         = _mm256_xor_si256(data2_low, data3_low);
-      data2_high        = _mm256_xor_si256(data0_high, data2_high);
-      data2_high        = _mm256_xor_si256(data1_high, data2_high);
-      data2_high        = _mm256_xor_si256(data2_high, data3_high);
+template <LiftSizeAlignment alignment>
+inline void high_rate_bg2_other(const TwinReg&              d0,
+                                const TwinReg&              d1,
+                                const TwinReg&              d2,
+                                const TwinReg&              d3,
+                                uint16_t                    Zc,
+                                uint32_t                    kbase_val,
+                                uint32_t                    stride,
+                                uint32_t                    base_addr,
+                                ocudu::lsb_bit_buffer_view& input_stream,
+                                const ZMask&                zMask,
+                                const __m128i&              store_mask)
+{
+  uint16_t rotation = Zc - 1;
+  auto     d2_low   = _mm256_xor_si256(d0.low, d2.low);
+  d2_low            = _mm256_xor_si256(d1.low, d2_low);
+  d2_low            = _mm256_xor_si256(d2_low, d3.low);
+  auto d2_high      = _mm256_xor_si256(d0.high, d2.high);
+  d2_high           = _mm256_xor_si256(d1.high, d2_high);
+  d2_high           = _mm256_xor_si256(d2_high, d3.high);
 
-      circshift(rotation, data2_low, data2_high);
-      store_parity(0, data2_low, data2_high);
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    LdpcCircShift::circshift_gt256_twin(rotation, d2_low, d2_high, store_mask, Zc / 8);
+    store_simd_data384(input_stream, base_addr + 0 * stride, d2_low, d2_high, store_mask);
+  } else {
+    LdpcCircShift::circshift_leq256_twin(rotation, d2_low, zMask, Zc / 8);
+    store_simd_data256(input_stream, base_addr + 0 * stride, d2_low, zMask.low, stride);
+  }
 
-      __m256i data_low  = _mm256_xor_si256(data2_low, data0_low);
-      __m256i data_high = _mm256_xor_si256(data2_high, data0_high);
-      store_parity(1, data_low, data_high);
+  auto data_low  = _mm256_xor_si256(d2_low, d0.low);
+  auto data_high = _mm256_xor_si256(d2_high, d0.high);
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    store_simd_data384(input_stream, base_addr + 1 * stride, data_low, data_high, store_mask);
+  } else {
+    store_simd_data256(input_stream, base_addr + 1 * stride, data_low, zMask.low, stride);
+  }
 
-      data_low  = _mm256_xor_si256(data_low, data1_low);
-      data_high = _mm256_xor_si256(data_high, data1_high);
-      store_parity(2, data_low, data_high);
+  data_low  = _mm256_xor_si256(data_low, d1.low);
+  data_high = _mm256_xor_si256(data_high, d1.high);
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    store_simd_data384(input_stream, base_addr + 2 * stride, data_low, data_high, store_mask);
+  } else {
+    store_simd_data256(input_stream, base_addr + 2 * stride, data_low, zMask.low, stride);
+  }
 
-      data3_low  = _mm256_xor_si256(data2_low, data3_low);
-      data3_high = _mm256_xor_si256(data2_high, data3_high);
-      store_parity(3, data3_low, data3_high);
-    }
-    input_stream.resize((kbase_val + ocudu::ldpc::bg_hr_parity_nodes) * Zc);
-  } // end else (SIMD path)
+  auto d3_low  = _mm256_xor_si256(d2_low, d3.low);
+  auto d3_high = _mm256_xor_si256(d2_high, d3.high);
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    store_simd_data384(input_stream, base_addr + 3 * stride, d3_low, d3_high, store_mask);
+  } else {
+    store_simd_data256(input_stream, base_addr + 3 * stride, d3_low, zMask.low, stride);
+  }
+}
+
+// Unified inner inverse encoding for aligned AVX2 paths.
+// XOR logic is identical for GT_256 and LEQ_256; circshift/store differ by alignment.
+template <high_rate_option option, LiftSizeAlignment alignment>
+void high_rate(const std::vector<LdpcZData>& input_vec,
+               std::vector<LdpcZData>&       output,
+               uint16_t                      Zc,
+               uint32_t                      kbase_val,
+               ocudu::lsb_bit_buffer_view&   input_stream,
+               const ZMask&                  zMask)
+{
+  (void)output;
+
+  // Unaligned encoding is handled in ldpc_encoder_packed_impl.
+  [[maybe_unused]] const __m128i store_mask = _mm256_castsi256_si128(zMask.high);
+
+  // Load data (low registers always, high registers only for GT_256)
+  __m256i data0_low  = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(input_vec[0].m_data));
+  __m256i data1_low  = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(input_vec[1].m_data));
+  __m256i data2_low  = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(input_vec[2].m_data));
+  __m256i data3_low  = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(input_vec[3].m_data));
+  __m256i data0_high = _mm256_setzero_si256();
+  __m256i data1_high = _mm256_setzero_si256();
+  __m256i data2_high = _mm256_setzero_si256();
+  __m256i data3_high = _mm256_setzero_si256();
+  if constexpr (alignment == BYTE_ALIGNED_GT_256) {
+    data0_high = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(input_vec[0].m_data + AVX2_SIZE_BYTE));
+    data1_high = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(input_vec[1].m_data + AVX2_SIZE_BYTE));
+    data2_high = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(input_vec[2].m_data + AVX2_SIZE_BYTE));
+    data3_high = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(input_vec[3].m_data + AVX2_SIZE_BYTE));
+  }
+
+  const uint32_t stride    = Zc / 8;
+  const uint32_t base_addr = stride * kbase_val;
+  const TwinReg  d0{data0_low, data0_high};
+  const TwinReg  d1{data1_low, data1_high};
+  const TwinReg  d2{data2_low, data2_high};
+  const TwinReg  d3{data3_low, data3_high};
+
+  if constexpr (option == BG1_I6) {
+    high_rate_bg1_i6<alignment>(d0, d1, d2, d3, Zc, kbase_val, stride, base_addr, input_stream, zMask, store_mask);
+  } else if constexpr (option == BG1_OTHER) {
+    high_rate_bg1_other<alignment>(d0, d1, d2, d3, Zc, kbase_val, stride, base_addr, input_stream, zMask, store_mask);
+  } else if constexpr (option == BG2_I3_7) {
+    high_rate_bg2_i3_7<alignment>(d0, d1, d2, d3, Zc, kbase_val, stride, base_addr, input_stream, zMask, store_mask);
+  } else if constexpr (option == BG2_OTHER) {
+    high_rate_bg2_other<alignment>(d0, d1, d2, d3, Zc, kbase_val, stride, base_addr, input_stream, zMask, store_mask);
+  }
+
+  input_stream.resize((kbase_val + ocudu::ldpc::bg_hr_parity_nodes) * Zc);
 }
 
 template <LiftSizeAlignment alignment>
@@ -328,24 +394,16 @@ template void ldpc_encoder_packed_avx2::encode_core<BYTE_ALIGNED_GT_256>(ocudu::
 template void ldpc_encoder_packed_avx2::encode_core<BYTE_ALIGNED_LEQ_256>(ocudu::lsb_bit_buffer_view&,
                                                                           ocudu::lsb_bit_buffer_view&);
 
-void ldpc_encoder_packed_avx2::encodeCodeBlockCore(const ocudu::ldpc_encoder::configuration& cfg,
-                                                   ocudu::lsb_bit_buffer_view&               codeBlock)
+void ldpc_encoder_packed_avx2::encode_core_region(const ocudu::ldpc_encoder::configuration& cfg,
+                                                  ocudu::lsb_bit_buffer_view&               input)
 {
   init(cfg);
-  if (__builtin_expect(m_liftSizeAlignment == BYTE_ALIGNED_GT_256, 1)) {
-    encode_core<BYTE_ALIGNED_GT_256>(codeBlock, m_coreOutput);
-  } else if (__builtin_expect(m_liftSizeAlignment == BYTE_ALIGNED_LEQ_256, 1)) {
-    encode_core<BYTE_ALIGNED_LEQ_256>(codeBlock, m_coreOutput);
+  if (m_liftSizeAlignment == BYTE_ALIGNED_GT_256) {
+    encode_core<BYTE_ALIGNED_GT_256>(input, m_coreOutput);
+  } else if (m_liftSizeAlignment == BYTE_ALIGNED_LEQ_256) {
+    encode_core<BYTE_ALIGNED_LEQ_256>(input, m_coreOutput);
   } else {
-    encode_core_unaligned(codeBlock,
-                          m_coreOutput,
-                          aux_z_blocks,
-                          core_parity_z_blocks,
-                          core_region_z_blocks,
-                          m_zMask,
-                          [this](auto& tmp, auto& parity_inner, auto& input_vec) {
-                            dispatchInnerInv<true>(tmp, parity_inner, input_vec);
-                          });
+    encode_core_unaligned(input, m_coreOutput, m_highRateOption);
   }
 }
 
@@ -419,19 +477,19 @@ void ldpc_encoder_packed_avx2::compute_extension_nodes(ocudu::lsb_bit_buffer_vie
 template <LiftSizeAlignment alignment>
 void ldpc_encoder_packed_avx2::write_codeblock_impl(ocudu::lsb_bit_buffer_view& dest,
                                                     uint32_t                    offset,
-                                                    uint32_t                    numBits) const
+                                                    uint32_t                    nof_bits) const
 {
   const auto core_end = get_nof_bits_core_region();
 
   // 1) Copy core-region portion (if any)
   if (offset < core_end) {
-    auto core_bits = std::min(numBits, core_end - offset);
+    auto core_bits = std::min(nof_bits, core_end - offset);
     dest.append_bits(m_coreOutput, core_bits, offset);
-    if (core_bits == numBits) {
+    if (core_bits == nof_bits) {
       return;
     }
     offset = core_end;
-    numBits -= core_bits;
+    nof_bits -= core_bits;
   }
 
   // 2) Extension region: append core parity columns to twin-aligned data on-demand
@@ -447,26 +505,19 @@ void ldpc_encoder_packed_avx2::write_codeblock_impl(ocudu::lsb_bit_buffer_view& 
   const uint32_t zc         = lifting_size;
   const uint32_t ext_offset = offset - core_end;
 
-  compute_extension_nodes<alignment>(dest, ext_offset / zc, ext_offset % zc, numBits);
+  compute_extension_nodes<alignment>(dest, ext_offset / zc, ext_offset % zc, nof_bits);
 }
 
 bool ldpc_encoder_packed_avx2::write_codeblock(ocudu::lsb_bit_buffer_view& dest,
                                                uint32_t                    offset,
-                                               uint32_t                    numBits) const
+                                               uint32_t                    nof_bits) const
 {
-  if (__builtin_expect(m_liftSizeAlignment == BYTE_ALIGNED_GT_256, 1)) {
-    write_codeblock_impl<BYTE_ALIGNED_GT_256>(dest, offset, numBits);
-  } else if (__builtin_expect(m_liftSizeAlignment == BYTE_ALIGNED_LEQ_256, 1)) {
-    write_codeblock_impl<BYTE_ALIGNED_LEQ_256>(dest, offset, numBits);
+  if (m_liftSizeAlignment == BYTE_ALIGNED_GT_256) {
+    write_codeblock_impl<BYTE_ALIGNED_GT_256>(dest, offset, nof_bits);
+  } else if (m_liftSizeAlignment == BYTE_ALIGNED_LEQ_256) {
+    write_codeblock_impl<BYTE_ALIGNED_LEQ_256>(dest, offset, nof_bits);
   } else {
-    write_codeblock_unaligned(
-        dest,
-        offset,
-        numBits,
-        [this](ocudu::lsb_bit_buffer_view& out, uint32_t start_node_idx, uint32_t bit_in_first, uint32_t total_bits) {
-          compute_extension_nodes_unaligned(
-              out, start_node_idx, bit_in_first, total_bits, core_region_z_blocks, m_zMask);
-        });
+    write_codeblock_unaligned(dest, offset, nof_bits);
   }
 
   return true;

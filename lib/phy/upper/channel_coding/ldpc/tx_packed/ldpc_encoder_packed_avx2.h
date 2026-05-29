@@ -12,100 +12,54 @@
 
 namespace ocudu::ldpc::packed {
 using namespace ldpc_z_data;
-// define encoding options for inner inverse encoding
-// based on base graph and lifting size index, this step is slightly different for a few parameter sets
-enum EncodeOptionInnerInverse { BG1_ILS_NEQ_6 = 0, BG1_ILS_EQ_6 = 1, BG2_ILS_NEQ_3_7 = 2, BG2_ILS_EQ_3_7 = 3 };
 
-// lifting sizes are either unaligned, byte-aligned <= 256, or byte-aligned > 256
-// encoder shall use different routines for these three cases, in order to optimize performance separately
+// Alignment categories used for runtime dispatch.
+// The UNALIGNED case is handled by ldpc_encoder_packed_impl scalar helpers.
 enum LiftSizeAlignment {
-  UNALIGNED            = 0, // all non byte-aligned lifting sizes are lower than 64 => 1 uint64 sufficient
+  UNALIGNED            = 0, // scalar fallback in ldpc_encoder_packed_impl
   BYTE_ALIGNED_LEQ_256 = 1, // 1 AVX2 register sufficient (256 bits)
   BYTE_ALIGNED_GT_256  = 2  // 2 AVX2 registers required (each 256 bits)
 };
 
-// Forward declaration of the free function used by dispatchInnerInv.
-template <EncodeOptionInnerInverse option, LiftSizeAlignment alignment>
-void encode_inner_inv_case(const std::vector<LdpcZData>& input_vec,
-                           std::vector<LdpcZData>&       output,
-                           uint16_t                      Zc,
-                           uint32_t                      kbase_val,
-                           ocudu::lsb_bit_buffer_view&   input_stream,
-                           const ZMask&                  zMask);
+// Forward declaration of the free function used by aligned high-rate paths only.
+template <high_rate_option option, LiftSizeAlignment alignment>
+void high_rate(const std::vector<LdpcZData>& input_vec,
+               std::vector<LdpcZData>&       output,
+               uint16_t                      Zc,
+               uint32_t                      kbase_val,
+               ocudu::lsb_bit_buffer_view&   input_stream,
+               const ZMask&                  zMask);
 
 class ldpc_encoder_packed_avx2 : public ldpc_encoder_packed_impl
 {
 public:
   using AlignmentEnum = LiftSizeAlignment;
-  using InnerInvEnum  = EncodeOptionInnerInverse;
+  using InnerInvEnum  = high_rate_option;
 
   ldpc_encoder_packed_avx2() = default;
 
-  void encodeCodeBlockCore(const ocudu::ldpc_encoder::configuration& cfg,
-                           ocudu::lsb_bit_buffer_view&               codeBlock) override;
+  void encode_core_region(const ocudu::ldpc_encoder::configuration& cfg, ocudu::lsb_bit_buffer_view& input) override;
 
-  bool write_codeblock(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t numBits) const override;
+  bool write_codeblock(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t nof_bits) const override;
 
   template <LiftSizeAlignment alignment>
-  void write_codeblock_impl(ocudu::lsb_bit_buffer_view& dest, uint32_t srcBitOffset, uint32_t numBits) const;
+  void write_codeblock_impl(ocudu::lsb_bit_buffer_view& dest, uint32_t srcBitOffset, uint32_t nof_bits) const;
 
 private:
   // Typed members (formerly in CRTP base, now owned by this concrete class)
-  EncodeOptionInnerInverse m_encodeOptionInnerInverse = BG1_ILS_NEQ_6;
-  LiftSizeAlignment        m_liftSizeAlignment        = BYTE_ALIGNED_GT_256;
-  ZMask                    m_zMask{};
-  std::vector<LdpcZData>   aux_z_blocks{ocudu::ldpc::bg_hr_parity_nodes};
-  std::vector<LdpcZData>   core_parity_z_blocks{ocudu::ldpc::bg_hr_parity_nodes};
-  std::vector<LdpcZData>   core_region_z_blocks{ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M +
-                                              ocudu::ldpc::bg_hr_parity_nodes};
+  high_rate_option       m_highRateOption    = BG1_OTHER;
+  LiftSizeAlignment      m_liftSizeAlignment = BYTE_ALIGNED_GT_256;
+  ZMask                  m_zMask{};
+  std::vector<LdpcZData> aux_z_blocks{ocudu::ldpc::bg_hr_parity_nodes};
+  std::vector<LdpcZData> core_parity_z_blocks{ocudu::ldpc::bg_hr_parity_nodes};
 
-  // Typed initialisation (called from encodeCodeBlockCore)
+  // Typed initialisation (called from encode_core_region)
   void              init(const ocudu::ldpc_encoder::configuration& cfg);
-  LiftSizeAlignment classify_alignment(uint16_t Zc) const
-  {
-    return (Zc > 256) ? BYTE_ALIGNED_GT_256 : (Zc % 8 == 0) ? BYTE_ALIGNED_LEQ_256 : UNALIGNED;
-  }
-
-  // Inner inverse dispatch (template — must remain in header)
-  template <bool isUnaligned>
-  void dispatchInnerInv(std::vector<LdpcZData>&     tmp,
-                        std::vector<LdpcZData>&     parity_inner,
-                        ocudu::lsb_bit_buffer_view& inputVec)
-  {
-    if constexpr (isUnaligned) {
-      switch (this->m_encodeOptionInnerInverse) {
-        case BG1_ILS_EQ_6:
-          encode_inner_inv_case<BG1_ILS_EQ_6, UNALIGNED>(
-              tmp, parity_inner, this->lifting_size, this->K_base(), inputVec, this->m_zMask);
-          break;
-        case BG1_ILS_NEQ_6:
-          encode_inner_inv_case<BG1_ILS_NEQ_6, UNALIGNED>(
-              tmp, parity_inner, this->lifting_size, this->K_base(), inputVec, this->m_zMask);
-          break;
-        case BG2_ILS_EQ_3_7:
-          encode_inner_inv_case<BG2_ILS_EQ_3_7, UNALIGNED>(
-              tmp, parity_inner, this->lifting_size, this->K_base(), inputVec, this->m_zMask);
-          break;
-        case BG2_ILS_NEQ_3_7:
-          encode_inner_inv_case<BG2_ILS_NEQ_3_7, UNALIGNED>(
-              tmp, parity_inner, this->lifting_size, this->K_base(), inputVec, this->m_zMask);
-          break;
-      }
-    }
-  }
+  LiftSizeAlignment classify_alignment(uint16_t Zc) const;
 
   // ---- AVX2-specific aligned methods ----
   template <LiftSizeAlignment mode>
-  void get_core_parity_bits_generic(ocudu::lsb_bit_buffer_view& inputVec);
-
-  template <EncodeOptionInnerInverse option, LiftSizeAlignment alignment>
-  inline void encodeInnerInv(const std::vector<LdpcZData>& input_vec,
-                             std::vector<LdpcZData>&       output,
-                             ocudu::lsb_bit_buffer_view&   input_stream)
-  {
-    encode_inner_inv_case<option, alignment>(
-        input_vec, output, this->lifting_size, this->K_base(), input_stream, this->m_zMask);
-  }
+  void get_core_parity_bits_generic(ocudu::lsb_bit_buffer_view& input);
 
   template <LiftSizeAlignment alignment>
   void encode_core(ocudu::lsb_bit_buffer_view& inputData, ocudu::lsb_bit_buffer_view& output);

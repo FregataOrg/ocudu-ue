@@ -6,6 +6,8 @@
 #include "rrc_ue_test_messages.h"
 #include "tests/test_doubles/f1ap/f1ap_test_messages.h"
 #include "ocudu/asn1/rrc_nr/dl_dcch_msg.h"
+#include "ocudu/asn1/rrc_nr/dl_dcch_msg_ies.h"
+#include "ocudu/asn1/rrc_nr/rrc_nr.h"
 #include "ocudu/rrc/meas_types.h"
 #include "ocudu/support/async/async_test_utils.h"
 #include <gtest/gtest.h>
@@ -131,4 +133,59 @@ TEST_F(rrc_ue_reconfig, when_no_meas_gap_cfg_in_request_then_outer_cho_rrc_messa
   // No measGapConfig should be present.
   ASSERT_TRUE(recfg.meas_cfg_present);
   ASSERT_FALSE(recfg.meas_cfg.meas_gap_cfg_present);
+}
+
+// Fixture for handover-related RRC UE tests (no need to bring UE to RRC_CONNECTED).
+class rrc_ue_handover : public rrc_ue_test_helper, public ::testing::Test
+{
+protected:
+  static void SetUpTestSuite() { ocudulog::init(); }
+  void        SetUp() override { init(); }
+};
+
+// Verify that source measConfig encoded in AS-Config inside HandoverPreparationInformation
+// is stored and forwarded as current_meas_config to on_measurement_config_request, so that
+// the target can generate explicit remove lists instead of relying on fullConfig.
+TEST_F(rrc_ue_handover, as_config_meas_ids_stored_and_used_as_remove_list)
+{
+  // Build HandoverPreparationInfo with AS-Config carrying one measObject and one measId.
+  asn1::rrc_nr::ho_prep_info_s ho_prep;
+  auto&                        ies = ho_prep.crit_exts.set_c1().set_ho_prep_info();
+
+  asn1::rrc_nr::rrc_recfg_s rrc_recfg;
+  auto&                     recfg_ies = rrc_recfg.crit_exts.set_rrc_recfg();
+  recfg_ies.meas_cfg_present          = true;
+  // Add a minimal measObject (meas_obj choice must be initialized to a valid type).
+  recfg_ies.meas_cfg.meas_obj_to_add_mod_list.resize(1);
+  auto& meas_obj       = recfg_ies.meas_cfg.meas_obj_to_add_mod_list[0];
+  meas_obj.meas_obj_id = 3;
+  meas_obj.meas_obj.set_meas_obj_nr();
+  // Add a minimal measId (no nested choices — safe to pack as-is).
+  recfg_ies.meas_cfg.meas_id_to_add_mod_list.resize(1);
+  recfg_ies.meas_cfg.meas_id_to_add_mod_list[0].meas_id = 5;
+
+  byte_buffer   recfg_buf;
+  asn1::bit_ref bref_recfg{recfg_buf};
+  ASSERT_EQ(rrc_recfg.pack(bref_recfg), asn1::OCUDUASN_SUCCESS);
+  ies.source_cfg_present   = true;
+  ies.source_cfg.rrc_recfg = std::move(recfg_buf);
+
+  byte_buffer   ho_prep_buf;
+  asn1::bit_ref bref_ho{ho_prep_buf};
+  ASSERT_EQ(ho_prep.pack(bref_ho), asn1::OCUDUASN_SUCCESS);
+
+  // Feed HandoverPreparationInfo to the RRC UE — it should store the source meas IDs.
+  ASSERT_TRUE(rrc_ue->handle_rrc_handover_preparation_info(std::move(ho_prep_buf)));
+
+  // Trigger generate_meas_config with no explicit arg — should fall back to stored source meas cfg.
+  rrc_ue->generate_meas_config();
+
+  // The stored source meas cfg must have been forwarded to on_measurement_config_request
+  // so the cell_meas_manager can build remove lists from it.
+  ASSERT_TRUE(rrc_ue_cu_cp_notifier.last_current_meas_config.has_value());
+  const auto& fwd = rrc_ue_cu_cp_notifier.last_current_meas_config.value();
+  ASSERT_EQ(fwd.meas_obj_to_add_mod_list.size(), 1u);
+  EXPECT_EQ(meas_obj_id_to_uint(fwd.meas_obj_to_add_mod_list[0].meas_obj_id), 3u);
+  ASSERT_EQ(fwd.meas_id_to_add_mod_list.size(), 1u);
+  EXPECT_EQ(meas_id_to_uint(fwd.meas_id_to_add_mod_list[0].meas_id), 5u);
 }

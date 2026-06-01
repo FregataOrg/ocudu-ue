@@ -265,11 +265,11 @@ static cg_configuration make_default_cg_config(const cg_builder_params& cg_param
   cfg.periodicity         = cg_params.periodicity.value();
   cfg.nrof_harq_processes = static_cast<uint8_t>(cg_params.nof_harq_processes);
   // TODO: add other DMRS options.
+  cfg.cg_dmrs_cfg = dmrs_uplink_config{};
   cfg.cg_dmrs_cfg.trans_precoder_disabled.emplace();
-  cfg.frequency_hopping            = cg_configuration::freq_hopping::disabled;
-  cfg.cg_dmrs_cfg                  = dmrs_uplink_config{};
-  cfg.mcs_table                    = pusch_mcs_table::qam64;
-  cfg.trans_precoder               = std::nullopt;
+  cfg.frequency_hopping = cg_configuration::freq_hopping::disabled;
+  cfg.mcs_table         = pusch_mcs_table::qam64;
+  cfg.trans_precoder.emplace(false);
   cfg.mcs_table_transform_precoder = pusch_mcs_table::qam64;
 
   // > UCI on PUSCH config.
@@ -293,8 +293,9 @@ static cg_configuration make_default_cg_config(const cg_builder_params& cg_param
   grant.vrbs                    = vrb_interval{10, 10U + cg_params.nof_rbs};
   constexpr unsigned nof_layers = 1U;
   // TODO: apdat transform precoder to config above.
-  grant.antenna_port            = get_pusch_antenna_port_mapping_row_index(
-      nof_layers, cfg.trans_precoder.has_value(), dmrs_config_type::type1, dmrs_max_length::len1);
+  constexpr bool trans_percoding = false;
+  grant.antenna_port             = get_pusch_antenna_port_mapping_row_index(
+      nof_layers, trans_percoding, dmrs_config_type::type1, dmrs_max_length::len1);
   grant.dmrs_seq_initialization  = 0;
   grant.precoding_and_nof_layers = 0;
   grant.srs_resource_indicator   = std::nullopt;

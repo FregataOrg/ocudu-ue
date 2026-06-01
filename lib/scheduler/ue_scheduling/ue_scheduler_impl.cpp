@@ -143,21 +143,14 @@ void ue_scheduler_impl::run_slot_impl(slot_point sl_tx)
     // Schedule configured grant PUSCH opportunities.
     group_cell.cg_sched.run_slot(*group_cell.cell_res_alloc);
 
-    logger.debug("After CG sched: slot={} nof_puschs={}", sl_tx, (*group_cell.cell_res_alloc)[0].result.ul.puschs.size());
-
     // Run cell-specific SRB0 scheduler.
     group_cell.fallback_sched.run_slot(*group_cell.cell_res_alloc);
-
-    logger.debug("After CG sched: slot={} nof_puschs={}", sl_tx, (*group_cell.cell_res_alloc)[0].result.ul.puschs.size());
 
     // Update slice context and compute slice priorities.
     group_cell.slice_sched.slot_indication(sl_tx, *group_cell.cell_res_alloc);
 
-    logger.debug("After CG sched: slot={} nof_puschs={}", sl_tx, (*group_cell.cell_res_alloc)[0].result.ul.puschs.size());
-
     // Update intra-slice scheduler context.
     group_cell.intra_slice_sched.slot_indication(sl_tx);
-    logger.debug("After CG sched: slot={} nof_puschs={}", sl_tx, (*group_cell.cell_res_alloc)[0].result.ul.puschs.size());
 
     // Inject synthetic BSR for triggered UL grants due this slot.
     group_cell.trig_ul_sched.run_slot(sl_tx);
@@ -165,18 +158,16 @@ void ue_scheduler_impl::run_slot_impl(slot_point sl_tx)
     // Run slice scheduler policies.
     run_sched_strategy(cell_index);
 
-    logger.debug("After CG sched: slot={} nof_puschs={}", sl_tx, (*group_cell.cell_res_alloc)[0].result.ul.puschs.size());
-
     // The post processing is done for DL and UL slots.
     group_cell.intra_slice_sched.post_process_results();
-    logger.debug("After CG sched: slot={} nof_puschs={}", sl_tx, (*group_cell.cell_res_alloc)[0].result.ul.puschs.size());
 
     // Record UEs needing triggered UL grants based on the finalized DL grant list.
     group_cell.trig_ul_sched.process_dl_results(sl_tx, (*group_cell.cell_res_alloc)[0].result);
 
     // Update the UCI indication handler after the slot scheduling.
     group_cell.uci_selector.handle_result(sl_tx, (*group_cell.cell_res_alloc)[0].result);
-    logger.debug("After CG sched: slot={} nof_puschs={}", sl_tx, (*group_cell.cell_res_alloc)[0].result.ul.puschs.size());
+    logger.debug(
+        "After CG sched: slot={} nof_puschs={}", sl_tx, (*group_cell.cell_res_alloc)[0].result.ul.puschs.size());
 
     ocudu_sanity_check(puxch_grant_sanitizer(*group_cell.cell_res_alloc, logger),
                        "PUCCH and PUSCH found for the same UE in the same slot");

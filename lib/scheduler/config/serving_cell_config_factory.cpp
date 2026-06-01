@@ -4,6 +4,7 @@
 
 #include "ocudu/scheduler/config/serving_cell_config_factory.h"
 #include "ocudu/ran/du_types.h"
+#include "ocudu/ran/pusch/pusch_antenna_ports_mapping.h"
 #include "ocudu/ran/ssb/ssb_mapping.h"
 #include "ocudu/scheduler/config/bwp_builder_params.h"
 #include "ocudu/scheduler/config/cell_bwp_res_config.h"
@@ -289,9 +290,12 @@ static cg_configuration make_default_cg_config(const cg_builder_params& cg_param
   grant.time_domain_allocation = 0;
   // We set a temporary value of 10, to avoid collisions with PUCCH
   // TODO: set this based on the guardband.
-  grant.vrbs                     = vrb_interval{10, 10U + cg_params.nof_rbs};
-  grant.antenna_port             = 0;
-  grant.dmrs_seq_initialization  = std::nullopt;
+  grant.vrbs                    = vrb_interval{10, 10U + cg_params.nof_rbs};
+  constexpr unsigned nof_layers = 1U;
+  // TODO: apdat transform precoder to config above.
+  grant.antenna_port            = get_pusch_antenna_port_mapping_row_index(
+      nof_layers, cfg.trans_precoder.has_value(), dmrs_config_type::type1, dmrs_max_length::len1);
+  grant.dmrs_seq_initialization  = 0;
   grant.precoding_and_nof_layers = 0;
   grant.srs_resource_indicator   = std::nullopt;
   grant.mcs                      = static_cast<uint8_t>(cg_params.mcs);

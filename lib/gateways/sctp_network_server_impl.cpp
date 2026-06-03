@@ -5,6 +5,7 @@
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/support/synchronization/sync_event.h"
 #include <netinet/sctp.h>
+#include <unistd.h>
 
 using namespace ocudu;
 
@@ -48,15 +49,15 @@ public:
 
     transport_layer_address::native_type dest_addr  = client_addr.native();
     int                                  bytes_sent = ::sctp_sendmsg(fd,
-                                    pdu_span.data(),
-                                    pdu_span.size(),
-                                    const_cast<struct sockaddr*>(dest_addr.addr),
-                                    dest_addr.addrlen,
-                                    htonl(ppid),
-                                    0,
-                                    stream_no,
-                                    0,
-                                    0);
+                                                                     pdu_span.data(),
+                                                                     pdu_span.size(),
+                                                                     const_cast<struct sockaddr*>(dest_addr.addr),
+                                                                     dest_addr.addrlen,
+                                                                     htonl(ppid),
+                                                                     0,
+                                                                     stream_no,
+                                                                     0,
+                                                                     0);
     if (bytes_sent == -1) {
       logger.error("{} assoc={}: Closing SCTP association. Cause: Couldn't send {} B of data. errno={}",
                    if_name,
@@ -80,15 +81,15 @@ private:
     // Send EOF to SCTP client.
     transport_layer_address::native_type dest_addr  = client_addr.native();
     int                                  bytes_sent = ::sctp_sendmsg(fd,
-                                    nullptr,
-                                    0,
-                                    const_cast<struct sockaddr*>(dest_addr.addr),
-                                    dest_addr.addrlen,
-                                    htonl(ppid),
-                                    SCTP_EOF,
-                                    stream_no,
-                                    0,
-                                    0);
+                                                                     nullptr,
+                                                                     0,
+                                                                     const_cast<struct sockaddr*>(dest_addr.addr),
+                                                                     dest_addr.addrlen,
+                                                                     htonl(ppid),
+                                                                     SCTP_EOF,
+                                                                     stream_no,
+                                                                     0,
+                                                                     0);
 
     if (bytes_sent == -1) {
       // Failed to send EOF.
@@ -159,7 +160,28 @@ void sctp_network_server_impl::stop()
 
 bool sctp_network_server_impl::create_and_bind()
 {
-  return this->create_and_bind_common();
+  if (not this->create_and_bind_common()) {
+    return false;
+  }
+  if (enable_dtls) {
+    OpenSSL_add_ssl_algorithms();
+    SSL_load_error_strings();
+    ssl_ctx = SSL_CTX_new(DTLS_server_method());
+    // SSL_CTX_set_cipher_list(ctx, "ALL:NULL:eNULL:aNULL");
+    pid_t pid = ::getpid();
+    if (!SSL_CTX_set_session_id_context(ssl_ctx, (const unsigned char*)&pid, sizeof pid))
+      perror("SSL_CTX_set_session_id_context");
+
+    if (!SSL_CTX_use_certificate_file(ssl_ctx, "/tmp/server-cert.pem", SSL_FILETYPE_PEM))
+      printf("\nERROR: no certificate found!");
+
+    if (!SSL_CTX_use_PrivateKey_file(ssl_ctx, "/tmp/server-key.pem", SSL_FILETYPE_PEM))
+      printf("\nERROR: no private key found!");
+
+    if (!SSL_CTX_check_private_key(ssl_ctx))
+      printf("\nERROR: invalid private key!");
+  }
+  return true;
 }
 
 void sctp_network_server_impl::receive()

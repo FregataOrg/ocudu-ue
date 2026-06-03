@@ -8,6 +8,9 @@
 #include "ocudu/support/async/manual_event.h"
 #include <algorithm>
 #include <list>
+#include <openssl/bio.h>
+#include <openssl/err.h>
+#include <openssl/ssl.h>
 #include <unordered_map>
 #include <vector>
 
@@ -109,6 +112,12 @@ private:
 
   association_map            associations;
   std::list<pending_connect> pending_connects;
+
+  // DTLS related variables.
+  bool     enable_dtls = true;
+  SSL_CTX* ssl_ctx;
+  SSL*     ssl;
+  BIO*     bio;
 };
 
 } // namespace ocudu

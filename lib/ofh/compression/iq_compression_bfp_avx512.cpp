@@ -164,7 +164,12 @@ void iq_compression_bfp_avx512::decompress(span<cbf16_t>                iq_data,
                "Input does not contain enough bytes to decompress {} PRBs",
                nof_prbs);
 
-  const float fixp_gain = (1 << (Q_BIT_WIDTH - 1)) - 1.0f;
+  // Per O-RAN WG4 CUS §8.1.3.1: fixp_gain = sqrt(FS_0 * 2^(-fs_offset))
+  // sqrt(FS_0) = 2^(data_width-1) * 2^15 (4-bit O-RAN exponent field, max exponent = 15)
+  const float fixp_gain =
+      std::pow(2.0f,
+               static_cast<float>(params.data_width - 1U + ((1U << iq_compression_bfp_impl::ORAN_BFP_EXPONENT_BITS) - 1U)) -
+                   static_cast<float>(params.fs_offset) / 2.0f);
 
   // Determine array size so that AVX512 store operation doesn't write the data out of array bounds.
   constexpr size_t avx512_size_iqs = 32;

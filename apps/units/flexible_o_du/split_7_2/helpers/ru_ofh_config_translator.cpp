@@ -118,7 +118,8 @@ static void generate_config(ru_ofh_configuration&                            out
     sector_cfg.enable_log_warnings_for_lates   = ofh_cell_cfg.cell.enable_log_warnings_for_lates;
     sector_cfg.log_unreceived_ru_frames        = ofh_cell_cfg.cell.log_unreceived_ru_frames;
     sector_cfg.ul_compression_params           = {ofh::to_compression_type(ofh_cell_cfg.cell.compression_method_ul),
-                                                  ofh_cell_cfg.cell.compression_bitwidth_ul};
+                                                  ofh_cell_cfg.cell.compression_bitwidth_ul,
+                                                  ofh_cell_cfg.cell.compression_fs_offset_ul};
     sector_cfg.dl_compression_params           = {ofh::to_compression_type(ofh_cell_cfg.cell.compression_method_dl),
                                                   ofh_cell_cfg.cell.compression_bitwidth_dl};
     sector_cfg.prach_compression_params        = {ofh::to_compression_type(ofh_cell_cfg.cell.compression_method_prach),

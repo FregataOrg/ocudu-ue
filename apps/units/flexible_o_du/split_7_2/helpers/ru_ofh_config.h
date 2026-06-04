@@ -100,6 +100,8 @@ struct ru_ofh_unit_base_cell_config {
   std::string compression_method_ul = "bfp";
   /// Uplink compression bitwidth.
   unsigned compression_bitwidth_ul = 9;
+  /// Uplink compression FS_Offset (O-RAN WG4 CUS section 8.1.3.1). Value 0 means no headroom reduction.
+  unsigned compression_fs_offset_ul = 0;
   /// Downlink compression method.
   std::string compression_method_dl = "bfp";
   /// Downlink compression bitwidth.

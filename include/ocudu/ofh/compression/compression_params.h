@@ -51,6 +51,10 @@ struct ru_compression_params {
   compression_type type;
   /// Width of I and Q sample in the packet.
   unsigned data_width;
+  /// FS_Offset M-Plane parameter per O-RAN WG4 CUS spec section 8.1.3.1.
+  /// Defines the full-scale headroom: FS = FS_0 * 2^(-fs_offset).
+  /// Value 0 is used when the parameter is not supported by the O-RU or not set by the O-DU.
+  unsigned fs_offset = 0;
 };
 
 constexpr compression_type to_compression_type(unsigned compr_value)

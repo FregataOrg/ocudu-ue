@@ -66,15 +66,22 @@ protected:
   /// \param data_width      BFP compression bit width.
   static void compress_prb_generic(span<uint8_t> c_prb, span<const int16_t> input_quantized, unsigned data_width);
 
+  /// Number of bits in the O-RAN BFP exponent field (4-bit per O-RAN WG4 CUS Annex A).
+  static constexpr unsigned ORAN_BFP_EXPONENT_BITS = 4U;
+
   /// \brief Decompresses one resource block using a generic implementation of the algorithm
   /// from O-RAN.WG4.CUS, Annex A.1.3.
   ///
-  /// \param[out] output   Span of decompressed complex samples of a resource block (12 samples).
-  /// \param[in]  comp_prb Compressed PRB IQ samples and compression parameter.
-  /// \param[in]  q        Quantizer object.
-  /// \param data_width    Bit width of compressed samples.
-  static void
-  decompress_prb_generic(span<cbf16_t> output, span<const uint8_t> comp_prb, const quantizer& q, unsigned data_width);
+  /// \param[out] output    Span of decompressed complex samples of a resource block (12 samples).
+  /// \param[in]  comp_prb  Compressed PRB IQ samples and compression parameter.
+  /// \param[in]  q         Quantizer object used for sign extension.
+  /// \param[in]  data_width Bit width of compressed samples.
+  /// \param[in]  fixp_gain  Normalization divisor: sqrt(FS) per O-RAN WG4 CUS section 8.1.3.1.
+  static void decompress_prb_generic(span<cbf16_t>       output,
+                                     span<const uint8_t> comp_prb,
+                                     const quantizer&    q,
+                                     unsigned            data_width,
+                                     float               fixp_gain);
 
   /// Quantizes complex float samples using the specified bit width.
   ///

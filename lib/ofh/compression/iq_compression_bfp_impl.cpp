@@ -89,14 +89,12 @@ void iq_compression_bfp_impl::compress(span<uint8_t>                buffer,
 void iq_compression_bfp_impl::decompress_prb_generic(span<cbf16_t>       output,
                                                      span<const uint8_t> comp_prb,
                                                      const quantizer&    q_in,
-                                                     unsigned            data_width)
+                                                     unsigned            data_width,
+                                                     float               fixp_gain)
 {
-  // Quantizer.
-  quantizer q_out(Q_BIT_WIDTH);
-
-  // Compute scaling factor, first byte contains the exponent.
+  // First byte contains the exponent. Use int32_t to avoid overflow when exponent is large.
   uint8_t exponent = comp_prb[0];
-  int16_t scaler   = 1 << exponent;
+  int32_t scaler   = 1 << exponent;
 
   comp_prb             = comp_prb.last(comp_prb.size() - sizeof(exponent));
   auto bit_buff_reader = bit_buffer_reader::from_bytes(comp_prb);
@@ -106,9 +104,8 @@ void iq_compression_bfp_impl::decompress_prb_generic(span<cbf16_t>       output,
     int16_t im = q_in.sign_extend(unpack_bits(bit_buff_reader, read_pos + data_width, data_width));
     read_pos += (data_width * 2);
 
-    float scaled_re = q_out.to_float(re * scaler);
-    float scaled_im = q_out.to_float(im * scaler);
-    output[i]       = {scaled_re, scaled_im};
+    output[i] = {static_cast<float>(static_cast<int32_t>(re) * scaler) / fixp_gain,
+                 static_cast<float>(static_cast<int32_t>(im) * scaler) / fixp_gain};
   }
 }
 
@@ -116,8 +113,15 @@ void iq_compression_bfp_impl::decompress(span<cbf16_t>                iq_data,
                                          span<const uint8_t>          compressed_data,
                                          const ru_compression_params& params)
 {
-  // Quantizer.
   quantizer q_in(params.data_width);
+
+  // Per O-RAN WG4 CUS §8.1.3.1: fixp_gain = sqrt(FS) = sqrt(FS_0 * 2^(-fs_offset))
+  // where sqrt(FS_0) = 2^(data_width-1) * 2^(ORAN_BFP_MAX_EXPONENT) and ORAN_BFP_MAX_EXPONENT = 2^ORAN_BFP_EXPONENT_BITS - 1 = 15.
+  // fixp_gain = 2^(data_width - 1 + 15 - fs_offset/2)
+  const float fixp_gain =
+      std::pow(2.0f,
+               static_cast<float>(params.data_width - 1U + ((1U << ORAN_BFP_EXPONENT_BITS) - 1U)) -
+                   static_cast<float>(params.fs_offset) / 2.0f);
 
   // Number of output PRBs.
   unsigned nof_prbs = iq_data.size() / NOF_SUBCARRIERS_PER_RB;
@@ -134,8 +138,7 @@ void iq_compression_bfp_impl::decompress(span<cbf16_t>                iq_data,
     span<const uint8_t> comp_prb(&compressed_data[c_prb_idx * prb_size], prb_size);
 
     span<cbf16_t> out_prb_samples = iq_data.subspan(out_idx, NOF_SUBCARRIERS_PER_RB);
-    // Decompress resource block.
-    decompress_prb_generic(out_prb_samples, comp_prb, q_in, params.data_width);
+    decompress_prb_generic(out_prb_samples, comp_prb, q_in, params.data_width, fixp_gain);
     out_idx += NOF_SUBCARRIERS_PER_RB;
   }
 }

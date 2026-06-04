@@ -148,6 +148,9 @@ static void configure_cli11_ru_ofh_base_cell_args(CLI::App& app, ru_ofh_unit_bas
   add_option(app, "--compr_bitwidth_ul", config.compression_bitwidth_ul, "Uplink compression bit width")
       ->capture_default_str()
       ->check(CLI::Range(1, 16));
+  add_option(app, "--compr_fs_offset_ul", config.compression_fs_offset_ul, "Uplink compression FS_Offset (O-RAN WG4 CUS section 8.1.3.1)")
+      ->capture_default_str()
+      ->check(CLI::Range(0, 46));
   add_option(app, "--compr_method_dl", config.compression_method_dl, "Downlink compression method")
       ->capture_default_str()
       ->check(compression_method_check);

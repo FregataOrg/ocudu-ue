@@ -351,6 +351,10 @@ ue_fallback_scheduler::schedule_dl_srb(cell_resource_allocator&              res
   slot_point starting_slot =
       last_pdsch_slot.valid() ? std::max(get_next_srb_slot(cell_cfg, last_pdsch_slot), sched_ref_slot) : sched_ref_slot;
 
+  // True when the UE has a pending ConRes CE (ra-ContentionResolutionTimer is running). Used to escalate log severity
+  // when PDSCH allocation is skipped, to help diagnose cases where the timer expires without scheduling.
+  const bool is_conres_ce_pending = u.get_pcell().get_pcell_state().conres_st == ue_conres_state::pending_conres_ce;
+
   for (slot_point next_slot = starting_slot; next_slot <= sched_ref_slot + max_dl_slots_ahead_sched;
        next_slot            = get_next_srb_slot(cell_cfg, next_slot)) {
     if (sched_attempts_cnt >= max_dl_sched_attempts) {
@@ -399,6 +403,12 @@ ue_fallback_scheduler::schedule_dl_srb(cell_resource_allocator&              res
     std::optional<unsigned> time_res_idx =
         get_pdsch_time_res_idx(bwp_cfg_common.pdsch_common, pdsch_alloc.slot, h_dl_retx);
     if (not time_res_idx.has_value()) {
+      if (is_conres_ce_pending) {
+        logger.warning("rnti={}: ConRes PDSCH skipped in slot {}. Cause: no PDSCH time resource fits in the slot DL "
+                       "symbols",
+                       u.crnti,
+                       next_slot);
+      }
       continue;
     }
 
@@ -409,13 +419,24 @@ ue_fallback_scheduler::schedule_dl_srb(cell_resource_allocator&              res
     const bool is_csi_rs_slot = next_slot == sched_ref_slot ? not pdsch_alloc.result.dl.csi_rs.empty()
                                                             : csi_helper::is_csi_rs_slot(cell_cfg, pdsch_alloc.slot);
     if (is_csi_rs_slot) {
+      if (is_conres_ce_pending) {
+        logger.warning(
+            "rnti={}: ConRes PDSCH skipped in slot {}. Cause: CSI-RS scheduled in the slot", u.crnti, next_slot);
+      }
       continue;
     }
 
     // Verify there is space in PDSCH and PDCCH result lists for new allocations.
     if (pdcch_alloc.result.dl.dl_pdcchs.full() or pdsch_alloc.result.dl.ue_grants.full()) {
-      logger.debug("rnti={}: Failed to allocate fallback PDSCH. Cause: No space available in scheduler output list",
-                   u.crnti);
+      if (is_conres_ce_pending) {
+        logger.warning(
+            "rnti={}: ConRes PDSCH skipped in slot {}. Cause: no space in PDCCH or PDSCH output result lists",
+            u.crnti,
+            next_slot);
+      } else {
+        logger.debug("rnti={}: Failed to allocate fallback PDSCH. Cause: No space available in scheduler output list",
+                     u.crnti);
+      }
       slots_with_no_pdxch_space[next_slot.to_uint() % FALLBACK_SCHED_RING_BUFFER_SIZE] = true;
       continue;
     }
@@ -426,6 +447,13 @@ ue_fallback_scheduler::schedule_dl_srb(cell_resource_allocator&              res
     slot_point most_recent_ack_slot = pdsch_alloc.slot;
     if (last_slot_ack.valid()) {
       if (pdsch_alloc.slot + dci_1_0_k1_values.back() <= last_slot_ack) {
+        if (is_conres_ce_pending) {
+          logger.warning("rnti={}: ConRes PDSCH skipped in slot {}. Cause: PUCCH timing constraint (last scheduled ACK "
+                         "slot={})",
+                         u.crnti,
+                         next_slot,
+                         last_slot_ack);
+        }
         continue;
       }
       most_recent_ack_slot = last_slot_ack;
@@ -446,11 +474,19 @@ ue_fallback_scheduler::schedule_dl_srb(cell_resource_allocator&              res
   }
 
   // No resource found in UE's carriers and Search spaces.
-  logger.debug(
-      "rnti={}: Skipped fallback PDSCH allocation in slots:[{},{}). Cause: no PDCCH/PDSCH/PUCCH resources available",
-      u.crnti,
-      starting_slot,
-      sched_ref_slot + max_dl_slots_ahead_sched + 1);
+  if (is_conres_ce_pending) {
+    logger.warning(
+        "rnti={}: ConRes PDSCH not scheduled in DL slots [{},{}). Cause: no PDCCH/PDSCH/PUCCH resources available",
+        u.crnti,
+        starting_slot,
+        sched_ref_slot + max_dl_slots_ahead_sched + 1);
+  } else {
+    logger.debug(
+        "rnti={}: Skipped fallback PDSCH allocation in slots:[{},{}). Cause: no PDCCH/PDSCH/PUCCH resources available",
+        u.crnti,
+        starting_slot,
+        sched_ref_slot + max_dl_slots_ahead_sched + 1);
+  }
   return dl_sched_outcome::next_ue;
 }
 
@@ -531,6 +567,7 @@ ue_fallback_scheduler::alloc_grant(ue&                                   u,
   const subcarrier_spacing                     scs      = cell_cfg.params.dl_cfg_common.init_dl_bwp.generic_params.scs;
   const pdsch_time_domain_resource_allocation& pdsch_td_cfg = get_pdsch_td_cfg(pdsch_time_res);
   const bool                                   is_retx      = h_dl_retx.has_value();
+  const bool is_conres_ce_pending = u.get_pcell().get_pcell_state().conres_st == ue_conres_state::pending_conres_ce;
 
   // Search for empty HARQ in case of newTx.
   if (not is_retx and not ue_pcell.harqs.has_empty_dl_harqs()) {
@@ -557,7 +594,13 @@ ue_fallback_scheduler::alloc_grant(ue&                                   u,
   // Find the biggest CRB interval available.
   crb_interval unused_crbs = rb_helper::find_empty_interval_of_length(used_crbs, MAX_NOF_PRBS, cset0_crbs_lim);
   if (unused_crbs.empty()) {
-    logger.debug("rnti={}: Postponed PDU scheduling for slot={}. Cause: No space in PDSCH.", u.crnti, pdsch_alloc.slot);
+    if (is_conres_ce_pending) {
+      logger.warning(
+          "rnti={}: ConRes PDSCH postponed for slot={}. Cause: No space in PDSCH.", u.crnti, pdsch_alloc.slot);
+    } else {
+      logger.debug(
+          "rnti={}: Postponed PDU scheduling for slot={}. Cause: No space in PDSCH.", u.crnti, pdsch_alloc.slot);
+    }
     // If there is no free PRBs left on this slot for this UE, then this slot should be avoided by the other UEs too.
     slots_with_no_pdxch_space[pdsch_alloc.slot.to_uint() % FALLBACK_SCHED_RING_BUFFER_SIZE] = true;
     return {};
@@ -574,7 +617,11 @@ ue_fallback_scheduler::alloc_grant(ue&                                   u,
 
     if (unused_crbs.length() < prbs_tbs.nof_prbs) {
       // In case of HARQ retxs, the number of RBs cannot change.
-      logger.debug("rnti={}: Fallback retx postponed. Cause: Not enough RBs for PDSCH", u.crnti);
+      if (is_conres_ce_pending) {
+        logger.warning("rnti={}: ConRes PDSCH retx postponed. Cause: Not enough RBs for PDSCH", u.crnti);
+      } else {
+        logger.debug("rnti={}: Fallback retx postponed. Cause: Not enough RBs for PDSCH", u.crnti);
+      }
       return {};
     }
     ue_grant_crbs = {unused_crbs.start(), unused_crbs.start() + prbs_tbs.nof_prbs};
@@ -597,17 +644,34 @@ ue_fallback_scheduler::alloc_grant(ue&                                   u,
         select_tbs(pdsch_cfg, units::bytes{pending_bytes}, unused_crbs, fixed_mcs);
     unsigned chosen_tbs = std::get<2>(result).value();
     if (chosen_tbs == 0) {
-      logger.info("rnti={}: Fallback newTx allocation postponed. Cause: Unable to compute valid TBS for available RBs",
-                  u.crnti);
+      if (is_conres_ce_pending) {
+        logger.warning(
+            "rnti={}: ConRes PDSCH allocation postponed. Cause: Unable to compute valid TBS for available RBs",
+            u.crnti);
+      } else {
+        logger.info(
+            "rnti={}: Fallback newTx allocation postponed. Cause: Unable to compute valid TBS for available RBs",
+            u.crnti);
+      }
       return {};
     }
     if (chosen_tbs < min_pending_bytes) {
       // We could not even fulfill the minimum pending bytes.
-      logger.debug("rnti={}: Fallback newTx allocation postponed. Cause: Pending non-segmentable bytes ({}) exceed TBS "
-                   "calculated ({})",
-                   u.crnti,
-                   min_pending_bytes,
-                   chosen_tbs);
+      if (is_conres_ce_pending) {
+        logger.warning(
+            "rnti={}: ConRes PDSCH allocation postponed. Cause: Pending non-segmentable bytes ({}) exceed TBS "
+            "calculated ({})",
+            u.crnti,
+            min_pending_bytes,
+            chosen_tbs);
+      } else {
+        logger.debug(
+            "rnti={}: Fallback newTx allocation postponed. Cause: Pending non-segmentable bytes ({}) exceed TBS "
+            "calculated ({})",
+            u.crnti,
+            min_pending_bytes,
+            chosen_tbs);
+      }
       if (only_conres_bytes > 0) {
         // In case not even a ConRes CE can fit, we can start ignoring this slot.
         slots_with_no_pdxch_space[pdsch_alloc.slot.to_uint() % FALLBACK_SCHED_RING_BUFFER_SIZE] = true;
@@ -622,9 +686,15 @@ ue_fallback_scheduler::alloc_grant(ue&                                   u,
         result     = select_tbs(pdsch_cfg, units::bytes{min_pending_bytes}, unused_crbs, std::nullopt);
         chosen_tbs = std::get<2>(result).value();
         if (chosen_tbs == 0) {
-          logger.info(
-              "rnti={}: Fallback newTx allocation postponed. Cause: Unable to compute valid TBS for available RBs",
-              u.crnti);
+          if (is_conres_ce_pending) {
+            logger.warning(
+                "rnti={}: ConRes PDSCH allocation postponed. Cause: Unable to compute valid TBS for available RBs",
+                u.crnti);
+          } else {
+            logger.info(
+                "rnti={}: Fallback newTx allocation postponed. Cause: Unable to compute valid TBS for available RBs",
+                u.crnti);
+          }
           return {};
         }
       }
@@ -641,7 +711,13 @@ ue_fallback_scheduler::alloc_grant(ue&                                   u,
   pdcch_dl_information*         pdcch =
       pdcch_sch.alloc_dl_pdcch_common(pdcch_alloc, u.crnti, ss_cfg.get_id(), aggregation_level::n4);
   if (pdcch == nullptr) {
-    logger.debug("rnti={}: Postponed PDU scheduling for slot={}. Cause: No space in PDCCH.", u.crnti, pdcch_alloc.slot);
+    if (is_conres_ce_pending) {
+      logger.warning(
+          "rnti={}: ConRes PDSCH postponed for slot={}. Cause: No space in PDCCH.", u.crnti, pdcch_alloc.slot);
+    } else {
+      logger.debug(
+          "rnti={}: Postponed PDU scheduling for slot={}. Cause: No space in PDCCH.", u.crnti, pdcch_alloc.slot);
+    }
     // If there is no PDCCH space on this slot for this UE, then this slot should be avoided by the other UEs too.
     slots_with_no_pdxch_space[pdcch_alloc.slot.to_uint() % FALLBACK_SCHED_RING_BUFFER_SIZE] = true;
     return {};
@@ -688,9 +764,14 @@ ue_fallback_scheduler::alloc_grant(ue&                                   u,
   if (not uci.has_value() or not uci.value().pucch_res_indicator.has_value()) {
     if (uci.has_value() and not uci.value().pucch_res_indicator.has_value()) {
       // Note: Only log if there was at least one valid k1 candidate for this PDSCH slot.
-      logger.debug("rnti={}: Failed to allocate fallback PDSCH for slot={}. Cause: No space in PUCCH",
-                   u.crnti,
-                   pdsch_alloc.slot);
+      if (is_conres_ce_pending) {
+        logger.warning(
+            "rnti={}: ConRes PDSCH allocation failed for slot={}. Cause: No space in PUCCH", u.crnti, pdsch_alloc.slot);
+      } else {
+        logger.debug("rnti={}: Failed to allocate fallback PDSCH for slot={}. Cause: No space in PUCCH",
+                     u.crnti,
+                     pdsch_alloc.slot);
+      }
     }
     pdcch_sch.cancel_last_pdcch(pdcch_alloc);
     return {};
@@ -1387,6 +1468,11 @@ static bool handle_conres_expiry(ue_repository&          ues,
     return false;
   }
 
+  if (not ue_pcell.get_pcell_state().msg3_rx_slot.valid()) {
+    // MSG3 reception slot not set; cannot evaluate timer expiry.
+    logger.warning("ue={} rnti={} msg3 slot_rx not valid", u.ue_index, u.crnti);
+  }
+
   const auto conres_timer       = ue_pcell.cfg().init_bwp().ul.common().rach_cfg_common->ra_con_res_timer.count();
   const auto conres_timer_slots = conres_timer * sl_tx.nof_slots_per_subframe() + ntn_cs_koffset;
   const auto sl_conres          = ue_pcell.get_pcell_state().msg3_rx_slot + conres_timer_slots;
@@ -1399,14 +1485,16 @@ static bool handle_conres_expiry(ue_repository&          ues,
   if (u.logical_channels().is_con_res_id_pending()) {
     const auto ntn_cs_koffset_ms =
         ntn_cs_koffset ? divide_ceil<uint32_t, uint32_t>(ntn_cs_koffset, sl_tx.nof_slots_per_subframe()) : 0;
-    logger.warning("ue={} rnti={}: ra-ContentionResolutionTimer ({}ms{}) expired before ConRes CE was scheduled. UE "
-                   "will stop being scheduled",
-                   u.ue_index,
-                   u.crnti,
-                   conres_timer,
-                   make_formattable([k = ntn_cs_koffset_ms](auto& ctx) {
-                     return k ? fmt::format_to(ctx.out(), " + RTT: {}ms", k) : ctx.out();
-                   }));
+    logger.warning(
+        "ue={} rnti={}: msg3 slot={}, ra-ContentionResolutionTimer ({}ms{}) expired before ConRes CE was scheduled. UE "
+        "will stop being scheduled",
+        u.ue_index,
+        u.crnti,
+        ue_pcell.get_pcell_state().msg3_rx_slot,
+        conres_timer,
+        make_formattable([k = ntn_cs_koffset_ms](auto& ctx) {
+          return k ? fmt::format_to(ctx.out(), " + RTT: {}ms", k) : ctx.out();
+        }));
     ues.handle_conres_ce_outcome(u.ue_index, false);
     return true;
   }

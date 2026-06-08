@@ -89,7 +89,7 @@ private:
   handle_sctp_comm_up(const struct sctp_assoc_change& assoc_change, const sockaddr& src_addr, socklen_t src_addr_len);
   void handle_cannot_start_association(int assoc_id, const sockaddr& src_addr, socklen_t src_addr_len);
 
-  /// Remove association from the map, triggering recv notifier destruction.
+  /// Remove association from the map, triggering recv notifier destruction.sctp_network_
   void remove_association(int assoc_id);
 
   struct pending_connect {

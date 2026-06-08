@@ -9,6 +9,26 @@
 
 using namespace ocudu;
 
+static int verify_callback(int ok, X509_STORE_CTX* store)
+{
+  char data[256];
+
+  if (!ok) {
+    X509* cert  = X509_STORE_CTX_get_current_cert(store);
+    int   depth = X509_STORE_CTX_get_error_depth(store);
+    int   err   = X509_STORE_CTX_get_error(store);
+
+    fprintf(stderr, "-Error with certificate at depth: %i\n", depth);
+    X509_NAME_oneline(X509_get_issuer_name(cert), data, 256);
+    fprintf(stderr, "  issuer   = %s\n", data);
+    X509_NAME_oneline(X509_get_subject_name(cert), data, 256);
+    fprintf(stderr, "  subject  = %s\n", data);
+    fprintf(stderr, "  err %i:%s\n", err, X509_verify_cert_error_string(err));
+  }
+
+  return ok;
+}
+
 /// Stream number to use for sending.
 static constexpr unsigned stream_no = 0;
 
@@ -48,16 +68,21 @@ public:
     span<const uint8_t> pdu_span = to_span(sdu, send_buffer);
 
     transport_layer_address::native_type dest_addr  = client_addr.native();
-    int                                  bytes_sent = ::sctp_sendmsg(fd,
-                                                                     pdu_span.data(),
-                                                                     pdu_span.size(),
-                                                                     const_cast<struct sockaddr*>(dest_addr.addr),
-                                                                     dest_addr.addrlen,
-                                                                     htonl(ppid),
-                                                                     0,
-                                                                     stream_no,
-                                                                     0,
-                                                                     0);
+    int                                  bytes_sent = -1;
+    if (not enable_dtls) {
+      bytes_sent = ::sctp_sendmsg(fd,
+                                  pdu_span.data(),
+                                  pdu_span.size(),
+                                  const_cast<struct sockaddr*>(dest_addr.addr),
+                                  dest_addr.addrlen,
+                                  htonl(ppid),
+                                  0,
+                                  stream_no,
+                                  0,
+                                  0);
+    } else {
+      // We need to have the right BIO for this association.
+    }
     if (bytes_sent == -1) {
       logger.error("{} assoc={}: Closing SCTP association. Cause: Couldn't send {} B of data. errno={}",
                    if_name,
@@ -118,6 +143,9 @@ private:
 
   // Buffer used to store data to send to client.
   std::array<uint8_t, network_gateway_sctp_max_len> send_buffer;
+
+  bool enable_dtls = true;
+  BIO* bio         = nullptr;
 };
 
 sctp_network_server_impl::sctp_associaton_context::sctp_associaton_context(int assoc_id_) : assoc_id(assoc_id_) {}
@@ -180,6 +208,8 @@ bool sctp_network_server_impl::create_and_bind()
 
     if (!SSL_CTX_check_private_key(ssl_ctx))
       printf("\nERROR: invalid private key!");
+
+    SSL_CTX_set_verify(ssl_ctx, SSL_VERIFY_PEER | SSL_VERIFY_CLIENT_ONCE, verify_callback);
   }
   return true;
 }

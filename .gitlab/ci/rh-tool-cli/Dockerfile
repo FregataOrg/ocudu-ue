@@ -15,9 +15,10 @@ ARG PREFLIGHT_VERSION
 RUN microdnf install -y ca-certificates jq && \
     microdnf clean all
 
-# BuildKit client + daemon (daemonless script needs buildkitd)
+# BuildKit client + daemon (daemonless script needs buildkitd + runc OCI worker)
 COPY --from=buildkit /usr/bin/buildctl /usr/local/bin/buildctl
 COPY --from=buildkit /usr/bin/buildkitd /usr/local/bin/buildkitd
+COPY --from=buildkit /usr/bin/buildkit-runc /usr/local/bin/runc
 
 # Docker CLI
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker

@@ -375,7 +375,7 @@ build-and-publish:ru-emulator:
     CACHE: "true"
     CACHE_MODE: "max"
     OS: registry.access.redhat.com/ubi9/ubi
-    OS_VERSION: "9"
+    OS_VERSION: "9.6"
     COMPONENT: ""
     DRIVER: ""
     TARGETARCH: amd64

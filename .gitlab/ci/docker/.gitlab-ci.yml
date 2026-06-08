@@ -5,7 +5,6 @@ include:
   - local: .gitlab/ci-shared/docker.yml
   - local: .gitlab/ci-shared/version_check.yml
   - local: .gitlab/ci/docker/image-build.yml
-  - local: .gitlab/ci/docker/image-build-rh.yml
 
 ################################################################################
 # Stages

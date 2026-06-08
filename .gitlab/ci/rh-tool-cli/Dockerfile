@@ -12,11 +12,12 @@ FROM registry.access.redhat.com/ubi9/ubi-minimal
 ARG BUILDKIT_CLI_VERSION
 ARG PREFLIGHT_VERSION
 
-RUN microdnf install -y ca-certificates curl jq && \
+RUN microdnf install -y ca-certificates jq && \
     microdnf clean all
 
-# BuildKit client
+# BuildKit client + daemon (daemonless script needs buildkitd)
 COPY --from=buildkit /usr/bin/buildctl /usr/local/bin/buildctl
+COPY --from=buildkit /usr/bin/buildkitd /usr/local/bin/buildkitd
 
 # Docker CLI
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker

@@ -135,49 +135,10 @@ RUN if [ -z "$NUM_JOBS" ]; then NUM_JOBS=$(nproc); fi \
        fi \
     && rm -rf /src
 
-############################
-# Stage 2b: Build OCUDU    #
-# (lean — no UHD/DPDK)     #
-# Used for cu, cu-cp, cu-up #
-############################
-FROM builder-base AS builder-lean
-
-ARG MARCH
-ARG NUM_JOBS
-ARG TARGETARCH
-ARG COMPILER=gcc
-ARG EXTRA_CMAKE_ARGS=""
-ARG COMPONENT=""
-ARG ENABLE_UHD=Off
-ARG ENABLE_DPDK=Off
-
-COPY --from=builder-rohc /opt/rohc /opt/rohc
-
-ENV ROHC_DIR=/opt/rohc
-
-ADD . /src
-
-RUN if [ -z "$NUM_JOBS" ]; then NUM_JOBS=$(nproc); fi \
-    && ARCH_FLAG=$([ "${TARGETARCH}" = "arm64" ] && echo "-DMCPU=${MARCH}" || echo "-DMARCH=${MARCH}") \
-    && mkdir -p /opt/ocudu/bin \
-    && case "${COMPONENT}" in \
-         cu)    TARGET="ocu";   SRC="apps/cu/ocu";      BIN="ocu"   ;; \
-         cu-cp) TARGET="ocucp"; SRC="apps/cu_cp/ocucp"; BIN="ocucp" ;; \
-         cu-up) TARGET="ocuup"; SRC="apps/cu_up/ocuup"; BIN="ocuup" ;; \
-         *) echo "builder-lean only supports cu/cu-cp/cu-up (got: '${COMPONENT}')" && exit 1 ;; \
-       esac \
-    && /src/docker/scripts/builder.sh -c ${COMPILER} -m "-j${NUM_JOBS} ${TARGET}" \
-       -DBUILD_TESTING=False -DENABLE_UHD=${ENABLE_UHD} -DENABLE_DPDK=${ENABLE_DPDK} \
-       ${ARCH_FLAG} -DCMAKE_INSTALL_PREFIX=/opt/ocudu ${EXTRA_CMAKE_ARGS} /src \
-    && cp /src/build/${SRC} /opt/ocudu/bin/${BIN} \
-    && rm -rf /src
-
 ###################
 # Stage 3: Run    #
 ###################
 
-# Shared runtime base: installs OS packages and sets env vars.
-# Does NOT copy any built artifacts — extended by runtime and runtime-lean.
 FROM ${OS}:${OS_VERSION} AS runtime-base
 
 ARG UHD_VERSION
@@ -212,30 +173,7 @@ RUN printf '%s\n' \
     > /etc/ld.so.conf.d/ocudu.conf && \
     ldconfig
 
-# Stage 3a: runtime-lean — cu, cu-cp, cu-up (no UHD/DPDK build or runtime libs)
-FROM runtime-base AS runtime-lean
-
-ARG COMPONENT=""
-
-COPY --from=builder-lean /opt/rohc  /opt/rohc
-COPY --from=builder-lean /opt/ocudu /usr/local
-
-# Bake minimum-privilege Linux capabilities into the binaries that need to
-# run as a non-root uid in Kubernetes. Kubernetes' capabilities.add only
-# populates the bounding set for non-root processes; for caps to land in
-# the effective set after execve(), they must be declared as file caps.
-#
-#   cap_sys_nice  - SCHED_FIFO on ru_timing / tx-rx threads (DPDK real-time)
-#   cap_ipc_lock  - mlock() on DPDK hugepages
-RUN case "${COMPONENT}" in \
-      cu)    setcap cap_sys_nice,cap_ipc_lock+ep /usr/local/bin/ocu   && getcap /usr/local/bin/ocu ;; \
-      cu-cp) setcap cap_sys_nice,cap_ipc_lock+ep /usr/local/bin/ocucp && getcap /usr/local/bin/ocucp ;; \
-      cu-up) setcap cap_sys_nice,cap_ipc_lock+ep /usr/local/bin/ocuup && getcap /usr/local/bin/ocuup ;; \
-      *) echo "runtime-lean only supports cu/cu-cp/cu-up (got: '${COMPONENT}')" && exit 1 ;; \
-    esac
-
-# Stage 3b: runtime — gnb, du, ru-emulator, and legacy all-binary build.
-# This is the last stage, so docker-compose (no --target) lands here.
+# Stage 3b: runtime — all components. Last stage so docker-compose lands here.
 FROM runtime-base AS runtime
 
 ARG UHD_VERSION
@@ -274,6 +212,9 @@ RUN case "${COMPONENT}" in \
         setcap cap_sys_nice,cap_ipc_lock,cap_perfmon+ep /usr/local/bin/${BIN} && \
         getcap /usr/local/bin/${BIN} ;; \
       ru-emulator) setcap cap_sys_nice,cap_ipc_lock+ep /usr/local/bin/ru_emulator && getcap /usr/local/bin/ru_emulator ;; \
+      cu)    setcap cap_sys_nice,cap_ipc_lock+ep /usr/local/bin/ocu   && getcap /usr/local/bin/ocu ;; \
+      cu-cp) setcap cap_sys_nice,cap_ipc_lock+ep /usr/local/bin/ocucp && getcap /usr/local/bin/ocucp ;; \
+      cu-up) setcap cap_sys_nice,cap_ipc_lock+ep /usr/local/bin/ocuup && getcap /usr/local/bin/ocuup ;; \
       *) \
         for bin in gnb odu; do \
             test -f /usr/local/bin/${bin} && setcap cap_sys_nice,cap_ipc_lock,cap_perfmon+ep /usr/local/bin/${bin} || true; \

@@ -117,13 +117,17 @@ RUN if [ -z "$NUM_JOBS" ]; then NUM_JOBS=$(nproc); fi \
     && ARCH_FLAG=$([ "${TARGETARCH}" = "arm64" ] && echo "-DMCPU=${MARCH}" || echo "-DMARCH=${MARCH}") \
     && mkdir -p /opt/ocudu/bin \
     && case "${COMPONENT}" in \
-         gnb)         TARGETS="gnb";         SRC="apps/gnb/gnb";                  BIN="gnb" ;; \
-         du)          TARGETS="odu";         SRC="apps/du/odu";                   BIN="odu" ;; \
-         cu)          TARGETS="ocu";         SRC="apps/cu/ocu";                   BIN="ocu" ;; \
-         cu-cp)       TARGETS="ocucp";       SRC="apps/cu_cp/ocucp";              BIN="ocucp" ;; \
-         cu-up)       TARGETS="ocuup";       SRC="apps/cu_up/ocuup";              BIN="ocuup" ;; \
-         ru-emulator) TARGETS="ru_emulator"; SRC="apps/examples/ofh/ru_emulator"; BIN="ru_emulator" ;; \
-         *)           TARGETS="${COMPONENT}" ;; \
+         gnb)           TARGETS="gnb";           SRC="apps/gnb/gnb";                  BIN="gnb" ;; \
+         du)            TARGETS="odu";           SRC="apps/du/odu";                   BIN="odu" ;; \
+         cu)            TARGETS="ocu";           SRC="apps/cu/ocu";                   BIN="ocu" ;; \
+         cu-cp)         TARGETS="ocucp";         SRC="apps/cu_cp/ocucp";              BIN="ocucp" ;; \
+         cu-up)         TARGETS="ocuup";         SRC="apps/cu_up/ocuup";              BIN="ocuup" ;; \
+         ru-emulator)   TARGETS="ru_emulator";   SRC="apps/examples/ofh/ru_emulator"; BIN="ru_emulator" ;; \
+         gnb_split_8)   TARGETS="gnb_split_8";   SRC="apps/gnb_split_8/gnb";          BIN="gnb_split_8" ;; \
+         gnb_split_7_2) TARGETS="gnb_split_7_2"; SRC="apps/gnb_split_7_2/gnb";        BIN="gnb_split_7_2" ;; \
+         odu_split_8)   TARGETS="odu_split_8";   SRC="apps/du_split_8/odu";            BIN="odu_split_8" ;; \
+         odu_split_7_2) TARGETS="odu_split_7_2"; SRC="apps/du_split_7_2/odu";          BIN="odu_split_7_2" ;; \
+         *)             TARGETS="${COMPONENT}" ;; \
        esac \
     && /src/docker/scripts/builder.sh -c ${COMPILER} -m "-j${NUM_JOBS} ${TARGETS}" \
        -DBUILD_TESTING=False -DENABLE_UHD=${ENABLE_UHD} -DENABLE_DPDK=${ENABLE_DPDK} \
@@ -132,6 +136,11 @@ RUN if [ -z "$NUM_JOBS" ]; then NUM_JOBS=$(nproc); fi \
          cp /src/build/${SRC} /opt/ocudu/bin/${BIN}; \
        else \
          cmake --install /src/build; \
+         # Split targets are EXCLUDE_FROM_ALL in CMake so cmake --install skips them; copy manually. \
+         cp /src/build/apps/gnb_split_8/gnb   /opt/ocudu/bin/gnb_split_8; \
+         cp /src/build/apps/gnb_split_7_2/gnb /opt/ocudu/bin/gnb_split_7_2; \
+         cp /src/build/apps/du_split_8/odu    /opt/ocudu/bin/odu_split_8; \
+         cp /src/build/apps/du_split_7_2/odu  /opt/ocudu/bin/odu_split_7_2; \
        fi \
     && rm -rf /src
 

@@ -359,6 +359,8 @@ build-and-publish:ru-emulator:
     - ocudu-rhel-${TARGETARCH}
   image: ${OCUDU_REGISTRY_URI}/rh-tool-cli:$RH_TOOL_CLI_VERSION
   rules:
+    - if: $SKIP_OCUDU_BUILDING_CONTAINERS_CI
+      when: never
     - if: $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Nightly/
     - if: $ON_WEB
       when: manual
@@ -366,6 +368,16 @@ build-and-publish:ru-emulator:
     - if: $ON_API
       when: manual
       allow_failure: true
+    - if: $ON_MR_FORK
+      when: never
+    - if: $ON_MR
+      when: manual
+      allow_failure: true
+      changes:
+        paths:
+          - docker/scripts/**/*
+          - docker/Dockerfile
+          - .gitlab/ci/deploy.yml
   variables:
     OCUDU_SOURCE_PROJECT: ocudu/ocudu
     OCUDU_SOURCE_REF: update_docker_rh
@@ -550,86 +562,3 @@ build-rh:ru-emulator:
         DRIVER: dpdk
         TARGETARCH: arm64
         MARCH: neoverse-n1+crc+crypto+ssbs
-
-################################################################################
-# Red Hat preflight certification
-################################################################################
-
-.preflight-gate:
-  stage: deploy
-  tags:
-    - ocudu-rhel-amd64
-  image: ${OCUDU_REGISTRY_URI}/rh-tool-cli:$RH_TOOL_CLI_VERSION
-  rules:
-    - if: $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Nightly/
-    - if: $ON_WEB
-      when: manual
-      allow_failure: true
-  variables:
-    PFLT_PYXIS_API_TOKEN: ""
-    PFLT_CERTIFICATION_COMPONENT_ID: ""
-  before_script:
-    - |
-      echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY \
-        -u $CI_REGISTRY_USER --password-stdin
-    - export PFLT_DOCKERCONFIG=/root/.docker/config.json
-  script:
-    - |
-      [ -z "$IMAGE_REF" ] && echo "IMAGE_REF not set" && exit 1
-    - |
-      SUBMIT_FLAG=""
-      [ -n "${PFLT_PYXIS_API_TOKEN}" ] && [ -n "${PFLT_CERTIFICATION_COMPONENT_ID}" ] && SUBMIT_FLAG="--submit"
-      preflight check container ${IMAGE_REF} ${SUBMIT_FLAG}
-  artifacts:
-    paths:
-      - preflight-results/
-    expire_in: 7 days
-    when: always
-
-certify:gnb:
-  extends: .preflight-gate
-  variables:
-    PFLT_CERTIFICATION_COMPONENT_ID: ${PFLT_CERTIFICATION_COMPONENT_ID_GNB}
-  needs:
-    - job: build-rh:gnb
-      artifacts: true
-
-certify:du:
-  extends: .preflight-gate
-  variables:
-    PFLT_CERTIFICATION_COMPONENT_ID: ${PFLT_CERTIFICATION_COMPONENT_ID_DU}
-  needs:
-    - job: build-rh:du
-      artifacts: true
-
-certify:cu:
-  extends: .preflight-gate
-  variables:
-    PFLT_CERTIFICATION_COMPONENT_ID: ${PFLT_CERTIFICATION_COMPONENT_ID_CU}
-  needs:
-    - job: build-rh:cu
-      artifacts: true
-
-certify:cu-cp:
-  extends: .preflight-gate
-  variables:
-    PFLT_CERTIFICATION_COMPONENT_ID: ${PFLT_CERTIFICATION_COMPONENT_ID_CU_CP}
-  needs:
-    - job: build-rh:cu-cp
-      artifacts: true
-
-certify:cu-up:
-  extends: .preflight-gate
-  variables:
-    PFLT_CERTIFICATION_COMPONENT_ID: ${PFLT_CERTIFICATION_COMPONENT_ID_CU_UP}
-  needs:
-    - job: build-rh:cu-up
-      artifacts: true
-
-certify:ru-emulator:
-  extends: .preflight-gate
-  variables:
-    PFLT_CERTIFICATION_COMPONENT_ID: ${PFLT_CERTIFICATION_COMPONENT_ID_RU_EMULATOR}
-  needs:
-    - job: build-rh:ru-emulator
-      artifacts: true

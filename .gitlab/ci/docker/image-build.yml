@@ -519,4 +519,3 @@ build-rh:ru-emulator:
   rules:
     - if: $CI_PIPELINE_SOURCE == "parent_pipeline"
     - if: $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Nightly/
-

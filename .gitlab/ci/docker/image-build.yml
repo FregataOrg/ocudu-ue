@@ -68,13 +68,7 @@ stages:
     - export NAME="${IMAGE_COMPONENT}"
     - export VERSION="${OS}-${OS_VERSION}-${SIMD}-${DATE}"
     - export PLATFORM="${TARGETARCH}"
-    # Select Dockerfile target stage: lean path skips UHD/DPDK build stages
-    - |
-      case "${COMPONENT}" in
-        cu|cu-cp|cu-up) DOCKER_TARGET=runtime-lean ;;
-        *)              DOCKER_TARGET=runtime ;;
-      esac
-    - export DOCKER_TARGET
+    - export DOCKER_TARGET=runtime
     # Build args forwarded into the Dockerfile
     - |
       ENABLE_UHD=Off
@@ -309,6 +303,219 @@ build-and-publish:ru-emulator:
         OS_VERSION: "24.04"
         TARGETARCH: arm64
         PLATFORM: arm64
+        MARCH: neoverse-n1+crc+crypto+ssbs
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "parent_pipeline"
+    - if: $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Nightly/
+
+################################################################################
+# Per-component images — Red Hat UBI9
+################################################################################
+
+.image-build-rh:
+  extends: .docker-builder
+  stage: build
+  tags:
+    - ocudu-rhel-${TARGETARCH}
+  image: ${OCUDU_REGISTRY_URI}/rh-tool-cli:$RH_TOOL_CLI_VERSION
+  variables:
+    OCUDU_SOURCE_PROJECT: ocudu/ocudu
+    OCUDU_SOURCE_REF: main
+    REGISTRY_URI: ${CI_REGISTRY}/${CI_PROJECT_PATH}/images
+    MODE: publish
+    MULTI_ARCH_BUILD: "false"
+    CACHE: "true"
+    CACHE_MODE: "max"
+    OS: registry.access.redhat.com/ubi9/ubi
+    OS_VERSION: "9.6"
+    COMPONENT: ""
+    DRIVER: ""
+    TARGETARCH: amd64
+    MARCH: x86-64-v4
+  before_script:
+    - *simd-label
+    - |
+      git clone --depth 1 --branch "${OCUDU_SOURCE_REF}" \
+        "https://gitlab-ci-token:${CI_JOB_TOKEN}@gitlab.com/${OCUDU_SOURCE_PROJECT}.git" \
+        /tmp/ocudu-src
+    - export CONTEXT=/tmp/ocudu-src
+    - export DOCKERFILE=/tmp/ocudu-src/docker
+    - |
+      if [ -n "${DRIVER}" ]; then
+        IMAGE_COMPONENT="${COMPONENT}-${DRIVER}"
+      else
+        IMAGE_COMPONENT="${COMPONENT}"
+      fi
+    - DATE=$(date +%Y%m%d)
+    - export NAME="${IMAGE_COMPONENT}"
+    - export VERSION="ubi9-${OS_VERSION}-${SIMD}-${DATE}"
+    - export PLATFORM="${TARGETARCH}"
+    - export DOCKER_TARGET=runtime
+    - |
+      ENABLE_UHD=Off
+      ENABLE_DPDK=Off
+      case "${DRIVER}" in
+        uhd)  ENABLE_UHD=On ;;
+        dpdk) ENABLE_DPDK=On ;;
+      esac
+    - |
+      export BUILD_ARGS="\
+      OS=${OS};\
+      OS_VERSION=${OS_VERSION};\
+      UHD_VERSION=${UHD_VERSION};\
+      DPDK_VERSION=${DPDK_VERSION};\
+      ROHC_VERSION=${ROHC_VERSION};\
+      MARCH=${MARCH};\
+      TARGETARCH=${TARGETARCH};\
+      COMPONENT=${COMPONENT};\
+      ENABLE_UHD=${ENABLE_UHD};\
+      ENABLE_DPDK=${ENABLE_DPDK};\
+      EXTRA_CMAKE_ARGS=${EXTRA_CMAKE_ARGS}"
+    - |
+      if [ -n "${PKG_VERSIONS}" ]; then
+        BUILD_ARGS="${BUILD_ARGS};PKG_VERSIONS=${PKG_VERSIONS}"
+      fi
+  needs: []
+
+build-rh:gnb:
+  extends: .image-build-rh
+  parallel:
+    matrix:
+      - COMPONENT: gnb
+        DRIVER: uhd
+        TARGETARCH: amd64
+        MARCH: x86-64-v4
+      - COMPONENT: gnb
+        DRIVER: uhd
+        TARGETARCH: amd64
+        MARCH: x86-64-v3
+      - COMPONENT: gnb
+        DRIVER: dpdk
+        TARGETARCH: amd64
+        MARCH: x86-64-v4
+      - COMPONENT: gnb
+        DRIVER: dpdk
+        TARGETARCH: amd64
+        MARCH: x86-64-v3
+      - COMPONENT: gnb
+        DRIVER: uhd
+        TARGETARCH: arm64
+        MARCH: neoverse-n1+crc+crypto+ssbs
+      - COMPONENT: gnb
+        DRIVER: dpdk
+        TARGETARCH: arm64
+        MARCH: neoverse-n1+crc+crypto+ssbs
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "parent_pipeline"
+    - if: $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Nightly/
+
+build-rh:du:
+  extends: .image-build-rh
+  parallel:
+    matrix:
+      - COMPONENT: du
+        DRIVER: uhd
+        TARGETARCH: amd64
+        MARCH: x86-64-v4
+      - COMPONENT: du
+        DRIVER: uhd
+        TARGETARCH: amd64
+        MARCH: x86-64-v3
+      - COMPONENT: du
+        DRIVER: dpdk
+        TARGETARCH: amd64
+        MARCH: x86-64-v4
+      - COMPONENT: du
+        DRIVER: dpdk
+        TARGETARCH: amd64
+        MARCH: x86-64-v3
+      - COMPONENT: du
+        DRIVER: uhd
+        TARGETARCH: arm64
+        MARCH: neoverse-n1+crc+crypto+ssbs
+      - COMPONENT: du
+        DRIVER: dpdk
+        TARGETARCH: arm64
+        MARCH: neoverse-n1+crc+crypto+ssbs
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "parent_pipeline"
+    - if: $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Nightly/
+
+build-rh:cu:
+  extends: .image-build-rh
+  parallel:
+    matrix:
+      - COMPONENT: cu
+        DRIVER: ""
+        TARGETARCH: amd64
+        MARCH: x86-64-v4
+      - COMPONENT: cu
+        DRIVER: ""
+        TARGETARCH: amd64
+        MARCH: x86-64-v3
+      - COMPONENT: cu
+        DRIVER: ""
+        TARGETARCH: arm64
+        MARCH: neoverse-n1+crc+crypto+ssbs
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "parent_pipeline"
+    - if: $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Nightly/
+
+build-rh:cu-cp:
+  extends: .image-build-rh
+  parallel:
+    matrix:
+      - COMPONENT: cu-cp
+        DRIVER: ""
+        TARGETARCH: amd64
+        MARCH: x86-64-v4
+      - COMPONENT: cu-cp
+        DRIVER: ""
+        TARGETARCH: amd64
+        MARCH: x86-64-v3
+      - COMPONENT: cu-cp
+        DRIVER: ""
+        TARGETARCH: arm64
+        MARCH: neoverse-n1+crc+crypto+ssbs
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "parent_pipeline"
+    - if: $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Nightly/
+
+build-rh:cu-up:
+  extends: .image-build-rh
+  parallel:
+    matrix:
+      - COMPONENT: cu-up
+        DRIVER: ""
+        TARGETARCH: amd64
+        MARCH: x86-64-v4
+      - COMPONENT: cu-up
+        DRIVER: ""
+        TARGETARCH: amd64
+        MARCH: x86-64-v3
+      - COMPONENT: cu-up
+        DRIVER: ""
+        TARGETARCH: arm64
+        MARCH: neoverse-n1+crc+crypto+ssbs
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "parent_pipeline"
+    - if: $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Nightly/
+
+build-rh:ru-emulator:
+  extends: .image-build-rh
+  parallel:
+    matrix:
+      - COMPONENT: ru-emulator
+        DRIVER: dpdk
+        TARGETARCH: amd64
+        MARCH: x86-64-v4
+      - COMPONENT: ru-emulator
+        DRIVER: dpdk
+        TARGETARCH: amd64
+        MARCH: x86-64-v3
+      - COMPONENT: ru-emulator
+        DRIVER: dpdk
+        TARGETARCH: arm64
         MARCH: neoverse-n1+crc+crypto+ssbs
   rules:
     - if: $CI_PIPELINE_SOURCE == "parent_pipeline"

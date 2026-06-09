@@ -320,7 +320,7 @@ build-and-publish:ru-emulator:
   image: ${OCUDU_REGISTRY_URI}/rh-tool-cli:$RH_TOOL_CLI_VERSION
   variables:
     OCUDU_SOURCE_PROJECT: ocudu/ocudu
-    OCUDU_SOURCE_REF: main
+    OCUDU_SOURCE_REF: update_docker_rh
     REGISTRY_URI: ${CI_REGISTRY}/${CI_PROJECT_PATH}/images
     MODE: publish
     MULTI_ARCH_BUILD: "false"

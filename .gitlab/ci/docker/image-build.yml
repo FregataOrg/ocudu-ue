@@ -314,6 +314,7 @@ build-and-publish:ru-emulator:
 .image-build-rh:
   extends: .docker-builder
   stage: build
+  timeout: 3 hours
   tags:
     - ocudu-rhel-${TARGETARCH}
   image: ${OCUDU_REGISTRY_URI}/rh-tool-cli:$RH_TOOL_CLI_VERSION
@@ -445,15 +446,12 @@ build-rh:cu:
   parallel:
     matrix:
       - COMPONENT: cu
-        DRIVER: ""
         TARGETARCH: amd64
         MARCH: x86-64-v4
       - COMPONENT: cu
-        DRIVER: ""
         TARGETARCH: amd64
         MARCH: x86-64-v3
       - COMPONENT: cu
-        DRIVER: ""
         TARGETARCH: arm64
         MARCH: neoverse-n1+crc+crypto+ssbs
   rules:
@@ -465,15 +463,12 @@ build-rh:cu-cp:
   parallel:
     matrix:
       - COMPONENT: cu-cp
-        DRIVER: ""
         TARGETARCH: amd64
         MARCH: x86-64-v4
       - COMPONENT: cu-cp
-        DRIVER: ""
         TARGETARCH: amd64
         MARCH: x86-64-v3
       - COMPONENT: cu-cp
-        DRIVER: ""
         TARGETARCH: arm64
         MARCH: neoverse-n1+crc+crypto+ssbs
   rules:
@@ -485,15 +480,12 @@ build-rh:cu-up:
   parallel:
     matrix:
       - COMPONENT: cu-up
-        DRIVER: ""
         TARGETARCH: amd64
         MARCH: x86-64-v4
       - COMPONENT: cu-up
-        DRIVER: ""
         TARGETARCH: amd64
         MARCH: x86-64-v3
       - COMPONENT: cu-up
-        DRIVER: ""
         TARGETARCH: arm64
         MARCH: neoverse-n1+crc+crypto+ssbs
   rules:

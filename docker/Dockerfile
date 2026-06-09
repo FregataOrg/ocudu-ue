@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1.7
 # SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
 # SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
@@ -34,7 +35,12 @@ FROM ${OS}:${OS_VERSION} AS builder-base
 
 COPY docker/scripts/ /src/docker/scripts/
 
-RUN /src/docker/scripts/install_dependencies.sh build && \
+RUN --mount=type=secret,id=rh_entitlement_cert,target=/etc/pki/entitlement/entitlement.pem \
+    --mount=type=secret,id=rh_entitlement_key,target=/etc/pki/entitlement/entitlement-key.pem \
+    --mount=type=secret,id=rh_rhsm_conf,target=/etc/rhsm/rhsm.conf \
+    --mount=type=secret,id=rh_rhsm_ca,target=/etc/rhsm/ca/redhat-uep.pem \
+    --mount=type=secret,id=rh_redhat_repo,target=/etc/yum.repos.d/redhat.repo \
+    /src/docker/scripts/install_dependencies.sh build && \
     /src/docker/scripts/install_uhd_dependencies.sh build && \
     /src/docker/scripts/install_dpdk_dependencies.sh build && \
     /src/docker/scripts/install_docker_dependencies.sh build
@@ -46,7 +52,12 @@ FROM ${OS}:${OS_VERSION} AS builder-rohc
 
 COPY docker/scripts/ /src/docker/scripts/
 
-RUN /src/docker/scripts/install_rohc_dependencies.sh build
+RUN --mount=type=secret,id=rh_entitlement_cert,target=/etc/pki/entitlement/entitlement.pem \
+    --mount=type=secret,id=rh_entitlement_key,target=/etc/pki/entitlement/entitlement-key.pem \
+    --mount=type=secret,id=rh_rhsm_conf,target=/etc/rhsm/rhsm.conf \
+    --mount=type=secret,id=rh_rhsm_ca,target=/etc/rhsm/ca/redhat-uep.pem \
+    --mount=type=secret,id=rh_redhat_repo,target=/etc/yum.repos.d/redhat.repo \
+    /src/docker/scripts/install_rohc_dependencies.sh build
 
 ARG ROHC_VERSION
 ARG MARCH

@@ -6,8 +6,7 @@
 /// \brief ldpc z data packed generic declarations.
 
 #pragma once
-#include "ocudu/adt/lsb_bit_buffer.h"
-#include <cassert>
+#include "ocudu/adt/bit_buffer.h"
 #include <cstdint>
 #include <cstring>
 
@@ -82,46 +81,47 @@ public:
 namespace GenericCircShift {
 // Shift-combine kernel for aligned Z: reads from twin-aligned byte buffer,
 // produces result in uint64_t[6].
-// Step 1: byte offset via pointer arithmetic (coarse shift)
-// Step 2: sub-64-bit shift across 6 uint64_t (fine shift)
+// Step 1: byte offset via pointer arithmetic (coarse shift, 1 byte per 8 bits)
+// Step 2: sub-byte shift across all bytes (MSB-first: left shift + carry from next byte)
+// Matches AVX2 slli_epi16/srli_epi16 + byte-mask behavior (BITWISE_SHIFT_OP_THRESHOLD = 8).
 inline void
 shift_combine_aligned(const uint8_t* data_ptr, uint16_t numBitPositions, uint64_t result[GENERIC_Z_BLOCK_U64])
 {
-  // Coarse shift: advance pointer by whole-32-bit words (matching AVX2 epi32 granularity)
-  uint16_t       shiftAmountBytes = (numBitPositions / 32) * 4;
+  // Coarse shift: advance pointer by whole bytes (matching AVX2 byte-granule coarse shift)
+  const uint16_t shiftAmountBytes = numBitPositions / 8;
   const uint8_t* base             = data_ptr + shiftAmountBytes;
 
   // Load 6 uint64_t from the twin buffer at the coarse offset
   uint64_t lo[GENERIC_Z_BLOCK_U64];
   std::memcpy(lo, base, GENERIC_Z_BLOCK_U64 * sizeof(uint64_t));
 
-  uint16_t shiftBitsRem = numBitPositions % 32;
+  const uint16_t shiftBitsRem = numBitPositions % 8;
   if (shiftBitsRem == 0) {
     std::memcpy(result, lo, sizeof(lo));
     return;
   }
 
-  // Load the next 32-bit-shifted block for fine bit-shift combining
+  // Load the next-byte-shifted block for fine bit-shift combining
   uint64_t hi[GENERIC_Z_BLOCK_U64];
-  std::memcpy(hi, base + 4, GENERIC_Z_BLOCK_U64 * sizeof(uint64_t));
+  std::memcpy(hi, base + 1, GENERIC_Z_BLOCK_U64 * sizeof(uint64_t));
 
-  // Perform epi32-style shift: operate on 32-bit halves independently
-  // (matches the AVX2 _mm256_srli_epi32 / _mm256_slli_epi32 behavior)
-  uint32_t compShift = 32 - shiftBitsRem;
-  auto*    lo32      = reinterpret_cast<uint32_t*>(lo);
-  auto*    hi32      = reinterpret_cast<uint32_t*>(hi);
-  auto*    res32     = reinterpret_cast<uint32_t*>(result);
-  for (uint32_t i = 0; i != GENERIC_Z_BLOCK_U64 * 2; ++i) {
-    res32[i] = (lo32[i] >> shiftBitsRem) | (hi32[i] << compShift);
+  // Perform byte-level shift: each result byte = (lo_byte << shiftBitsRem) | (hi_byte >> rshift)
+  // Matches AVX2 slli_epi16(lo, shiftBitsRem) | srli_epi16(hi, rshift) with byte masking.
+  const uint16_t rshift = 8u - shiftBitsRem;
+  auto*          lo8    = reinterpret_cast<uint8_t*>(lo);
+  auto*          hi8    = reinterpret_cast<uint8_t*>(hi);
+  auto*          res8   = reinterpret_cast<uint8_t*>(result);
+  for (uint32_t i = 0; i != GENERIC_Z_BLOCK_U64 * sizeof(uint64_t); ++i) {
+    res8[i] = static_cast<uint8_t>((lo8[i] << shiftBitsRem) | (hi8[i] >> rshift));
   }
 }
 
-// Circular shift + accumulate for aligned Z, reading from twin-aligned ocudu::lsb_bit_buffer_view
-inline void circshift_accu_aligned_twin(uint16_t                          numBitPositions,
-                                        const ocudu::lsb_bit_buffer_view& b,
-                                        uint32_t                          byteOffset,
-                                        uint64_t                          x[GENERIC_Z_BLOCK_U64],
-                                        const GenericZMask&               mask)
+// Circular shift + accumulate for aligned Z, reading from twin-aligned ocudu::bit_buffer
+inline void circshift_accu_aligned_twin(uint16_t                 numBitPositions,
+                                        const ocudu::bit_buffer& b,
+                                        uint32_t                 byteOffset,
+                                        uint64_t                 x[GENERIC_Z_BLOCK_U64],
+                                        const GenericZMask&      mask)
 {
   uint64_t shifted[GENERIC_Z_BLOCK_U64];
   shift_combine_aligned(b.data() + byteOffset * 2, numBitPositions, shifted);

@@ -8,7 +8,7 @@
 
 #include "../ldpc_graph_impl.h"
 #include "../ldpc_luts_impl.h"
-#include "ocudu/adt/lsb_bit_buffer.h"
+#include "ocudu/adt/bit_buffer.h"
 #include "ocudu/ocuduvec/bit.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/ldpc_encoder_buffer.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/ldpc_rate_matcher.h"
@@ -17,7 +17,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
 #include <cstring>
 
@@ -26,7 +25,7 @@ namespace ocudu::ldpc::packed {
 // Shared logic for bit selection, offset calculation, and interleaving dispatch.
 // Derived must provide:
 //   template <unsigned Qm>
-//   static inline void interleave_batch_qm(const ocudu::lsb_bit_buffer_view&, uint32_t, ocudu::span<const uint8_t>,
+//   static inline void interleave_batch_qm(const ocudu::bit_buffer&, uint32_t, ocudu::span<const uint8_t>,
 //                                          ocudu::span<const uint32_t>, uint8_t*)
 template <typename Derived>
 class ldpc_rate_matcher_packed_base : public ocudu::ldpc_rate_matcher
@@ -52,15 +51,14 @@ protected:
 
   static constexpr uint32_t BATCH_SIZE = 32;
 
-  static inline uint32_t extract_batch_size_bits_aligned(const ocudu::lsb_bit_buffer_view& input, uint32_t byte_idx)
+  static inline uint32_t extract_batch_size_bits_aligned(const ocudu::bit_buffer& input, uint32_t byte_idx)
   {
     uint32_t result = 0;
     std::memcpy(&result, input.data() + byte_idx, sizeof(result));
     return result;
   }
 
-  static inline uint32_t
-  extract_batch_size_bits(const ocudu::lsb_bit_buffer_view& input, uint32_t byte_idx, uint8_t bit_offset)
+  static inline uint32_t extract_batch_size_bits(const ocudu::bit_buffer& input, uint32_t byte_idx, uint8_t bit_offset)
   {
     uint64_t value = 0;
     std::memcpy(&value, input.data() + byte_idx, sizeof(value));
@@ -77,7 +75,7 @@ protected:
   unsigned             buffer_length       = 0; ///< Circular buffer length
   unsigned             shift_k0            = 0; ///< Shift k0 as defined in TS38.212 Table 5.4.2.1-2
 
-  ocudu::lsb_static_bit_buffer<ldpc::MAX_CODEBLOCK_RM_SIZE> auxiliary;
+  ocudu::static_bit_buffer<ldpc::MAX_CODEBLOCK_RM_SIZE> auxiliary;
 
 public:
   void rate_match(bit_buffer& output, const ldpc_encoder_buffer& input, const codeblock_metadata& cfg) override
@@ -92,6 +90,7 @@ public:
   {
     init(cfg, output_bits);
     select_bits(enc, auxiliary);
+    ocuduvec::reverse_bits_per_byte({auxiliary.data(), (auxiliary.size() + 7U) / 8U});
     interleave_bits(auxiliary, output.data(), modulation_order);
     ocuduvec::reverse_bits_per_byte(output);
   }
@@ -137,7 +136,7 @@ public:
         static_cast<unsigned>(Zc * std::floor(static_cast<double>(k0_num * buffer_length) / static_cast<double>(N)));
   }
 
-  void select_bits(const ldpc_encoder_buffer& enc, ocudu::lsb_bit_buffer_view& temp)
+  void select_bits(const ldpc_encoder_buffer& enc, ocudu::bit_buffer& temp)
   {
     const uint32_t first_filler_bit = nof_systematic_bits - nof_filler_bits;
     const bool     has_filler_bits  = (nof_filler_bits != 0);
@@ -167,7 +166,7 @@ public:
   }
 
   template <unsigned Qm>
-  static void interleave_bits_qm_impl(const ocudu::lsb_bit_buffer_view& input, uint8_t* output)
+  static void interleave_bits_qm_impl(const ocudu::bit_buffer& input, uint8_t* output)
   {
     if constexpr (Qm == 1) {
       std::copy(input.get_buffer().begin(), input.get_buffer().end(), output);
@@ -199,7 +198,7 @@ public:
     }
   }
 
-  static void interleave_bits(const ocudu::lsb_bit_buffer_view& input, uint8_t* output, uint8_t q_m)
+  static void interleave_bits(const ocudu::bit_buffer& input, uint8_t* output, uint8_t q_m)
   {
     switch (q_m) {
       case 1:

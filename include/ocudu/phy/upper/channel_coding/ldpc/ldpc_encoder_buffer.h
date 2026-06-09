@@ -8,7 +8,7 @@
 #include <cstdint>
 
 namespace ocudu {
-class lsb_bit_buffer_view;
+class bit_buffer;
 
 /// \brief LDPC encoder output buffer interface.
 ///
@@ -36,7 +36,7 @@ public:
   /// Implementations that expose packed storage should append \c num_bits bits
   /// starting at bit \c offset into \c dest and return true.
   /// Implementations without packed access return false.
-  virtual bool write_codeblock(lsb_bit_buffer_view& dest, uint32_t offset, uint32_t num_bits) const { return false; }
+  virtual bool write_codeblock(bit_buffer& dest, uint32_t offset, uint32_t num_bits) const { return false; }
 };
 
 } // namespace ocudu

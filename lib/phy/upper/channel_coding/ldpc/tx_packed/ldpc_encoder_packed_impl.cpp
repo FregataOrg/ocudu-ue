@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
-
 #include "ldpc_encoder_packed_impl.h"
 #include "../ldpc_graph_impl.h"
 #include "../ldpc_luts_impl.h"
@@ -12,26 +11,56 @@ namespace ocudu::ldpc::packed {
 
 inline uint64_t mask_for_z(uint16_t zc)
 {
-  return (zc == 64) ? ~uint64_t(0) : ((uint64_t(1) << zc) - 1);
+  uint8_t        bytes[sizeof(uint64_t)] = {0};
+  const uint16_t full_bytes              = static_cast<uint16_t>(zc / 8U);
+  const uint16_t rem_bits                = static_cast<uint16_t>(zc % 8U);
+
+  for (uint16_t i = 0; i != full_bytes; ++i) {
+    bytes[i] = 0xFFU;
+  }
+  if (rem_bits != 0U) {
+    bytes[full_bytes] = static_cast<uint8_t>(0xFFU << (8U - rem_bits));
+  }
+
+  uint64_t mask = 0;
+  std::memcpy(&mask, bytes, sizeof(mask));
+  return mask;
 }
- 
+
+inline void append_bits_msb(ocudu::bit_buffer& dest, const uint8_t* src, uint32_t src_bit_off, uint32_t nof_bits)
+{
+  dest.append_bits(src, nof_bits, src_bit_off);
+}
+
 inline uint64_t circshift_leq64(uint64_t data, uint16_t num_bit_positions, uint16_t zc, uint64_t mask)
 {
   const uint16_t shift = (zc == 0) ? 0 : static_cast<uint16_t>(num_bit_positions % zc);
   if (shift == 0) {
     return data & mask;
   }
-  return ((data << (zc - shift)) | (data >> shift)) & mask;
+
+  union {
+    uint64_t u64;
+    uint8_t  bytes[sizeof(uint64_t)];
+  } src = {.u64 = data}, out = {.u64 = 0};
+
+  bit_buffer src_bits = bit_buffer::from_bytes(span<uint8_t>(src.bytes, sizeof(src.bytes))).first(zc);
+  bit_buffer out_bits = bit_buffer::from_bytes(span<uint8_t>(out.bytes, sizeof(out.bytes))).first(zc);
+  out_bits.resize(0);
+  out_bits.append_bits(src_bits, zc - shift, shift);
+  out_bits.append_bits(src_bits, shift, 0);
+
+  return out.u64;
 }
 
 void compute_high_rate_unaligned(high_rate_option mode,
-                                        uint16_t         zc,
-                                        uint64_t         z_mask,
-                                        uint64_t         d0,
-                                        uint64_t         d1,
-                                        uint64_t         d2,
-                                        uint64_t         d3,
-                                        uint64_t         parity[ocudu::ldpc::bg_hr_parity_nodes])
+                                 uint16_t         zc,
+                                 uint64_t         z_mask,
+                                 uint64_t         d0,
+                                 uint64_t         d1,
+                                 uint64_t         d2,
+                                 uint64_t         d3,
+                                 uint64_t         parity[ocudu::ldpc::bg_hr_parity_nodes])
 {
   if (mode == BG1_I6) {
     uint64_t out0     = d0 ^ d1 ^ d2 ^ d3;
@@ -89,15 +118,12 @@ void compute_high_rate_unaligned(high_rate_option mode,
   parity[3]     = out3;
 }
 
- // --- ldpc_encoder interface ---
+// --- ldpc_encoder interface ---
 const ldpc_encoder_buffer& ldpc_encoder_packed_impl::encode(const bit_buffer&                  input,
                                                             const ldpc_encoder::configuration& cfg)
 {
-  const auto     num_bits  = static_cast<unsigned>(input.size());
-  const unsigned num_bytes = (num_bits + 7U) / 8U;
-  ocuduvec::reverse_bits_per_byte(m_input_dv.data(), input.get_buffer().data(), num_bytes);
-  m_input_dv.resize(num_bits);
-
+  m_input_dv.resize(0);
+  m_input_dv.append_bits(input);
   encode_core_region(cfg, m_input_dv);
   return *this;
 }
@@ -114,26 +140,25 @@ void ldpc_encoder_packed_impl::write_codeblock(span<uint8_t> data, unsigned offs
   aux.zero(data.size());
   bool ok = write_codeblock(aux, offset, data.size());
   ocudu_assert(ok, "Packed LDPC write_codeblock path is unavailable.");
-  unsigned num_bytes = (data.size() + 7U) / 8U;
-  ocuduvec::reverse_bits_per_byte({aux.data(), num_bytes});
-  bit_buffer packed = bit_buffer::from_bytes({aux.data(), num_bytes}).first(data.size());
+  unsigned   num_bytes = (data.size() + 7U) / 8U;
+  bit_buffer packed    = bit_buffer::from_bytes({aux.data(), num_bytes}).first(data.size());
   ocuduvec::bit_unpack(data, packed);
 }
 
-
-void ldpc_encoder_packed_impl::convert_input_into_unaligned_blocks(const ocudu::lsb_bit_buffer_view& input,
-                                                                   std::vector<uint64_t>& output_blocks) const
+void ldpc_encoder_packed_impl::convert_input_into_unaligned_blocks(const ocudu::bit_buffer& input,
+                                                                   std::vector<uint64_t>&   output_blocks) const
 {
   output_blocks.resize(K_base());
   const uint64_t z_mask       = mask_for_z(lifting_size);
   const uint32_t bytes_per_zc = (lifting_size + 7U) / 8U;
 
-  ocudu::lsb_static_bit_buffer<ocudu::ldpc::MAX_LIFTING_SIZE> z_block_bits;
+  ocudu::static_bit_buffer<ocudu::ldpc::MAX_LIFTING_SIZE> z_block_bits;
   for (uint32_t k = 0; k != K_base(); ++k) {
     z_block_bits.resize(0);
     input.extract_bits_to(z_block_bits, lifting_size * k, lifting_size);
     uint64_t data = 0;
-    std::memcpy(&data, z_block_bits.data(), bytes_per_zc);
+    ocuduvec::copy(span<uint8_t>(reinterpret_cast<uint8_t*>(&data), bytes_per_zc),
+                   span<const uint8_t>(z_block_bits.data(), bytes_per_zc));
     output_blocks[k] = data & z_mask;
   }
 }
@@ -181,9 +206,9 @@ void ldpc_encoder_packed_impl::compute_core_parity_unaligned(const std::vector<u
   }
 }
 
-void ldpc_encoder_packed_impl::encode_core_unaligned(ocudu::lsb_bit_buffer_view& input,
-                                                     ocudu::lsb_bit_buffer_view& output,
-                                                     high_rate_option            high_rate_mode)
+void ldpc_encoder_packed_impl::encode_core_unaligned(ocudu::bit_buffer& input,
+                                                     ocudu::bit_buffer& output,
+                                                     high_rate_option   high_rate_mode)
 {
   std::vector<uint64_t> input_blocks;
   convert_input_into_unaligned_blocks(input, input_blocks);
@@ -191,10 +216,10 @@ void ldpc_encoder_packed_impl::encode_core_unaligned(ocudu::lsb_bit_buffer_view&
 
   output.zero(input.size() + (ocudu::ldpc::bg_hr_parity_nodes - ocudu::ldpc::bg_punctured_nodes) * lifting_size);
   const uint32_t nof_punctured_bits = ocudu::ldpc::bg_punctured_nodes * lifting_size;
-  output.append_bits(input.data(), input.size() - nof_punctured_bits, nof_punctured_bits);
+  append_bits_msb(output, input.data(), nof_punctured_bits, input.size() - nof_punctured_bits);
 
   for (uint64_t parity_word : unaligned_core_parity_blocks) {
-    output.append_bits(reinterpret_cast<const uint8_t*>(&parity_word), lifting_size);
+    append_bits_msb(output, reinterpret_cast<const uint8_t*>(&parity_word), 0, lifting_size);
   }
 
   unaligned_core_region_blocks = std::move(input_blocks);
@@ -202,7 +227,7 @@ void ldpc_encoder_packed_impl::encode_core_unaligned(ocudu::lsb_bit_buffer_view&
       unaligned_core_region_blocks.end(), unaligned_core_parity_blocks.begin(), unaligned_core_parity_blocks.end());
 }
 
-void ldpc_encoder_packed_impl::compute_extension_nodes_unaligned(ocudu::lsb_bit_buffer_view&  dest,
+void ldpc_encoder_packed_impl::compute_extension_nodes_unaligned(ocudu::bit_buffer&           dest,
                                                                  uint32_t                     start_node_idx,
                                                                  uint32_t                     bit_in_first,
                                                                  uint32_t                     total_bits,
@@ -245,20 +270,20 @@ void ldpc_encoder_packed_impl::compute_extension_nodes_unaligned(ocudu::lsb_bit_
 
     const uint64_t node_word = data & z_mask;
     uint32_t       count     = std::min(remaining, zc - bit_off);
-    dest.append_bits(reinterpret_cast<const uint8_t*>(&node_word), count, bit_off);
+    append_bits_msb(dest, reinterpret_cast<const uint8_t*>(&node_word), bit_off, count);
     remaining -= count;
   }
 }
 
-void ldpc_encoder_packed_impl::write_codeblock_unaligned(ocudu::lsb_bit_buffer_view& dest,
-                                                         uint32_t                    offset,
-                                                         uint32_t                    nof_bits) const
+void ldpc_encoder_packed_impl::write_codeblock_unaligned(ocudu::bit_buffer& dest,
+                                                         uint32_t           offset,
+                                                         uint32_t           nof_bits) const
 {
   const uint32_t core_end = get_nof_bits_core_region();
 
   if (offset < core_end) {
     uint32_t core_bits = std::min(nof_bits, core_end - offset);
-    dest.append_bits(m_coreOutput, core_bits, offset);
+    append_bits_msb(dest, m_coreOutput.data(), offset, core_bits);
     if (core_bits == nof_bits) {
       return;
     }

@@ -16,21 +16,17 @@
 #include "../ldpc_graph_impl.h"
 #include "../ldpc_luts_impl.h"
 #include "ocudu/adt/bit_buffer.h"
-#include "ocudu/adt/lsb_bit_buffer.h"
 #include "ocudu/ocuduvec/bit.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/ldpc_encoder.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/ldpc_encoder_buffer.h"
 #include <algorithm>
-#include <cassert>
 #include <cstdint>
-#include <cstring>
-#include <iterator>
 #include <utility>
 #include <vector>
 
 namespace ocudu::ldpc::packed {
 
-using lsb_bit_buffer_view = ocudu::lsb_bit_buffer_view;
+using bit_buffer = ocudu::bit_buffer;
 
 /// Inner inverse/high-rate option selected from base graph and lifting index.
 enum high_rate_option { BG1_OTHER = 0, BG1_I6 = 1, BG2_OTHER = 2, BG2_I3_7 = 3 };
@@ -56,7 +52,7 @@ public:
 
   /// Write \p nof_bits of the encoded codeblock starting at bit \p offset into \p dest.
   /// Transparently computes extension parity nodes on demand.
-  virtual bool write_codeblock(lsb_bit_buffer_view& dest, uint32_t offset, uint32_t nof_bits) const override = 0;
+  virtual bool write_codeblock(bit_buffer& dest, uint32_t offset, uint32_t nof_bits) const override = 0;
 
   /// Number of bits in the core region (systematic + 4 core parity, after puncturing).
   uint32_t get_nof_bits_core_region() const
@@ -77,11 +73,11 @@ protected:
        ocudu::ldpc::MAX_LIFTING_SIZE) *
       2;
 
-  ocudu::lsb_static_bit_buffer<NOF_INPUT_BITS>                          m_input_dv;
-  ocudu::lsb_static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE>         m_coreOutput;
-  mutable ocudu::lsb_static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE> aux;
-  mutable ocudu::lsb_static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE> m_extensionBuf;
-  mutable ocudu::lsb_static_bit_buffer<NOF_TWIN_ALIGNED_BITS>           m_twin_aligned_data;
+  ocudu::static_bit_buffer<NOF_INPUT_BITS>                          m_input_dv;
+  ocudu::static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE>         m_coreOutput;
+  mutable ocudu::static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE> aux;
+  mutable ocudu::static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE> m_extensionBuf;
+  mutable ocudu::static_bit_buffer<NOF_TWIN_ALIGNED_BITS>           m_twin_aligned_data;
 
   uint32_t per_col_byte_offset[(ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M) + ocudu::ldpc::bg_hr_parity_nodes] = {0};
 
@@ -138,23 +134,20 @@ protected:
   }
 
   /// Encode the unaligned core-region path (Zc not byte aligned).
-  void encode_core_unaligned(ocudu::lsb_bit_buffer_view& input,
-                             ocudu::lsb_bit_buffer_view& output,
-                             high_rate_option            high_rate_mode);
+  void encode_core_unaligned(ocudu::bit_buffer& input, ocudu::bit_buffer& output, high_rate_option high_rate_mode);
 
   /// Write unaligned extension bits using base-owned unaligned core-region state.
-  void write_codeblock_unaligned(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t nof_bits) const;
+  void write_codeblock_unaligned(ocudu::bit_buffer& dest, uint32_t offset, uint32_t nof_bits) const;
 
   std::vector<uint64_t> unaligned_aux_blocks{ocudu::ldpc::bg_hr_parity_nodes};
   std::vector<uint64_t> unaligned_core_parity_blocks{ocudu::ldpc::bg_hr_parity_nodes};
   std::vector<uint64_t> unaligned_core_region_blocks;
 
-  void convert_input_into_unaligned_blocks(const ocudu::lsb_bit_buffer_view& input,
-                                           std::vector<uint64_t>&            output_blocks) const;
+  void convert_input_into_unaligned_blocks(const ocudu::bit_buffer& input, std::vector<uint64_t>& output_blocks) const;
   void compute_core_parity_unaligned(const std::vector<uint64_t>& input_blocks,
                                      std::vector<uint64_t>&       core_parity_blocks,
                                      high_rate_option             high_rate_mode);
-  void compute_extension_nodes_unaligned(ocudu::lsb_bit_buffer_view&  dest,
+  void compute_extension_nodes_unaligned(ocudu::bit_buffer&           dest,
                                          uint32_t                     start_node_idx,
                                          uint32_t                     bit_in_first,
                                          uint32_t                     total_bits,
@@ -163,7 +156,7 @@ protected:
 private:
   /// Encode the core codeblock (systematic + core parity bits) into \p input.
   /// Called internally by encode(). Concrete classes implement this with their typed logic.
-  virtual void encode_core_region(const ocudu::ldpc_encoder::configuration& cfg, lsb_bit_buffer_view& input) = 0;
+  virtual void encode_core_region(const ocudu::ldpc_encoder::configuration& cfg, bit_buffer& input) = 0;
 };
 
 } // namespace ocudu::ldpc::packed

@@ -5,6 +5,7 @@
 
 #include "ocudu/adt/bounded_bitset.h"
 #include "ocudu/adt/span.h"
+#include "ocudu/ocuduvec/copy.h"
 
 namespace ocudu {
 
@@ -157,6 +158,17 @@ protected:
   }
 
 public:
+  /// Returns the maximum number of bits that can be stored in this buffer view.
+  unsigned capacity() const { return static_cast<unsigned>(buffer.size() * bits_per_word); }
+
+  /// Resizes the logical bit length within the current buffer capacity.
+  void resize(unsigned new_size)
+  {
+    ocudu_assert(
+        new_size <= capacity(), "The new size (i.e., {}) exceeds the memory size (i.e., {}).", new_size, capacity());
+    current_size = new_size;
+  }
+
   /// Creates a bit buffer from a view of bytes.
   static bit_buffer from_bytes(span<word_t> bytes) { return {bytes, unsigned(bytes.size()) * bits_per_word}; }
 
@@ -165,6 +177,21 @@ public:
 
   /// Fill with zeros.
   void zero() { std::fill_n(buffer.begin(), nof_words(), 0); }
+
+  /// Zeroes the first \c nof_bits and resets the current size to zero.
+  void zero(unsigned nof_bits)
+  {
+    ocudu_assert(
+        nof_bits <= capacity(), "The zero range (i.e., {}) exceeds the memory size (i.e., {}).", nof_bits, capacity());
+    std::fill_n(buffer.begin(), calculate_nof_words(nof_bits), 0);
+    current_size = 0;
+  }
+
+  /// Returns a raw pointer to the underlying bytes.
+  word_t* data() { return buffer.data(); }
+
+  /// Returns a const raw pointer to the underlying bytes.
+  const word_t* data() const { return buffer.data(); }
 
   /// Fill with ones.
   void one()
@@ -260,6 +287,107 @@ public:
   /// \brief Gets an entire byte.
   /// \remark The byte index must not point to a word that is not fully occupied by bits.
   const uint8_t get_byte(unsigned i_byte) const { return get_reader().get_byte(i_byte); }
+
+  /// Appends \c nof_bits from \c src (MSB-first indexing), starting at \c src_bit_off.
+  void append_bits(const word_t* src, unsigned nof_bits, unsigned src_bit_off = 0)
+  {
+    if (nof_bits == 0) {
+      return;
+    }
+
+    if (is_byte_aligned(current_size) && is_byte_aligned(src_bit_off) && is_byte_aligned(nof_bits)) {
+      append_bits_aligned(src, nof_bits, src_bit_off);
+      return;
+    }
+
+    const unsigned new_size = checked_append_new_size(nof_bits);
+
+    const auto src_reader =
+        bit_buffer_reader::from_bytes(span<const word_t>(src, calculate_nof_words(src_bit_off + nof_bits)));
+
+    unsigned remaining_bits = nof_bits;
+    unsigned dst_bit        = static_cast<unsigned>(current_size);
+    unsigned src_bit        = src_bit_off;
+
+    current_size = new_size;
+
+    auto append_chunk = [&](unsigned chunk_bits) {
+      insert(src_reader.extract<uint8_t>(src_bit, chunk_bits), dst_bit, chunk_bits);
+      dst_bit += chunk_bits;
+      src_bit += chunk_bits;
+      remaining_bits -= chunk_bits;
+    };
+
+    if (same_byte_offset(dst_bit, src_bit)) {
+      const unsigned dst_mod     = dst_bit % bits_per_word;
+      const unsigned prefix_bits = (dst_mod == 0U) ? 0U : std::min(remaining_bits, bits_per_word - dst_mod);
+      if (prefix_bits != 0U) {
+        append_chunk(prefix_bits);
+      }
+
+      const unsigned middle_bytes = remaining_bits / bits_per_word;
+      if (middle_bytes != 0U) {
+        ocuduvec::copy(span<word_t>(data() + dst_bit / bits_per_word, middle_bytes),
+                       span<const word_t>(src + src_bit / bits_per_word, middle_bytes));
+        const unsigned copied_bits = middle_bytes * bits_per_word;
+        dst_bit += copied_bits;
+        src_bit += copied_bits;
+        remaining_bits -= copied_bits;
+      }
+    }
+
+    while (remaining_bits != 0U) {
+      const unsigned dst_mod    = dst_bit % bits_per_word;
+      const unsigned chunk_bits = std::min(remaining_bits, bits_per_word - dst_mod);
+      append_chunk(chunk_bits);
+    }
+  }
+
+  /// Fast-path append for byte-aligned source offset and bit count.
+  void append_bits_aligned(const word_t* src, unsigned nof_bits, unsigned src_bit_off = 0)
+  {
+    ocudu_assert(is_byte_aligned(current_size), "Destination start bit must be byte-aligned");
+    ocudu_assert(is_byte_aligned(src_bit_off), "Source start bit must be byte-aligned");
+    ocudu_assert(is_byte_aligned(nof_bits), "Number of bits must be byte-aligned");
+
+    const unsigned new_size = checked_append_new_size(nof_bits);
+
+    const word_t* src_begin = src + src_bit_off / bits_per_word;
+    const word_t* src_end   = src_begin + nof_bits / bits_per_word;
+    const word_t* dst_begin = data() + current_size / bits_per_word;
+    const word_t* dst_end   = dst_begin + nof_bits / bits_per_word;
+    ocudu_assert((dst_end <= src_begin) || (src_end <= dst_begin),
+                 "Source and destination ranges must not overlap for aligned append.");
+    ocuduvec::copy(span<word_t>(data() + current_size / bits_per_word, nof_bits / bits_per_word),
+                   span<const word_t>(src + src_bit_off / bits_per_word, nof_bits / bits_per_word));
+    current_size = new_size;
+  }
+
+  /// Appends all bits from \c src.
+  void append_bits(const bit_buffer& src) { append_bits(src, static_cast<unsigned>(src.current_size), 0); }
+
+  /// Appends the first \c nof_bits from \c src.
+  void append_bits(const bit_buffer& src, unsigned nof_bits) { append_bits(src, nof_bits, 0); }
+
+  /// Appends \c nof_bits from \c src starting at \c src_bit_off.
+  void append_bits(const bit_buffer& src, unsigned nof_bits, unsigned src_bit_off)
+  {
+    ocudu_assert(src_bit_off + nof_bits <= src.current_size,
+                 src_range_error_fmt,
+                 src_bit_off,
+                 src_bit_off + nof_bits,
+                 src.current_size);
+    append_bits(src.data(), nof_bits, src_bit_off);
+  }
+
+  /// Copies \c nof_bits from this buffer starting at \c src_bit_off into \p dst.
+  void extract_bits_to(bit_buffer& dst, unsigned src_bit_off, unsigned nof_bits) const
+  {
+    ocudu_assert(
+        src_bit_off + nof_bits <= current_size, src_range_error_fmt, src_bit_off, src_bit_off + nof_bits, current_size);
+    dst.zero(nof_bits);
+    dst.append_bits(*this, nof_bits, src_bit_off);
+  }
 
   /// \brief Sets an entire byte.
   /// \remark The byte index must not point to a word that is not fully occupied by bits.
@@ -383,6 +511,23 @@ public:
   span<const word_t> get_buffer() const { return buffer.first(nof_words()); }
 
 private:
+  static bool is_byte_aligned(unsigned nof_bits) { return (nof_bits % bits_per_word) == 0U; }
+
+  static bool same_byte_offset(unsigned lhs, unsigned rhs) { return (lhs % bits_per_word) == (rhs % bits_per_word); }
+
+  unsigned checked_append_new_size(unsigned nof_bits) const
+  {
+    const unsigned new_size = static_cast<unsigned>(current_size) + nof_bits;
+    ocudu_assert(new_size <= capacity(),
+                 "Append of {} bits exceeds buffer capacity {} (current size: {}).",
+                 nof_bits,
+                 capacity(),
+                 current_size);
+    return new_size;
+  }
+
+  static constexpr const char* src_range_error_fmt = "Source range [{}, {}) exceeds source size {}";
+
   /// Data storage.
   span<word_t> buffer;
 };

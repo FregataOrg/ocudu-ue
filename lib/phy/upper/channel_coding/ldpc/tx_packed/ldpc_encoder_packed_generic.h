@@ -20,7 +20,7 @@ void high_rate(const std::vector<GenericZData>& input_vec,
                std::vector<GenericZData>&       output,
                uint16_t                         Zc,
                uint32_t                         kbase_val,
-               ocudu::lsb_bit_buffer_view&      input_stream,
+               ocudu::bit_buffer&               input_stream,
                const GenericZMask&              zMask);
 
 class ldpc_encoder_packed_generic : public ldpc_encoder_packed_impl
@@ -31,12 +31,12 @@ public:
 
   ldpc_encoder_packed_generic() = default;
 
-  void encode_core_region(const ocudu::ldpc_encoder::configuration& cfg, ocudu::lsb_bit_buffer_view& input) override;
+  void encode_core_region(const ocudu::ldpc_encoder::configuration& cfg, ocudu::bit_buffer& input) override;
 
-  bool write_codeblock(ocudu::lsb_bit_buffer_view& dest, uint32_t offset, uint32_t nof_bits) const override;
+  bool write_codeblock(ocudu::bit_buffer& dest, uint32_t offset, uint32_t nof_bits) const override;
 
   template <GenericLiftSizeAlignment alignment>
-  void write_codeblock_impl(ocudu::lsb_bit_buffer_view& dest, uint32_t srcBitOffset, uint32_t nof_bits) const;
+  void write_codeblock_impl(ocudu::bit_buffer& dest, uint32_t srcBitOffset, uint32_t nof_bits) const;
 
 private:
   // Typed members (formerly in CRTP base, now owned by this concrete class)
@@ -52,15 +52,15 @@ private:
 
   // ---- Generic-specific aligned methods ----
   template <GenericLiftSizeAlignment mode>
-  void get_core_parity_bits_generic(ocudu::lsb_bit_buffer_view& input);
+  void get_core_parity_bits_generic(ocudu::bit_buffer& input);
 
   template <GenericLiftSizeAlignment alignment>
-  void encode_core(ocudu::lsb_bit_buffer_view& inputData, ocudu::lsb_bit_buffer_view& output);
+  void encode_core(ocudu::bit_buffer& inputData, ocudu::bit_buffer& output);
 
   template <GenericLiftSizeAlignment alignment>
-  void compute_extension_nodes(ocudu::lsb_bit_buffer_view& dest,
-                               uint32_t                    startNodeIdx,
-                               uint32_t                    bitInFirst,
-                               uint32_t                    totalBits) const;
+  void compute_extension_nodes(ocudu::bit_buffer& dest,
+                               uint32_t           startNodeIdx,
+                               uint32_t           bitInFirst,
+                               uint32_t           totalBits) const;
 };
 } // namespace ocudu::ldpc::packed

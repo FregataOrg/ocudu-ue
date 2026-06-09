@@ -7,12 +7,10 @@
 
 #include "ldpc_encoder_packed_avx2.h"
 #include <algorithm>
-#include <iterator>
 
 namespace ocudu::ldpc::packed {
-using namespace ldpc_z_data;
 
-// ---- Methods moved from CRTP base ----
+using namespace ldpc_z_data;
 
 void ldpc_encoder_packed_avx2::init(const ocudu::ldpc_encoder::configuration& cfg)
 {
@@ -29,7 +27,7 @@ LiftSizeAlignment ldpc_encoder_packed_avx2::classify_alignment(uint16_t Zc) cons
 
 // ---- Byte-aligned encoding (common case) ----
 template <LiftSizeAlignment mode>
-void ldpc_encoder_packed_avx2::get_core_parity_bits_generic(ocudu::lsb_bit_buffer_view& input)
+void ldpc_encoder_packed_avx2::get_core_parity_bits_generic(ocudu::bit_buffer& input)
 {
   for (uint32_t cn = 0; cn != ocudu::ldpc::bg_hr_parity_nodes; ++cn) {
     const auto& row = current_graph->get_adjacency_row(cn);
@@ -88,20 +86,19 @@ struct TwinReg {
   __m256i low, high;
 };
 } // namespace
-
 // SIMD option implementations for inner inverse encoding
 template <LiftSizeAlignment alignment>
-inline void high_rate_bg1_i6(const TwinReg&              d0,
-                             const TwinReg&              d1,
-                             const TwinReg&              d2,
-                             const TwinReg&              d3,
-                             uint16_t                    Zc,
-                             uint32_t                    kbase_val,
-                             uint32_t                    stride,
-                             uint32_t                    base_addr,
-                             ocudu::lsb_bit_buffer_view& input_stream,
-                             const ZMask&                zMask,
-                             const __m128i&              store_mask)
+inline void high_rate_bg1_i6(const TwinReg&     d0,
+                             const TwinReg&     d1,
+                             const TwinReg&     d2,
+                             const TwinReg&     d3,
+                             uint16_t           Zc,
+                             uint32_t           kbase_val,
+                             uint32_t           stride,
+                             uint32_t           base_addr,
+                             ocudu::bit_buffer& input_stream,
+                             const ZMask&       zMask,
+                             const __m128i&     store_mask)
 {
   auto res0_low  = _mm256_xor_si256(d0.low, d1.low);
   res0_low       = _mm256_xor_si256(res0_low, d2.low);
@@ -145,17 +142,17 @@ inline void high_rate_bg1_i6(const TwinReg&              d0,
 }
 
 template <LiftSizeAlignment alignment>
-inline void high_rate_bg1_other(const TwinReg&              d0,
-                                const TwinReg&              d1,
-                                const TwinReg&              d2,
-                                const TwinReg&              d3,
-                                uint16_t                    Zc,
-                                uint32_t                    kbase_val,
-                                uint32_t                    stride,
-                                uint32_t                    base_addr,
-                                ocudu::lsb_bit_buffer_view& input_stream,
-                                const ZMask&                zMask,
-                                const __m128i&              store_mask)
+inline void high_rate_bg1_other(const TwinReg&     d0,
+                                const TwinReg&     d1,
+                                const TwinReg&     d2,
+                                const TwinReg&     d3,
+                                uint16_t           Zc,
+                                uint32_t           kbase_val,
+                                uint32_t           stride,
+                                uint32_t           base_addr,
+                                ocudu::bit_buffer& input_stream,
+                                const ZMask&       zMask,
+                                const __m128i&     store_mask)
 {
   auto d1_low  = _mm256_xor_si256(d0.low, d1.low);
   d1_low       = _mm256_xor_si256(d1_low, d2.low);
@@ -203,17 +200,17 @@ inline void high_rate_bg1_other(const TwinReg&              d0,
 }
 
 template <LiftSizeAlignment alignment>
-inline void high_rate_bg2_i3_7(const TwinReg&              d0,
-                               const TwinReg&              d1,
-                               const TwinReg&              d2,
-                               const TwinReg&              d3,
-                               uint16_t                    Zc,
-                               uint32_t                    kbase_val,
-                               uint32_t                    stride,
-                               uint32_t                    base_addr,
-                               ocudu::lsb_bit_buffer_view& input_stream,
-                               const ZMask&                zMask,
-                               const __m128i&              store_mask)
+inline void high_rate_bg2_i3_7(const TwinReg&     d0,
+                               const TwinReg&     d1,
+                               const TwinReg&     d2,
+                               const TwinReg&     d3,
+                               uint16_t           Zc,
+                               uint32_t           kbase_val,
+                               uint32_t           stride,
+                               uint32_t           base_addr,
+                               ocudu::bit_buffer& input_stream,
+                               const ZMask&       zMask,
+                               const __m128i&     store_mask)
 {
   auto res0_low  = _mm256_xor_si256(d0.low, d2.low);
   res0_low       = _mm256_xor_si256(d1.low, res0_low);
@@ -261,17 +258,17 @@ inline void high_rate_bg2_i3_7(const TwinReg&              d0,
 }
 
 template <LiftSizeAlignment alignment>
-inline void high_rate_bg2_other(const TwinReg&              d0,
-                                const TwinReg&              d1,
-                                const TwinReg&              d2,
-                                const TwinReg&              d3,
-                                uint16_t                    Zc,
-                                uint32_t                    kbase_val,
-                                uint32_t                    stride,
-                                uint32_t                    base_addr,
-                                ocudu::lsb_bit_buffer_view& input_stream,
-                                const ZMask&                zMask,
-                                const __m128i&              store_mask)
+inline void high_rate_bg2_other(const TwinReg&     d0,
+                                const TwinReg&     d1,
+                                const TwinReg&     d2,
+                                const TwinReg&     d3,
+                                uint16_t           Zc,
+                                uint32_t           kbase_val,
+                                uint32_t           stride,
+                                uint32_t           base_addr,
+                                ocudu::bit_buffer& input_stream,
+                                const ZMask&       zMask,
+                                const __m128i&     store_mask)
 {
   uint16_t rotation = Zc - 1;
   auto     d2_low   = _mm256_xor_si256(d0.low, d2.low);
@@ -321,7 +318,7 @@ void high_rate(const std::vector<LdpcZData>& input_vec,
                std::vector<LdpcZData>&       output,
                uint16_t                      Zc,
                uint32_t                      kbase_val,
-               ocudu::lsb_bit_buffer_view&   input_stream,
+               ocudu::bit_buffer&            input_stream,
                const ZMask&                  zMask)
 {
   (void)output;
@@ -366,13 +363,15 @@ void high_rate(const std::vector<LdpcZData>& input_vec,
 }
 
 template <LiftSizeAlignment alignment>
-void ldpc_encoder_packed_avx2::encode_core(ocudu::lsb_bit_buffer_view& inputData, ocudu::lsb_bit_buffer_view& output)
+void ldpc_encoder_packed_avx2::encode_core(ocudu::bit_buffer& inputData, ocudu::bit_buffer& output)
 {
-  // Prepare twin-aligned data for systematic bits
+  // Prepare twin-aligned data for systematic bits by resizing the static
+  // twin buffer and copying whole bytes for each column pair.
   m_twin_aligned_data.resize(0);
   for (uint32_t col = 0; col != K_base(); ++col) {
-    m_twin_aligned_data.append_bits_aligned(inputData.data() + per_col_byte_offset[col], lifting_size);
-    m_twin_aligned_data.append_bits_aligned(inputData.data() + per_col_byte_offset[col], lifting_size);
+    const uint8_t* col_src = inputData.data() + per_col_byte_offset[col];
+    m_twin_aligned_data.append_bits_aligned(col_src, lifting_size);
+    m_twin_aligned_data.append_bits_aligned(col_src, lifting_size);
   }
 
   // Calculate and append core parity bits to inputData
@@ -382,20 +381,19 @@ void ldpc_encoder_packed_avx2::encode_core(ocudu::lsb_bit_buffer_view& inputData
     get_core_parity_bits_generic<BYTE_ALIGNED_LEQ_256>(inputData);
   }
 
-  // Build output: systematic bits (after 2*Zc punctured) + core parity
-  const auto punctured_bits = ocudu::ldpc::bg_punctured_nodes * lifting_size;
+  // Build output: skip punctured prefix, copy remainder directly.
+  const uint32_t punctured_bytes = ocudu::ldpc::bg_punctured_nodes * lifting_size / 8U;
+  const uint32_t output_bits     = inputData.size() - ocudu::ldpc::bg_punctured_nodes * lifting_size;
   output.resize(0);
-  output.append_bits_aligned(inputData.data(), inputData.size() - punctured_bits, punctured_bits);
+  output.append_bits_aligned(inputData.data() + punctured_bytes, output_bits);
 }
 
 // Explicit template instantiations
-template void ldpc_encoder_packed_avx2::encode_core<BYTE_ALIGNED_GT_256>(ocudu::lsb_bit_buffer_view&,
-                                                                         ocudu::lsb_bit_buffer_view&);
-template void ldpc_encoder_packed_avx2::encode_core<BYTE_ALIGNED_LEQ_256>(ocudu::lsb_bit_buffer_view&,
-                                                                          ocudu::lsb_bit_buffer_view&);
+template void ldpc_encoder_packed_avx2::encode_core<BYTE_ALIGNED_GT_256>(ocudu::bit_buffer&, ocudu::bit_buffer&);
+template void ldpc_encoder_packed_avx2::encode_core<BYTE_ALIGNED_LEQ_256>(ocudu::bit_buffer&, ocudu::bit_buffer&);
 
 void ldpc_encoder_packed_avx2::encode_core_region(const ocudu::ldpc_encoder::configuration& cfg,
-                                                  ocudu::lsb_bit_buffer_view&               input)
+                                                  ocudu::bit_buffer&                        input)
 {
   init(cfg);
   if (m_liftSizeAlignment == BYTE_ALIGNED_GT_256) {
@@ -409,10 +407,10 @@ void ldpc_encoder_packed_avx2::encode_core_region(const ocudu::ldpc_encoder::con
 
 // Compute consecutive extension nodes and append to dest (SIMD paths only).
 template <LiftSizeAlignment alignment>
-void ldpc_encoder_packed_avx2::compute_extension_nodes(ocudu::lsb_bit_buffer_view& dest,
-                                                       uint32_t                    startNodeIdx,
-                                                       uint32_t                    bitInFirst,
-                                                       uint32_t                    totalBits) const
+void ldpc_encoder_packed_avx2::compute_extension_nodes(ocudu::bit_buffer& dest,
+                                                       uint32_t           startNodeIdx,
+                                                       uint32_t           bitInFirst,
+                                                       uint32_t           totalBits) const
 {
   const auto zc           = lifting_size;
   const auto bytes_per_zc = zc / 8;
@@ -475,9 +473,7 @@ void ldpc_encoder_packed_avx2::compute_extension_nodes(ocudu::lsb_bit_buffer_vie
 
 // Template version of write_codeblock_impl dispatched by alignment (aligned paths only)
 template <LiftSizeAlignment alignment>
-void ldpc_encoder_packed_avx2::write_codeblock_impl(ocudu::lsb_bit_buffer_view& dest,
-                                                    uint32_t                    offset,
-                                                    uint32_t                    nof_bits) const
+void ldpc_encoder_packed_avx2::write_codeblock_impl(ocudu::bit_buffer& dest, uint32_t offset, uint32_t nof_bits) const
 {
   const auto core_end = get_nof_bits_core_region();
 
@@ -492,43 +488,39 @@ void ldpc_encoder_packed_avx2::write_codeblock_impl(ocudu::lsb_bit_buffer_view& 
     nof_bits -= core_bits;
   }
 
-  // 2) Extension region: append core parity columns to twin-aligned data on-demand
+  // 2) Extension region: build twin-aligned buffer (systematic + parity)
   m_twin_aligned_data.resize(K_base() * lifting_size * 2);
+
+  // Append parity columns (two copies per column) using fast aligned append
   for (uint32_t col = K_base() - ocudu::ldpc::bg_punctured_nodes;
        col != K_base() + ocudu::ldpc::bg_hr_parity_nodes - ocudu::ldpc::bg_punctured_nodes;
        ++col) {
-    const uint32_t core_output_byte_offset = per_col_byte_offset[col];
-    m_twin_aligned_data.append_bits_aligned(m_coreOutput.data() + core_output_byte_offset, lifting_size);
-    m_twin_aligned_data.append_bits_aligned(m_coreOutput.data() + core_output_byte_offset, lifting_size);
+    const uint8_t* core_src = m_coreOutput.data() + per_col_byte_offset[col];
+    m_twin_aligned_data.append_bits_aligned(core_src, lifting_size);
+    m_twin_aligned_data.append_bits_aligned(core_src, lifting_size);
   }
 
-  const uint32_t zc         = lifting_size;
   const uint32_t ext_offset = offset - core_end;
-
-  compute_extension_nodes<alignment>(dest, ext_offset / zc, ext_offset % zc, nof_bits);
+  compute_extension_nodes<alignment>(dest, ext_offset / lifting_size, ext_offset % lifting_size, nof_bits);
 }
 
-bool ldpc_encoder_packed_avx2::write_codeblock(ocudu::lsb_bit_buffer_view& dest,
-                                               uint32_t                    offset,
-                                               uint32_t                    nof_bits) const
+bool ldpc_encoder_packed_avx2::write_codeblock(ocudu::bit_buffer& dest, uint32_t offset, uint32_t nof_bits) const
 {
   if (m_liftSizeAlignment == BYTE_ALIGNED_GT_256) {
     write_codeblock_impl<BYTE_ALIGNED_GT_256>(dest, offset, nof_bits);
   } else if (m_liftSizeAlignment == BYTE_ALIGNED_LEQ_256) {
     write_codeblock_impl<BYTE_ALIGNED_LEQ_256>(dest, offset, nof_bits);
   } else {
-    write_codeblock_unaligned(dest, offset, nof_bits);
+    this->write_codeblock_unaligned(dest, offset, nof_bits);
   }
 
   return true;
 }
 
 // Explicit template instantiations for write_codeblock_impl
-template void ldpc_encoder_packed_avx2::write_codeblock_impl<BYTE_ALIGNED_GT_256>(ocudu::lsb_bit_buffer_view&,
-                                                                                  uint32_t,
-                                                                                  uint32_t) const;
-template void ldpc_encoder_packed_avx2::write_codeblock_impl<BYTE_ALIGNED_LEQ_256>(ocudu::lsb_bit_buffer_view&,
-                                                                                   uint32_t,
-                                                                                   uint32_t) const;
+template void
+ldpc_encoder_packed_avx2::write_codeblock_impl<BYTE_ALIGNED_GT_256>(ocudu::bit_buffer&, uint32_t, uint32_t) const;
+template void
+ldpc_encoder_packed_avx2::write_codeblock_impl<BYTE_ALIGNED_LEQ_256>(ocudu::bit_buffer&, uint32_t, uint32_t) const;
 
 } // namespace ocudu::ldpc::packed

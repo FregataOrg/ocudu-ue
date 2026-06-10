@@ -120,7 +120,7 @@ install_docker_dependencies_rhel() {
     local -a pkgs=()
 
     local -a build_pkgs=(git ca-certificates make gcc gcc-c++ pkgconf-pkg-config which)
-    local -a run_pkgs=(curl chrony)
+    local -a run_pkgs=(chrony)
 
     case "$mode" in
         build)

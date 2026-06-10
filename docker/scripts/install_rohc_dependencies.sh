@@ -124,7 +124,7 @@ install_rohc_dependencies_rhel() {
     local -a pkgs=()
 
     local -a build_pkgs=(
-        curl ca-certificates gcc gcc-c++ make which xz autoconf automake libtool libpcap-devel libcmocka-devel
+        ca-certificates gcc gcc-c++ make which xz autoconf automake libtool libpcap-devel libcmocka-devel
     )
     local -a run_pkgs=()
 

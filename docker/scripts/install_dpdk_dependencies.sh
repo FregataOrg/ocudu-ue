@@ -239,7 +239,7 @@ install_dpdk_dependencies_rhel() {
     if ((${#pip_pkgs[@]})); then
         local -a versioned_pip_pkgs=()
         for pkg in "${pip_pkgs[@]}"; do versioned_pip_pkgs+=("$(_pip_ver "$pkg")"); done
-        pip3 install "${versioned_pip_pkgs[@]}" --break-system-packages
+        pip3 install "${versioned_pip_pkgs[@]}"
     fi
 }
 

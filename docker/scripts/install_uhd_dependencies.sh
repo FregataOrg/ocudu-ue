@@ -170,16 +170,16 @@ install_uhd_dependencies_rhel() {
     local -a pkgs=()
 
     local -a build_pkgs=(
-        curl ca-certificates xz
+        ca-certificates xz
         cmake gcc gcc-c++ make pkgconf-pkg-config
-        boost-devel libusb1-devel
+        boost-devel libusbx-devel
         python3-mako python3-numpy python3-setuptools python3-requests
     )
     local -a run_pkgs=(
-        boost-devel libusb1 libusb1-devel python3-devel python3-requests
+        boost-devel libusbx libusbx-devel python3-devel python3-requests
     )
     local -a extra_pkgs=(
-        boost-devel libusb1 libusb1-devel python3-devel
+        boost-devel libusbx libusbx-devel python3-devel
     )
 
     case "$mode" in

@@ -204,7 +204,7 @@ install_dependencies_rhel() {
         "$(_pkg_ver yaml-cpp-devel)" "$(_pkg_ver mbedtls-devel)"
     )
     local -a extra_pkgs=(
-        "$(_pkg_ver cppzmq-devel)" "$(_pkg_ver libusb1-devel)" "$(_pkg_ver boost-devel)" "$(_pkg_ver numactl-devel)" "$(_pkg_ver capnproto)" "$(_pkg_ver capnproto-devel)"
+        "$(_pkg_ver cppzmq-devel)" "$(_pkg_ver libusbx-devel)" "$(_pkg_ver boost-devel)" "$(_pkg_ver numactl-devel)" "$(_pkg_ver capnproto)" "$(_pkg_ver capnproto-devel)"
     )
 
     case "$mode" in

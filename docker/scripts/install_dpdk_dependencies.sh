@@ -192,7 +192,7 @@ install_dpdk_dependencies_rhel() {
     local -a pip_pkgs=()
 
     local -a build_pkgs=(
-        curl ca-certificates xz
+        ca-certificates xz
         python3-pip ninja-build gcc gcc-c++ make pkgconf-pkg-config numactl-devel libfdt-devel pciutils
     )
     local -a extra_pkgs=(
@@ -222,6 +222,12 @@ install_dpdk_dependencies_rhel() {
             exit 1
             ;;
     esac
+
+    # libfdt-devel is in RHEL CRB (subscription-only)
+    if [[ "$mode" != "run" ]]; then
+        dnf -y install dnf-plugins-core
+        dnf config-manager --enable "codeready-builder-for-rhel-9-$(uname -m)-rpms" 2>/dev/null || true
+    fi
 
     if ((${#pkgs[@]})); then
         local -a versioned_pkgs=()

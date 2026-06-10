@@ -199,7 +199,7 @@ install_dependencies_rhel() {
         "$(_pkg_ver yaml-cpp-devel)" "$(_pkg_ver mbedtls-devel)"
     )
     local -a run_pkgs=(
-        "$(_pkg_ver fftw-devel)" "$(_pkg_ver lksctp-tools-devel)"
+        "$(_pkg_ver fftw-devel)" "$(_pkg_ver lksctp-tools)"
         "$(_pkg_ver libatomic)" "$(_pkg_ver libcap)"
         "$(_pkg_ver yaml-cpp-devel)" "$(_pkg_ver mbedtls-devel)"
     )

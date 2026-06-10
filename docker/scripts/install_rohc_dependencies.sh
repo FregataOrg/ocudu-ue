@@ -141,6 +141,12 @@ install_rohc_dependencies_rhel() {
             ;;
     esac
 
+    # Some deps require RHEL CRB (subscription-only)
+    if [[ "$mode" != "run" ]]; then
+        dnf -y install dnf-plugins-core
+        dnf config-manager --enable "codeready-builder-for-rhel-9-$(uname -m)-rpms" 2>/dev/null || true
+    fi
+
     if ((${#pkgs[@]})); then
         local -a versioned_pkgs=()
         for pkg in "${pkgs[@]}"; do versioned_pkgs+=("$(_pkg_ver "$pkg")"); done

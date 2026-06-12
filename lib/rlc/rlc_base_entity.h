@@ -56,6 +56,16 @@ public:
     }
   }
 
+  void request_tx_buffer_empty_notification(unique_task callback) final
+  {
+    if (tx != nullptr) {
+      tx->request_tx_buffer_empty_notification(std::move(callback));
+    } else {
+      logger.log_error("No TX entity to request buffer empty notification");
+      callback();
+    }
+  }
+
   rlc_tx_upper_layer_data_interface* get_tx_upper_layer_data_interface() final { return tx.get(); }
   rlc_tx_lower_layer_interface*      get_tx_lower_layer_interface() final { return tx.get(); }
   rlc_rx_lower_layer_interface*      get_rx_lower_layer_interface() final { return rx.get(); }

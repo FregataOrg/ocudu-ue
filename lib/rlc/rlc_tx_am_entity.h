@@ -147,6 +147,13 @@ private:
 
   bool max_retx_reached = false;
 
+  /// One-shot callback to be invoked when the TX buffer becomes empty. Armed during bearer teardown to flush a pending
+  /// STATUS PDU before removal. Accessed only from pcell_executor.
+  unique_task tx_buffer_empty_callback;
+  /// Indicates whether \c tx_buffer_empty_callback is armed. Loaded on the \c pull_pdu hot path (relaxed) to skip the
+  /// drain check entirely in the common (non-teardown) case.
+  std::atomic<bool> tx_buffer_empty_notif_armed{false};
+
 public:
   rlc_tx_am_entity(gnb_du_id_t                          gnb_du_id,
                    du_ue_index_t                        ue_index,
@@ -172,6 +179,11 @@ public:
             stopped_lower = true;
             poll_retransmit_timer.stop();
             low_metrics_timer.stop();
+            // Disarm any pending TX buffer empty notification. After stop() the entity no longer transmits, so the
+            // notification would never fire; clearing it here (on pcell_executor, serialized with pull_pdu) releases
+            // the captured state right away and prevents a stale callback from outliving the entity's active phase.
+            tx_buffer_empty_notif_armed.store(false, std::memory_order_relaxed);
+            tx_buffer_empty_callback = {};
           })) {
         logger.log_error("Unable to stop lower timers.");
       }
@@ -189,6 +201,9 @@ public:
   size_t pull_pdu(span<uint8_t> rlc_pdu_buf) noexcept override;
 
   rlc_buffer_state get_buffer_state() override;
+
+  // Buffer flush notification interface
+  void request_tx_buffer_empty_notification(unique_task callback) override;
 
   // Status handler interface
   void on_status_pdu(rlc_am_status_pdu status) override;
@@ -271,6 +286,21 @@ private:
   /// buffer.
   /// \return Number of bytes taken by the written RLC PDU.
   size_t build_new_pdu(span<uint8_t> rlc_pdu_buf);
+
+  /// \brief Implements the PDU pull logic. See \c pull_pdu. Wrapped by \c pull_pdu, which additionally checks for a
+  /// pending TX buffer empty notification once the pull has completed.
+  size_t pull_pdu_impl(span<uint8_t> rlc_pdu_buf) noexcept;
+
+  /// \brief Returns true if the TX entity has nothing left to transmit (no pending STATUS PDU, no queued or
+  /// under-segmentation SDUs, and no pending retransmissions).
+  ///
+  /// Safe execution from: pcell_executor
+  bool is_tx_buffer_empty();
+
+  /// \brief If a TX buffer empty notification is armed and the TX buffer is empty, fires the notification once.
+  ///
+  /// Safe execution from: pcell_executor
+  void notify_if_tx_buffer_empty();
 
   /// \brief Builds a RLC PDU containing the first segment of a new SDU.
   ///

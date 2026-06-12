@@ -42,6 +42,13 @@ private:
   async_task<void> run_in_ue_executor(unique_task task);
   async_task<void> handle_rb_stop_request(bool stop_srbs);
 
+  /// \brief Disconnects the UE DRBs (and SRBs, if \c stop_srbs) from the adjacent layers within the UE executor.
+  async_task<void> disconnect_bearers(bool stop_srbs);
+
+  /// \brief Waits until the RLC TX buffers of all SRBs have been flushed (e.g. a pending STATUS PDU acknowledging the
+  /// last received uplink has been handed to the lower layers), or until a guard timeout expires.
+  async_task<void> flush_srb_tx_buffers();
+
   du_ue_manager_repository& ue_db;
   const du_manager_params&  cfg;
   ocudulog::basic_logger&   logger = ocudulog::fetch_basic_logger("DU-MNG");

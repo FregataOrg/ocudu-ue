@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "ocudu/adt/unique_function.h"
 #include "ocudu/rlc/rlc_metrics.h"
 #include "ocudu/rlc/rlc_rx.h"
 #include "ocudu/rlc/rlc_tx.h"
@@ -31,6 +32,15 @@ public:
   ///
   /// Note: This function shall only be called from ue_executor.
   virtual void stop() = 0;
+
+  /// \brief Requests a one-shot notification for when the TX buffer becomes empty, i.e. all pending PDUs (including a
+  /// pending STATUS PDU) have been handed over to the lower layers.
+  ///
+  /// This is used during bearer teardown to flush a pending RLC AM STATUS PDU (e.g. the ACK for the last received
+  /// uplink) before the bearer is disconnected and removed. If the TX buffer is already empty, or the entity has
+  /// nothing to flush (RLC UM/TM), the callback is invoked right away. The callback is invoked exactly once and may run
+  /// from an internal RLC executor, so it must be thread-safe.
+  virtual void request_tx_buffer_empty_notification(unique_task callback) = 0;
 
   virtual rlc_tx_upper_layer_data_interface* get_tx_upper_layer_data_interface() = 0;
   virtual rlc_tx_lower_layer_interface*      get_tx_lower_layer_interface()      = 0;

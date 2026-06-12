@@ -126,6 +126,19 @@ void rlc_tx_am_entity::discard_sdu(uint32_t pdcp_sn)
 // TS 38.322 v16.2.0 Sec. 5.2.3.1
 size_t rlc_tx_am_entity::pull_pdu(span<uint8_t> rlc_pdu_buf) noexcept OCUDU_RTSAN_NONBLOCKING
 {
+  size_t pdu_len = pull_pdu_impl(rlc_pdu_buf);
+
+  // If a teardown initiated a TX buffer empty notification, check whether the buffer drained with this pull. This is
+  // gated by a relaxed atomic load, so the common (non-teardown) path is essentially free.
+  if (tx_buffer_empty_notif_armed.load(std::memory_order_relaxed)) {
+    notify_if_tx_buffer_empty();
+  }
+
+  return pdu_len;
+}
+
+size_t rlc_tx_am_entity::pull_pdu_impl(span<uint8_t> rlc_pdu_buf) noexcept OCUDU_RTSAN_NONBLOCKING
+{
   std::chrono::time_point<std::chrono::steady_clock> pull_begin;
   if (metrics_low.is_enabled()) {
     pull_begin = std::chrono::steady_clock::now();
@@ -1047,6 +1060,41 @@ rlc_buffer_state rlc_tx_am_entity::get_buffer_state()
     suspend_bs_notif_barring = true;
   }
   return bs;
+}
+
+void rlc_tx_am_entity::request_tx_buffer_empty_notification(unique_task callback)
+{
+  // Install the callback on pcell_executor, so it is serialized with pull_pdu, and check immediately whether the
+  // buffer is already empty (e.g. the STATUS PDU was already transmitted, or there was nothing pending).
+  // Note: the callback is moved into the dispatched task; if the dispatch fails we cannot recover it, so we rely on the
+  // caller's timeout to make progress.
+  if (not pcell_executor.execute([this, cb = std::move(callback)]() mutable {
+        tx_buffer_empty_callback = std::move(cb);
+        tx_buffer_empty_notif_armed.store(true, std::memory_order_relaxed);
+        notify_if_tx_buffer_empty();
+      })) {
+    logger.log_error("Unable to arm TX buffer empty notification. Relying on caller timeout.");
+  }
+}
+
+bool rlc_tx_am_entity::is_tx_buffer_empty()
+{
+  return not status_provider->status_report_required() && sdu_queue.get_state().n_sdus == 0 && retx_queue.empty() &&
+         sn_under_segmentation == INVALID_RLC_SN;
+}
+
+void rlc_tx_am_entity::notify_if_tx_buffer_empty()
+{
+  if (not tx_buffer_empty_notif_armed.load(std::memory_order_relaxed)) {
+    return;
+  }
+  if (is_tx_buffer_empty()) {
+    tx_buffer_empty_notif_armed.store(false, std::memory_order_relaxed);
+    unique_task cb = std::exchange(tx_buffer_empty_callback, {});
+    if (not cb.is_empty()) {
+      cb();
+    }
+  }
 }
 
 uint8_t rlc_tx_am_entity::get_polling_bit(uint32_t sn, bool is_retx, uint32_t payload_size)

@@ -47,6 +47,8 @@ void ue_creation_procedure::operator()(coro_context<async_task<void>>& ctx)
 
   ue_ctx = ue_ctx_creation_outcome.value();
 
+  proc_logger.log_proc_debug("Created DU UE context");
+
   // > Initialize bearers and PHY/MAC PCell resources of the DU UE.
   if (not setup_du_ue_resources()) {
     CORO_AWAIT(clear_ue());
@@ -61,11 +63,17 @@ void ue_creation_procedure::operator()(coro_context<async_task<void>>& ctx)
     CORO_EARLY_RETURN();
   }
 
+  proc_logger.log_proc_debug("Created DU UE F1AP");
+
   // > Initiate creation of RLC SRB0.
   create_rlc_srbs();
 
+  proc_logger.log_proc_debug("Created UE RLC bearers");
+
   // > Connect bearers between layers F1AP<->RLC<->MAC.
   connect_layer_bearers();
+
+  proc_logger.log_proc_debug("Connected UE bearers");
 
   // > Initiate MAC UE creation and await result.
   CORO_AWAIT_VALUE(mac_resp, create_mac_ue());
@@ -74,6 +82,8 @@ void ue_creation_procedure::operator()(coro_context<async_task<void>>& ctx)
     CORO_AWAIT(clear_ue());
     CORO_EARLY_RETURN();
   }
+
+  proc_logger.log_proc_debug("MAC UE created");
 
   // > Assign C-RNTI allocated by MAC.
   ue_mng.update_crnti(req.ue_index, mac_resp.allocated_crnti);
@@ -86,6 +96,8 @@ void ue_creation_procedure::operator()(coro_context<async_task<void>>& ctx)
       CORO_EARLY_RETURN();
     }
   }
+
+  proc_logger.log_proc_debug("Flushed CCCH");
 
   proc_logger.log_proc_completed();
   if (metrics.enabled()) {
@@ -110,6 +122,8 @@ expected<du_ue*, std::string> ue_creation_procedure::create_du_ue_context() cons
     // The UE resource manager could not create a new UE entry.
     return make_unexpected(alloc_result.error());
   }
+
+  proc_logger.log_proc_debug("Created DU UE resource manager");
 
   // Create the DU UE context.
   return ue_mng.add_ue(du_ue_context(req.ue_index, req.pcell_index, req.tc_rnti, cell_cfg.nr_cgi),
@@ -167,8 +181,12 @@ bool ue_creation_procedure::setup_du_ue_resources()
     return false;
   }
 
+  proc_logger.log_proc_debug("Updated UE ctxt resources");
+
   // Create DU UE SRB1.
   ue_ctx->bearers.add_srb(srb_id_t::srb1);
+
+  proc_logger.log_proc_debug("Created DU UE SRB1");
 
   return true;
 }
@@ -233,6 +251,8 @@ async_task<mac_ue_create_response> ue_creation_procedure::create_mac_ue()
 
   // Create Scheduler UE Config Request that will be embedded in the mac UE creation request.
   mac_ue_create_msg.sched_cfg = create_scheduler_ue_config_request(*ue_ctx, *ue_ctx->resources);
+
+  proc_logger.log_proc_debug("Starting MAC UE creation");
 
   // Request MAC to create new UE.
   return du_params.mac.mgr.get_ue_configurator().handle_ue_create_request(mac_ue_create_msg);

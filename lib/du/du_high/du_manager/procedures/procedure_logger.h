@@ -85,6 +85,14 @@ public:
     log_impl(logger.warning, to_c_str(fmtbuf));
   }
 
+  template <typename... Args>
+  void log_proc_debug(const char* event_fmt, Args&&... args) const
+  {
+    fmt::memory_buffer fmtbuf;
+    fmt::format_to(std ::back_inserter(fmtbuf), event_fmt, std::forward<Args>(args)...);
+    log_impl(logger.debug, to_c_str(fmtbuf));
+  }
+
 private:
   void log_impl(ocudulog::log_channel& log_ch, const char* result_str) const
   {

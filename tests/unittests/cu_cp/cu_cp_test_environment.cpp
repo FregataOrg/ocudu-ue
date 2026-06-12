@@ -688,7 +688,7 @@ bool cu_cp_test_environment::setup_ue_security_and_ue_capabilies(
 
   // Wait for Initial Context Setup Response.
   result = this->wait_for_ngap_tx_pdu(ngap_pdu);
-  report_fatal_error_if_not(result, "Failed to receive Initial Context Setup Response");
+  report_fatal_error_if_not(result, "Failed to receive first NGAP PDU after ICS");
   report_fatal_error_if_not(test_helpers::is_valid_initial_context_setup_response(ngap_pdu), "Invalid init ctxt setup");
 
   // Wait for UE Radio Capability Info Indication.
@@ -697,9 +697,30 @@ bool cu_cp_test_environment::setup_ue_security_and_ue_capabilies(
   report_fatal_error_if_not(test_helpers::is_valid_ue_radio_capability_info_indication(ngap_pdu),
                             "Invalid UE Radio Capability Info Indication");
 
+  // Do not wait for Location Report, as tests may check its contents.
   return true;
 }
 
+std::optional<ngap_message> cu_cp_test_environment::get_location_report_if_required(
+    std::optional<location_report_request> location_reporting_request)
+{
+  ngap_message ngap_pdu;
+  // Wait for location report, if required.
+  if (location_reporting_request.has_value()) {
+    using event_type = location_report_request::event_type;
+    if (location_reporting_request->location_reporting_type == event_type::direct ||
+        location_reporting_request->location_reporting_type == event_type::change_of_serve_cell ||
+        location_reporting_request->location_reporting_type ==
+            event_type::change_of_serving_cell_and_ue_presence_in_the_area_of_interest) {
+      bool result = this->wait_for_ngap_tx_pdu(ngap_pdu);
+      report_fatal_error_if_not(result, "Failed to transmit Location Report");
+      report_fatal_error_if_not(test_helpers::is_valid_location_report(ngap_pdu), "Invalid Location Report");
+
+      return ngap_pdu;
+    }
+  }
+  return std::nullopt;
+}
 bool cu_cp_test_environment::finish_ue_registration(unsigned du_idx, unsigned cu_up_idx, gnb_du_ue_f1ap_id_t du_ue_id)
 {
   ngap_message ngap_pdu;
@@ -1037,6 +1058,9 @@ bool cu_cp_test_environment::attach_ue(
                                               std::move(location_reporting_request))) {
     return false;
   }
+
+  get_location_report_if_required(location_reporting_request);
+
   if (not finish_ue_registration(du_idx, cu_up_idx, du_ue_id)) {
     return false;
   }

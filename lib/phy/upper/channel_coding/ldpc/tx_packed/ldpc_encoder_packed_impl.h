@@ -16,10 +16,8 @@
 #include "../ldpc_graph_impl.h"
 #include "../ldpc_luts_impl.h"
 #include "ocudu/adt/bit_buffer.h"
-#include "ocudu/ocuduvec/bit.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/ldpc_encoder.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/ldpc_encoder_buffer.h"
-#include <algorithm>
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -74,14 +72,13 @@ protected:
       2;
 
   ocudu::static_bit_buffer<NOF_INPUT_BITS>                          m_input_dv;
-  ocudu::static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE>         m_coreOutput;
+  ocudu::static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE>         m_core_output;
   mutable ocudu::static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE> aux;
-  mutable ocudu::static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE> m_extensionBuf;
+  mutable ocudu::static_bit_buffer<ocudu::ldpc::MAX_CODEBLOCK_SIZE> m_extension_buf;
   mutable ocudu::static_bit_buffer<NOF_TWIN_ALIGNED_BITS>           m_twin_aligned_data;
 
   uint32_t per_col_byte_offset[(ocudu::ldpc::BG1_N_FULL - ocudu::ldpc::BG1_M) + ocudu::ldpc::bg_hr_parity_nodes] = {0};
 
-  /// Number of systematic (information) base-graph columns.
   /// Number of systematic (information) base-graph columns.
   inline uint32_t K_base() const
   {
@@ -106,14 +103,18 @@ protected:
     current_graph       = &ocudu::ldpc::graph_array[skip + pos];
   }
 
-  template <typename ZDataType, typename AlignmentEnum, typename InnerInvEnum, typename ZMaskType, typename ClassifyFn>
+  template <typename z_data_type,
+            typename alignment_enum,
+            typename inner_inv_enum,
+            typename z_mask_type,
+            typename classify_fn>
   inline void init_typed_state(const ocudu::ldpc_encoder::configuration& cfg,
-                               std::vector<ZDataType>&                   tmp,
-                               std::vector<ZDataType>&                   parity_inner,
-                               AlignmentEnum&                            lift_size_alignment,
-                               InnerInvEnum&                             high_rate_option,
-                               ZMaskType&                                z_mask,
-                               ClassifyFn&&                              classify_alignment)
+                               std::vector<z_data_type>&                 tmp,
+                               std::vector<z_data_type>&                 parity_inner,
+                               alignment_enum&                           lift_size_alignment,
+                               inner_inv_enum&                           high_rate_option,
+                               z_mask_type&                              z_mask,
+                               classify_fn&&                             classify_alignment)
   {
     init_state(cfg);
 
@@ -126,11 +127,11 @@ protected:
 
     const uint8_t lifting_index = current_graph->get_lifting_index();
 
-    lift_size_alignment = std::forward<ClassifyFn>(classify_alignment)(lifting_size);
+    lift_size_alignment = std::forward<classify_fn>(classify_alignment)(lifting_size);
     high_rate_option    = (base_graph == ocudu::ldpc_base_graph_type::BG1)
                               ? ((lifting_index == 6) ? BG1_I6 : BG1_OTHER)
                               : (((lifting_index == 3) || (lifting_index == 7)) ? BG2_I3_7 : BG2_OTHER);
-    z_mask              = ZMaskType::from_z_size(lifting_size);
+    z_mask              = z_mask_type::from_z_size(lifting_size);
   }
 
   /// Encode the unaligned core-region path (Zc not byte aligned).

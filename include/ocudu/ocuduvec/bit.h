@@ -75,6 +75,16 @@ void bit_pack(bit_buffer& packed, unsigned offset, span<const uint8_t> unpacked)
 /// \param[in]  startpos Bit position index to start the copy.
 void copy_offset(bit_buffer& output, span<const uint8_t> input, unsigned startpos);
 
+/// \brief Copies \c nof_bits bits from a packed byte span into \c output.
+///
+/// Copies \c nof_bits bits from \c input, starting at \c in_offset, into \c output, starting at \c out_offset.
+/// Bit indexing follows the MSB-first layout used by \c bit_buffer.
+void copy_offset(bit_buffer&         output,
+                 unsigned            out_offset,
+                 span<const uint8_t> input,
+                 unsigned            in_offset,
+                 unsigned            nof_bits);
+
 /// \brief Copies bits from one buffer to another.
 ///
 /// Copies \c nof_bits bits from \c input, starting at \c in_offset, into \c output, starting at \c out_offset.
@@ -88,30 +98,6 @@ void copy_offset(bit_buffer&       output,
                  const bit_buffer& input,
                  unsigned          in_offset,
                  unsigned          nof_bits);
-
-/// \brief Copy \c num_bits between byte buffers using LSB-first indices (overwrite semantics).
-void copy_offset_lsb(span<uint8_t>       dst,
-                     unsigned            dst_start_bit,
-                     span<const uint8_t> src,
-                     unsigned            src_start_bit,
-                     unsigned            num_bits);
-
-/// \brief Copy \c num_bits between byte buffers using LSB-first indices (OR-merge semantics).
-///
-/// Destination bits in range are merged with source bits via OR, matching packed LDPC append behavior.
-void copy_offset_lsb_or(span<uint8_t>       dst,
-                        unsigned            dst_start_bit,
-                        span<const uint8_t> src,
-                        unsigned            src_start_bit,
-                        unsigned            num_bits);
-
-/// \brief Extract \c count bits from \c bytes at LSB-first bit index \c start (bit 0 = LSB of byte 0).
-template <typename Integer = uint8_t>
-Integer extract_lsb(span<const uint8_t> bytes, unsigned start, unsigned count);
-
-/// \brief Insert \c count LSBs of \c value at LSB-first bit index \c start.
-template <typename Integer>
-void insert_lsb(span<uint8_t> bytes, Integer value, unsigned start, unsigned count);
 
 /// Reverses bits within each byte in place (MSB-first <-> LSB-first byte layout).
 void reverse_bits_per_byte(span<uint8_t> bytes);

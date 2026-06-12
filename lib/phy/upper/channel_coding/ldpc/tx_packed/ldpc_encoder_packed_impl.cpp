@@ -4,8 +4,8 @@
 
 #include "ldpc_encoder_packed_impl.h"
 #include "../ldpc_graph_impl.h"
-#include "../ldpc_luts_impl.h"
 #include "ocudu/ocuduvec/bit.h"
+#include "ocudu/ocuduvec/copy.h"
 
 namespace ocudu::ldpc::packed {
 
@@ -283,7 +283,7 @@ void ldpc_encoder_packed_impl::write_codeblock_unaligned(ocudu::bit_buffer& dest
 
   if (offset < core_end) {
     uint32_t core_bits = std::min(nof_bits, core_end - offset);
-    append_bits_msb(dest, m_coreOutput.data(), offset, core_bits);
+    append_bits_msb(dest, m_core_output.data(), offset, core_bits);
     if (core_bits == nof_bits) {
       return;
     }

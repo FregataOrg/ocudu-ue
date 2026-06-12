@@ -15,19 +15,22 @@ namespace ocudu::ldpc::packed {
 
 void ldpc_encoder_packed_generic::init(const ocudu::ldpc_encoder::configuration& cfg)
 {
-  init_typed_state(
-      cfg, aux_z_blocks, core_parity_z_blocks, m_liftSizeAlignment, m_highRateOption, m_zMask, [this](uint16_t zc) {
-        return classify_alignment(zc);
-      });
+  init_typed_state(cfg,
+                   aux_z_blocks,
+                   core_parity_z_blocks,
+                   m_lift_size_alignment,
+                   m_high_rate_option,
+                   m_z_mask,
+                   [this](uint16_t zc) { return classify_alignment(zc); });
 }
 
-GenericLiftSizeAlignment ldpc_encoder_packed_generic::classify_alignment(uint16_t zc) const
+generic_lift_size_alignment ldpc_encoder_packed_generic::classify_alignment(uint16_t zc) const
 {
   return (zc % 8 == 0) ? GENERIC_ALIGNED : GENERIC_UNALIGNED;
 }
 
 // ---- Aligned-only core parity bits — uses uint64_t[6] scalar path ----
-template <GenericLiftSizeAlignment mode>
+template <generic_lift_size_alignment mode>
 void ldpc_encoder_packed_generic::get_core_parity_bits_generic(ocudu::bit_buffer& input)
 {
   for (uint32_t cn = 0; cn != ocudu::ldpc::bg_hr_parity_nodes; ++cn) {
@@ -44,32 +47,34 @@ void ldpc_encoder_packed_generic::get_core_parity_bits_generic(ocudu::bit_buffer
         break;
       }
 
-      GenericCircShift::circshift_accu_aligned_twin(
-          rotate, m_twin_aligned_data, per_col_byte_offset[col], accum, m_zMask);
+      generic_circ_shift::circshift_accu_aligned_twin(
+          rotate, m_twin_aligned_data, per_col_byte_offset[col], accum, m_z_mask);
     }
     aux_z_blocks[cn].store(accum);
   }
 
   // Inner Inverse Encoding
-  constexpr GenericLiftSizeAlignment inner_alignment = mode;
-  switch (m_highRateOption) {
+  constexpr generic_lift_size_alignment inner_alignment = mode;
+  switch (m_high_rate_option) {
     case BG1_I6:
-      high_rate<BG1_I6, inner_alignment>(aux_z_blocks, core_parity_z_blocks, lifting_size, K_base(), input, m_zMask);
+      high_rate<BG1_I6, inner_alignment>(aux_z_blocks, core_parity_z_blocks, lifting_size, K_base(), input, m_z_mask);
       break;
     case BG1_OTHER:
-      high_rate<BG1_OTHER, inner_alignment>(aux_z_blocks, core_parity_z_blocks, lifting_size, K_base(), input, m_zMask);
+      high_rate<BG1_OTHER, inner_alignment>(
+          aux_z_blocks, core_parity_z_blocks, lifting_size, K_base(), input, m_z_mask);
       break;
     case BG2_I3_7:
-      high_rate<BG2_I3_7, inner_alignment>(aux_z_blocks, core_parity_z_blocks, lifting_size, K_base(), input, m_zMask);
+      high_rate<BG2_I3_7, inner_alignment>(aux_z_blocks, core_parity_z_blocks, lifting_size, K_base(), input, m_z_mask);
       break;
     case BG2_OTHER:
-      high_rate<BG2_OTHER, inner_alignment>(aux_z_blocks, core_parity_z_blocks, lifting_size, K_base(), input, m_zMask);
+      high_rate<BG2_OTHER, inner_alignment>(
+          aux_z_blocks, core_parity_z_blocks, lifting_size, K_base(), input, m_z_mask);
       break;
   }
 }
 
-// Helper: load uint64_t[6] from GenericZData, masked
-static inline void load_masked(const GenericZData& zd, const GenericZMask& mask, uint64_t out[GENERIC_Z_BLOCK_U64])
+// Helper: load uint64_t[6] from generic_z_data, masked
+static inline void load_masked(const generic_z_data& zd, const generic_z_mask& mask, uint64_t out[GENERIC_Z_BLOCK_U64])
 {
   for (uint32_t i = 0; i != GENERIC_Z_BLOCK_U64; ++i) {
     out[i] = zd.m_data[i] & mask.mask[i];
@@ -92,24 +97,24 @@ static inline void copy6(uint64_t dst[GENERIC_Z_BLOCK_U64], const uint64_t src[G
 
 // Helper: store uint64_t[6] to ocudu::bit_buffer at byte offset
 static inline void store_to_data_vector(ocudu::bit_buffer& dv,
-                                        uint32_t           byteOffset,
+                                        uint32_t           byte_offset,
                                         const uint64_t     data[GENERIC_Z_BLOCK_U64],
-                                        uint32_t           bytesPerZc)
+                                        uint32_t           bytes_per_zc)
 {
-  std::memcpy(dv.data() + byteOffset, data, bytesPerZc);
+  std::memcpy(dv.data() + byte_offset, data, bytes_per_zc);
 }
 
 // Extracted generic aligned-path option implementations for inner inverse encoding
-template <GenericLiftSizeAlignment alignment>
-inline void high_rate_bg1_i6(const uint64_t      d0[GENERIC_Z_BLOCK_U64],
-                             const uint64_t      d1[GENERIC_Z_BLOCK_U64],
-                             const uint64_t      d2[GENERIC_Z_BLOCK_U64],
-                             const uint64_t      d3[GENERIC_Z_BLOCK_U64],
-                             uint16_t            Zc,
-                             uint32_t            stride,
-                             uint32_t            base_addr,
-                             ocudu::bit_buffer&  input_stream,
-                             const GenericZMask& zMask)
+template <generic_lift_size_alignment alignment>
+inline void high_rate_bg1_i6(const uint64_t        d0[GENERIC_Z_BLOCK_U64],
+                             const uint64_t        d1[GENERIC_Z_BLOCK_U64],
+                             const uint64_t        d2[GENERIC_Z_BLOCK_U64],
+                             const uint64_t        d3[GENERIC_Z_BLOCK_U64],
+                             uint16_t              zc,
+                             uint32_t              stride,
+                             uint32_t              base_addr,
+                             ocudu::bit_buffer&    input_stream,
+                             const generic_z_mask& z_mask)
 {
   auto store_result = [&](uint32_t idx, const uint64_t data[GENERIC_Z_BLOCK_U64]) {
     store_to_data_vector(input_stream, base_addr + idx * stride, data, stride);
@@ -120,8 +125,8 @@ inline void high_rate_bg1_i6(const uint64_t      d0[GENERIC_Z_BLOCK_U64],
   xor6(res0, d1);
   xor6(res0, d2);
   xor6(res0, d3);
-  uint16_t rotation = Zc - 105 % Zc;
-  GenericCircShift::circshift_aligned_twin(rotation, res0, zMask, stride);
+  uint16_t rotation = zc - 105 % zc;
+  generic_circ_shift::circshift_aligned_twin(rotation, res0, z_mask, stride);
   store_result(0, res0);
 
   uint64_t tmp[GENERIC_Z_BLOCK_U64];
@@ -139,16 +144,16 @@ inline void high_rate_bg1_i6(const uint64_t      d0[GENERIC_Z_BLOCK_U64],
   store_result(2, tmp);
 }
 
-template <GenericLiftSizeAlignment alignment>
-inline void high_rate_bg1_other(const uint64_t      d0[GENERIC_Z_BLOCK_U64],
-                                const uint64_t      d1[GENERIC_Z_BLOCK_U64],
-                                const uint64_t      d2[GENERIC_Z_BLOCK_U64],
-                                const uint64_t      d3[GENERIC_Z_BLOCK_U64],
-                                uint16_t            Zc,
-                                uint32_t            stride,
-                                uint32_t            base_addr,
-                                ocudu::bit_buffer&  input_stream,
-                                const GenericZMask& zMask)
+template <generic_lift_size_alignment alignment>
+inline void high_rate_bg1_other(const uint64_t        d0[GENERIC_Z_BLOCK_U64],
+                                const uint64_t        d1[GENERIC_Z_BLOCK_U64],
+                                const uint64_t        d2[GENERIC_Z_BLOCK_U64],
+                                const uint64_t        d3[GENERIC_Z_BLOCK_U64],
+                                uint16_t              zc,
+                                uint32_t              stride,
+                                uint32_t              base_addr,
+                                ocudu::bit_buffer&    input_stream,
+                                const generic_z_mask& z_mask)
 {
   auto store_result = [&](uint32_t idx, const uint64_t data[GENERIC_Z_BLOCK_U64]) {
     store_to_data_vector(input_stream, base_addr + idx * stride, data, stride);
@@ -163,7 +168,7 @@ inline void high_rate_bg1_other(const uint64_t      d0[GENERIC_Z_BLOCK_U64],
 
   uint64_t shifted[GENERIC_Z_BLOCK_U64];
   copy6(shifted, d1_acc);
-  GenericCircShift::circshift_aligned_twin(1, shifted, zMask, stride);
+  generic_circ_shift::circshift_aligned_twin(1, shifted, z_mask, stride);
 
   uint64_t tmp[GENERIC_Z_BLOCK_U64];
   copy6(tmp, d3);
@@ -180,16 +185,16 @@ inline void high_rate_bg1_other(const uint64_t      d0[GENERIC_Z_BLOCK_U64],
   store_result(2, tmp);
 }
 
-template <GenericLiftSizeAlignment alignment>
-inline void high_rate_bg2_i3_7(const uint64_t      d0[GENERIC_Z_BLOCK_U64],
-                               const uint64_t      d1[GENERIC_Z_BLOCK_U64],
-                               const uint64_t      d2[GENERIC_Z_BLOCK_U64],
-                               const uint64_t      d3[GENERIC_Z_BLOCK_U64],
-                               uint16_t            Zc,
-                               uint32_t            stride,
-                               uint32_t            base_addr,
-                               ocudu::bit_buffer&  input_stream,
-                               const GenericZMask& zMask)
+template <generic_lift_size_alignment alignment>
+inline void high_rate_bg2_i3_7(const uint64_t        d0[GENERIC_Z_BLOCK_U64],
+                               const uint64_t        d1[GENERIC_Z_BLOCK_U64],
+                               const uint64_t        d2[GENERIC_Z_BLOCK_U64],
+                               const uint64_t        d3[GENERIC_Z_BLOCK_U64],
+                               uint16_t              zc,
+                               uint32_t              stride,
+                               uint32_t              base_addr,
+                               ocudu::bit_buffer&    input_stream,
+                               const generic_z_mask& z_mask)
 {
   auto store_result = [&](uint32_t idx, const uint64_t data[GENERIC_Z_BLOCK_U64]) {
     store_to_data_vector(input_stream, base_addr + idx * stride, data, stride);
@@ -204,7 +209,7 @@ inline void high_rate_bg2_i3_7(const uint64_t      d0[GENERIC_Z_BLOCK_U64],
 
   uint64_t shifted[GENERIC_Z_BLOCK_U64];
   copy6(shifted, res0);
-  GenericCircShift::circshift_aligned_twin(1, shifted, zMask, stride);
+  generic_circ_shift::circshift_aligned_twin(1, shifted, z_mask, stride);
 
   uint64_t res1[GENERIC_Z_BLOCK_U64];
   copy6(res1, d0);
@@ -221,16 +226,16 @@ inline void high_rate_bg2_i3_7(const uint64_t      d0[GENERIC_Z_BLOCK_U64],
   store_result(3, tmp);
 }
 
-template <GenericLiftSizeAlignment alignment>
-inline void high_rate_bg2_other(const uint64_t      d0[GENERIC_Z_BLOCK_U64],
-                                const uint64_t      d1[GENERIC_Z_BLOCK_U64],
-                                const uint64_t      d2[GENERIC_Z_BLOCK_U64],
-                                const uint64_t      d3[GENERIC_Z_BLOCK_U64],
-                                uint16_t            Zc,
-                                uint32_t            stride,
-                                uint32_t            base_addr,
-                                ocudu::bit_buffer&  input_stream,
-                                const GenericZMask& zMask)
+template <generic_lift_size_alignment alignment>
+inline void high_rate_bg2_other(const uint64_t        d0[GENERIC_Z_BLOCK_U64],
+                                const uint64_t        d1[GENERIC_Z_BLOCK_U64],
+                                const uint64_t        d2[GENERIC_Z_BLOCK_U64],
+                                const uint64_t        d3[GENERIC_Z_BLOCK_U64],
+                                uint16_t              zc,
+                                uint32_t              stride,
+                                uint32_t              base_addr,
+                                ocudu::bit_buffer&    input_stream,
+                                const generic_z_mask& z_mask)
 {
   auto store_result = [&](uint32_t idx, const uint64_t data[GENERIC_Z_BLOCK_U64]) {
     store_to_data_vector(input_stream, base_addr + idx * stride, data, stride);
@@ -241,8 +246,8 @@ inline void high_rate_bg2_other(const uint64_t      d0[GENERIC_Z_BLOCK_U64],
   xor6(d2_acc, d2);
   xor6(d2_acc, d1);
   xor6(d2_acc, d3);
-  uint16_t rotation = Zc - 1;
-  GenericCircShift::circshift_aligned_twin(rotation, d2_acc, zMask, stride);
+  uint16_t rotation = zc - 1;
+  generic_circ_shift::circshift_aligned_twin(rotation, d2_acc, z_mask, stride);
   store_result(0, d2_acc);
 
   uint64_t data[GENERIC_Z_BLOCK_U64];
@@ -258,85 +263,85 @@ inline void high_rate_bg2_other(const uint64_t      d0[GENERIC_Z_BLOCK_U64],
   store_result(3, data);
 }
 
-template <high_rate_option option, GenericLiftSizeAlignment alignment>
-void high_rate(const std::vector<GenericZData>& input_vec,
-               std::vector<GenericZData>&       output,
-               uint16_t                         Zc,
-               uint32_t                         kbase_val,
-               ocudu::bit_buffer&               input_stream,
-               const GenericZMask&              zMask)
+template <high_rate_option option, generic_lift_size_alignment alignment>
+void high_rate(const std::vector<generic_z_data>& input_vec,
+               std::vector<generic_z_data>&       output,
+               uint16_t                           zc,
+               uint32_t                           kbase_val,
+               ocudu::bit_buffer&                 input_stream,
+               const generic_z_mask&              z_mask)
 {
   (void)output;
 
   // Unaligned encoding is handled in ldpc_encoder_packed_impl.
-  const uint32_t stride    = Zc / 8;
+  const uint32_t stride    = zc / 8;
   const uint32_t base_addr = stride * kbase_val;
 
   uint64_t d0[GENERIC_Z_BLOCK_U64];
   uint64_t d1[GENERIC_Z_BLOCK_U64];
   uint64_t d2[GENERIC_Z_BLOCK_U64];
   uint64_t d3[GENERIC_Z_BLOCK_U64];
-  load_masked(input_vec[0], zMask, d0);
-  load_masked(input_vec[1], zMask, d1);
-  load_masked(input_vec[2], zMask, d2);
-  load_masked(input_vec[3], zMask, d3);
+  load_masked(input_vec[0], z_mask, d0);
+  load_masked(input_vec[1], z_mask, d1);
+  load_masked(input_vec[2], z_mask, d2);
+  load_masked(input_vec[3], z_mask, d3);
 
   if constexpr (option == BG1_I6) {
-    high_rate_bg1_i6<alignment>(d0, d1, d2, d3, Zc, stride, base_addr, input_stream, zMask);
+    high_rate_bg1_i6<alignment>(d0, d1, d2, d3, zc, stride, base_addr, input_stream, z_mask);
   } else if constexpr (option == BG1_OTHER) {
-    high_rate_bg1_other<alignment>(d0, d1, d2, d3, Zc, stride, base_addr, input_stream, zMask);
+    high_rate_bg1_other<alignment>(d0, d1, d2, d3, zc, stride, base_addr, input_stream, z_mask);
   } else if constexpr (option == BG2_I3_7) {
-    high_rate_bg2_i3_7<alignment>(d0, d1, d2, d3, Zc, stride, base_addr, input_stream, zMask);
+    high_rate_bg2_i3_7<alignment>(d0, d1, d2, d3, zc, stride, base_addr, input_stream, z_mask);
   } else if constexpr (option == BG2_OTHER) {
-    high_rate_bg2_other<alignment>(d0, d1, d2, d3, Zc, stride, base_addr, input_stream, zMask);
+    high_rate_bg2_other<alignment>(d0, d1, d2, d3, zc, stride, base_addr, input_stream, z_mask);
   }
 
-  input_stream.resize((kbase_val + ocudu::ldpc::bg_hr_parity_nodes) * Zc);
+  input_stream.resize((kbase_val + ocudu::ldpc::bg_hr_parity_nodes) * zc);
 }
 
 // Explicit instantiations for high_rate
-template void high_rate<BG1_I6, GENERIC_ALIGNED>(const std::vector<GenericZData>&,
-                                                 std::vector<GenericZData>&,
+template void high_rate<BG1_I6, GENERIC_ALIGNED>(const std::vector<generic_z_data>&,
+                                                 std::vector<generic_z_data>&,
                                                  uint16_t,
                                                  uint32_t,
                                                  ocudu::bit_buffer&,
-                                                 const GenericZMask&);
-template void high_rate<BG1_OTHER, GENERIC_ALIGNED>(const std::vector<GenericZData>&,
-                                                    std::vector<GenericZData>&,
+                                                 const generic_z_mask&);
+template void high_rate<BG1_OTHER, GENERIC_ALIGNED>(const std::vector<generic_z_data>&,
+                                                    std::vector<generic_z_data>&,
                                                     uint16_t,
                                                     uint32_t,
                                                     ocudu::bit_buffer&,
-                                                    const GenericZMask&);
-template void high_rate<BG2_I3_7, GENERIC_ALIGNED>(const std::vector<GenericZData>&,
-                                                   std::vector<GenericZData>&,
+                                                    const generic_z_mask&);
+template void high_rate<BG2_I3_7, GENERIC_ALIGNED>(const std::vector<generic_z_data>&,
+                                                   std::vector<generic_z_data>&,
                                                    uint16_t,
                                                    uint32_t,
                                                    ocudu::bit_buffer&,
-                                                   const GenericZMask&);
-template void high_rate<BG2_OTHER, GENERIC_ALIGNED>(const std::vector<GenericZData>&,
-                                                    std::vector<GenericZData>&,
+                                                   const generic_z_mask&);
+template void high_rate<BG2_OTHER, GENERIC_ALIGNED>(const std::vector<generic_z_data>&,
+                                                    std::vector<generic_z_data>&,
                                                     uint16_t,
                                                     uint32_t,
                                                     ocudu::bit_buffer&,
-                                                    const GenericZMask&);
+                                                    const generic_z_mask&);
 
-template <GenericLiftSizeAlignment alignment>
-void ldpc_encoder_packed_generic::encode_core(ocudu::bit_buffer& inputData, ocudu::bit_buffer& output)
+template <generic_lift_size_alignment alignment>
+void ldpc_encoder_packed_generic::encode_core(ocudu::bit_buffer& input_data, ocudu::bit_buffer& output)
 {
   // Prepare twin-aligned data for systematic bits.
   m_twin_aligned_data.resize(0);
   for (uint32_t col = 0; col != K_base(); ++col) {
-    const uint8_t* col_src = inputData.data() + per_col_byte_offset[col];
+    const uint8_t* col_src = input_data.data() + per_col_byte_offset[col];
     m_twin_aligned_data.append_bits_aligned(col_src, lifting_size);
     m_twin_aligned_data.append_bits_aligned(col_src, lifting_size);
   }
 
-  get_core_parity_bits_generic<GENERIC_ALIGNED>(inputData);
+  get_core_parity_bits_generic<GENERIC_ALIGNED>(input_data);
 
   const uint32_t punctured_bytes = ocudu::ldpc::bg_punctured_nodes * lifting_size / 8U;
-  const uint32_t output_bits     = inputData.size() - ocudu::ldpc::bg_punctured_nodes * lifting_size;
+  const uint32_t output_bits     = input_data.size() - ocudu::ldpc::bg_punctured_nodes * lifting_size;
   output.resize(0);
-  output.append_bits_aligned(inputData.data() + punctured_bytes, output_bits);
+  output.append_bits_aligned(input_data.data() + punctured_bytes, output_bits);
 }
 
 template void ldpc_encoder_packed_generic::encode_core<GENERIC_ALIGNED>(ocudu::bit_buffer&, ocudu::bit_buffer&);
@@ -345,27 +350,27 @@ void ldpc_encoder_packed_generic::encode_core_region(const ocudu::ldpc_encoder::
                                                      ocudu::bit_buffer&                        input)
 {
   init(cfg);
-  if (m_liftSizeAlignment == GENERIC_ALIGNED) {
-    encode_core<GENERIC_ALIGNED>(input, m_coreOutput);
+  if (m_lift_size_alignment == GENERIC_ALIGNED) {
+    encode_core<GENERIC_ALIGNED>(input, m_core_output);
   } else {
-    encode_core_unaligned(input, m_coreOutput, m_highRateOption);
+    encode_core_unaligned(input, m_core_output, m_high_rate_option);
   }
 }
 
 // Compute aligned extension nodes — uses uint64_t[6] scalar path
-template <GenericLiftSizeAlignment alignment>
+template <generic_lift_size_alignment alignment>
 void ldpc_encoder_packed_generic::compute_extension_nodes(ocudu::bit_buffer& dest,
-                                                          uint32_t           startNodeIdx,
-                                                          uint32_t           bitInFirst,
-                                                          uint32_t           totalBits) const
+                                                          uint32_t           start_node_idx,
+                                                          uint32_t           bit_in_first,
+                                                          uint32_t           total_bits) const
 {
   const auto zc           = lifting_size;
   const auto bytes_per_zc = zc / 8;
-  const auto node_count   = (totalBits + bitInFirst + zc - 1) / zc;
+  const auto node_count   = (total_bits + bit_in_first + zc - 1) / zc;
 
   auto byte_offset = 0u;
   for (auto i = 0u; i != node_count; ++i, byte_offset += bytes_per_zc) {
-    const auto  node_idx = startNodeIdx + i;
+    const auto  node_idx = start_node_idx + i;
     const auto  m        = ocudu::ldpc::bg_hr_parity_nodes + node_idx;
     const auto& row      = current_graph->get_adjacency_row(m);
 
@@ -380,8 +385,8 @@ void ldpc_encoder_packed_generic::compute_extension_nodes(ocudu::bit_buffer& des
         break;
       }
 
-      GenericCircShift::circshift_accu_aligned_twin(
-          rotate, m_twin_aligned_data, per_col_byte_offset[col], accum, m_zMask);
+      generic_circ_shift::circshift_accu_aligned_twin(
+          rotate, m_twin_aligned_data, per_col_byte_offset[col], accum, m_z_mask);
     }
 
     for (uint32_t k = 0; k != ocudu::ldpc::bg_hr_parity_nodes; ++k) {
@@ -390,18 +395,18 @@ void ldpc_encoder_packed_generic::compute_extension_nodes(ocudu::bit_buffer& des
       if (rotate == ocudu::ldpc::NO_EDGE) {
         continue;
       }
-      GenericCircShift::circshift_accu_aligned_twin(
-          rotate, m_twin_aligned_data, per_col_byte_offset[col], accum, m_zMask);
+      generic_circ_shift::circshift_accu_aligned_twin(
+          rotate, m_twin_aligned_data, per_col_byte_offset[col], accum, m_z_mask);
     }
 
-    std::memcpy(m_extensionBuf.data() + byte_offset, accum, bytes_per_zc);
+    std::memcpy(m_extension_buf.data() + byte_offset, accum, bytes_per_zc);
   }
 
-  dest.append_bits(m_extensionBuf.data(), totalBits, bitInFirst);
+  dest.append_bits(m_extension_buf.data(), total_bits, bit_in_first);
 }
 
 // Aligned write_codeblock_impl
-template <GenericLiftSizeAlignment alignment>
+template <generic_lift_size_alignment alignment>
 void ldpc_encoder_packed_generic::write_codeblock_impl(ocudu::bit_buffer& dest,
                                                        uint32_t           offset,
                                                        uint32_t           nof_bits) const
@@ -410,7 +415,7 @@ void ldpc_encoder_packed_generic::write_codeblock_impl(ocudu::bit_buffer& dest,
 
   if (offset < core_end) {
     auto core_bits = std::min(nof_bits, core_end - offset);
-    dest.append_bits(m_coreOutput, core_bits, offset);
+    dest.append_bits(m_core_output, core_bits, offset);
     if (core_bits == nof_bits) {
       return;
     }
@@ -423,8 +428,8 @@ void ldpc_encoder_packed_generic::write_codeblock_impl(ocudu::bit_buffer& dest,
        col != K_base() + ocudu::ldpc::bg_hr_parity_nodes - ocudu::ldpc::bg_punctured_nodes;
        ++col) {
     const uint32_t core_output_byte_offset = per_col_byte_offset[col];
-    m_twin_aligned_data.append_bits_aligned(m_coreOutput.data() + core_output_byte_offset, lifting_size);
-    m_twin_aligned_data.append_bits_aligned(m_coreOutput.data() + core_output_byte_offset, lifting_size);
+    m_twin_aligned_data.append_bits_aligned(m_core_output.data() + core_output_byte_offset, lifting_size);
+    m_twin_aligned_data.append_bits_aligned(m_core_output.data() + core_output_byte_offset, lifting_size);
   }
 
   const uint32_t zc         = lifting_size;
@@ -435,7 +440,7 @@ void ldpc_encoder_packed_generic::write_codeblock_impl(ocudu::bit_buffer& dest,
 
 bool ldpc_encoder_packed_generic::write_codeblock(ocudu::bit_buffer& dest, uint32_t offset, uint32_t nof_bits) const
 {
-  if (m_liftSizeAlignment == GENERIC_ALIGNED) {
+  if (m_lift_size_alignment == GENERIC_ALIGNED) {
     write_codeblock_impl<GENERIC_ALIGNED>(dest, offset, nof_bits);
   } else {
     write_codeblock_unaligned(dest, offset, nof_bits);

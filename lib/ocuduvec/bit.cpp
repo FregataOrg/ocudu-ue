@@ -7,7 +7,6 @@
 #include "ocudu/support/math/bit_ops.h"
 #include "ocudu/support/math/math_utils.h"
 #include "ocudu/support/ocudu_assert.h"
-#include <type_traits>
 
 #ifdef __x86_64__
 #include <immintrin.h>
@@ -15,6 +14,116 @@
 
 using namespace ocudu;
 using namespace ocuduvec;
+
+void ocudu::bit_buffer::append_bits(const word_t* src, unsigned nof_bits, unsigned src_bit_off)
+{
+  if (nof_bits == 0) {
+    return;
+  }
+
+  if (is_byte_aligned(current_size) && is_byte_aligned(src_bit_off) && is_byte_aligned(nof_bits)) {
+    append_bits_aligned(src, nof_bits, src_bit_off);
+    return;
+  }
+
+  const unsigned new_size = checked_append_new_size(nof_bits);
+
+  const auto src_reader =
+      bit_buffer_reader::from_bytes(span<const word_t>(src, calculate_nof_words(src_bit_off + nof_bits)));
+
+  unsigned remaining_bits = nof_bits;
+  unsigned dst_bit        = static_cast<unsigned>(current_size);
+  unsigned src_bit        = src_bit_off;
+
+  current_size = new_size;
+
+  auto append_chunk = [&](unsigned chunk_bits) {
+    insert(src_reader.extract<uint8_t>(src_bit, chunk_bits), dst_bit, chunk_bits);
+    dst_bit += chunk_bits;
+    src_bit += chunk_bits;
+    remaining_bits -= chunk_bits;
+  };
+
+  if (same_byte_offset(dst_bit, src_bit)) {
+    const unsigned dst_mod     = dst_bit % bits_per_word;
+    const unsigned prefix_bits = (dst_mod == 0U) ? 0U : std::min(remaining_bits, bits_per_word - dst_mod);
+    if (prefix_bits != 0U) {
+      append_chunk(prefix_bits);
+    }
+
+    const unsigned middle_bytes = remaining_bits / bits_per_word;
+    if (middle_bytes != 0U) {
+      ocuduvec::copy(span<word_t>(data() + dst_bit / bits_per_word, middle_bytes),
+                     span<const word_t>(src + src_bit / bits_per_word, middle_bytes));
+      const unsigned copied_bits = middle_bytes * bits_per_word;
+      dst_bit += copied_bits;
+      src_bit += copied_bits;
+      remaining_bits -= copied_bits;
+    }
+  } else {
+    // For mismatched byte offsets, align destination with a short prefix so the middle bulk copy can run per-byte.
+    const unsigned dst_mod     = dst_bit % bits_per_word;
+    const unsigned prefix_bits = (dst_mod == 0U) ? 0U : std::min(remaining_bits, bits_per_word - dst_mod);
+    if (prefix_bits != 0U) {
+      append_chunk(prefix_bits);
+    }
+
+    const unsigned middle_bytes = remaining_bits / bits_per_word;
+    if (middle_bytes != 0U) {
+      const unsigned copied_bits = middle_bytes * bits_per_word;
+      ocuduvec::copy_offset(
+          *this, dst_bit, span<const word_t>(src, calculate_nof_words(src_bit + copied_bits)), src_bit, copied_bits);
+      dst_bit += copied_bits;
+      src_bit += copied_bits;
+      remaining_bits -= copied_bits;
+    }
+  }
+
+  while (remaining_bits != 0U) {
+    const unsigned dst_mod    = dst_bit % bits_per_word;
+    const unsigned chunk_bits = std::min(remaining_bits, bits_per_word - dst_mod);
+    append_chunk(chunk_bits);
+  }
+}
+
+void ocudu::bit_buffer::append_bits_aligned(const word_t* src, unsigned nof_bits, unsigned src_bit_off)
+{
+  ocudu_assert(is_byte_aligned(current_size), "Destination start bit must be byte-aligned");
+  ocudu_assert(is_byte_aligned(src_bit_off), "Source start bit must be byte-aligned");
+  ocudu_assert(is_byte_aligned(nof_bits), "Number of bits must be byte-aligned");
+
+  const unsigned new_size = checked_append_new_size(nof_bits);
+
+  const word_t* src_begin = src + src_bit_off / bits_per_word;
+  const word_t* src_end   = src_begin + nof_bits / bits_per_word;
+  const word_t* dst_begin = data() + current_size / bits_per_word;
+  const word_t* dst_end   = dst_begin + nof_bits / bits_per_word;
+  ocudu_assert((dst_end <= src_begin) || (src_end <= dst_begin),
+               "Source and destination ranges must not overlap for aligned append.");
+  ocuduvec::copy(span<word_t>(data() + current_size / bits_per_word, nof_bits / bits_per_word),
+                 span<const word_t>(src + src_bit_off / bits_per_word, nof_bits / bits_per_word));
+  current_size = new_size;
+}
+
+void ocudu::bit_buffer::append_bits(const bit_buffer& src)
+{
+  append_bits(src, static_cast<unsigned>(src.current_size), 0);
+}
+
+void ocudu::bit_buffer::append_bits(const bit_buffer& src, unsigned nof_bits)
+{
+  append_bits(src, nof_bits, 0);
+}
+
+void ocudu::bit_buffer::append_bits(const bit_buffer& src, unsigned nof_bits, unsigned src_bit_off)
+{
+  ocudu_assert(src_bit_off + nof_bits <= src.current_size,
+               src_range_error_fmt,
+               src_bit_off,
+               src_bit_off + nof_bits,
+               src.current_size);
+  append_bits(src.data(), nof_bits, src_bit_off);
+}
 
 template <typename InType = uint8_t>
 static void unpack_8bit(span<uint8_t> unpacked, InType value)
@@ -346,6 +455,47 @@ void ocudu::ocuduvec::copy_offset(ocudu::bit_buffer& output, span<const uint8_t>
   }
 }
 
+void ocudu::ocuduvec::copy_offset(ocudu::bit_buffer&  output,
+                                  unsigned            out_offset,
+                                  span<const uint8_t> input,
+                                  unsigned            in_offset,
+                                  unsigned            nof_bits)
+{
+  ocudu_assert(output.size() - out_offset >= nof_bits,
+               "Output buffer size (i.e., {}) and writing offset (i.e., {}) cannot accomodate copy size of {} bits.",
+               output.size(),
+               out_offset,
+               nof_bits);
+  ocudu_assert(input.size() * 8U >= in_offset + nof_bits,
+               "Input span size (i.e., {} bytes) and reading offset (i.e., {}) cannot accomodate copy size of {} bits.",
+               input.size(),
+               in_offset,
+               nof_bits);
+
+  if (nof_bits == 0) {
+    return;
+  }
+
+  static constexpr unsigned bits_per_word = 8U;
+  if ((out_offset % bits_per_word) == 0U) {
+    bit_buffer aligned_output = output.last(output.size() - out_offset).first(nof_bits);
+    copy_offset(aligned_output, input, in_offset);
+    return;
+  }
+
+  const auto input_reader = bit_buffer_reader::from_bytes(input);
+
+  unsigned remaining_bits = nof_bits;
+  unsigned i_bit          = 0;
+  while (remaining_bits != 0) {
+    unsigned bits_to_extract = std::min(remaining_bits, bits_per_word);
+    uint8_t  byte            = input_reader.extract(i_bit + in_offset, bits_to_extract);
+    output.insert(byte, i_bit + out_offset, bits_to_extract);
+    remaining_bits -= bits_to_extract;
+    i_bit += bits_to_extract;
+  }
+}
+
 void ocudu::ocuduvec::copy_offset(ocudu::bit_buffer&       output,
                                   unsigned                 out_offset,
                                   const ocudu::bit_buffer& input,
@@ -364,289 +514,7 @@ void ocudu::ocuduvec::copy_offset(ocudu::bit_buffer&       output,
                out_offset,
                nof_bits);
 
-  // 8 bit per word.
-  static constexpr unsigned bits_per_word = 8U;
-
-  unsigned in_start_word = in_offset / bits_per_word;
-  unsigned in_start_mod  = in_offset % bits_per_word;
-
-  unsigned out_start_word = out_offset / bits_per_word;
-  unsigned out_start_mod  = out_offset % bits_per_word;
-
-  unsigned remaining_bits = nof_bits;
-
-  unsigned i_bit = 0;
-  if ((in_start_mod == 0) && (out_start_mod == 0)) {
-    // Determine the number of bit words to copy.
-    unsigned nof_words = nof_bits / bits_per_word;
-
-    // Get the buffer views.
-    span<uint8_t>       out_buffer = output.get_buffer().subspan(out_start_word, nof_words);
-    span<const uint8_t> in_buffer  = input.get_buffer().subspan(in_start_word, nof_words);
-
-    // Copy data.
-    ocuduvec::copy(out_buffer, in_buffer);
-
-    // Compute the remaining bits to copy.
-    remaining_bits -= nof_words * bits_per_word;
-
-    // Increment input offset.
-    i_bit += nof_words * bits_per_word;
-  }
-
-  for (; remaining_bits != 0;) {
-    // Extract at most one byte from the input.
-    unsigned bits_to_extract = std::min(remaining_bits, 8U);
-    uint8_t  byte            = input.extract(i_bit + in_offset, bits_to_extract);
-
-    // Insert the extracted bits into the output buffer.
-    output.insert(byte, i_bit + out_offset, bits_to_extract);
-
-    remaining_bits -= bits_to_extract;
-    i_bit += bits_to_extract;
-  }
-}
-
-static constexpr unsigned k_bits_per_byte = 8U;
-
-static uint64_t load_u64_unaligned(const uint8_t* ptr)
-{
-  uint64_t value = 0;
-  std::memcpy(&value, ptr, sizeof(value));
-  return value;
-}
-
-static void store_u64_unaligned(uint8_t* ptr, uint64_t value)
-{
-  std::memcpy(ptr, &value, sizeof(value));
-}
-
-static void or_store_u64_unaligned(uint8_t* ptr, uint64_t value)
-{
-  uint64_t existing = load_u64_unaligned(ptr);
-  store_u64_unaligned(ptr, existing | value);
-}
-
-static void update_lsb_partial_byte(uint8_t*       dest_ptr,
-                                    unsigned       dest_byte_idx,
-                                    unsigned       dest_bit_off,
-                                    const uint8_t* src_ptr,
-                                    unsigned       src_byte_idx,
-                                    unsigned       src_bit_off,
-                                    unsigned       count,
-                                    bool           overwrite)
-{
-  const uint16_t w =
-      static_cast<uint16_t>(src_ptr[src_byte_idx]) | (static_cast<uint16_t>(src_ptr[src_byte_idx + 1]) << 8);
-  const auto val = static_cast<uint8_t>((w >> src_bit_off) & mask_lsb_ones<uint8_t>(count));
-  if (overwrite) {
-    const auto mask         = static_cast<uint8_t>(mask_lsb_ones<uint8_t>(count) << dest_bit_off);
-    dest_ptr[dest_byte_idx] = static_cast<uint8_t>((dest_ptr[dest_byte_idx] & ~mask) | (val << dest_bit_off));
-  } else {
-    dest_ptr[dest_byte_idx] |= static_cast<uint8_t>(val << dest_bit_off);
-  }
-}
-
-static void copy_offset_lsb_unaligned_bulk(uint8_t*       dest_ptr,
-                                           unsigned&      dest_byte_idx,
-                                           const uint8_t* src_ptr,
-                                           unsigned&      src_byte_idx,
-                                           unsigned       src_bit_off,
-                                           unsigned&      bits_left,
-                                           bool           overwrite)
-{
-  const unsigned src_bit_off_comp = k_bits_per_byte - src_bit_off;
-
-#if defined(__AVX2__)
-  while (bits_left >= 256) {
-    __m256i src_data     = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(src_ptr + src_byte_idx));
-    __m256i src_data_p1  = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(src_ptr + src_byte_idx + 1));
-    __m256i shifted      = _mm256_srli_epi32(src_data, src_bit_off);
-    __m256i shifted_p1   = _mm256_slli_epi32(src_data_p1, src_bit_off_comp);
-    __m256i aligned_data = _mm256_or_si256(shifted, shifted_p1);
-    if (overwrite) {
-      _mm256_storeu_si256(reinterpret_cast<__m256i*>(dest_ptr + dest_byte_idx), aligned_data);
-    } else {
-      __m256i existing = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(dest_ptr + dest_byte_idx));
-      _mm256_storeu_si256(reinterpret_cast<__m256i*>(dest_ptr + dest_byte_idx),
-                          _mm256_or_si256(existing, aligned_data));
-    }
-    dest_byte_idx += 32;
-    src_byte_idx += 32;
-    bits_left -= 256;
-  }
-#endif
-
-  while (bits_left >= 64) {
-    const uint64_t lo  = load_u64_unaligned(src_ptr + src_byte_idx);
-    const uint64_t hi  = load_u64_unaligned(src_ptr + src_byte_idx + 1);
-    const uint64_t out = (lo >> src_bit_off) | (hi << src_bit_off_comp);
-    if (overwrite) {
-      store_u64_unaligned(dest_ptr + dest_byte_idx, out);
-    } else {
-      or_store_u64_unaligned(dest_ptr + dest_byte_idx, out);
-    }
-    dest_byte_idx += 8;
-    src_byte_idx += 8;
-    bits_left -= 64;
-  }
-
-  while (bits_left >= k_bits_per_byte) {
-    const uint8_t lo = src_ptr[src_byte_idx];
-    const uint8_t hi = src_ptr[src_byte_idx + 1];
-    if (overwrite) {
-      dest_ptr[dest_byte_idx] = static_cast<uint8_t>((lo >> src_bit_off) | (hi << src_bit_off_comp));
-    } else {
-      dest_ptr[dest_byte_idx] |= static_cast<uint8_t>((lo >> src_bit_off) | (hi << src_bit_off_comp));
-    }
-    dest_byte_idx++;
-    src_byte_idx++;
-    bits_left -= k_bits_per_byte;
-  }
-}
-
-static void copy_offset_lsb_impl(span<uint8_t>       dst,
-                                 unsigned            dst_start_bit,
-                                 span<const uint8_t> src,
-                                 unsigned            src_start_bit,
-                                 unsigned            num_bits,
-                                 bool                overwrite)
-{
-  if (num_bits == 0) {
-    return;
-  }
-
-  ocudu_assert(dst.size() * k_bits_per_byte >= dst_start_bit + num_bits,
-               "Destination span is too small for LSB append (need {} bits, have {}).",
-               dst_start_bit + num_bits,
-               dst.size() * k_bits_per_byte);
-  ocudu_assert(src.size() * k_bits_per_byte >= src_start_bit + num_bits,
-               "Source span is too small for LSB append (need {} bits, have {}).",
-               src_start_bit + num_bits,
-               src.size() * k_bits_per_byte);
-
-  uint8_t*       dest_ptr     = dst.data();
-  unsigned       dest_cur_bit = dst_start_bit;
-  unsigned       src_cur_bit  = src_start_bit;
-  unsigned       bits_left    = num_bits;
-  const uint8_t* src_ptr      = src.data();
-
-  // Handle unaligned start bits
-  if ((dest_cur_bit & 7U) != 0 && bits_left > 0) {
-    const unsigned dest_bit_off = dest_cur_bit & 7U;
-    const unsigned take         = std::min(k_bits_per_byte - dest_bit_off, bits_left);
-    update_lsb_partial_byte(
-        dest_ptr, dest_cur_bit >> 3, dest_bit_off, src_ptr, src_cur_bit >> 3, src_cur_bit & 7U, take, overwrite);
-    dest_cur_bit += take;
-    src_cur_bit += take;
-    bits_left -= take;
-  }
-
-  // Handle bulk bytes
-  if (bits_left >= k_bits_per_byte) {
-    if ((src_cur_bit & 7U) == 0) {
-      // Source is byte-aligned: use memcpy-based copy helper
-      const unsigned bytes = bits_left >> 3;
-      ocuduvec::copy(span<uint8_t>(dest_ptr + (dest_cur_bit >> 3), bytes),
-                     span<const uint8_t>(src_ptr + (src_cur_bit >> 3), bytes));
-      dest_cur_bit += bytes * k_bits_per_byte;
-      src_cur_bit += bytes * k_bits_per_byte;
-      bits_left -= bytes * k_bits_per_byte;
-    } else {
-      // Source is bit-offset unaligned: use layered SIMD/scalar fallback
-      unsigned       dest_byte_idx = dest_cur_bit >> 3;
-      unsigned       src_byte_idx  = src_cur_bit >> 3;
-      const unsigned src_bit_off   = src_cur_bit & 7U;
-      copy_offset_lsb_unaligned_bulk(dest_ptr, dest_byte_idx, src_ptr, src_byte_idx, src_bit_off, bits_left, overwrite);
-      dest_cur_bit = dest_byte_idx * k_bits_per_byte;
-      src_cur_bit  = src_byte_idx * k_bits_per_byte + src_bit_off;
-    }
-  }
-
-  // Handle unaligned end bits
-  if (bits_left > 0) {
-    update_lsb_partial_byte(dest_ptr,
-                            dest_cur_bit >> 3,
-                            dest_cur_bit & 7U,
-                            src_ptr,
-                            src_cur_bit >> 3,
-                            src_cur_bit & 7U,
-                            bits_left,
-                            overwrite);
-  }
-}
-
-void ocudu::ocuduvec::copy_offset_lsb_or(span<uint8_t>       dst,
-                                         unsigned            dst_start_bit,
-                                         span<const uint8_t> src,
-                                         unsigned            src_start_bit,
-                                         unsigned            num_bits)
-{
-  copy_offset_lsb_impl(dst, dst_start_bit, src, src_start_bit, num_bits, false);
-}
-
-template <typename Integer>
-Integer ocudu::ocuduvec::extract_lsb(span<const uint8_t> bytes, unsigned start, unsigned count)
-{
-  static_assert(std::is_unsigned_v<Integer>, "Integer must be unsigned");
-  ocudu_assert(count <= sizeof(Integer) * 8U, "extract_lsb count exceeds integer width");
-  ocudu_assert(bytes.size() * k_bits_per_byte >= start + count,
-               "LSB extract out of range (need {} bits, have {}).",
-               start + count,
-               bytes.size() * k_bits_per_byte);
-
-  const unsigned start_word = start / k_bits_per_byte;
-  const unsigned start_mod  = start % k_bits_per_byte;
-
-  if (start_mod + count <= k_bits_per_byte) {
-    return static_cast<Integer>((bytes[start_word] >> start_mod) & mask_lsb_ones<Integer>(count));
-  }
-
-  using extended_word_t = uint32_t;
-  extended_word_t word  = static_cast<extended_word_t>(bytes[start_word]) >> start_mod;
-  word |= static_cast<extended_word_t>(bytes[start_word + 1]) << (k_bits_per_byte - start_mod);
-  word >>= (sizeof(extended_word_t) * 8U - count);
-  word &= mask_lsb_ones<extended_word_t>(count);
-  return static_cast<Integer>(word);
-}
-
-template uint8_t  ocudu::ocuduvec::extract_lsb<uint8_t>(span<const uint8_t>, unsigned, unsigned);
-template uint32_t ocudu::ocuduvec::extract_lsb<uint32_t>(span<const uint8_t>, unsigned, unsigned);
-
-template <typename Integer>
-void ocudu::ocuduvec::insert_lsb(span<uint8_t> bytes, Integer value, unsigned start, unsigned count)
-{
-  static_assert(std::is_unsigned_v<Integer>, "Integer must be unsigned");
-  ocudu_assert(count <= k_bits_per_byte, "insert_lsb supports at most 8 bits");
-  ocudu_assert(value < (Integer{1} << count), "Value exceeds insert width");
-  ocudu_assert(bytes.size() * k_bits_per_byte >= start + count, "LSB insert out of range");
-
-  const unsigned start_word = start / k_bits_per_byte;
-  const unsigned start_mod  = start % k_bits_per_byte;
-  const auto     val        = static_cast<uint8_t>(value);
-
-  if (start_mod + count <= k_bits_per_byte) {
-    const auto mask   = static_cast<uint8_t>(~(mask_lsb_ones<uint8_t>(count) << start_mod));
-    bytes[start_word] = static_cast<uint8_t>((bytes[start_word] & mask) | (val << start_mod));
-    return;
-  }
-
-  bytes[start_word] = static_cast<uint8_t>((bytes[start_word] & mask_lsb_zeros<uint8_t>(start_mod)) |
-                                           (val << start_mod) >> (start_mod + count - k_bits_per_byte));
-  bytes[start_word + 1] =
-      static_cast<uint8_t>((bytes[start_word + 1] & mask_msb_zeros<uint8_t>(start_mod + count - k_bits_per_byte)) |
-                           (val << (k_bits_per_byte - start_mod)));
-}
-
-template void ocudu::ocuduvec::insert_lsb<uint8_t>(span<uint8_t>, uint8_t, unsigned, unsigned);
-
-void ocudu::ocuduvec::copy_offset_lsb(span<uint8_t>       dst,
-                                      unsigned            dst_start_bit,
-                                      span<const uint8_t> src,
-                                      unsigned            src_start_bit,
-                                      unsigned            num_bits)
-{
-  copy_offset_lsb_impl(dst, dst_start_bit, src, src_start_bit, num_bits, true);
+  copy_offset(output, out_offset, input.get_buffer(), in_offset, nof_bits);
 }
 
 struct byte_rev_lut {

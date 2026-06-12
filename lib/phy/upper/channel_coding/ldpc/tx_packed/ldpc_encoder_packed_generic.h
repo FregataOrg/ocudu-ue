@@ -12,22 +12,22 @@
 namespace ocudu::ldpc::packed {
 // Alignment categories used for runtime dispatch.
 // The GENERIC_UNALIGNED case is handled by ldpc_encoder_packed_impl scalar helpers.
-enum GenericLiftSizeAlignment { GENERIC_UNALIGNED = 0, GENERIC_ALIGNED = 1 };
+enum generic_lift_size_alignment { GENERIC_UNALIGNED = 0, GENERIC_ALIGNED = 1 };
 
 // Forward declaration of the free function used by aligned high-rate paths only.
-template <high_rate_option option, GenericLiftSizeAlignment alignment>
-void high_rate(const std::vector<GenericZData>& input_vec,
-               std::vector<GenericZData>&       output,
-               uint16_t                         Zc,
-               uint32_t                         kbase_val,
-               ocudu::bit_buffer&               input_stream,
-               const GenericZMask&              zMask);
+template <high_rate_option option, generic_lift_size_alignment alignment>
+void high_rate(const std::vector<generic_z_data>& input_vec,
+               std::vector<generic_z_data>&       output,
+               uint16_t                           zc,
+               uint32_t                           kbase_val,
+               ocudu::bit_buffer&                 input_stream,
+               const generic_z_mask&              z_mask);
 
 class ldpc_encoder_packed_generic : public ldpc_encoder_packed_impl
 {
 public:
-  using AlignmentEnum = GenericLiftSizeAlignment;
-  using InnerInvEnum  = high_rate_option;
+  using alignment_enum = generic_lift_size_alignment;
+  using inner_inv_enum = high_rate_option;
 
   ldpc_encoder_packed_generic() = default;
 
@@ -35,32 +35,32 @@ public:
 
   bool write_codeblock(ocudu::bit_buffer& dest, uint32_t offset, uint32_t nof_bits) const override;
 
-  template <GenericLiftSizeAlignment alignment>
-  void write_codeblock_impl(ocudu::bit_buffer& dest, uint32_t srcBitOffset, uint32_t nof_bits) const;
+  template <generic_lift_size_alignment alignment>
+  void write_codeblock_impl(ocudu::bit_buffer& dest, uint32_t src_bit_offset, uint32_t nof_bits) const;
 
 private:
   // Typed members (formerly in CRTP base, now owned by this concrete class)
-  high_rate_option          m_highRateOption    = BG1_OTHER;
-  GenericLiftSizeAlignment  m_liftSizeAlignment = GENERIC_ALIGNED;
-  GenericZMask              m_zMask{};
-  std::vector<GenericZData> aux_z_blocks{ocudu::ldpc::bg_hr_parity_nodes};
-  std::vector<GenericZData> core_parity_z_blocks{ocudu::ldpc::bg_hr_parity_nodes};
+  high_rate_option            m_high_rate_option    = BG1_OTHER;
+  generic_lift_size_alignment m_lift_size_alignment = GENERIC_ALIGNED;
+  generic_z_mask              m_z_mask{};
+  std::vector<generic_z_data> aux_z_blocks{ocudu::ldpc::bg_hr_parity_nodes};
+  std::vector<generic_z_data> core_parity_z_blocks{ocudu::ldpc::bg_hr_parity_nodes};
 
   // Typed initialisation (called from encode_core_region)
-  void                     init(const ocudu::ldpc_encoder::configuration& cfg);
-  GenericLiftSizeAlignment classify_alignment(uint16_t zc) const;
+  void                        init(const ocudu::ldpc_encoder::configuration& cfg);
+  generic_lift_size_alignment classify_alignment(uint16_t zc) const;
 
   // ---- Generic-specific aligned methods ----
-  template <GenericLiftSizeAlignment mode>
+  template <generic_lift_size_alignment mode>
   void get_core_parity_bits_generic(ocudu::bit_buffer& input);
 
-  template <GenericLiftSizeAlignment alignment>
-  void encode_core(ocudu::bit_buffer& inputData, ocudu::bit_buffer& output);
+  template <generic_lift_size_alignment alignment>
+  void encode_core(ocudu::bit_buffer& input_data, ocudu::bit_buffer& output);
 
-  template <GenericLiftSizeAlignment alignment>
+  template <generic_lift_size_alignment alignment>
   void compute_extension_nodes(ocudu::bit_buffer& dest,
-                               uint32_t           startNodeIdx,
-                               uint32_t           bitInFirst,
-                               uint32_t           totalBits) const;
+                               uint32_t           start_node_idx,
+                               uint32_t           bit_in_first,
+                               uint32_t           total_bits) const;
 };
 } // namespace ocudu::ldpc::packed

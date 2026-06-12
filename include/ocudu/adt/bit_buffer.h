@@ -5,7 +5,6 @@
 
 #include "ocudu/adt/bounded_bitset.h"
 #include "ocudu/adt/span.h"
-#include "ocudu/ocuduvec/copy.h"
 
 namespace ocudu {
 
@@ -289,96 +288,19 @@ public:
   const uint8_t get_byte(unsigned i_byte) const { return get_reader().get_byte(i_byte); }
 
   /// Appends \c nof_bits from \c src (MSB-first indexing), starting at \c src_bit_off.
-  void append_bits(const word_t* src, unsigned nof_bits, unsigned src_bit_off = 0)
-  {
-    if (nof_bits == 0) {
-      return;
-    }
-
-    if (is_byte_aligned(current_size) && is_byte_aligned(src_bit_off) && is_byte_aligned(nof_bits)) {
-      append_bits_aligned(src, nof_bits, src_bit_off);
-      return;
-    }
-
-    const unsigned new_size = checked_append_new_size(nof_bits);
-
-    const auto src_reader =
-        bit_buffer_reader::from_bytes(span<const word_t>(src, calculate_nof_words(src_bit_off + nof_bits)));
-
-    unsigned remaining_bits = nof_bits;
-    unsigned dst_bit        = static_cast<unsigned>(current_size);
-    unsigned src_bit        = src_bit_off;
-
-    current_size = new_size;
-
-    auto append_chunk = [&](unsigned chunk_bits) {
-      insert(src_reader.extract<uint8_t>(src_bit, chunk_bits), dst_bit, chunk_bits);
-      dst_bit += chunk_bits;
-      src_bit += chunk_bits;
-      remaining_bits -= chunk_bits;
-    };
-
-    if (same_byte_offset(dst_bit, src_bit)) {
-      const unsigned dst_mod     = dst_bit % bits_per_word;
-      const unsigned prefix_bits = (dst_mod == 0U) ? 0U : std::min(remaining_bits, bits_per_word - dst_mod);
-      if (prefix_bits != 0U) {
-        append_chunk(prefix_bits);
-      }
-
-      const unsigned middle_bytes = remaining_bits / bits_per_word;
-      if (middle_bytes != 0U) {
-        ocuduvec::copy(span<word_t>(data() + dst_bit / bits_per_word, middle_bytes),
-                       span<const word_t>(src + src_bit / bits_per_word, middle_bytes));
-        const unsigned copied_bits = middle_bytes * bits_per_word;
-        dst_bit += copied_bits;
-        src_bit += copied_bits;
-        remaining_bits -= copied_bits;
-      }
-    }
-
-    while (remaining_bits != 0U) {
-      const unsigned dst_mod    = dst_bit % bits_per_word;
-      const unsigned chunk_bits = std::min(remaining_bits, bits_per_word - dst_mod);
-      append_chunk(chunk_bits);
-    }
-  }
+  void append_bits(const word_t* src, unsigned nof_bits, unsigned src_bit_off = 0);
 
   /// Fast-path append for byte-aligned source offset and bit count.
-  void append_bits_aligned(const word_t* src, unsigned nof_bits, unsigned src_bit_off = 0)
-  {
-    ocudu_assert(is_byte_aligned(current_size), "Destination start bit must be byte-aligned");
-    ocudu_assert(is_byte_aligned(src_bit_off), "Source start bit must be byte-aligned");
-    ocudu_assert(is_byte_aligned(nof_bits), "Number of bits must be byte-aligned");
-
-    const unsigned new_size = checked_append_new_size(nof_bits);
-
-    const word_t* src_begin = src + src_bit_off / bits_per_word;
-    const word_t* src_end   = src_begin + nof_bits / bits_per_word;
-    const word_t* dst_begin = data() + current_size / bits_per_word;
-    const word_t* dst_end   = dst_begin + nof_bits / bits_per_word;
-    ocudu_assert((dst_end <= src_begin) || (src_end <= dst_begin),
-                 "Source and destination ranges must not overlap for aligned append.");
-    ocuduvec::copy(span<word_t>(data() + current_size / bits_per_word, nof_bits / bits_per_word),
-                   span<const word_t>(src + src_bit_off / bits_per_word, nof_bits / bits_per_word));
-    current_size = new_size;
-  }
+  void append_bits_aligned(const word_t* src, unsigned nof_bits, unsigned src_bit_off = 0);
 
   /// Appends all bits from \c src.
-  void append_bits(const bit_buffer& src) { append_bits(src, static_cast<unsigned>(src.current_size), 0); }
+  void append_bits(const bit_buffer& src);
 
   /// Appends the first \c nof_bits from \c src.
-  void append_bits(const bit_buffer& src, unsigned nof_bits) { append_bits(src, nof_bits, 0); }
+  void append_bits(const bit_buffer& src, unsigned nof_bits);
 
   /// Appends \c nof_bits from \c src starting at \c src_bit_off.
-  void append_bits(const bit_buffer& src, unsigned nof_bits, unsigned src_bit_off)
-  {
-    ocudu_assert(src_bit_off + nof_bits <= src.current_size,
-                 src_range_error_fmt,
-                 src_bit_off,
-                 src_bit_off + nof_bits,
-                 src.current_size);
-    append_bits(src.data(), nof_bits, src_bit_off);
-  }
+  void append_bits(const bit_buffer& src, unsigned nof_bits, unsigned src_bit_off);
 
   /// Copies \c nof_bits from this buffer starting at \c src_bit_off into \p dst.
   void extract_bits_to(bit_buffer& dst, unsigned src_bit_off, unsigned nof_bits) const

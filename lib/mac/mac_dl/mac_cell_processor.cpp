@@ -214,6 +214,8 @@ async_task<bool> mac_cell_processor::add_ue(const mac_ue_create_request& request
   // > Create a MAC UE DL context.
   mac_dl_ue_context ue_inst(request);
 
+  logger.debug("-- DEBUG: ue={} rnti={}: Launching MAC UE DL creation", request.ue_index, request.crnti);
+
   // > Update the UE context inside the cell executor.
   return defer_and_continue_on_blocking(
       cell_exec,

@@ -138,8 +138,12 @@ ue_config_update_event sched_config_manager::add_ue(const sched_ue_creation_requ
 {
   ocudu_assert(cfg_req.ue_index < MAX_NOF_DU_UES, "Invalid ue_index={}", cfg_req.ue_index);
 
+  logger.info("-- DEBUG: ue={} c-rnti={}: Starting...", cfg_req.ue_index, cfg_req.crnti);
+
   // See if there are any pending events to process out of the critical path.
   flush_ues_to_rem();
+
+  logger.info("-- DEBUG: ue={} c-rnti={}: flushed ue removals", cfg_req.ue_index, cfg_req.crnti);
 
   // Ensure PCell exists.
   if (not cfg_req.cfg.cells.has_value() or cfg_req.cfg.cells->empty()) {
@@ -170,6 +174,8 @@ ue_config_update_event sched_config_manager::add_ue(const sched_ue_creation_requ
     return ue_config_update_event{cfg_req.ue_index, *this};
   }
 
+  logger.info("-- DEBUG: ue={} c-rnti={}: validated config", cfg_req.ue_index, cfg_req.crnti);
+
   // Ensure no UE with the same identifier exists. Lock this UE index.
   du_cell_index_t last_pcell_idx = INVALID_DU_CELL_INDEX;
   if (not ue_to_pcell_index[cfg_req.ue_index].compare_exchange_strong(last_pcell_idx,
@@ -188,6 +194,8 @@ ue_config_update_event sched_config_manager::add_ue(const sched_ue_creation_requ
   const du_cell_group_index_t target_grp_idx = get_cell_group_index(pcell_index);
   auto                        next_ded_cfg   = std::make_unique<ue_configuration>(
       cfg_req.ue_index, cfg_req.crnti, added_cells, group_cfg_pool[target_grp_idx]->add_ue(cfg_req));
+
+  logger.info("-- DEBUG: ue={} c-rnti={}: created UE config", cfg_req.ue_index, cfg_req.crnti);
 
   return ue_config_update_event{cfg_req.ue_index,
                                 *this,

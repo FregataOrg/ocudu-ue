@@ -36,7 +36,7 @@ cell_dl_harq_buffer_pool::cell_dl_harq_buffer_pool(unsigned       cell_nof_prbs,
   buffer_cache.reserve(MAX_NOF_DU_UES * MAX_NOF_HARQS);
 
   // Preallocate DL HARQ buffers for any UEs that may be added.
-  for (unsigned i = 0; i != DL_HARQ_ALLOC_BATCH; ++i) {
+  for (unsigned i = 0; i != 1024 * MAX_NOF_HARQS; ++i) {
     auto* buffer = allocate_from_pool();
     if (not buffer) {
       break;
@@ -85,6 +85,7 @@ void cell_dl_harq_buffer_pool::allocate_ue_buffers(du_ue_index_t ue_index, unsig
       }
       buffer->buffer.resize(max_pdu_len);
       ue_harqs.emplace_back(buffer);
+      logger.warning("-- DEBUG: ue={}: New HARQ buffer needed to be allocated because cache is depleted", ue_index);
       continue;
     }
 

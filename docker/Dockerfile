@@ -59,6 +59,36 @@ RUN --mount=type=secret,id=rh_entitlement_cert,target=/etc/pki/entitlement/entit
     /src/docker/scripts/install_dependencies.sh build && \
     /src/docker/scripts/install_docker_dependencies.sh build
 
+################################
+# Stage 0c: Shared UHD base    #
+################################
+FROM ${OS}:${OS_VERSION} AS builder-base-uhd
+
+COPY docker/scripts/ /src/docker/scripts/
+
+RUN --mount=type=secret,id=rh_entitlement_cert,target=/etc/pki/entitlement/entitlement.pem \
+    --mount=type=secret,id=rh_entitlement_key,target=/etc/pki/entitlement/entitlement-key.pem \
+    --mount=type=secret,id=rh_rhsm_conf,target=/etc/rhsm/rhsm.conf \
+    --mount=type=secret,id=rh_rhsm_ca,target=/etc/rhsm/ca/redhat-uep.pem \
+    /src/docker/scripts/install_dependencies.sh build && \
+    /src/docker/scripts/install_uhd_dependencies.sh build && \
+    /src/docker/scripts/install_docker_dependencies.sh build
+
+#################################
+# Stage 0d: Shared DPDK base    #
+#################################
+FROM ${OS}:${OS_VERSION} AS builder-base-dpdk
+
+COPY docker/scripts/ /src/docker/scripts/
+
+RUN --mount=type=secret,id=rh_entitlement_cert,target=/etc/pki/entitlement/entitlement.pem \
+    --mount=type=secret,id=rh_entitlement_key,target=/etc/pki/entitlement/entitlement-key.pem \
+    --mount=type=secret,id=rh_rhsm_conf,target=/etc/rhsm/rhsm.conf \
+    --mount=type=secret,id=rh_rhsm_ca,target=/etc/rhsm/ca/redhat-uep.pem \
+    /src/docker/scripts/install_dependencies.sh build && \
+    /src/docker/scripts/install_dpdk_dependencies.sh build && \
+    /src/docker/scripts/install_docker_dependencies.sh build
+
 #########################
 # Stage 1.1: Build ROHC #
 #########################
@@ -82,7 +112,7 @@ RUN /src/docker/scripts/build_rohc.sh "${ROHC_VERSION}" ${MARCH} ${NUM_JOBS}
 ########################
 # Stage 1.2: Build UHD #
 ########################
-FROM builder-base AS builder-uhd
+FROM builder-base-uhd AS builder-uhd
 
 ARG UHD_VERSION
 ARG MARCH
@@ -96,7 +126,7 @@ RUN UHD_ARCH=$([ "${TARGETARCH}" = "arm64" ] && echo "-mcpu=${MARCH}" || echo "-
 #########################
 # Stage 1.3: Build DPDK #
 #########################
-FROM builder-base AS builder-dpdk
+FROM builder-base-dpdk AS builder-dpdk
 
 ARG DPDK_VERSION
 ARG MARCH
@@ -197,6 +227,79 @@ RUN if [ -z "$NUM_JOBS" ]; then NUM_JOBS=$(nproc); fi \
        esac \
     && /src/docker/scripts/builder.sh -c ${COMPILER} -m "-j${NUM_JOBS} ${TARGETS}" \
        -DBUILD_TESTING=False -DENABLE_UHD=Off -DENABLE_DPDK=Off \
+       ${ARCH_FLAG} -DCMAKE_INSTALL_PREFIX=/opt/ocudu ${EXTRA_CMAKE_ARGS} /src \
+    && cp /src/build/${SRC} /opt/ocudu/bin/${BIN} \
+    && rm -rf /src
+
+######################################
+# Stage 2c: Build OCUDU with UHD     #
+######################################
+FROM builder-base-uhd AS builder-component-uhd
+
+ARG UHD_VERSION
+
+COPY --from=builder-rohc /opt/rohc /opt/rohc
+COPY --from=builder-uhd /opt/uhd/${UHD_VERSION} /opt/uhd/${UHD_VERSION}
+
+ARG MARCH
+ARG NUM_JOBS
+ARG TARGETARCH
+ARG COMPILER=gcc
+ARG EXTRA_CMAKE_ARGS=""
+ARG COMPONENT
+
+ENV ROHC_DIR=/opt/rohc
+ENV UHD_DIR=/opt/uhd/${UHD_VERSION}
+
+ADD . /src
+
+RUN if [ -z "$NUM_JOBS" ]; then NUM_JOBS=$(nproc); fi \
+    && ARCH_FLAG=$([ "${TARGETARCH}" = "arm64" ] && echo "-DMCPU=${MARCH}" || echo "-DMARCH=${MARCH}") \
+    && mkdir -p /opt/ocudu/bin \
+    && case "${COMPONENT}" in \
+         gnb) TARGETS="gnb"; SRC="apps/gnb/gnb"; BIN="gnb" ;; \
+         du)  TARGETS="odu"; SRC="apps/du/odu";  BIN="odu" ;; \
+         *)   echo "Unsupported UHD component: ${COMPONENT}" >&2; exit 1 ;; \
+       esac \
+    && /src/docker/scripts/builder.sh -c ${COMPILER} -m "-j${NUM_JOBS} ${TARGETS}" \
+       -DBUILD_TESTING=False -DENABLE_UHD=On -DENABLE_DPDK=Off \
+       ${ARCH_FLAG} -DCMAKE_INSTALL_PREFIX=/opt/ocudu ${EXTRA_CMAKE_ARGS} /src \
+    && cp /src/build/${SRC} /opt/ocudu/bin/${BIN} \
+    && rm -rf /src
+
+#######################################
+# Stage 2d: Build OCUDU with DPDK     #
+#######################################
+FROM builder-base-dpdk AS builder-component-dpdk
+
+ARG DPDK_VERSION
+
+COPY --from=builder-rohc /opt/rohc /opt/rohc
+COPY --from=builder-dpdk /opt/dpdk/${DPDK_VERSION} /opt/dpdk/${DPDK_VERSION}
+
+ARG MARCH
+ARG NUM_JOBS
+ARG TARGETARCH
+ARG COMPILER=gcc
+ARG EXTRA_CMAKE_ARGS=""
+ARG COMPONENT
+
+ENV ROHC_DIR=/opt/rohc
+ENV DPDK_DIR=/opt/dpdk/${DPDK_VERSION}
+
+ADD . /src
+
+RUN if [ -z "$NUM_JOBS" ]; then NUM_JOBS=$(nproc); fi \
+    && ARCH_FLAG=$([ "${TARGETARCH}" = "arm64" ] && echo "-DMCPU=${MARCH}" || echo "-DMARCH=${MARCH}") \
+    && mkdir -p /opt/ocudu/bin \
+    && case "${COMPONENT}" in \
+         gnb)         TARGETS="gnb";         SRC="apps/gnb/gnb";                  BIN="gnb" ;; \
+         du)          TARGETS="odu";         SRC="apps/du/odu";                   BIN="odu" ;; \
+         ru-emulator) TARGETS="ru_emulator"; SRC="apps/examples/ofh/ru_emulator"; BIN="ru_emulator" ;; \
+         *)           echo "Unsupported DPDK component: ${COMPONENT}" >&2; exit 1 ;; \
+       esac \
+    && /src/docker/scripts/builder.sh -c ${COMPILER} -m "-j${NUM_JOBS} ${TARGETS}" \
+       -DBUILD_TESTING=False -DENABLE_UHD=Off -DENABLE_DPDK=On \
        ${ARCH_FLAG} -DCMAKE_INSTALL_PREFIX=/opt/ocudu ${EXTRA_CMAKE_ARGS} /src \
     && cp /src/build/${SRC} /opt/ocudu/bin/${BIN} \
     && rm -rf /src
@@ -310,6 +413,43 @@ RUN case "${COMPONENT}" in \
       cu-cp) setcap cap_sys_nice,cap_ipc_lock+ep /usr/local/bin/ocucp && getcap /usr/local/bin/ocucp ;; \
       cu-up) setcap cap_sys_nice,cap_ipc_lock+ep /usr/local/bin/ocuup && getcap /usr/local/bin/ocuup ;; \
       *)     echo "Unsupported lean component: ${COMPONENT}" >&2; exit 1 ;; \
+    esac
+
+# Stage 3d: runtime — UHD components without DPDK.
+FROM runtime-base AS runtime-uhd
+
+ARG UHD_VERSION
+ARG COMPONENT
+
+COPY --from=builder-component-uhd /opt/rohc               /opt/rohc
+COPY --from=builder-component-uhd /opt/uhd/${UHD_VERSION} /opt/uhd/${UHD_VERSION}
+COPY --from=builder-component-uhd /opt/ocudu              /usr/local
+
+RUN /usr/local/etc/install_uhd_dependencies.sh run
+
+RUN case "${COMPONENT}" in \
+      gnb) setcap cap_sys_nice,cap_ipc_lock,cap_perfmon+ep /usr/local/bin/gnb && getcap /usr/local/bin/gnb ;; \
+      du)  setcap cap_sys_nice,cap_ipc_lock,cap_perfmon+ep /usr/local/bin/odu && getcap /usr/local/bin/odu ;; \
+      *)   echo "Unsupported UHD component: ${COMPONENT}" >&2; exit 1 ;; \
+    esac
+
+# Stage 3e: runtime — DPDK components without UHD.
+FROM runtime-base AS runtime-dpdk
+
+ARG DPDK_VERSION
+ARG COMPONENT
+
+COPY --from=builder-component-dpdk /opt/rohc                 /opt/rohc
+COPY --from=builder-component-dpdk /opt/dpdk/${DPDK_VERSION} /opt/dpdk/${DPDK_VERSION}
+COPY --from=builder-component-dpdk /opt/ocudu                /usr/local
+
+RUN /usr/local/etc/install_dpdk_dependencies.sh run
+
+RUN case "${COMPONENT}" in \
+      gnb)         setcap cap_sys_nice,cap_ipc_lock,cap_perfmon+ep /usr/local/bin/gnb && getcap /usr/local/bin/gnb ;; \
+      du)          setcap cap_sys_nice,cap_ipc_lock,cap_perfmon+ep /usr/local/bin/odu && getcap /usr/local/bin/odu ;; \
+      ru-emulator) setcap cap_sys_nice,cap_ipc_lock+ep /usr/local/bin/ru_emulator && getcap /usr/local/bin/ru_emulator ;; \
+      *)           echo "Unsupported DPDK component: ${COMPONENT}" >&2; exit 1 ;; \
     esac
 
 # Keep no-target builds, including docker-compose, on the full runtime image.

@@ -67,7 +67,17 @@ stages:
     - export NAME="${IMAGE_COMPONENT}"
     - export VERSION="${OS}-${OS_VERSION}-${SIMD}-${DATE}"
     - export PLATFORM="${TARGETARCH}"
-    - export DOCKER_TARGET=runtime
+    - |
+      case "${COMPONENT}" in
+        cu|cu-cp|cu-up) DOCKER_TARGET=runtime-lean ;;
+        *)
+          case "${DRIVER}" in
+            uhd)  DOCKER_TARGET=runtime-uhd ;;
+            dpdk) DOCKER_TARGET=runtime-dpdk ;;
+            *)    DOCKER_TARGET=runtime ;;
+          esac ;;
+      esac
+    - export DOCKER_TARGET
     # Build args forwarded into the Dockerfile
     - |
       ENABLE_UHD=Off

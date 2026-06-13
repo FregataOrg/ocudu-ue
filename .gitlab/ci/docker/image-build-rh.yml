@@ -65,7 +65,12 @@ stages:
     - |
       case "${COMPONENT}" in
         cu|cu-cp|cu-up) DOCKER_TARGET=runtime-lean ;;
-        *)              DOCKER_TARGET=runtime ;;
+        *)
+          case "${DRIVER}" in
+            uhd)  DOCKER_TARGET=runtime-uhd ;;
+            dpdk) DOCKER_TARGET=runtime-dpdk ;;
+            *)    DOCKER_TARGET=runtime ;;
+          esac ;;
       esac
     - export DOCKER_TARGET
     - |

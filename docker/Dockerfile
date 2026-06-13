@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.7
 # SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
 # SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
@@ -42,6 +41,22 @@ RUN --mount=type=secret,id=rh_entitlement_cert,target=/etc/pki/entitlement/entit
     /src/docker/scripts/install_dependencies.sh build && \
     /src/docker/scripts/install_uhd_dependencies.sh build && \
     /src/docker/scripts/install_dpdk_dependencies.sh build && \
+    /src/docker/scripts/install_docker_dependencies.sh build
+
+#################################
+# Stage 0b: Shared lean base     #
+#################################
+# CU, CU-CP and CU-UP images do not need UHD or DPDK. Keep a separate base for
+# these targets so they do not install or build driver dependencies.
+FROM ${OS}:${OS_VERSION} AS builder-base-lean
+
+COPY docker/scripts/ /src/docker/scripts/
+
+RUN --mount=type=secret,id=rh_entitlement_cert,target=/etc/pki/entitlement/entitlement.pem \
+    --mount=type=secret,id=rh_entitlement_key,target=/etc/pki/entitlement/entitlement-key.pem \
+    --mount=type=secret,id=rh_rhsm_conf,target=/etc/rhsm/rhsm.conf \
+    --mount=type=secret,id=rh_rhsm_ca,target=/etc/rhsm/ca/redhat-uep.pem \
+    /src/docker/scripts/install_dependencies.sh build && \
     /src/docker/scripts/install_docker_dependencies.sh build
 
 #########################
@@ -153,6 +168,39 @@ RUN if [ -z "$NUM_JOBS" ]; then NUM_JOBS=$(nproc); fi \
        fi \
     && rm -rf /src
 
+################################
+# Stage 2b: Build OCUDU lean   #
+################################
+FROM builder-base-lean AS builder-lean
+
+COPY --from=builder-rohc /opt/rohc /opt/rohc
+
+ARG MARCH
+ARG NUM_JOBS
+ARG TARGETARCH
+ARG COMPILER=gcc
+ARG EXTRA_CMAKE_ARGS=""
+ARG COMPONENT
+
+ENV ROHC_DIR=/opt/rohc
+
+ADD . /src
+
+RUN if [ -z "$NUM_JOBS" ]; then NUM_JOBS=$(nproc); fi \
+    && ARCH_FLAG=$([ "${TARGETARCH}" = "arm64" ] && echo "-DMCPU=${MARCH}" || echo "-DMARCH=${MARCH}") \
+    && mkdir -p /opt/ocudu/bin \
+    && case "${COMPONENT}" in \
+         cu)    TARGETS="ocu";   SRC="apps/cu/ocu";       BIN="ocu" ;; \
+         cu-cp) TARGETS="ocucp"; SRC="apps/cu_cp/ocucp";  BIN="ocucp" ;; \
+         cu-up) TARGETS="ocuup"; SRC="apps/cu_up/ocuup";  BIN="ocuup" ;; \
+         *)     echo "Unsupported lean component: ${COMPONENT}" >&2; exit 1 ;; \
+       esac \
+    && /src/docker/scripts/builder.sh -c ${COMPILER} -m "-j${NUM_JOBS} ${TARGETS}" \
+       -DBUILD_TESTING=False -DENABLE_UHD=Off -DENABLE_DPDK=Off \
+       ${ARCH_FLAG} -DCMAKE_INSTALL_PREFIX=/opt/ocudu ${EXTRA_CMAKE_ARGS} /src \
+    && cp /src/build/${SRC} /opt/ocudu/bin/${BIN} \
+    && rm -rf /src
+
 ###################
 # Stage 3: Run    #
 ###################
@@ -248,3 +296,21 @@ RUN case "${COMPONENT}" in \
             test -f /usr/local/bin/${bin} && getcap /usr/local/bin/${bin} || true; \
         done ;; \
     esac
+
+# Stage 3c: runtime — CU-only images without UHD/DPDK.
+FROM runtime-base AS runtime-lean
+
+ARG COMPONENT
+
+COPY --from=builder-lean /opt/rohc  /opt/rohc
+COPY --from=builder-lean /opt/ocudu /usr/local
+
+RUN case "${COMPONENT}" in \
+      cu)    setcap cap_sys_nice,cap_ipc_lock+ep /usr/local/bin/ocu   && getcap /usr/local/bin/ocu ;; \
+      cu-cp) setcap cap_sys_nice,cap_ipc_lock+ep /usr/local/bin/ocucp && getcap /usr/local/bin/ocucp ;; \
+      cu-up) setcap cap_sys_nice,cap_ipc_lock+ep /usr/local/bin/ocuup && getcap /usr/local/bin/ocuup ;; \
+      *)     echo "Unsupported lean component: ${COMPONENT}" >&2; exit 1 ;; \
+    esac
+
+# Keep no-target builds, including docker-compose, on the full runtime image.
+FROM runtime AS default

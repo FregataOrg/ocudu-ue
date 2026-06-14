@@ -364,7 +364,11 @@ COPY --from=builder /opt/ocudu                /usr/local
 # Install UHD/DPDK runtime dependencies after copying binaries — uhd_images_downloader
 # must be on PATH before install_uhd_dependencies.sh run can execute.
 # Only install deps for drivers that were actually built.
-RUN if [ "${ENABLE_UHD}" = "On" ]; then /usr/local/etc/install_uhd_dependencies.sh run; fi && \
+RUN --mount=type=secret,id=rh_entitlement_cert,target=/etc/pki/entitlement/entitlement.pem \
+    --mount=type=secret,id=rh_entitlement_key,target=/etc/pki/entitlement/entitlement-key.pem \
+    --mount=type=secret,id=rh_rhsm_conf,target=/etc/rhsm/rhsm.conf \
+    --mount=type=secret,id=rh_rhsm_ca,target=/etc/rhsm/ca/redhat-uep.pem \
+    if [ "${ENABLE_UHD}" = "On" ]; then /usr/local/etc/install_uhd_dependencies.sh run; fi && \
     if [ "${ENABLE_DPDK}" = "On" ]; then /usr/local/etc/install_dpdk_dependencies.sh run; fi
 
 # Bake minimum-privilege Linux capabilities into the binaries that need to
@@ -425,7 +429,11 @@ COPY --from=builder-component-uhd /opt/rohc               /opt/rohc
 COPY --from=builder-component-uhd /opt/uhd/${UHD_VERSION} /opt/uhd/${UHD_VERSION}
 COPY --from=builder-component-uhd /opt/ocudu              /usr/local
 
-RUN /usr/local/etc/install_uhd_dependencies.sh run
+RUN --mount=type=secret,id=rh_entitlement_cert,target=/etc/pki/entitlement/entitlement.pem \
+    --mount=type=secret,id=rh_entitlement_key,target=/etc/pki/entitlement/entitlement-key.pem \
+    --mount=type=secret,id=rh_rhsm_conf,target=/etc/rhsm/rhsm.conf \
+    --mount=type=secret,id=rh_rhsm_ca,target=/etc/rhsm/ca/redhat-uep.pem \
+    /usr/local/etc/install_uhd_dependencies.sh run
 
 RUN case "${COMPONENT}" in \
       gnb) setcap cap_sys_nice,cap_ipc_lock,cap_perfmon+ep /usr/local/bin/gnb && getcap /usr/local/bin/gnb ;; \
@@ -443,7 +451,11 @@ COPY --from=builder-component-dpdk /opt/rohc                 /opt/rohc
 COPY --from=builder-component-dpdk /opt/dpdk/${DPDK_VERSION} /opt/dpdk/${DPDK_VERSION}
 COPY --from=builder-component-dpdk /opt/ocudu                /usr/local
 
-RUN /usr/local/etc/install_dpdk_dependencies.sh run
+RUN --mount=type=secret,id=rh_entitlement_cert,target=/etc/pki/entitlement/entitlement.pem \
+    --mount=type=secret,id=rh_entitlement_key,target=/etc/pki/entitlement/entitlement-key.pem \
+    --mount=type=secret,id=rh_rhsm_conf,target=/etc/rhsm/rhsm.conf \
+    --mount=type=secret,id=rh_rhsm_ca,target=/etc/rhsm/ca/redhat-uep.pem \
+    /usr/local/etc/install_dpdk_dependencies.sh run
 
 RUN case "${COMPONENT}" in \
       gnb)         setcap cap_sys_nice,cap_ipc_lock,cap_perfmon+ep /usr/local/bin/gnb && getcap /usr/local/bin/gnb ;; \

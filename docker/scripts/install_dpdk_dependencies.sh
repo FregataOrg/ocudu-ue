@@ -97,7 +97,7 @@ install_dpdk_dependencies_fedora() {
         libatomic iproute
     )
     local -a run_pkgs=(
-        python3-pip numactl-devel pciutils libfdt libatomic iproute
+        python3-pip numactl-libs pciutils libfdt libatomic iproute
     )
     local -a pip_build_pkgs=(meson pyelftools)
     local -a pip_run_pkgs=(pyelftools)
@@ -199,7 +199,7 @@ install_dpdk_dependencies_rhel() {
         libatomic iproute
     )
     local -a run_pkgs=(
-        python3-pip numactl-devel pciutils libfdt libatomic iproute
+        python3-pip numactl-libs pciutils libfdt libatomic iproute
     )
     local -a pip_build_pkgs=(meson pyelftools)
     local -a pip_run_pkgs=(pyelftools)

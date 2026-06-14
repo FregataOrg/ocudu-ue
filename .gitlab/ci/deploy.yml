@@ -63,10 +63,11 @@ ocudu image:
     - $OCUDU_RUNNER_TAG-${PLATFORM}
   before_script:
     - |
-      export CPU_JOBS="$(/usr/local/bin/get_available_cores.sh 2>/dev/null || ${CI_PROJECT_DIR}/.gitlab/ci/builders/get_available_cores.sh)"
+      CPU_JOBS="$(/usr/local/bin/get_available_cores.sh 2>/dev/null || ${CI_PROJECT_DIR}/.gitlab/ci/builders/get_available_cores.sh)"
       if [ -z "${CPU_JOBS}" ] || [ "${CPU_JOBS}" -lt 1 ]; then
         CPU_JOBS=1
       fi
+      export CPU_JOBS
       if [ "${OS}" = "ubuntu" ]; then
         export NAME="ocudu_nightly_${SUFFIX}"
       else
@@ -214,6 +215,12 @@ ocudu image update latest:
         dpdk) ENABLE_DPDK=On ;;
       esac
     - |
+      CPU_JOBS="$(/usr/local/bin/get_available_cores.sh 2>/dev/null || ${CI_PROJECT_DIR}/.gitlab/ci/builders/get_available_cores.sh)"
+      if [ -z "${CPU_JOBS}" ] || [ "${CPU_JOBS}" -lt 1 ]; then
+        CPU_JOBS=1
+      fi
+      export CPU_JOBS
+    - |
       export BUILD_ARGS="\
       OS=${OS};\
       OS_VERSION=${OS_VERSION};\
@@ -221,6 +228,7 @@ ocudu image update latest:
       DPDK_VERSION=${DPDK_VERSION};\
       ROHC_VERSION=${ROHC_VERSION};\
       MARCH=${MARCH};\
+      NUM_JOBS=${CPU_JOBS};\
       TARGETARCH=${TARGETARCH};\
       COMPONENT=${COMPONENT};\
       ENABLE_UHD=${ENABLE_UHD};\

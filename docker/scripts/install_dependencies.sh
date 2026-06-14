@@ -15,6 +15,19 @@
 
 set -e
 
+# Return "name=version" if PKG_VERSIONS contains an entry for the given package name,
+# otherwise return the bare name. PKG_VERSIONS is a space-separated list of "name=version" pairs.
+_pkg_ver() {
+    local name="$1"
+    local pair
+    for pair in $PKG_VERSIONS; do
+        case "$pair" in
+            "${name}="*) echo "${pair}"; return ;;
+        esac
+    done
+    echo "$name"
+}
+
 install_dependencies_debian_ubuntu() {
     local mode="${1:?}"
     local -x DEBIAN_FRONTEND=noninteractive
@@ -22,14 +35,14 @@ install_dependencies_debian_ubuntu() {
     local ARCH=""
 
     local -a build_pkgs=(
-        cmake make gcc g++ pkg-config
-        libfftw3-dev libmbedtls-dev libsctp-dev libyaml-cpp-dev libgtest-dev
+        "$(_pkg_ver cmake)" "$(_pkg_ver make)" "$(_pkg_ver gcc)" "$(_pkg_ver g++)" "$(_pkg_ver pkg-config)"
+        "$(_pkg_ver libfftw3-dev)" "$(_pkg_ver libmbedtls-dev)" "$(_pkg_ver libsctp-dev)" "$(_pkg_ver libyaml-cpp-dev)" "$(_pkg_ver libgtest-dev)"
     )
     local -a run_pkgs=(
-        libfftw3-dev libmbedtls-dev libsctp-dev libyaml-cpp-dev libgtest-dev libcap2-bin
+        "$(_pkg_ver libfftw3-dev)" "$(_pkg_ver libmbedtls-dev)" "$(_pkg_ver libsctp-dev)" "$(_pkg_ver libyaml-cpp-dev)" "$(_pkg_ver libgtest-dev)" "$(_pkg_ver libcap2-bin)"
     )
     local -a extra_pkgs=(
-        libzmq3-dev libuhd-dev uhd-host libboost-program-options-dev libdpdk-dev libelf-dev libdwarf-dev libdw-dev capnproto libcapnp-dev
+        "$(_pkg_ver libzmq3-dev)" "$(_pkg_ver libuhd-dev)" "$(_pkg_ver uhd-host)" "$(_pkg_ver libboost-program-options-dev)" "$(_pkg_ver libdpdk-dev)" "$(_pkg_ver libelf-dev)" "$(_pkg_ver libdwarf-dev)" "$(_pkg_ver libdw-dev)" "$(_pkg_ver capnproto)" "$(_pkg_ver libcapnp-dev)"
     )
 
     case "$mode" in
@@ -98,13 +111,13 @@ install_dependencies_fedora() {
     local -a pkgs=()
 
     local -a build_pkgs=(
-        cmake fftw-devel lksctp-tools-devel yaml-cpp-devel mbedtls-devel gtest-devel
+        "$(_pkg_ver cmake)" "$(_pkg_ver fftw-devel)" "$(_pkg_ver lksctp-tools-devel)" "$(_pkg_ver yaml-cpp-devel)" "$(_pkg_ver mbedtls-devel)" "$(_pkg_ver gtest-devel)"
     )
     local -a run_pkgs=(
-        fftw-devel lksctp-tools-devel yaml-cpp-devel mbedtls-devel gtest-devel libcap
+        "$(_pkg_ver fftw-devel)" "$(_pkg_ver lksctp-tools-devel)" "$(_pkg_ver yaml-cpp-devel)" "$(_pkg_ver mbedtls-devel)" "$(_pkg_ver gtest-devel)" "$(_pkg_ver libcap)"
     )
     local -a extra_pkgs=(
-        cppzmq-devel libusb1-devel boost-devel numactl-devel capnproto capnproto-devel
+        "$(_pkg_ver cppzmq-devel)" "$(_pkg_ver libusb1-devel)" "$(_pkg_ver boost-devel)" "$(_pkg_ver numactl-devel)" "$(_pkg_ver capnproto)" "$(_pkg_ver capnproto-devel)"
     )
 
     case "$mode" in
@@ -138,13 +151,13 @@ install_dependencies_arch() {
     local -a pkgs=()
 
     local -a build_pkgs=(
-        cmake fftw mbedtls yaml-cpp lksctp-tools gtest pkgconf
+        "$(_pkg_ver cmake)" "$(_pkg_ver fftw)" "$(_pkg_ver mbedtls)" "$(_pkg_ver yaml-cpp)" "$(_pkg_ver lksctp-tools)" "$(_pkg_ver gtest)" "$(_pkg_ver pkgconf)"
     )
     local -a run_pkgs=(
-        fftw mbedtls yaml-cpp lksctp-tools gtest libcap
+        "$(_pkg_ver fftw)" "$(_pkg_ver mbedtls)" "$(_pkg_ver yaml-cpp)" "$(_pkg_ver lksctp-tools)" "$(_pkg_ver gtest)" "$(_pkg_ver libcap)"
     )
     local -a extra_pkgs=(
-        zeromq libuhd boost dpdk libelf libdwarf elfutils capnproto
+        "$(_pkg_ver zeromq)" "$(_pkg_ver libuhd)" "$(_pkg_ver boost)" "$(_pkg_ver dpdk)" "$(_pkg_ver libelf)" "$(_pkg_ver libdwarf)" "$(_pkg_ver elfutils)" "$(_pkg_ver capnproto)"
     )
 
     case "$mode" in
@@ -177,15 +190,21 @@ install_dependencies_rhel() {
     local mode="${1:?}"
     local -a pkgs=()
 
+    # gcc-toolset-11/12 are RHEL subscription-only and redundant on UBI9/RHEL9
+    # where GCC 11 is the default compiler. libatomic replaces gcc-toolset-12-libatomic-devel.
+    # yaml-cpp-devel and mbedtls-devel come from EPEL (installed below).
     local -a build_pkgs=(
-        cmake fftw-devel lksctp-tools-devel yaml-cpp-devel mbedtls-devel
-        gcc-toolset-11 gcc-toolset-11-gcc-c++ gcc-toolset-12-libatomic-devel
+        "$(_pkg_ver cmake)" "$(_pkg_ver fftw-devel)" "$(_pkg_ver lksctp-tools-devel)"
+        "$(_pkg_ver gcc)" "$(_pkg_ver gcc-c++)" "$(_pkg_ver libatomic)"
+        "$(_pkg_ver yaml-cpp-devel)" "$(_pkg_ver mbedtls-devel)"
     )
     local -a run_pkgs=(
-        fftw-devel lksctp-tools-devel yaml-cpp-devel mbedtls-devel gcc-toolset-12-libatomic-devel libcap
+        "$(_pkg_ver fftw-devel)" "$(_pkg_ver lksctp-tools)"
+        "$(_pkg_ver libatomic)" "$(_pkg_ver libcap)"
+        "$(_pkg_ver yaml-cpp-devel)" "$(_pkg_ver mbedtls-devel)"
     )
     local -a extra_pkgs=(
-        cppzmq-devel libusb1-devel boost-devel numactl-devel capnproto capnproto-devel
+        "$(_pkg_ver cppzmq-devel)" "$(_pkg_ver libusbx-devel)" "$(_pkg_ver boost-devel)" "$(_pkg_ver numactl-devel)" "$(_pkg_ver capnproto)" "$(_pkg_ver capnproto-devel)"
     )
 
     case "$mode" in
@@ -208,6 +227,8 @@ install_dependencies_rhel() {
             ;;
     esac
 
+    # EPEL provides yaml-cpp-devel and mbedtls-devel which are not in UBI9 free repos
+    dnf -y install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm
     if ((${#pkgs[@]})); then
         dnf -y install "${pkgs[@]}"
         dnf clean all

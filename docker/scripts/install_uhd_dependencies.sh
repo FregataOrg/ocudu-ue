@@ -5,6 +5,19 @@
 
 set -e
 
+# Return "name=version" if PKG_VERSIONS contains an entry for the given package name,
+# otherwise return the bare name. PKG_VERSIONS is a space-separated list of "name=version" pairs.
+_pkg_ver() {
+    local name="$1"
+    local pair
+    for pair in $PKG_VERSIONS; do
+        case "$pair" in
+            "${name}="*) echo "${pair}"; return ;;
+        esac
+    done
+    echo "$name"
+}
+
 install_uhd_dependencies_debian_ubuntu() {
     local mode="${1:?}"
     local -x DEBIAN_FRONTEND=noninteractive
@@ -45,13 +58,15 @@ install_uhd_dependencies_debian_ubuntu() {
     esac
 
     if ((${#pkgs[@]})); then
+        local -a versioned_pkgs=()
+        for pkg in "${pkgs[@]}"; do versioned_pkgs+=("$(_pkg_ver "$pkg")"); done
         apt-get update
         for pkg in "${optional_pkgs[@]}"; do
             if apt-cache policy "$pkg" | awk '$1 == "Candidate:" && $2 != "(none)" { found = 1 } END { exit !found }'; then
-                pkgs+=("$pkg")
+                versioned_pkgs+=("$pkg")
             fi
         done
-        apt-get install -y --no-install-recommends "${pkgs[@]}"
+        apt-get install -y --no-install-recommends "${versioned_pkgs[@]}"
         apt-get autoremove -y && apt-get clean && rm -rf /var/lib/apt/lists/*
     fi
 
@@ -94,7 +109,9 @@ install_uhd_dependencies_fedora() {
     esac
 
     if ((${#pkgs[@]})); then
-        dnf -y install "${pkgs[@]}"
+        local -a versioned_pkgs=()
+        for pkg in "${pkgs[@]}"; do versioned_pkgs+=("$(_pkg_ver "$pkg")"); done
+        dnf -y install "${versioned_pkgs[@]}"
         dnf clean all
     fi
 
@@ -137,8 +154,55 @@ install_uhd_dependencies_arch() {
     esac
 
     if ((${#pkgs[@]})); then
-        pacman -Syu --noconfirm "${pkgs[@]}"
+        local -a versioned_pkgs=()
+        for pkg in "${pkgs[@]}"; do versioned_pkgs+=("$(_pkg_ver "$pkg")"); done
+        pacman -Syu --noconfirm "${versioned_pkgs[@]}"
         pacman -Scc --noconfirm
+    fi
+
+    if [[ "$mode" == "all" || "$mode" == "run" ]]; then
+        uhd_images_downloader
+    fi
+}
+
+install_uhd_dependencies_rhel() {
+    local mode="${1:?}"
+    local -a pkgs=()
+
+    local -a build_pkgs=(
+        ca-certificates xz
+        cmake gcc gcc-c++ make pkgconf-pkg-config
+        boost-devel libusbx-devel
+        python3-mako python3-numpy python3-setuptools python3-requests
+    )
+    local -a run_pkgs=(
+        boost-devel libusbx libusbx-devel python3-devel python3-requests
+    )
+    local -a extra_pkgs=(
+        boost-devel libusbx libusbx-devel python3-devel
+    )
+
+    case "$mode" in
+        all)
+            pkgs+=( "${build_pkgs[@]}" "${extra_pkgs[@]}" )
+            ;;
+        build)
+            pkgs+=( "${build_pkgs[@]}" )
+            ;;
+        run)
+            pkgs+=( "${run_pkgs[@]}" )
+            ;;
+        *)
+            echo >&2 "Unsupported mode: $mode"
+            exit 1
+            ;;
+    esac
+
+    if ((${#pkgs[@]})); then
+        local -a versioned_pkgs=()
+        for pkg in "${pkgs[@]}"; do versioned_pkgs+=("$(_pkg_ver "$pkg")"); done
+        dnf -y install "${versioned_pkgs[@]}"
+        dnf clean all
     fi
 
     if [[ "$mode" == "all" || "$mode" == "run" ]]; then
@@ -166,6 +230,9 @@ main() {
             ;;
         fedora)
             install_uhd_dependencies_fedora "$mode"
+            ;;
+        rhel)
+            install_uhd_dependencies_rhel "$mode"
             ;;
         arch)
             install_uhd_dependencies_arch "$mode"

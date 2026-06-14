@@ -214,19 +214,16 @@ build-and-publish:cu:
   parallel:
     matrix:
       - COMPONENT: cu
-        DRIVER: ""
         OS: ubuntu
         OS_VERSION: "24.04"
         TARGETARCH: amd64
         MARCH: x86-64-v4
       - COMPONENT: cu
-        DRIVER: ""
         OS: ubuntu
         OS_VERSION: "24.04"
         TARGETARCH: amd64
         MARCH: x86-64-v3
       - COMPONENT: cu
-        DRIVER: ""
         OS: ubuntu
         OS_VERSION: "24.04"
         TARGETARCH: arm64
@@ -241,19 +238,16 @@ build-and-publish:cu-cp:
   parallel:
     matrix:
       - COMPONENT: cu-cp
-        DRIVER: ""
         OS: ubuntu
         OS_VERSION: "24.04"
         TARGETARCH: amd64
         MARCH: x86-64-v4
       - COMPONENT: cu-cp
-        DRIVER: ""
         OS: ubuntu
         OS_VERSION: "24.04"
         TARGETARCH: amd64
         MARCH: x86-64-v3
       - COMPONENT: cu-cp
-        DRIVER: ""
         OS: ubuntu
         OS_VERSION: "24.04"
         TARGETARCH: arm64
@@ -268,19 +262,16 @@ build-and-publish:cu-up:
   parallel:
     matrix:
       - COMPONENT: cu-up
-        DRIVER: ""
         OS: ubuntu
         OS_VERSION: "24.04"
         TARGETARCH: amd64
         MARCH: x86-64-v4
       - COMPONENT: cu-up
-        DRIVER: ""
         OS: ubuntu
         OS_VERSION: "24.04"
         TARGETARCH: amd64
         MARCH: x86-64-v3
       - COMPONENT: cu-up
-        DRIVER: ""
         OS: ubuntu
         OS_VERSION: "24.04"
         TARGETARCH: arm64

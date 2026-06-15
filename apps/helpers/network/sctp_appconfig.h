@@ -8,10 +8,12 @@
 
 namespace ocudu {
 
+/// Wether the DTLS link is initialized in server or client mode.
+enum class dtls_mode { client, server };
+
 /// DTLS over SCTP configuration options.
 struct sctp_dtls_appconfig {
-  /// Wether the DTLS link is initialized in server or client mode.
-  enum class dtls_mode { client, server } mode = dtls_mode::client;
+  dtls_mode mode = dtls_mode::client;
 };
 
 /// Common SCTP socket option parameters shared across application configurations.

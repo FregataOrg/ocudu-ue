@@ -192,22 +192,32 @@ bool sctp_network_server_impl::create_and_bind()
     return false;
   }
   if (enable_dtls) {
+    fmt::println("DTLS mode: {}",
+                 node_cfg.dtls_cfg->mode == sctp_dtls_gateway_config::dtls_mode::server ? "server" : "client");
     OpenSSL_add_ssl_algorithms();
     SSL_load_error_strings();
     ssl_ctx = SSL_CTX_new(DTLS_server_method());
     // SSL_CTX_set_cipher_list(ctx, "ALL:NULL:eNULL:aNULL");
     pid_t pid = ::getpid();
-    if (!SSL_CTX_set_session_id_context(ssl_ctx, (const unsigned char*)&pid, sizeof pid))
+    if (!SSL_CTX_set_session_id_context(ssl_ctx, (const unsigned char*)&pid, sizeof pid)) {
       perror("SSL_CTX_set_session_id_context");
+      report_error("SSL_CTX_set_session_id_context");
+    }
 
-    if (!SSL_CTX_use_certificate_file(ssl_ctx, "/tmp/server-cert.pem", SSL_FILETYPE_PEM))
+    if (!SSL_CTX_use_certificate_file(ssl_ctx, "/tmp/server-cert.pem", SSL_FILETYPE_PEM)) {
       printf("\nERROR: no certificate found!");
+      report_error("Could not load certificate file");
+    }
 
-    if (!SSL_CTX_use_PrivateKey_file(ssl_ctx, "/tmp/server-key.pem", SSL_FILETYPE_PEM))
+    if (!SSL_CTX_use_PrivateKey_file(ssl_ctx, "/tmp/server-key.pem", SSL_FILETYPE_PEM)) {
       printf("\nERROR: no private key found!");
+      report_error("Could not load certificate file");
+    }
 
-    if (!SSL_CTX_check_private_key(ssl_ctx))
+    if (!SSL_CTX_check_private_key(ssl_ctx)) {
       printf("\nERROR: invalid private key!");
+      report_error("Invalid key");
+    }
 
     SSL_CTX_set_verify(ssl_ctx, SSL_VERIFY_PEER | SSL_VERIFY_CLIENT_ONCE, verify_callback);
   }

@@ -171,7 +171,7 @@ expected<std::pair<units::bytes, bool>> ue_cell::handle_crc_pdu(slot_point      
   // With CG, if a CRC KO is found with SINR below threshold, we assume it's a DTX (PUSCH wasn't transmitted).
   bool pusch_transmitted = true;
 
-  if (h_ul->is_cg() and crc_pdu.tb_crc_success and crc_pdu.ul_sinr_dB.has_value() and
+  if (h_ul->is_cg() and not crc_pdu.tb_crc_success and crc_pdu.ul_sinr_dB.has_value() and
       crc_pdu.ul_sinr_dB.value() < -8.0) {
     h_ul->reset();
     pusch_transmitted = false;

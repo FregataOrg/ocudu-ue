@@ -166,8 +166,7 @@ void ue_scheduler_impl::run_slot_impl(slot_point sl_tx)
 
     // Update the UCI indication handler after the slot scheduling.
     group_cell.uci_selector.handle_result(sl_tx, (*group_cell.cell_res_alloc)[0].result);
-    logger.debug(
-        "After CG sched: slot={} nof_puschs={}", sl_tx, (*group_cell.cell_res_alloc)[0].result.ul.puschs.size());
+
 
     ocudu_sanity_check(puxch_grant_sanitizer(*group_cell.cell_res_alloc, logger),
                        "PUCCH and PUSCH found for the same UE in the same slot");

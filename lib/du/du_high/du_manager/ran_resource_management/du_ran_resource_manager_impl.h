@@ -44,6 +44,8 @@ public:
 
   const du_ue_resource_config& get() override { return *cell_grp; }
 
+  void set_cs_rnti(rnti_t cs_rnti) override;
+
   const std::optional<ue_capability_summary>& ue_capabilities() const override { return *ue_caps; }
 
 private:

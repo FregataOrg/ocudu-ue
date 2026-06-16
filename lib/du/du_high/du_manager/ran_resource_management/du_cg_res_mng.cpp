@@ -46,11 +46,8 @@ bool du_cg_policy_single_ue::alloc_resources(cell_group_config& cell_grp_cfg)
                  "rrc_configured_ul_grant must be set for a Type 1 CG");
     cell_cfg_ded.init_bwp().ul.cg.cg_offset = cell_cfg.ran.init_bwp.cg_cfg->slot_offset;
     cell_cfg_ded.init_bwp().ul.cg.vrbs      = default_cg_cfg.rrc_configured_ul_grant_cfg->vrbs;
-    // NOTE: This is temporary code, a refactor is needed. CS-RNTI cannot be set here, but needs to be handled by an
-    // RNTI manager.
-    cell_cfg_ded.init_bwp().ul.cg.cs_rnti                              = to_rnti(0xe0ef);
-    cell_grp_cfg.pcg_cfg.cs_rnti                                       = cell_cfg_ded.init_bwp().ul.cg.cs_rnti;
-    cell_cfg_ded.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg->cs_rnti = cell_cfg_ded.init_bwp().ul.cg.cs_rnti;
+    // NOTE: CS-RNTI is allocated by the MAC layer's RNTI manager during UE reconfiguration and stored back via
+    // set_cs_rnti().
   }
 
   return true;

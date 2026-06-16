@@ -45,6 +45,9 @@ public:
     /// Called to fetch the UE resources.
     virtual const du_ue_resource_config& get() = 0;
 
+    /// Sets the CS-RNTI allocated by the MAC layer for configured grants.
+    virtual void set_cs_rnti(rnti_t cs_rnti) = 0;
+
     /// Called to fetch the UE capabilities.
     virtual const std::optional<ue_capability_summary>& ue_capabilities() const = 0;
   };
@@ -79,6 +82,9 @@ public:
 
   /// \brief Handle the confirmation from that UE that the last RAN resource configuration is complete.
   void handle_ue_config_applied() { ue_res_impl->config_applied(); }
+
+  /// \brief Sets the CS-RNTI allocated by the MAC layer into the UE resource configuration.
+  void set_cs_rnti(rnti_t cs_rnti) { ue_res_impl->set_cs_rnti(cs_rnti); }
 
   /// \brief Returns the configurator error, which non-empty string only if the procedure failed.
   std::string get_error() const { return configurator_error; }

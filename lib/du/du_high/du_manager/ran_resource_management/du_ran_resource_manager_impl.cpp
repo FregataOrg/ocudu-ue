@@ -42,6 +42,24 @@ void du_ue_ran_resource_updater_impl::config_applied()
   parent->ue_config_applied(ue_index);
 }
 
+void du_ue_ran_resource_updater_impl::set_cs_rnti(rnti_t cs_rnti)
+{
+  // Update CS-RNTI in the physical cell group config.
+  cell_grp->cell_group.pcg_cfg.cs_rnti = cs_rnti;
+
+  // Update CS-RNTI in the PCell's serving cell CG config and scheduler BWP config.
+  if (cell_grp->cell_group.cells.contains(SERVING_PCELL_IDX)) {
+    auto& cell_cfg_ded = cell_grp->cell_group.cells.at(SERVING_PCELL_IDX);
+    if (cell_cfg_ded.serv_cell_cfg.ul_config.has_value() and
+        cell_cfg_ded.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.has_value()) {
+      cell_cfg_ded.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg->cs_rnti = cs_rnti;
+    }
+    if (not cell_cfg_ded.bwps.empty()) {
+      cell_cfg_ded.init_bwp().ul.cg.cs_rnti = cs_rnti;
+    }
+  }
+}
+
 ///////////////////////////
 
 // Helper that resets the PUCCH and SRS configurations in the serving cell configuration.

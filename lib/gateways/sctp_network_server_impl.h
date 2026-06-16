@@ -63,6 +63,12 @@ private:
     std::unique_ptr<sctp_association_sdu_notifier> sctp_data_recv_notifier;
 
     sctp_associaton_context(int assoc_id);
+
+    // DTLS info
+    SSL* ssl = nullptr;
+    BIO* bio = nullptr;
+
+    void receive() { fmt::println("associacion specific recv={}", assoc_id); }
   };
 
   // We use unique_ptr to maintain address stability.
@@ -116,8 +122,6 @@ private:
   // DTLS related variables.
   bool     enable_dtls = true;
   SSL_CTX* ssl_ctx;
-  SSL*     ssl;
-  BIO*     bio;
 };
 
 } // namespace ocudu

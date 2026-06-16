@@ -82,6 +82,7 @@ public:
                                   0);
     } else {
       // We need to have the right BIO for this association.
+      logger.error("Sending stuff not supported yet");
     }
     if (bytes_sent == -1) {
       logger.error("{} assoc={}: Closing SCTP association. Cause: Couldn't send {} B of data. errno={}",
@@ -196,6 +197,11 @@ bool sctp_network_server_impl::create_and_bind()
                  node_cfg.dtls_cfg->mode == sctp_dtls_gateway_config::dtls_mode::server ? "server" : "client");
     OpenSSL_add_ssl_algorithms();
     SSL_load_error_strings();
+
+    /// Check if socket authentication is supported.
+    int       auth_supported = 0;
+    socklen_t len            = sizeof(auth_supported);
+
     ssl_ctx = SSL_CTX_new(DTLS_server_method());
     // SSL_CTX_set_cipher_list(ctx, "ALL:NULL:eNULL:aNULL");
     pid_t pid = ::getpid();
@@ -220,6 +226,16 @@ bool sctp_network_server_impl::create_and_bind()
     }
 
     SSL_CTX_set_verify(ssl_ctx, SSL_VERIFY_PEER | SSL_VERIFY_CLIENT_ONCE, verify_callback);
+
+    /* Create BIO to set all necessary parameters for
+     * following connections, e.g. SCTP-AUTH.
+     * Will not be used.
+     */
+    auto bio = BIO_new_dgram_sctp(socket.fd().value(), BIO_NOCLOSE);
+    if (!bio) {
+      ERR_print_errors_fp(stderr);
+      exit(EXIT_FAILURE);
+    }
   }
   return true;
 }
@@ -469,8 +485,65 @@ void sctp_network_server_impl::handle_sctp_comm_up(const struct sctp_assoc_chang
                  assoc_ctxt.addr);
     return;
   }
+  int assoc_fd = sctp_peeloff(socket.fd().value(), assoc_id);
 
+  /// Check if socket authentication is supported.
+  int       auth_supported = 0;
+  socklen_t len            = sizeof(auth_supported);
+
+  if (getsockopt(socket.fd().value(), IPPROTO_SCTP, SCTP_AUTH_SUPPORTED, &auth_supported, &len) == 0) {
+    printf("AUTH supported = %d\n", auth_supported);
+  } else {
+    perror("SCTP_AUTH_SUPPORTED");
+  }
+
+  io_sub = broker.register_fd(
+      unique_fd(assoc_fd),
+      io_rx_executor,
+      [this, &assoc_ctxt]() { assoc_ctxt.receive(); },
+      [this](io_broker::error_code code) {
+        logger.info("Connection loss due to IO error code={}.", (int)code);
+        while (not app_exec.defer([this, keepalive = keepalive_token]() {
+          if (*keepalive) {
+            *keepalive = false;
+            handle_socket_shutdown(nullptr);
+          }
+        })) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+      });
   logger.info("{} assoc={}: New client SCTP association (client_addr={})", node_cfg.if_name, assoc_id, assoc_ctxt.addr);
+
+  int       type  = 0;
+  socklen_t len_1 = sizeof(type);
+
+  getsockopt(assoc_fd, SOL_SOCKET, SO_TYPE, &type, &len_1);
+  printf("SOCK TYPE = %d\n", type);
+  int       proto;
+  socklen_t plen = sizeof(proto);
+
+  getsockopt(assoc_fd, SOL_SOCKET, SO_PROTOCOL, &proto, &plen);
+  printf("PROTO = %d\n", proto);
+
+  /// Create SSL connection and BIO. We associate this BIO with the correct association at this point.
+  assoc_ctxt.ssl = SSL_new(ssl_ctx);
+  assoc_ctxt.bio = BIO_new_dgram_sctp(assoc_fd, BIO_NOCLOSE);
+  printf("ssl=%p bio=%p\n", (void*)assoc_ctxt.ssl, (void*)assoc_ctxt.bio);
+  if (assoc_ctxt.bio == nullptr) {
+    ERR_print_errors_fp(stderr);
+  }
+
+  SSL_set_bio(assoc_ctxt.ssl, assoc_ctxt.bio, assoc_ctxt.bio);
+  BIO* rbio = SSL_get_rbio(assoc_ctxt.ssl);
+  BIO* wbio = SSL_get_wbio(assoc_ctxt.ssl);
+
+  printf("ssl=%p rbio=%p wbio=%p\n", (void*)assoc_ctxt.ssl, (void*)rbio, (void*)wbio);
+
+  if (node_cfg.dtls_cfg->mode == sctp_dtls_gateway_config::dtls_mode::server) {
+    SSL_accept(assoc_ctxt.ssl);
+  } else {
+    SSL_connect(assoc_ctxt.ssl);
+  }
 
   // If this was a pending outgoing connection, defer to enqueue the success signal so that any tasks enqueued by the
   // assoc_factory.create() callback can run before the awaiting coroutine resumes.

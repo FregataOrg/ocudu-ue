@@ -15,6 +15,19 @@
 
 set -e
 
+# Return "name=version" if PKG_VERSIONS contains an entry for the given package name,
+# otherwise return the bare name. PKG_VERSIONS is a space-separated list of "name=version" pairs.
+_pkg_ver() {
+    local name="$1"
+    local pair
+    for pair in $PKG_VERSIONS; do
+        case "$pair" in
+            "${name}="*) echo "${pair}"; return ;;
+        esac
+    done
+    echo "$name"
+}
+
 install_dependencies_debian_ubuntu() {
     local mode="${1:?}"
     local -x DEBIAN_FRONTEND=noninteractive
@@ -62,8 +75,10 @@ install_dependencies_debian_ubuntu() {
     fi
 
     if ((${#pkgs[@]})); then
+        local -a versioned_pkgs=()
+        for pkg in "${pkgs[@]}"; do versioned_pkgs+=("$(_pkg_ver "$pkg")"); done
         apt-get update
-        apt-get install -y --no-install-recommends "${pkgs[@]}"
+        apt-get install -y --no-install-recommends "${versioned_pkgs[@]}"
     fi
 
     if [[ "$mode" == "all" || "$mode" == "extra" ]]; then
@@ -101,11 +116,11 @@ install_dependencies_fedora() {
         cmake make libatomic fftw-devel lksctp-tools-devel yaml-cpp-devel mbedtls-devel gtest-devel
     )
     local -a run_pkgs=(
-        fftw-libs-single lksctp-tools yaml-cpp mbedtls
+        fftw-libs-single lksctp-tools yaml-cpp mbedtls libcap
     )
     local -a extra_pkgs=(
-	boost-devel capnproto capnproto-devel cppzmq-devel dpdk-devel elfutils-devel elfutils-libelf-devel 
-	libdwarf-devel libusb1-devel numactl-devel zeromq-devel 
+        boost-devel capnproto capnproto-devel cppzmq-devel dpdk-devel elfutils-devel elfutils-libelf-devel
+        libdwarf-devel libusb1-devel numactl-devel zeromq-devel
     )
 
     case "$mode" in
@@ -129,7 +144,9 @@ install_dependencies_fedora() {
     esac
 
     if ((${#pkgs[@]})); then
-        dnf -y install "${pkgs[@]}"
+        local -a versioned_pkgs=()
+        for pkg in "${pkgs[@]}"; do versioned_pkgs+=("$(_pkg_ver "$pkg")"); done
+        dnf -y install "${versioned_pkgs[@]}"
         dnf clean all
     fi
 }
@@ -169,7 +186,9 @@ install_dependencies_arch() {
     esac
 
     if ((${#pkgs[@]})); then
-        pacman -Syu --noconfirm "${pkgs[@]}"
+        local -a versioned_pkgs=()
+        for pkg in "${pkgs[@]}"; do versioned_pkgs+=("$(_pkg_ver "$pkg")"); done
+        pacman -Syu --noconfirm "${versioned_pkgs[@]}"
         pacman -Scc --noconfirm
     fi
 }
@@ -178,15 +197,21 @@ install_dependencies_rhel() {
     local mode="${1:?}"
     local -a pkgs=()
 
+    # gcc-toolset-11/12 are RHEL subscription-only and redundant on UBI9/RHEL9
+    # where GCC 11 is the default compiler. libatomic replaces gcc-toolset-12-libatomic-devel.
+    # yaml-cpp-devel and mbedtls-devel come from EPEL (installed below).
     local -a build_pkgs=(
-        cmake which fftw-devel lksctp-tools-devel yaml-cpp-devel mbedtls-devel
-        gcc-toolset-11 gcc-toolset-11-gcc-c++ gcc-toolset-12-libatomic-devel
+        cmake fftw-devel lksctp-tools-devel
+        gcc gcc-c++ libatomic
+        yaml-cpp-devel mbedtls-devel
     )
     local -a run_pkgs=(
-        fftw-devel lksctp-tools-devel yaml-cpp-devel mbedtls-devel gcc-toolset-12-libatomic-devel libcap
+        fftw-devel lksctp-tools
+        libatomic libcap
+        yaml-cpp-devel mbedtls-devel
     )
     local -a extra_pkgs=(
-        cppzmq-devel libusb1-devel boost-devel numactl-devel capnproto capnproto-devel
+        cppzmq-devel libusbx-devel boost-devel numactl-devel capnproto capnproto-devel
     )
 
     case "$mode" in
@@ -209,8 +234,12 @@ install_dependencies_rhel() {
             ;;
     esac
 
+    # EPEL provides yaml-cpp-devel and mbedtls-devel which are not in UBI9 free repos
+    dnf -y install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm
     if ((${#pkgs[@]})); then
-        dnf -y install "${pkgs[@]}"
+        local -a versioned_pkgs=()
+        for pkg in "${pkgs[@]}"; do versioned_pkgs+=("$(_pkg_ver "$pkg")"); done
+        dnf -y install "${versioned_pkgs[@]}"
         dnf clean all
     fi
 }

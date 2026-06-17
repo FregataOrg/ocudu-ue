@@ -1,6 +1,21 @@
 # SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
 # SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
+spec:
+  inputs:
+    promote-image-tag:
+      description: "Optional Docker tag prefix to build and promote. Leave empty to use the normal date-based tag."
+      default: ""
+      regex: "^$|^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$"
+    pflt-submit:
+      description: "Submit RH preflight results to Red Hat/Pyxis."
+      default: "false"
+      options:
+        - "false"
+        - "true"
+
+---
+
 include:
   - local: .gitlab/ci-shared/gitlab_settings/.gitlab-ci.yml
   - local: .gitlab/ci-shared/workflow.yml
@@ -11,6 +26,7 @@ include:
 
 stages:
   - ci
+  - promote
   - static
   - build and unit tests
   - documentation
@@ -63,6 +79,23 @@ trigger buildkit:
     include: .gitlab/ci/buildkit-cli/.gitlab-ci.yml
     strategy: mirror
 
+trigger rh-tool-cli:
+  stage: ci
+  rules:
+    - if: $SKIP_OCUDU_BUILDING_CONTAINERS_CI
+      when: never
+    - if: $ON_MR_FORK
+      when: never
+    - if: $ON_MR_TRAIN
+      when: never
+    - if: $ON_MR
+      changes:
+        paths:
+          - .gitlab/ci/rh-tool-cli/**/*
+  trigger:
+    include: .gitlab/ci/rh-tool-cli/.gitlab-ci.yml
+    strategy: mirror
+
 trigger docker:
   stage: ci
   rules:
@@ -88,6 +121,37 @@ trigger docker:
     strategy: mirror
   needs:
     - job: trigger buildkit
+      optional: true
+      artifacts: false
+
+promote stable docker images:
+  stage: promote
+  variables:
+    PROMOTE_IMAGE_TAG: "$[[ inputs.promote-image-tag ]]"
+    PFLT_SUBMIT: "$[[ inputs.pflt-submit ]]"
+  rules:
+    - if: $SKIP_OCUDU_BUILDING_CONTAINERS_CI
+      when: never
+    - if: $ON_MR_FORK
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"
+    - if: $ON_WEB
+      when: manual
+      allow_failure: true
+    - if: $ON_API
+      when: manual
+      allow_failure: true
+  trigger:
+    include: .gitlab/ci/docker/promote-stable-preflight.yml
+    strategy: mirror
+    forward:
+      yaml_variables: true
+      pipeline_variables: true
+  needs:
+    - job: trigger buildkit
+      optional: true
+      artifacts: false
+    - job: trigger rh-tool-cli
       optional: true
       artifacts: false
 

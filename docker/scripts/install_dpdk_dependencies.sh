@@ -5,6 +5,32 @@
 
 set -e
 
+# Return "name=version" if PKG_VERSIONS contains an entry for the given package name,
+# otherwise return the bare name. PKG_VERSIONS is a space-separated list of "name=version" pairs.
+_pkg_ver() {
+    local name="$1"
+    local pair
+    for pair in $PKG_VERSIONS; do
+        case "$pair" in
+            "${name}="*) echo "${pair}"; return ;;
+        esac
+    done
+    echo "$name"
+}
+
+# Return "name==version" if PKG_VERSIONS contains an entry for the given pip package name,
+# otherwise return the bare name. Uses pip's == version pin syntax.
+_pip_ver() {
+    local name="$1"
+    local pair
+    for pair in $PKG_VERSIONS; do
+        case "$pair" in
+            "${name}="*) echo "${name}==${pair#*=}"; return ;;
+        esac
+    done
+    echo "$name"
+}
+
 install_dpdk_dependencies_debian_ubuntu() {
     local mode="${1:?}"
     local -x DEBIAN_FRONTEND=noninteractive
@@ -44,13 +70,17 @@ install_dpdk_dependencies_debian_ubuntu() {
     esac
 
     if ((${#pkgs[@]})); then
+        local -a versioned_pkgs=()
+        for pkg in "${pkgs[@]}"; do versioned_pkgs+=("$(_pkg_ver "$pkg")"); done
         apt-get update
-        apt-get install -y --no-install-recommends "${pkgs[@]}"
+        apt-get install -y --no-install-recommends "${versioned_pkgs[@]}"
         apt-get autoremove -y && apt-get clean && rm -rf /var/lib/apt/lists/*
     fi
 
     if ((${#pip_pkgs[@]})); then
-        pip3 install "${pip_pkgs[@]}" || pip3 install --break-system-packages "${pip_pkgs[@]}"
+        local -a versioned_pip_pkgs=()
+        for pkg in "${pip_pkgs[@]}"; do versioned_pip_pkgs+=("$(_pip_ver "$pkg")"); done
+        pip3 install "${versioned_pip_pkgs[@]}" || pip3 install --break-system-packages "${versioned_pip_pkgs[@]}"
     fi
 }
 
@@ -60,15 +90,17 @@ install_dpdk_dependencies_fedora() {
     local -a pip_pkgs=()
 
     local -a build_pkgs=(
-        curl ca-certificates xz ninja-build make numactl-devel libfdt-devel pciutils python3-pyelftools meson
+        curl ca-certificates xz
+        python3-pip ninja-build gcc gcc-c++ make pkgconf-pkg-config numactl-devel libfdt-devel pciutils
     )
     local -a extra_pkgs=(
         libatomic iproute
     )
     local -a run_pkgs=(
-        numactl-libs pciutils libfdt libatomic iproute
+        python3-pip numactl-libs pciutils libfdt libatomic iproute
     )
-    local -a pip_run_pkgs=()
+    local -a pip_build_pkgs=(meson pyelftools)
+    local -a pip_run_pkgs=(pyelftools)
 
     case "$mode" in
         all)
@@ -90,10 +122,17 @@ install_dpdk_dependencies_fedora() {
     esac
 
     if ((${#pkgs[@]})); then
-        dnf -y install "${pkgs[@]}"
+        local -a versioned_pkgs=()
+        for pkg in "${pkgs[@]}"; do versioned_pkgs+=("$(_pkg_ver "$pkg")"); done
+        dnf -y install "${versioned_pkgs[@]}"
         dnf clean all
     fi
 
+    if ((${#pip_pkgs[@]})); then
+        local -a versioned_pip_pkgs=()
+        for pkg in "${pip_pkgs[@]}"; do versioned_pip_pkgs+=("$(_pip_ver "$pkg")"); done
+        pip3 install "${versioned_pip_pkgs[@]}" --break-system-packages
+    fi
 }
 
 install_dpdk_dependencies_arch() {
@@ -134,13 +173,73 @@ install_dpdk_dependencies_arch() {
     esac
 
     if ((${#pkgs[@]})); then
-        pacman -Syu --noconfirm "${pkgs[@]}"
+        local -a versioned_pkgs=()
+        for pkg in "${pkgs[@]}"; do versioned_pkgs+=("$(_pkg_ver "$pkg")"); done
+        pacman -Syu --noconfirm "${versioned_pkgs[@]}"
         pacman -Scc --noconfirm
     fi
 
     if ((${#pip_pkgs[@]})); then
-        pip3 install "${pip_pkgs[@]}" --break-system-packages
-        pip3 install "${pip_pkgs[@]}" || pip3 install --break-system-packages "${pip_pkgs[@]}"
+        local -a versioned_pip_pkgs=()
+        for pkg in "${pip_pkgs[@]}"; do versioned_pip_pkgs+=("$(_pip_ver "$pkg")"); done
+        pip3 install "${versioned_pip_pkgs[@]}" --break-system-packages
+    fi
+}
+
+install_dpdk_dependencies_rhel() {
+    local mode="${1:?}"
+    local -a pkgs=()
+    local -a pip_pkgs=()
+
+    local -a build_pkgs=(
+        ca-certificates xz
+        python3-pip ninja-build gcc gcc-c++ make pkgconf-pkg-config numactl-devel libfdt-devel pciutils
+    )
+    local -a extra_pkgs=(
+        libatomic iproute
+    )
+    local -a run_pkgs=(
+        python3-pip numactl-libs pciutils libfdt libatomic iproute
+    )
+    local -a pip_build_pkgs=(meson pyelftools)
+    local -a pip_run_pkgs=(pyelftools)
+
+    case "$mode" in
+        all)
+            pkgs+=( "${build_pkgs[@]}" "${extra_pkgs[@]}" )
+            pip_pkgs+=( "${pip_build_pkgs[@]}" )
+            ;;
+        build)
+            pkgs+=( "${build_pkgs[@]}" )
+            pip_pkgs+=( "${pip_build_pkgs[@]}" )
+            ;;
+        run)
+            pkgs+=( "${run_pkgs[@]}" )
+            pip_pkgs+=( "${pip_run_pkgs[@]}" )
+            ;;
+        *)
+            echo >&2 "Unsupported mode: $mode"
+            exit 1
+            ;;
+    esac
+
+    # libfdt-devel is in RHEL CRB (subscription-only)
+    if [[ "$mode" != "run" ]]; then
+        dnf -y install dnf-plugins-core
+        dnf config-manager --enable "codeready-builder-for-rhel-9-$(uname -m)-rpms" 2>/dev/null || true
+    fi
+
+    if ((${#pkgs[@]})); then
+        local -a versioned_pkgs=()
+        for pkg in "${pkgs[@]}"; do versioned_pkgs+=("$(_pkg_ver "$pkg")"); done
+        dnf -y install "${versioned_pkgs[@]}"
+        dnf clean all
+    fi
+
+    if ((${#pip_pkgs[@]})); then
+        local -a versioned_pip_pkgs=()
+        for pkg in "${pip_pkgs[@]}"; do versioned_pip_pkgs+=("$(_pip_ver "$pkg")"); done
+        pip3 install "${versioned_pip_pkgs[@]}"
     fi
 }
 
@@ -164,6 +263,9 @@ main() {
             ;;
         fedora)
             install_dpdk_dependencies_fedora "$mode"
+            ;;
+        rhel)
+            install_dpdk_dependencies_rhel "$mode"
             ;;
         arch)
             install_dpdk_dependencies_arch "$mode"

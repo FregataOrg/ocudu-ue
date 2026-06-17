@@ -612,8 +612,7 @@ ue_cell_configuration::ue_cell_configuration(rnti_t                             
   crnti(crnti_),
   cell_cfg_common(cell_cfg_common_),
   multi_cells_configured(multi_cells_configured_),
-  nof_dl_ports(ue_cell_params_->csi_meas_cfg.has_value() ? compute_nof_dl_ports(*ue_cell_params_->csi_meas_cfg.value())
-                                                         : 1)
+  nof_dl_ports(ue_cell_params_->csi_meas_cfg.has_value() ? compute_nof_dl_ports(*ue_cell_params_->csi_meas_cfg) : 1)
 {
   // Apply UE-dedicated Config.
   reconfigure(ue_cell_params_, meas_gap_cfg_);
@@ -640,8 +639,8 @@ void ue_cell_configuration::reconfigure(const ue_cell_config_ptr&             ue
   search_spaces = {};
 
   // Recompute param lookup tables.
-  for (const bwp_config_ptr& bwp : cell_ded->bwps) {
-    configure_bwp_cfg(to_bwp_id(0), *bwp);
+  for (const sched_bwp_config& bwp : cell_ded->bwps) {
+    configure_bwp_cfg(to_bwp_id(0), bwp);
   }
 
   // Compute DCI sizes
@@ -657,8 +656,8 @@ void ue_cell_configuration::reconfigure(const ue_cell_config_ptr&             ue
   }
 
   // Generate PDCCH candidates.
-  for (const bwp_config_ptr& bwp : cell_ded->bwps.unsorted()) {
-    generate_crnti_monitored_pdcch_candidates(search_spaces, *bwp, crnti);
+  for (const sched_bwp_config& bwp : cell_ded->bwps.unsorted()) {
+    generate_crnti_monitored_pdcch_candidates(search_spaces, bwp, crnti);
   }
 }
 
@@ -678,7 +677,7 @@ void ue_cell_configuration::configure_bwp_cfg(bwp_id_t bwpid, const sched_bwp_co
 
     ss.cfg     = &ss_cfg->cfg();
     ss.coreset = &ss_cfg->cs();
-    ss.bwp     = cell_ded->bwps[bwpid];
+    ss.bwp     = &cell_ded->bwps[bwpid];
     // DL
     ss.update_pdsch_time_domain_list(*this);
     ss.dl_crb_lims = pdsch_helper::get_ra_crb_limits(

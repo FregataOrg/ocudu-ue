@@ -3,8 +3,8 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "ue_event_manager.h"
+#include "../logging/cell_metrics_handler.h"
 #include "../logging/scheduler_event_logger.h"
-#include "../logging/scheduler_metrics_handler.h"
 #include "../srs/srs_scheduler.h"
 #include "../support/sr_helper.h"
 #include "../uci_scheduling/uci_indication_selector.h"
@@ -326,6 +326,9 @@ void ue_cell_event_manager::handle_ue_creation(ue_config_update_event ev)
     // Log Event.
     ev_logger.enqueue(scheduler_event_logger::ue_creation_event{ue_index, crnti, pcell_index});
 
+    // Register UE in the cell metrics.
+    metrics.handle_ue_creation(ue_index, crnti, ev.next_config().pcell_common_cfg().params.pci);
+
     // Notify config manager that creation is complete with success.
     ev.notify_completion();
 
@@ -366,6 +369,9 @@ void ue_cell_event_manager::handle_ue_reconfiguration(ue_config_update_event ev)
 
     // Log event.
     ev_logger.enqueue(scheduler_event_logger::ue_reconf_event{ue_idx, u.crnti});
+
+    // Update the cell metrics.
+    metrics.handle_ue_reconfiguration(ue_idx);
 
     // Notify config manager that creation is complete with success.
     ev.notify_completion();

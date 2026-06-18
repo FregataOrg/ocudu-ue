@@ -9,7 +9,7 @@
 using namespace ocudu;
 
 scheduler_impl::scheduler_impl(const scheduler_config& sched_cfg_) :
-  expert_params(sched_cfg_.expert_params), logger(ocudulog::fetch_basic_logger("SCHED")), cfg_mng(sched_cfg_, metrics)
+  expert_params(sched_cfg_.expert_params), logger(ocudulog::fetch_basic_logger("SCHED")), cfg_mng(sched_cfg_)
 {
 }
 
@@ -28,8 +28,7 @@ bool scheduler_impl::handle_cell_configuration_request(const sched_cell_configur
 
   // Create a new cell scheduler instance.
   cells.emplace(msg.cell_index,
-                std::make_unique<cell_scheduler>(
-                    expert_params, msg, *cell_cfg, *groups[msg.cell_group_index], metrics.at(msg.cell_index)));
+                std::make_unique<cell_scheduler>(expert_params, msg, *cell_cfg, *groups[msg.cell_group_index]));
 
   return true;
 }
@@ -38,7 +37,7 @@ void scheduler_impl::handle_cell_removal_request(du_cell_index_t cell_index)
 {
   ocudu_assert(cells.contains(cell_index), "cell={} does not exist", fmt::underlying(cell_index));
 
-  // Remove cell.
+  // Remove cell. This also destroys the cell metrics owned by the cell scheduler.
   cells.erase(cell_index);
 
   // Remove cell from config.

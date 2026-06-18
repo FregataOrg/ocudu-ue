@@ -202,8 +202,16 @@ ocudu::create_sw_pusch_processor_factory(task_executor&                         
   report_fatal_error_if_not(segmenter_rx_factory, "Failed to create factory.");
 
   std::shared_ptr<pusch_decoder_factory> pusch_dec_factory = nullptr;
+  if (pxsch_type == "plugin") {
+    pusch_decoder_factory_plugin_configuration pusch_decoder_factory_config = {
+        .executor                  = executor,
+        .nof_pusch_decoder_threads = max_nof_threads,
+        .nof_prb                   = MAX_NOF_PRBS,
+        .nof_layers                = pusch_constants::MAX_NOF_LAYERS};
+
+    pusch_dec_factory = create_pusch_decoder_factory_plugin(pusch_decoder_factory_config);
+  } else if (pxsch_type.find("acc100") != std::string::npos) {
 #if defined(HWACC_PDSCH_ENABLED) && defined(HWACC_PUSCH_ENABLED)
-  if (pxsch_type.find("acc100") != std::string::npos) {
     // Set the hardware-accelerated PUSCH decoder configuration.
     pusch_decoder_factory_hw_configuration decoder_hw_factory_config;
     decoder_hw_factory_config.segmenter_factory  = segmenter_rx_factory;
@@ -211,21 +219,20 @@ ocudu::create_sw_pusch_processor_factory(task_executor&                         
     decoder_hw_factory_config.hw_decoder_factory = hwacc_pusch_dec_factory;
     decoder_hw_factory_config.executor           = &executor;
     pusch_dec_factory                            = create_pusch_decoder_factory_hw(decoder_hw_factory_config);
+#endif // HWACC_PDSCH_ENABLED && HWACC_PUSCH_ENABLED
   } else {
-#endif // HWACC_PDSCH_ENABLED && HWACC_PUSCH_ENABLED
-    pusch_decoder_factory_sw_configuration pusch_decoder_factory_sw_config;
-    pusch_decoder_factory_sw_config.crc_factory               = crc_calc_factory;
-    pusch_decoder_factory_sw_config.decoder_factory           = ldpc_decoder_factory;
-    pusch_decoder_factory_sw_config.dematcher_factory         = ldpc_rate_dematcher_factory;
-    pusch_decoder_factory_sw_config.segmenter_factory         = segmenter_rx_factory;
-    pusch_decoder_factory_sw_config.nof_pusch_decoder_threads = max_nof_threads;
-    pusch_decoder_factory_sw_config.executor                  = &executor;
-    pusch_decoder_factory_sw_config.nof_prb                   = MAX_NOF_PRBS;
-    pusch_decoder_factory_sw_config.nof_layers                = pusch_constants::MAX_NOF_LAYERS;
+    pusch_decoder_factory_sw_configuration pusch_decoder_factory_sw_config = {
+        .crc_factory               = crc_calc_factory,
+        .decoder_factory           = ldpc_decoder_factory,
+        .dematcher_factory         = ldpc_rate_dematcher_factory,
+        .segmenter_factory         = segmenter_rx_factory,
+        .nof_pusch_decoder_threads = max_nof_threads,
+        .executor                  = &executor,
+        .nof_prb                   = MAX_NOF_PRBS,
+        .nof_layers                = pusch_constants::MAX_NOF_LAYERS};
+
     pusch_dec_factory = create_pusch_decoder_factory_sw(pusch_decoder_factory_sw_config);
-#if defined(HWACC_PDSCH_ENABLED) && defined(HWACC_PUSCH_ENABLED)
   }
-#endif // HWACC_PDSCH_ENABLED && HWACC_PUSCH_ENABLED
   report_fatal_error_if_not(pusch_dec_factory, "Failed to create factory.");
 
   std::shared_ptr<pseudo_random_generator_factory> pseudo_random_gen_factory =

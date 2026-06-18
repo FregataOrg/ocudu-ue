@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
-#include "ocudu/adt/format.h"
 #include "ocudu/phy/support/resource_grid_reader.h"
 #include "ocudu/phy/support/resource_grid_writer.h"
 #include "ocudu/phy/support/support_factories.h"
@@ -13,7 +12,7 @@
 #include "ocudu/ran/sch/sch_segmentation.h"
 #include "ocudu/ran/sch/tbs_calculator.h"
 #include "ocudu/support/benchmark_utils.h"
-#include "ocudu/support/error_handling.h"
+#include "ocudu/support/executors/executor_decoration_factory.h"
 #include "ocudu/support/executors/inline_task_executor.h"
 #include "ocudu/support/executors/task_worker_pool.h"
 #include "ocudu/support/executors/unique_thread.h"
@@ -105,6 +104,7 @@ static uint64_t                           nof_repetitions             = 10;
 static uint64_t                           nof_threads                 = max_nof_threads;
 static uint64_t                           batch_size_per_thread       = 100;
 static std::string                        selected_profile_name       = "default";
+static std::string                        tracing_filename            = "";
 static std::string                        ldpc_decoder_type           = "auto";
 static std::string                        rate_dematcher_type         = "auto";
 static bool                               enable_evm                  = false;
@@ -121,11 +121,12 @@ static constexpr port_channel_estimator_fd_smoothing_strategy fd_smoothing_strat
     port_channel_estimator_fd_smoothing_strategy::filter;
 static constexpr port_channel_estimator_td_interpolation_strategy td_interpolation_strategy =
     port_channel_estimator_td_interpolation_strategy::interpolate;
-static constexpr bool                                           compensate_cfo            = true;
-static unsigned                                                 nof_pusch_decoder_threads = 0;
-static std::unique_ptr<task_worker_pool<queue_policy>>          worker_pool               = nullptr;
-static std::unique_ptr<task_worker_pool_executor<queue_policy>> executor                  = nullptr;
-static inline_task_executor                                     ch_est_executor;
+static constexpr bool                                  compensate_cfo            = true;
+static unsigned                                        nof_pusch_decoder_threads = 0;
+static unsigned                                        dec_nof_iterations        = 2;
+static std::unique_ptr<task_worker_pool<queue_policy>> worker_pool               = nullptr;
+static std::unique_ptr<task_executor>                  decoder_executor          = nullptr;
+static std::unique_ptr<task_executor>                  ch_est_executor = std::make_unique<inline_task_executor>();
 
 // Thread shared variables.
 static std::atomic<bool>     thread_quit   = {};
@@ -207,7 +208,8 @@ static void usage(const char* prog)
 {
   fmt::print("Usage: {} [-m benchmark mode] [-R repetitions] [-B Batch size per thread] [-T number of threads] [-D "
              "LDPC type] [-M rate "
-             "dematcher type] [-P profile] [-w] [-x] [-y] [-z error|warning|info|debug] [-h] [eal_args ...]\n",
+             "dematcher type] [-P profile] [-w] [-x] [-y] [-z error|warning|info|debug] [-o tracing filename] [-h] "
+             "[eal_args ...]\n",
              prog);
   fmt::print("\t-m Benchmark mode. [Default {}]\n", to_string(benchmark_mode));
   fmt::print("\t\t {:<20}It does not print any result.\n", to_string(benchmark_modes::silent));
@@ -225,7 +227,9 @@ static void usage(const char* prog)
   fmt::print("\t-D LDPC decoder type. [Default {}]\n", ldpc_decoder_type);
   fmt::print("\t-M Rate dematcher type. [Default {}]\n", rate_dematcher_type);
   fmt::print("\t-E Toggle EVM enable/disable. [Default {}]\n", enable_evm ? "enable" : "disable");
+  fmt::print("\t-I Number of decoder iterations. [Default {}]\n", dec_nof_iterations);
   fmt::print("\t-P Benchmark profile. [Default {}]\n", selected_profile_name);
+  fmt::print("\t-o Tracing filename. [Default {}]\n", tracing_filename.empty() ? "disabled" : tracing_filename);
   for (const test_profile& profile : profile_set) {
     fmt::print("\t\t {:<40} {}\n", profile.name, profile.description);
   }
@@ -277,7 +281,7 @@ static std::string capture_eal_args(int* argc, char*** argv)
 static int parse_args(int argc, char** argv)
 {
   int opt = 0;
-  while ((opt = getopt(argc, argv, "R:T:t:B:D:M:EP:m:wxyz:h")) != -1) {
+  while ((opt = getopt(argc, argv, "R:T:t:B:D:M:EP:I:m:o:wxyz:h")) != -1) {
     switch (opt) {
       case 'R':
         nof_repetitions = std::strtol(optarg, nullptr, 10);
@@ -300,8 +304,14 @@ static int parse_args(int argc, char** argv)
       case 'E':
         enable_evm = !enable_evm;
         break;
+      case 'I':
+        dec_nof_iterations = std::strtol(optarg, nullptr, 10);
+        break;
       case 'P':
         selected_profile_name = std::string(optarg);
+        break;
+      case 'o':
+        tracing_filename = std::string(optarg);
         break;
       case 'm':
         benchmark_mode = to_benchmark_mode(optarg);
@@ -381,7 +391,7 @@ static std::vector<test_case_type> generate_test_cases(const test_profile& profi
           config.cp                     = profile.cp;
           config.mcs_descr              = mcs;
           config.codeword.emplace(pusch_processor::codeword_description{
-              rv, get_ldpc_base_graph(mcs.get_normalised_target_code_rate(), units::bits(tbs)), true, true});
+              rv, get_ldpc_base_graph(mcs.get_normalised_target_code_rate(), units::bits(tbs)), true});
           config.uci.alpha_scaling         = 1.0;
           config.uci.beta_offset_harq_ack  = 5.0;
           config.uci.beta_offset_csi_part1 = 5.0;
@@ -414,18 +424,24 @@ static std::vector<test_case_type> generate_test_cases(const test_profile& profi
 static std::shared_ptr<pusch_decoder_factory>
 create_sw_pusch_decoder_factory(std::shared_ptr<crc_calculator_factory> crc_calculator_factory)
 {
+  if (!tracing_filename.empty()) {
+    execution_decoration_config config;
+    config.trace     = execution_decoration_config::trace_option{"decoder"};
+    decoder_executor = decorate_executor(std::move(decoder_executor), config);
+  }
+
   ldpc_decoder_factory::ldpc_decoder_factory_configuration ldpc_dec_cfg = {.force_decoding      = false,
                                                                            .early_stop_syndrome = false};
   std::shared_ptr<ldpc_decoder_factory>                    ldpc_decoder_factory =
       create_ldpc_decoder_factory_sw(ldpc_decoder_type, ldpc_dec_cfg);
-  report_fatal_error_if_not(ldpc_decoder_factory, "ldpc_decoder_factory");
+  report_fatal_error_if_not(ldpc_decoder_factory, "Failed to create LDPC decoder factory.");
 
   std::shared_ptr<ldpc_rate_dematcher_factory> ldpc_rate_dematcher_factory =
       create_ldpc_rate_dematcher_factory_sw(rate_dematcher_type);
-  report_fatal_error_if_not(ldpc_rate_dematcher_factory, "ldpc_rate_dematcher_factory");
+  report_fatal_error_if_not(ldpc_rate_dematcher_factory, "Failed to create LDPC rate dematcher factory.");
 
   std::shared_ptr<ldpc_segmenter_rx_factory> segmenter_rx_factory = create_ldpc_segmenter_rx_factory_sw();
-  report_fatal_error_if_not(segmenter_rx_factory, "segmenter_rx_factory");
+  report_fatal_error_if_not(segmenter_rx_factory, "Failed to create LDPC segmenter factory.");
 
   pusch_decoder_factory_sw_configuration pusch_decoder_factory_sw_config;
   pusch_decoder_factory_sw_config.crc_factory               = crc_calculator_factory;
@@ -433,7 +449,7 @@ create_sw_pusch_decoder_factory(std::shared_ptr<crc_calculator_factory> crc_calc
   pusch_decoder_factory_sw_config.dematcher_factory         = ldpc_rate_dematcher_factory;
   pusch_decoder_factory_sw_config.segmenter_factory         = segmenter_rx_factory;
   pusch_decoder_factory_sw_config.nof_pusch_decoder_threads = nof_threads + nof_pusch_decoder_threads + 1;
-  pusch_decoder_factory_sw_config.executor                  = executor.get();
+  pusch_decoder_factory_sw_config.executor                  = decoder_executor.get();
   pusch_decoder_factory_sw_config.nof_prb                   = MAX_NOF_PRBS;
   pusch_decoder_factory_sw_config.nof_layers                = pusch_constants::MAX_NOF_LAYERS;
 
@@ -443,11 +459,10 @@ create_sw_pusch_decoder_factory(std::shared_ptr<crc_calculator_factory> crc_calc
 static std::shared_ptr<hal::hw_accelerator_pusch_dec_factory> create_hw_accelerator_pusch_dec_factory()
 {
 #ifdef HWACC_PUSCH_ENABLED
-  report_fatal_error_if_not(
-      nof_threads + nof_pusch_decoder_threads + 1 <= dpdk::MAX_NOF_BBDEV_VF_INSTANCES,
-      "Insufficient hardware-accelerated LDPC decoder VFs: requested {} but only {} are available.",
-      nof_threads + nof_pusch_decoder_threads + 1,
-      dpdk::MAX_NOF_BBDEV_VF_INSTANCES);
+  TESTASSERT(nof_threads + nof_pusch_decoder_threads + 1 <= dpdk::MAX_NOF_BBDEV_VF_INSTANCES,
+             "Insufficient hardware-accelerated LDPC decoder VFs: requested {} but only {} are available.",
+             nof_threads + nof_pusch_decoder_threads + 1,
+             dpdk::MAX_NOF_BBDEV_VF_INSTANCES);
 
   // Intefacing to the bbdev-based hardware-accelerator.
   ocudulog::basic_logger& logger = ocudulog::fetch_basic_logger("HWACC", false);
@@ -459,14 +474,14 @@ static std::shared_ptr<hal::hw_accelerator_pusch_dec_factory> create_hw_accelera
   bbdev_config.nof_fft_lcores                        = 0;
   bbdev_config.nof_mbuf                              = static_cast<unsigned>(pow2(log2_ceil(MAX_NOF_SEGMENTS)));
   std::shared_ptr<dpdk::bbdev_acc> bbdev_accelerator = create_bbdev_acc(bbdev_config, logger);
-  report_fatal_error_if_not(bbdev_accelerator, "bbdev_accelerator");
+  TESTASSERT(bbdev_accelerator);
 
   // Interfacing to a shared external HARQ buffer context repository.
   unsigned nof_cbs                   = MAX_NOF_SEGMENTS;
   uint64_t acc100_ext_harq_buff_size = bbdev_accelerator->get_harq_buff_size_bytes();
   std::shared_ptr<hal::ext_harq_buffer_context_repository> harq_buffer_context =
       hal::create_ext_harq_buffer_context_repository(nof_cbs, acc100_ext_harq_buff_size, false);
-  report_fatal_error_if_not(harq_buffer_context, "harq_buffer_context");
+  TESTASSERT(harq_buffer_context);
 
   // Set the PUSCH decoder hardware-accelerator factory configuration for the ACC100.
   hal::bbdev_hwacc_pusch_dec_factory_configuration hw_decoder_config;
@@ -483,21 +498,32 @@ static std::shared_ptr<hal::hw_accelerator_pusch_dec_factory> create_hw_accelera
 #endif // HWACC_PUSCH_ENABLED
 }
 
+static std::shared_ptr<pusch_decoder_factory> create_plugin_pusch_decoder_factory()
+{
+  pusch_decoder_factory_plugin_configuration factory_config = {.executor = *decoder_executor,
+                                                               .nof_pusch_decoder_threads =
+                                                                   10 * nof_pusch_decoder_threads,
+                                                               .nof_prb    = MAX_NOF_PRBS,
+                                                               .nof_layers = pusch_constants::MAX_NOF_LAYERS};
+
+  return create_pusch_decoder_factory_plugin(factory_config);
+}
+
 static std::shared_ptr<pusch_decoder_factory>
 create_acc100_pusch_decoder_factory(std::shared_ptr<crc_calculator_factory> crc_calculator_factory)
 {
-  std::shared_ptr<ldpc_segmenter_rx_factory> segmenter_rx_factory = create_ldpc_segmenter_rx_factory_sw();
-  report_fatal_error_if_not(segmenter_rx_factory, "segmenter_rx_factory");
-
   std::shared_ptr<hal::hw_accelerator_pusch_dec_factory> hw_decoder_factory = create_hw_accelerator_pusch_dec_factory();
-  report_fatal_error_if_not(hw_decoder_factory, "Failed to create a HW acceleration decoder factory.");
+  report_fatal_error_if_not(hw_decoder_factory, "Failed to create LDPC decoder factory.");
+
+  std::shared_ptr<ldpc_segmenter_rx_factory> segmenter_rx_factory = create_ldpc_segmenter_rx_factory_sw();
+  report_fatal_error_if_not(segmenter_rx_factory, "Failed to create LDPC segmenter factory.");
 
   // Set the hardware-accelerated PUSCH decoder configuration.
   pusch_decoder_factory_hw_configuration decoder_hw_factory_config;
   decoder_hw_factory_config.segmenter_factory         = segmenter_rx_factory;
   decoder_hw_factory_config.crc_factory               = crc_calculator_factory;
   decoder_hw_factory_config.hw_decoder_factory        = hw_decoder_factory;
-  decoder_hw_factory_config.executor                  = executor.get();
+  decoder_hw_factory_config.executor                  = decoder_executor.get();
   decoder_hw_factory_config.nof_pusch_decoder_threads = nof_threads + nof_pusch_decoder_threads + 1;
   return create_pusch_decoder_factory_hw(decoder_hw_factory_config);
 }
@@ -509,38 +535,58 @@ create_pusch_decoder_factory(std::shared_ptr<crc_calculator_factory> crc_calcula
     return create_acc100_pusch_decoder_factory(crc_calculator_factory);
   }
 
+  if (ldpc_decoder_type == "plugin") {
+    return create_plugin_pusch_decoder_factory();
+  }
+
   return create_sw_pusch_decoder_factory(crc_calculator_factory);
 }
 
 static std::shared_ptr<pusch_processor_factory> create_pusch_processor_factory()
 {
+  // Create the worker pool and executors for the concurrent PUSCH processor implementations.
+  // Note that currently hardware-acceleration is limited to "generic" processor types.
+  if (nof_pusch_decoder_threads != 0) {
+    worker_pool      = std::make_unique<task_worker_pool<queue_policy>>("decoder", nof_pusch_decoder_threads, 1024);
+    decoder_executor = std::make_unique<task_worker_pool_executor<queue_policy>>(*worker_pool);
+  }
+
+  if (!tracing_filename.empty()) {
+    execution_decoration_config config;
+    config.trace    = execution_decoration_config::trace_option{"ch_est_executor"};
+    ch_est_executor = decorate_executor(std::move(ch_est_executor), config);
+  }
+
   // Create pseudo-random sequence generator.
   std::shared_ptr<pseudo_random_generator_factory> prg_factory = create_pseudo_random_generator_sw_factory();
-  report_fatal_error_if_not(prg_factory, "prg_factory");
+  report_fatal_error_if_not(prg_factory, "Failed to create pseudo-random sequence generator factory.");
 
   std::shared_ptr<low_papr_sequence_generator_factory> low_papr_sequence_gen_factory =
       create_low_papr_sequence_generator_sw_factory();
-  report_fatal_error_if_not(low_papr_sequence_gen_factory, "low_papr_sequence_gen_factory");
+  report_fatal_error_if_not(prg_factory, "Failed to create low-PAPR sequence generator factory.");
 
   // Create demodulator mapper factory.
   std::shared_ptr<demodulation_mapper_factory> chan_demodulation_factory = create_demodulation_mapper_factory();
-  report_fatal_error_if_not(chan_demodulation_factory, "chan_demodulation_factory");
+  report_fatal_error_if_not(prg_factory, "Failed to create demodulation mapper factory.");
 
   // Create EVM calculator mapper factory.
   std::shared_ptr<evm_calculator_factory> evm_calc_factory = nullptr;
   if (enable_evm) {
     evm_calc_factory = create_evm_calculator_factory();
-    report_fatal_error_if_not(evm_calc_factory, "evm_calc_factory");
+    report_fatal_error_if_not(evm_calc_factory, "Failed to create EVM calculator factory.");
   }
 
   // Create CRC calculator factory.
   std::shared_ptr<crc_calculator_factory> crc_calc_factory = create_crc_calculator_factory_sw("auto");
-  report_fatal_error_if_not(crc_calc_factory, "crc_calc_factory");
+  report_fatal_error_if_not(crc_calc_factory, "Invalid CRC calculator factory.");
 
   std::shared_ptr<short_block_detector_factory> short_block_det_factory = create_short_block_detector_factory_sw();
-  report_fatal_error_if_not(short_block_det_factory, "short_block_det_factory");
+  report_fatal_error_if_not(short_block_det_factory, "Invalid short block detector factory.");
 
-  std::shared_ptr<dft_processor_factory> dft_factory = create_dft_processor_factory();
+  std::shared_ptr<dft_processor_factory> dft_factory = create_dft_processor_factory_fftw_fast();
+  if (!dft_factory) {
+    dft_factory = create_dft_processor_factory_generic();
+  }
   report_fatal_error_if_not(dft_factory, "Cannot create DFT factory.");
 
   std::shared_ptr<time_alignment_estimator_factory> ta_estimator_factory =
@@ -550,48 +596,41 @@ static std::shared_ptr<pusch_processor_factory> create_pusch_processor_factory()
   // Create port channel estimator factory.
   std::shared_ptr<port_channel_estimator_factory> port_chan_estimator_factory =
       create_port_channel_estimator_factory_sw(ta_estimator_factory);
-  report_fatal_error_if_not(port_chan_estimator_factory, "port_chan_estimator_factory");
+  report_fatal_error_if_not(port_chan_estimator_factory, "Failed to create port channel estimator factory.");
 
   // Create DM-RS for PUSCH channel estimator.
   std::shared_ptr<dmrs_pusch_estimator_factory> dmrs_pusch_chan_estimator_factory =
       create_dmrs_pusch_estimator_factory_sw(prg_factory,
                                              low_papr_sequence_gen_factory,
                                              port_chan_estimator_factory,
-                                             ch_est_executor,
+                                             *ch_est_executor,
                                              selected_profile.nof_rx_ports,
                                              fd_smoothing_strategy,
                                              td_interpolation_strategy,
                                              compensate_cfo);
-  report_fatal_error_if_not(dmrs_pusch_chan_estimator_factory, "dmrs_pusch_chan_estimator_factory");
+  report_fatal_error_if_not(dmrs_pusch_chan_estimator_factory, "Failed to PUSCH channel estimator estimator factory.");
 
   // Create channel equalizer factory.
   std::shared_ptr<channel_equalizer_factory> eq_factory =
       create_channel_equalizer_generic_factory(equalizer_algorithm_type);
-  report_fatal_error_if_not(eq_factory, "eq_factory");
+  report_fatal_error_if_not(eq_factory, "Failed to create channel equalizer factory.");
 
   std::shared_ptr<transform_precoder_factory> precoding_factory =
       create_dft_transform_precoder_factory(dft_factory, MAX_NOF_PRBS);
-  report_fatal_error_if_not(precoding_factory, "precoding_factory");
+  report_fatal_error_if_not(precoding_factory, "Failed to create transform precoder factory.");
 
   // Create PUSCH demodulator factory.
   std::shared_ptr<pusch_demodulator_factory> pusch_demod_factory = create_pusch_demodulator_factory_sw(
       eq_factory, precoding_factory, chan_demodulation_factory, evm_calc_factory, prg_factory, MAX_NOF_PRBS, false);
-  report_fatal_error_if_not(pusch_demod_factory, "pusch_demod_factory");
+  report_fatal_error_if_not(pusch_demod_factory, "Failed to create PUSCH demodulator factory.");
 
   // Create PUSCH demultiplexer factory.
   std::shared_ptr<ulsch_demultiplex_factory> demux_factory = create_ulsch_demultiplex_factory_sw();
-  report_fatal_error_if_not(demux_factory, "demux_factory");
-
-  // Create worker pool and exectuors for concurrent PUSCH processor implementations.
-  // Note that currently hardware-acceleration is limited to "generic" processor types.
-  if (nof_pusch_decoder_threads != 0) {
-    worker_pool = std::make_unique<task_worker_pool<queue_policy>>("decoder", nof_pusch_decoder_threads, 1024);
-    executor    = std::make_unique<task_worker_pool_executor<queue_policy>>(*worker_pool);
-  }
+  report_fatal_error_if_not(demux_factory, "Failed to create UL-SCH demultiplexer factory.");
 
   // Create PUSCH decoder factory.
   std::shared_ptr<pusch_decoder_factory> pusch_dec_factory = create_pusch_decoder_factory(crc_calc_factory);
-  report_fatal_error_if_not(pusch_dec_factory, "pusch_dec_factory");
+  report_fatal_error_if_not(pusch_dec_factory, "Failed to create PUSCH decoder.");
 
   // Create polar decoder factory.
   std::shared_ptr<polar_factory> polar_dec_factory = create_polar_factory_sw();
@@ -600,7 +639,7 @@ static std::shared_ptr<pusch_processor_factory> create_pusch_processor_factory()
   // Create UCI decoder factory.
   std::shared_ptr<uci_decoder_factory> uci_dec_factory =
       create_uci_decoder_factory_generic(short_block_det_factory, polar_dec_factory, crc_calc_factory);
-  report_fatal_error_if_not(uci_dec_factory, "uci_dec_factory");
+  report_fatal_error_if_not(uci_dec_factory, "Failed to create UCI decoder.");
 
   // Create PUSCH processor.
   pusch_processor_factory_sw_configuration pusch_proc_factory_config;
@@ -614,19 +653,20 @@ static std::shared_ptr<pusch_processor_factory> create_pusch_processor_factory()
   pusch_proc_factory_config.ch_estimate_dimensions.nof_rx_ports = selected_profile.nof_rx_ports;
   pusch_proc_factory_config.ch_estimate_dimensions.nof_tx_layers =
       *std::max_element(selected_profile.nof_layers_set.begin(), selected_profile.nof_layers_set.end());
-  pusch_proc_factory_config.dec_nof_iterations         = 2;
+  pusch_proc_factory_config.dec_nof_iterations         = dec_nof_iterations;
   pusch_proc_factory_config.dec_enable_early_stop      = true;
   pusch_proc_factory_config.max_nof_concurrent_threads = nof_threads;
   std::shared_ptr<pusch_processor_factory> pusch_proc_factory =
       create_pusch_processor_factory_sw(pusch_proc_factory_config);
-  report_fatal_error_if_not(pusch_proc_factory, "pusch_proc_factory");
+  report_fatal_error_if_not(pusch_proc_factory, "Failed to create PUSCH processor factory.");
 
   pusch_proc_factory_config.decoder_factory =
       create_pusch_decoder_empty_factory(MAX_NOF_PRBS, pusch_constants::MAX_NOF_LAYERS);
-  report_fatal_error_if_not(pusch_proc_factory_config.decoder_factory, "pusch_proc_factory_config.decoder_factory");
+  report_fatal_error_if_not(pusch_proc_factory, "Failed to create empty PUSCH decoder factory.");
+
   std::shared_ptr<pusch_processor_factory> uci_proc_factory =
       create_pusch_processor_factory_sw(pusch_proc_factory_config);
-  report_fatal_error_if_not(uci_proc_factory, "uci_proc_factory");
+  report_fatal_error_if_not(uci_proc_factory, "Failed to create UCI processor factory.");
 
   pusch_processor_pool_factory_config pusch_proc_pool_config;
   pusch_proc_pool_config.factory                = pusch_proc_factory;
@@ -635,7 +675,7 @@ static std::shared_ptr<pusch_processor_factory> create_pusch_processor_factory()
   pusch_proc_pool_config.nof_uci_processors     = nof_threads;
 
   pusch_proc_factory = create_pusch_processor_pool(pusch_proc_pool_config);
-  report_fatal_error_if_not(pusch_proc_factory, "pusch_proc_factory");
+  report_fatal_error_if_not(pusch_proc_factory, "Failed to create PUSCH processor pool factory.");
 
   return pusch_proc_factory;
 }
@@ -647,11 +687,11 @@ static std::tuple<std::unique_ptr<pusch_processor>, std::unique_ptr<pusch_pdu_va
 
   // Create PUSCH processor.
   std::unique_ptr<pusch_processor> processor = pusch_proc_factory->create();
-  report_fatal_error_if_not(processor, "processor");
+  report_fatal_error_if_not(pusch_proc_factory, "Failed to create PUSCH processor.");
 
   // Create PUSCH processor validator.
   std::unique_ptr<pusch_pdu_validator> validator = pusch_proc_factory->create_validator();
-  report_fatal_error_if_not(validator, "validator");
+  report_fatal_error_if_not(pusch_proc_factory, "Failed to create PUSCH validator.");
 
   return std::make_tuple(std::move(processor), std::move(validator));
 }
@@ -666,8 +706,8 @@ static void thread_process(pusch_processor&              proc,
 
   // Buffer pool configuration.
   rx_buffer_pool_config buffer_pool_config = {};
-  buffer_pool_config.nof_buffers           = 1;
-  buffer_pool_config.nof_codeblocks        = nof_codeblocks;
+  buffer_pool_config.nof_buffers           = 10;
+  buffer_pool_config.nof_codeblocks        = buffer_pool_config.nof_buffers * nof_codeblocks;
   buffer_pool_config.max_codeblock_size    = ldpc::MAX_CODEBLOCK_SIZE;
   buffer_pool_config.expire_timeout_slots =
       100 * get_nof_slots_per_subframe(to_subcarrier_spacing(config.slot.numerology()));
@@ -719,7 +759,7 @@ static void thread_process(pusch_processor&              proc,
 static std::unique_ptr<resource_grid> create_resource_grid(unsigned nof_ports, unsigned nof_symbols, unsigned nof_subc)
 {
   std::shared_ptr<resource_grid_factory> rg_factory = create_resource_grid_factory();
-  report_fatal_error_if_not(rg_factory != nullptr, "Invalid resource grid factory.");
+  report_fatal_error_if_not(rg_factory, "Failed to create resource grid factory.");
 
   return rg_factory->create(nof_ports, nof_symbols, nof_subc);
 }
@@ -749,9 +789,13 @@ int main(int argc, char** argv)
     ocudulog::basic_logger& logger = ocudulog::fetch_basic_logger("EAL", false);
     logger.set_level(hal_log_level);
     dpdk_interface = dpdk::create_dpdk_eal(eal_arguments, logger);
-    report_fatal_error_if_not(dpdk_interface, "Failed to open DPDK EAL with arguments.");
+    TESTASSERT(dpdk_interface, "Failed to open DPDK EAL with arguments.");
   }
 #endif // HWACC_PUSCH_ENABLED
+
+  if (!tracing_filename.empty()) {
+    open_trace_file(tracing_filename);
+  }
 
   // Inform of the benchmark configuration.
   if (benchmark_mode != benchmark_modes::silent) {
@@ -782,7 +826,7 @@ int main(int argc, char** argv)
   // Create resource grid.
   std::unique_ptr<resource_grid> grid =
       create_resource_grid(pusch_constants::MAX_NOF_LAYERS, grid_nof_symbols, grid_nof_subcs);
-  report_fatal_error_if_not(grid, "grid");
+  report_fatal_error_if_not(grid, "Failed to create resource grid.");
 
   unsigned nof_grid_re = grid_nof_subcs * grid_nof_symbols * selected_profile.nof_rx_ports;
 
@@ -821,7 +865,7 @@ int main(int argc, char** argv)
     unsigned tbs = std::get<1>(test_case);
 
     // Make sure the configuration is valid.
-    report_fatal_error_if_not(validator->is_valid(config), "validator->is_valid(config)");
+    report_fatal_error_if_not(validator->is_valid(config), "Invalid PUSCH configuration.");
 
     // Reset finish counter.
     finish_count  = 0;
@@ -902,6 +946,7 @@ int main(int argc, char** argv)
   }
   processor.reset();
   validator.reset();
+  close_trace_file();
 
   return 0;
 }

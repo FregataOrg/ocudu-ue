@@ -202,7 +202,17 @@ bool sctp_network_server_impl::create_and_bind()
     int       auth_supported = 0;
     socklen_t len            = sizeof(auth_supported);
 
-    ssl_ctx = SSL_CTX_new(DTLS_server_method());
+    std::string cert_filename;
+    std::string key_filename;
+    if (node_cfg.dtls_cfg->mode == sctp_dtls_gateway_config::dtls_mode::server) {
+      cert_filename = "/tmp/server-cert.pem";
+      key_filename  = "/tmp/server-key.pem";
+      ssl_ctx       = SSL_CTX_new(DTLS_server_method());
+    } else {
+      cert_filename = "/tmp/client-cert.pem";
+      key_filename  = "/tmp/client-key.pem";
+      ssl_ctx       = SSL_CTX_new(DTLS_client_method());
+    }
     // SSL_CTX_set_cipher_list(ctx, "ALL:NULL:eNULL:aNULL");
     pid_t pid = ::getpid();
     if (!SSL_CTX_set_session_id_context(ssl_ctx, (const unsigned char*)&pid, sizeof pid)) {
@@ -210,12 +220,12 @@ bool sctp_network_server_impl::create_and_bind()
       report_error("SSL_CTX_set_session_id_context");
     }
 
-    if (!SSL_CTX_use_certificate_file(ssl_ctx, "/tmp/server-cert.pem", SSL_FILETYPE_PEM)) {
+    if (!SSL_CTX_use_certificate_file(ssl_ctx, cert_filename.c_str(), SSL_FILETYPE_PEM)) {
       printf("\nERROR: no certificate found!");
       report_error("Could not load certificate file");
     }
 
-    if (!SSL_CTX_use_PrivateKey_file(ssl_ctx, "/tmp/server-key.pem", SSL_FILETYPE_PEM)) {
+    if (!SSL_CTX_use_PrivateKey_file(ssl_ctx, key_filename.c_str(), SSL_FILETYPE_PEM)) {
       printf("\nERROR: no private key found!");
       report_error("Could not load certificate file");
     }
@@ -539,10 +549,43 @@ void sctp_network_server_impl::handle_sctp_comm_up(const struct sctp_assoc_chang
 
   printf("ssl=%p rbio=%p wbio=%p\n", (void*)assoc_ctxt.ssl, (void*)rbio, (void*)wbio);
 
+  int retval = 0;
   if (node_cfg.dtls_cfg->mode == sctp_dtls_gateway_config::dtls_mode::server) {
-    SSL_accept(assoc_ctxt.ssl);
+    retval = SSL_accept(assoc_ctxt.ssl);
   } else {
-    SSL_connect(assoc_ctxt.ssl);
+    retval = SSL_connect(assoc_ctxt.ssl);
+  }
+  if (retval <= 0) {
+    switch (SSL_get_error(assoc_ctxt.ssl, retval)) {
+      case SSL_ERROR_ZERO_RETURN:
+        fprintf(stderr, "SSL_connect failed with SSL_ERROR_ZERO_RETURN\n");
+        break;
+      case SSL_ERROR_WANT_READ:
+        fprintf(stderr, "SSL_connect failed with SSL_ERROR_WANT_READ\n");
+        break;
+      case SSL_ERROR_WANT_WRITE:
+        fprintf(stderr, "SSL_connect failed with SSL_ERROR_WANT_WRITE\n");
+        break;
+      case SSL_ERROR_WANT_CONNECT:
+        fprintf(stderr, "SSL_connect failed with SSL_ERROR_WANT_CONNECT\n");
+        break;
+      case SSL_ERROR_WANT_ACCEPT:
+        fprintf(stderr, "SSL_connect failed with SSL_ERROR_WANT_ACCEPT\n");
+        break;
+      case SSL_ERROR_WANT_X509_LOOKUP:
+        fprintf(stderr, "SSL_connect failed with SSL_ERROR_WANT_X509_LOOKUP\n");
+        break;
+      case SSL_ERROR_SYSCALL:
+        fprintf(stderr, "SSL_connect failed with SSL_ERROR_SYSCALL\n");
+        break;
+      case SSL_ERROR_SSL:
+        fprintf(stderr, "SSL_connect failed with SSL_ERROR_SSL\n");
+        break;
+      default:
+        fprintf(stderr, "SSL_connect failed with unknown error\n");
+        break;
+    }
+    report_error("connect/accept failed");
   }
 
   // If this was a pending outgoing connection, defer to enqueue the success signal so that any tasks enqueued by the

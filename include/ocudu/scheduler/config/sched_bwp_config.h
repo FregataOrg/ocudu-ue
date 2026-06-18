@@ -121,7 +121,7 @@ public:
 
   const cg_configuration* cg_cfg() const
   {
-    return bwp_ul_ded != nullptr and bwp_ul_ded->cg_cfg.has_value() ? &*bwp_ul_ded->cg_cfg : nullptr;
+    return bwp_ul_ded.has_value() and bwp_ul_ded->cg_cfg.has_value() ? &*bwp_ul_ded->cg_cfg : nullptr;
   }
 
 private:

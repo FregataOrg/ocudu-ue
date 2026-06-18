@@ -29,5 +29,29 @@ private:
   span<const du_cell_config> cell_cfg_list;
 };
 
+/// \brief Configured Grant resource manager for the single-UE case.
+///
+/// This class implements the CG resource allocation assuming a single UE: no inter-UE collision avoidance is
+/// performed when assigning CG parameters.
+class du_cg_type1_res_mng : public du_cg_resource_manager
+{
+public:
+  explicit du_cg_type1_res_mng(span<const du_cell_config> cell_cfg_list_);
+
+  bool alloc_resources(cell_group_config& cell_grp_cfg) override;
+
+  void dealloc_resources(cell_group_config& cell_grp_cfg) override;
+
+private:
+  struct cell_context
+  {
+    const du_cell_config&                        cell_cfg;
+    const std::optional<tdd_ul_dl_config_common> tdd_ul_dl_cfg_common;
+  };
+
+  // Contains the resources for the different cells of the DU.
+  static_vector<cell_context, MAX_NOF_DU_CELLS> cells;
+};
+
 } // namespace odu
 } // namespace ocudu

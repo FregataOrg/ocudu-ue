@@ -642,6 +642,7 @@ ue_fallback_scheduler::alloc_grant(ue&                                   u,
       pdcch_sch.alloc_dl_pdcch_common(pdcch_alloc, u.crnti, ss_cfg.get_id(), aggregation_level::n4);
   if (pdcch == nullptr) {
     logger.debug("rnti={}: Postponed PDU scheduling for slot={}. Cause: No space in PDCCH.", u.crnti, pdcch_alloc.slot);
+    ++pdcch_alloc.result.failed_attempts.pdcch;
     // If there is no PDCCH space on this slot for this UE, then this slot should be avoided by the other UEs too.
     slots_with_no_pdxch_space[pdcch_alloc.slot.to_uint() % FALLBACK_SCHED_RING_BUFFER_SIZE] = true;
     return {};
@@ -1221,6 +1222,7 @@ ue_fallback_scheduler::schedule_ul_srb(ue&                                      
   if (pdcch == nullptr) {
     logger.info(
         "ue={} rnti={}: Failed to allocate PUSCH. Cause: No space in PDCCH.", fmt::underlying(u.ue_index), u.crnti);
+    ++pdcch_alloc.result.failed_attempts.pdcch;
     return ul_srb_sched_outcome::stop_ul_scheduling;
   }
 

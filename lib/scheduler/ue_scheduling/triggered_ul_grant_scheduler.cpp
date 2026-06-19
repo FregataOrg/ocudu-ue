@@ -5,9 +5,11 @@
 #include "triggered_ul_grant_scheduler.h"
 #include "../config/ue_configuration.h"
 #include "../ue_context/ue.h"
+#include "ocudu/ran/logical_channel/lcid.h"
 #include "ocudu/ran/logical_channel/lcid_dl_sch.h"
 #include "ocudu/scheduler/result/pdsch_info.h"
 #include "ocudu/scheduler/result/sched_result.h"
+#include "ocudu/support/units.h"
 
 using namespace ocudu;
 
@@ -37,9 +39,14 @@ void triggered_ul_grant_scheduler::process_dl_results(slot_point sl_tx, const sc
           continue;
         }
         const auto& lc_cfg = lc_list.value()[lc.lcid.to_lcid()];
+        if (lc.lcid.to_lcid() == uint_to_lcid(1)) {
+          logger.debug("scheduling proactive grant for SRB1");
+          pending_grants.emplace_back(sl_tx + 8, grant.context.ue_index, lc_cfg->lc_group, units::bytes(32U));
+        }
         if (not lc_cfg->triggered_ul_grant.has_value()) {
           continue;
         }
+
         const auto& trig = *lc_cfg->triggered_ul_grant;
         pending_grants.emplace_back(
             sl_tx + trig.delay_slots, grant.context.ue_index, lc_cfg->lc_group, units::bytes{trig.grant_size});
@@ -60,6 +67,13 @@ void triggered_ul_grant_scheduler::run_slot(slot_point pdcch_slot)
 
     if (u->logical_channels().pending_bytes(g.lcg_id) >= g.bytes.value()) {
       // UE already has already more data pending than the triggered grant size; skip to avoid shrinking its BSR.
+      logger.debug(
+          "ue={} rnti={}: skipping triggered  proactive BSR for lcg={}; pending_bytes={} >= grant size {} bytes",
+          fmt::underlying(g.ue_index),
+          u->crnti,
+          fmt::underlying(g.lcg_id),
+          u->logical_channels().pending_bytes(g.lcg_id),
+          g.bytes.value());
       continue;
     }
     ul_bsr_indication_message bsr{};
@@ -69,6 +83,11 @@ void triggered_ul_grant_scheduler::run_slot(slot_point pdcch_slot)
     bsr.type       = bsr_format::SHORT_BSR;
     bsr.reported_lcgs.push_back({g.lcg_id, g.bytes.value()});
     u->handle_bsr_indication(bsr);
+    logger.debug("ue={} rnti={}: reporting proactive triggered BSR for lcg={} with size {} bytes",
+                 fmt::underlying(g.ue_index),
+                 u->crnti,
+                 fmt::underlying(g.lcg_id),
+                 g.bytes.value());
   }
   // Remove all expired pending grants from the list.
   clean_pending_grants(pdcch_slot);

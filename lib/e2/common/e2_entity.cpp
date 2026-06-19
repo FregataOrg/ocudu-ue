@@ -4,6 +4,7 @@
 
 #include "e2_entity.h"
 #include "../procedures/ric_connection_loss_routine.h"
+#include "../procedures/ric_connection_removal_routine.h"
 #include "../procedures/ric_connection_setup_routine.h"
 #include "../procedures/ric_reconnection_routine.h"
 #include "e2_impl.h"
@@ -59,7 +60,7 @@ void e2_entity::start()
         main_ctrl_loop.schedule([this](coro_context<async_task<void>>& ctx) {
           CORO_BEGIN(ctx);
           CORO_AWAIT(launch_async<ric_connection_setup_routine>(
-              cfg, *node_component_config_provider, *e2sm_mngr, *e2ap, timers, logger, stopped));
+              cfg, *node_component_config_provider, *e2sm_mngr, *e2ap, timers, logger, stopped, ric_connected));
           CORO_RETURN();
         });
       })) {
@@ -83,8 +84,7 @@ void e2_entity::stop()
   while (not task_exec.defer([this, signal_stop = std::move(signal_stop)]() mutable {
     main_ctrl_loop.schedule([this, signal_stop = std::move(signal_stop)](coro_context<async_task<void>>& ctx) mutable {
       CORO_BEGIN(ctx);
-      // Disconnect RIC connection.
-      CORO_AWAIT(e2ap->handle_e2_disconnection_request());
+      CORO_AWAIT(disconnect_ric());
 
       // RIC disconnection successfully finished. Stop the main task loop.
       // Dispatch main async task loop destruction via defer so that the current coroutine ends successfully.
@@ -106,6 +106,7 @@ void e2_entity::on_e2_disconnection()
   if (stopped) {
     return;
   }
+  ric_connected = false;
   if (not main_ctrl_loop.schedule([this](coro_context<async_task<void>>& ctx) {
         CORO_BEGIN(ctx);
         CORO_AWAIT(launch_async<ric_connection_loss_routine>(*subscription_mngr, logger));
@@ -117,6 +118,11 @@ void e2_entity::on_e2_disconnection()
   }
 }
 
+async_task<void> e2_entity::disconnect_ric()
+{
+  return launch_async<ric_connection_removal_routine>(*e2ap, *subscription_mngr, ric_connected, logger);
+}
+
 void e2_entity::reconnect_to_ric()
 {
   if (stopped) {
@@ -124,9 +130,10 @@ void e2_entity::reconnect_to_ric()
   }
   if (not main_ctrl_loop.schedule([this, success = false](coro_context<async_task<void>>& ctx) mutable {
         CORO_BEGIN(ctx);
-        CORO_AWAIT_VALUE(success,
-                         launch_async<ric_reconnection_routine>(
-                             cfg, *node_component_config_provider, *e2sm_mngr, *e2ap, timers, logger, stopped));
+        CORO_AWAIT_VALUE(
+            success,
+            launch_async<ric_reconnection_routine>(
+                cfg, *node_component_config_provider, *e2sm_mngr, *e2ap, timers, logger, stopped, ric_connected));
         if (success) {
           logger.info("RIC reconnection successful.");
         } else {

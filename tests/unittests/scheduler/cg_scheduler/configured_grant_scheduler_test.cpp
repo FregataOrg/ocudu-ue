@@ -25,7 +25,6 @@ using namespace ocudu;
 struct cg_test_params {
   cg_configuration::periodicity_t periodicity    = cg_configuration::periodicity_t::sl40;
   unsigned                        period_slots   = 40;
-  unsigned                        slot_offset    = 0;
   unsigned                        nof_rbs        = 10;
   unsigned                        mcs            = 5;
   unsigned                        nof_harq_procs = 4;
@@ -49,7 +48,6 @@ protected:
     cell_req                     = sched_config_helper::make_default_sched_cell_configuration_request();
     cell_req.ran.init_bwp.cg_cfg = cg_builder_params{
         .periodicity        = cg_params.periodicity,
-        .slot_offset        = cg_params.slot_offset,
         .nof_rbs            = cg_params.nof_rbs,
         .mcs                = cg_params.mcs,
         .nof_harq_processes = cg_params.nof_harq_procs,
@@ -60,7 +58,7 @@ protected:
   /// Adds the test UE to the scheduler with CG configuration.
   /// CG is applied via a reconfiguration (not at creation) to match the DRB-gated CG production flow,
   /// where add_reconf_ue() is the sole entry point for CG scheduler setup.
-  void add_cg_ue(du_ue_index_t ue_idx = to_du_ue_index(0))
+  void add_cg_ue(du_ue_index_t ue_idx = to_du_ue_index(0), std::optional<unsigned> cg_slot_offset = std::nullopt)
   {
     auto ue_req     = sched_config_helper::create_default_sched_ue_creation_request(cell_req.ran);
     ue_req.ue_index = ue_idx;
@@ -70,6 +68,11 @@ protected:
     ASSERT_TRUE(ue_cell.serv_cell_cfg.ul_config.has_value());
     ASSERT_TRUE(ue_cell.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.has_value());
     ue_cell.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg->cs_rnti = cs_rnti;
+    if (cg_slot_offset.has_value()) {
+      ASSERT_TRUE(ue_cell.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg->rrc_configured_ul_grant_cfg.has_value());
+      ue_cell.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg->rrc_configured_ul_grant_cfg->time_domain_offset =
+          cg_slot_offset.value();
+    }
 
     // Step 1: Create the UE without CG — add_reconf_ue() is the sole CG entry point, so CG setup
     // is deferred to the reconfiguration below. Wait for the creation event to be processed before
@@ -231,7 +234,6 @@ protected:
     configured_grant_scheduler_test(cg_test_params{
         .periodicity    = GetParam().periodicity,
         .period_slots   = GetParam().period_slots,
-        .slot_offset    = 0,
         .nof_rbs        = 10,
         .mcs            = 5,
         .nof_harq_procs = 8,
@@ -292,16 +294,13 @@ TEST_F(configured_grant_scheduler_test, cg_pusch_absorbs_pucch_harq_ack)
   EXPECT_TRUE(found) << "No CG PUSCH with muxed HARQ-ACK UCI was observed within 200 slots";
 }
 
-/// Fixture for the CSI mux test. The default CSI report slot offset is 9 (from du_csi_params), so the CG
-/// slot_offset is set to 9 as well. This guarantees that every other CG PUSCH slot (period=40) coincides
-/// with a CSI PUCCH slot (period=80, offset=9): overlaps at slots 9, 89, 169, ...
+/// Fixture for the CSI mux test. The CG offset is forced to match the CSI report slot offset so that CG
+/// PUSCH and periodic CSI PUCCH overlap deterministically.
 class cg_csi_mux_test : public configured_grant_scheduler_test
 {
 protected:
-  // Matches du_csi_params default.
+  /// CSI report slot offset assigned by the default cell config (last full UL slot in the TDD period).
   static constexpr unsigned csi_report_slot_offset = 9;
-
-  cg_csi_mux_test() : configured_grant_scheduler_test(cg_test_params{.slot_offset = csi_report_slot_offset}) {}
 };
 
 /// Test: when a PUCCH CSI report falls in the same slot as a CG PUSCH, the CSI is moved to the PUSCH and the
@@ -310,12 +309,12 @@ TEST_F(cg_csi_mux_test, cg_pusch_absorbs_pucch_csi)
 {
   auto_uci = true;
   auto_crc = true;
-  add_cg_ue();
+  // Force the CG slot offset to the CSI report offset so that CG PUSCH and CSI PUCCH coincide periodically.
+  add_cg_ue(to_du_ue_index(0), csi_report_slot_offset);
 
-  // With CG offset=9 and CSI period=80/offset=9, overlaps occur every 80 slots: at slots 9, 89, 169, ...
-  // Run for 3 CSI periods to ensure at least two overlap opportunities.
+  // With CG offset=9 and CSI period/offset=9, overlaps occur periodically.
   bool found = false;
-  for (unsigned i = 0; i != 300; ++i) {
+  for (unsigned i = 0; i != 400; ++i) {
     push_dl_buffer_state(dl_buffer_state_indication_message{to_du_ue_index(0), LCID_SRB1, 10000});
     run_slot();
 
@@ -335,5 +334,5 @@ TEST_F(cg_csi_mux_test, cg_pusch_absorbs_pucch_csi)
         << "PUCCH CSI should be absent after UCI mux onto CG PUSCH";
     break;
   }
-  EXPECT_TRUE(found) << "No CG PUSCH with muxed CSI was observed within 300 slots";
+  EXPECT_TRUE(found) << "No CG PUSCH with muxed CSI was observed within 400 slots";
 }

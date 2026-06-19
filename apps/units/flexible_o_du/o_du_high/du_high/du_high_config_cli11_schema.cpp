@@ -1398,11 +1398,8 @@ static void configure_cli11_cg_args(CLI::App& app, du_high_configured_grants& cg
              "CG periodicity in slots. When absent, Configured Grants are disabled. Valid values for 14-symbol slots: "
              "{1,2,4,5,8,10,16,20,32,40,64,80,128,160,256,320,512,640,1024,1280,2560,5120}")
       ->capture_default_str()
-      ->check(CLI::IsMember({1U, 2U, 4U, 5U, 8U, 10U, 16U, 20U, 32U, 40U, 64U, 80U, 128U, 160U, 256U, 320U, 512U,
-                             640U, 1024U, 1280U, 2560U, 5120U}));
-  add_option(app, "--slot_offset", cg_params.slot_offset, "CG slot offset within the CG period. Values: {0,...,5119}")
-      ->capture_default_str()
-      ->check(CLI::Range(0U, 5119U));
+      ->check(CLI::IsMember({1U,  2U,   4U,   5U,   8U,   10U,  16U,  20U,   32U,   40U,   64U,
+                             80U, 128U, 160U, 256U, 320U, 512U, 640U, 1024U, 1280U, 2560U, 5120U}));
   add_option(app, "--nof_rbs", cg_params.nof_rbs, "Number of PRBs allocated to the CG resource. Values: {1,...,275}")
       ->capture_default_str()
       ->check(CLI::Range(1U, 275U));

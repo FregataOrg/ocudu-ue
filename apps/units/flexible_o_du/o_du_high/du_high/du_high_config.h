@@ -528,7 +528,6 @@ struct du_high_configured_grants {
   /// For 12 symbol slots, values: {1, 2, 4, 5, 8, 10, 16, 20, 32, 40, 64, 80, 128, 160, 256, 320, 512, 640, 1024, 1280,
   /// 2560, 5120}.
   std::optional<unsigned> periodicity_slots  = 40;
-  unsigned                slot_offset        = 0;
   unsigned                nof_rbs            = 10;
   unsigned                mcs                = 5;
   unsigned                nof_harq_processes = 4;

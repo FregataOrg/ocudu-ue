@@ -10,6 +10,7 @@ namespace ocudu {
 namespace odu {
 
 struct cell_group_config;
+struct du_cell_config;
 
 /// This abstract class defines the methods that the DU Configured Grant resource manager must implement. The
 /// implementation of this class defines different policies for the CG resource allocation.
@@ -17,6 +18,12 @@ class du_cg_resource_manager
 {
 public:
   virtual ~du_cg_resource_manager() = default;
+
+  /// \brief Register a cell with the CG resource manager.
+  virtual void add_cell(du_cell_index_t cell_idx, const du_cell_config& cell_cfg) {}
+
+  /// \brief Deregister a cell from the CG resource manager.
+  virtual void rem_cell(du_cell_index_t cell_idx) {}
 
   /// \brief Allocate Configured Grant resources for a given UE. The resources are stored in the UE's cell group config.
   /// The function allocates the UE the resources from a common pool.

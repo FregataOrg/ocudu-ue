@@ -264,11 +264,12 @@ static cg_configuration make_default_cg_config(const cg_builder_params& cg_param
 
   cfg.periodicity         = cg_params.periodicity.value();
   cfg.nrof_harq_processes = static_cast<uint8_t>(cg_params.nof_harq_processes);
+  cfg.mcs_table           = pusch_mcs_table::qam64;
+
   // TODO: add other DMRS options.
   cfg.cg_dmrs_cfg = dmrs_uplink_config{};
   cfg.cg_dmrs_cfg.trans_precoder_disabled.emplace();
   cfg.frequency_hopping = cg_configuration::freq_hopping::disabled;
-  cfg.mcs_table         = pusch_mcs_table::qam64;
   cfg.trans_precoder.emplace(false);
   cfg.mcs_table_transform_precoder = pusch_mcs_table::qam64;
 
@@ -282,16 +283,11 @@ static cg_configuration make_default_cg_config(const cg_builder_params& cg_param
   cfg.enable_pwr_ctrl_loop_n1 = false;
   cfg.p0_pusch_alpha          = MIN_P0_PUSCH_ALPHASET_ID;
   cfg.rep                     = cg_configuration::repetitions_t{};
-  cfg.configured_grant_timer  = 8;
+  cfg.configured_grant_timer  = static_cast<unsigned>(cg_params.periodicity.value());
 
   // > RRC-configured uplink grant (Type 1 CG).
   cg_configuration::rrc_configured_ul_grant grant{};
-  grant.time_domain_offset     = static_cast<uint16_t>(cg_params.slot_offset);
-  grant.time_domain_allocation = 0;
-  // We set a temporary value of 10, to avoid collisions with PUCCH
-  // TODO: set this based on the guardband.
-  grant.vrbs                    = vrb_interval{10, 10U + cg_params.nof_rbs};
-  constexpr unsigned nof_layers = 1U;
+  constexpr unsigned                        nof_layers = 1U;
   // TODO: apdat transform precoder to config above.
   constexpr bool trans_percoding = false;
   grant.antenna_port             = get_pusch_antenna_port_mapping_row_index(
@@ -299,9 +295,13 @@ static cg_configuration make_default_cg_config(const cg_builder_params& cg_param
   grant.dmrs_seq_initialization  = 0;
   grant.precoding_and_nof_layers = 0;
   grant.srs_resource_indicator   = std::nullopt;
-  grant.mcs                      = static_cast<uint8_t>(cg_params.mcs);
   grant.frequency_hopping_offset = std::nullopt;
   grant.pathloss_ref_index       = 0;
+  // The values below will be overwritten when at the moment we create the UE specific config.
+  grant.time_domain_offset     = 0;
+  grant.time_domain_allocation = 0;
+  grant.mcs                    = static_cast<uint8_t>(cg_params.mcs);
+  grant.vrbs                   = vrb_interval{10, 10U + cg_params.nof_rbs};
   cfg.rrc_configured_ul_grant_cfg.emplace(grant);
 
   return cfg;

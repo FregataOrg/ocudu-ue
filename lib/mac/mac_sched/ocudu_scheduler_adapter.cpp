@@ -7,6 +7,7 @@
 #include "ocudu/scheduler/scheduler_factory.h"
 #include "ocudu/support/async/async_timer.h"
 #include "ocudu/support/executors/execute_until_success.h"
+#include <chrono>
 
 using namespace ocudu;
 
@@ -120,6 +121,21 @@ async_task<void> ocudu_scheduler_adapter::handle_ue_removal_request(const mac_ue
 {
   return launch_async([this, msg](coro_context<async_task<void>>& ctx) {
     CORO_BEGIN(ctx);
+    // Schedule UL grant to receive all pending RLC ACKs from UE before removal.
+    // Wait for UE to be ready with RLC ACks
+    CORO_AWAIT(async_wait_for(timers.create_unique_timer(ctrl_exec), std::chrono::milliseconds(10)));
+
+    // Scope the local so its initialization isn't crossed by the CORO_AWAIT case labels below.
+    {
+      mac_ul_scheduling_command cmd{};
+      cmd.cell_index = msg.cell_index;
+      cmd.ue_index   = msg.ue_index;
+      cmd.rnti       = msg.rnti;
+      handle_ul_sched_command(cmd);
+    }
+
+    // Wait for scheduler and UE to transmit UL
+    CORO_AWAIT(async_wait_for(timers.create_unique_timer(ctrl_exec), std::chrono::milliseconds(10)));
 
     if (msg.min_removal_delay.count() > 0) {
       // > Wait for the minimum removal delay before starting the actual UE removal.

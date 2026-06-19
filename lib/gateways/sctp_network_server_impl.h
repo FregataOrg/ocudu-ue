@@ -65,10 +65,82 @@ private:
     sctp_associaton_context(int assoc_id);
 
     // DTLS info
-    SSL* ssl = nullptr;
-    BIO* bio = nullptr;
+    std::optional<sctp_dtls_gateway_config::dtls_mode> dtls_mode;
+    SSL*                                               ssl    = nullptr;
+    BIO*                                               bio    = nullptr;
+    sctp_network_server_impl*                          parent = nullptr;
 
-    void receive() { fmt::println("associacion specific recv={}", assoc_id); }
+    void receive()
+    {
+      if (not dtls_mode.has_value()) {
+        report_error("no mode available");
+      }
+      fmt::println("associacion specific recv={}", assoc_id);
+      if (not SSL_is_init_finished(ssl)) {
+        /// Do the handshake.
+        int ret = -1;
+        if (dtls_mode == sctp_dtls_gateway_config::dtls_mode::server) {
+          ret = SSL_accept(ssl);
+        } else {
+          ret = SSL_connect(ssl);
+        }
+
+        if (ret == 1) {
+          std::string msg = dtls_mode == sctp_dtls_gateway_config::dtls_mode::server ? "accept" : "connect";
+          fmt::println("{} sucessful. recv={} ret={}", msg, assoc_id, ret);
+          parent->logger.error("{} sucessful. recv={} ret={}", msg, assoc_id, ret);
+          parent->mark_connection_as_complete(addr);
+          return;
+        }
+
+        /// Log errors.
+        int err = SSL_get_error(ssl, ret);
+        switch (err) {
+          case SSL_ERROR_ZERO_RETURN:
+            fprintf(stderr, "SSL_connect failed with SSL_ERROR_ZERO_RETURN\n");
+            break;
+          case SSL_ERROR_WANT_READ:
+            fprintf(stderr, "SSL_connect failed with SSL_ERROR_WANT_READ\n");
+            break;
+          case SSL_ERROR_WANT_WRITE:
+            fprintf(stderr, "SSL_connect failed with SSL_ERROR_WANT_WRITE\n");
+            break;
+          case SSL_ERROR_WANT_CONNECT:
+            fprintf(stderr, "SSL_connect failed with SSL_ERROR_WANT_CONNECT\n");
+            break;
+          case SSL_ERROR_WANT_ACCEPT:
+            fprintf(stderr, "SSL_connect failed with SSL_ERROR_WANT_ACCEPT\n");
+            break;
+          case SSL_ERROR_WANT_X509_LOOKUP:
+            fprintf(stderr, "SSL_connect failed with SSL_ERROR_WANT_X509_LOOKUP\n");
+            break;
+          case SSL_ERROR_SYSCALL:
+            fprintf(stderr, "SSL_connect failed with SSL_ERROR_SYSCALL\n");
+            break;
+          case SSL_ERROR_SSL: {
+            fprintf(stderr, "SSL_connect failed with SSL_ERROR_SSL\n");
+            unsigned long e = ERR_get_error();
+            char          buf[256];
+            ERR_error_string_n(e, buf, sizeof(buf));
+            printf("OpenSSL handshake error: %s\n", buf);
+          } break;
+          default:
+            fprintf(stderr, "SSL_connect failed with unknown error\n");
+            break;
+        }
+        if (err != SSL_ERROR_WANT_READ && err != SSL_ERROR_WANT_WRITE) {
+          report_error("connect/accept failed. err={}", err);
+        }
+        return;
+      }
+      /// SSL should be initialized from here on.
+      std::array<uint8_t, 9000> buff;
+      int                       len = SSL_read(ssl, buff.data(), 9000);
+      fmt::println("Read {} bytes from SSL", len);
+
+      // Note: For SCTP, we avoid byte buffer allocation failures by resorting to fallback allocation.
+      sctp_data_recv_notifier->on_new_sdu(byte_buffer{byte_buffer::fallback_allocation_tag{}, buff});
+    }
   };
 
   // We use unique_ptr to maintain address stability.
@@ -107,6 +179,8 @@ private:
       return std::find(dest_addrs.begin(), dest_addrs.end(), addr) != dest_addrs.end();
     }
   };
+
+  void mark_connection_as_complete(const transport_layer_address& addr);
 
   io_broker&                        broker;
   task_executor&                    io_rx_executor;

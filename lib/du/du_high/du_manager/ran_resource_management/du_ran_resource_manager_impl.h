@@ -5,13 +5,13 @@
 #pragma once
 
 #include "du_bearer_resource_manager.h"
+#include "du_cg_res_mng.h"
 #include "du_drx_resource_manager.h"
 #include "du_meas_config_manager.h"
 #include "du_pdsch_resource_manager.h"
 #include "du_pucch_resource_manager.h"
 #include "du_pusch_resource_manager.h"
 #include "du_ran_resource_manager.h"
-#include "du_cg_resource_manager.h"
 #include "du_srs_resource_manager.h"
 #include "ra_resource_manager.h"
 #include "ue_capability_manager.h"
@@ -133,7 +133,7 @@ private:
   std::unique_ptr<du_srs_resource_manager> srs_res_mng;
 
   // Allocator of Configured Grant resources.
-  std::unique_ptr<du_cg_resource_manager> cg_res_mng;
+  du_cg_type1_res_mng cg_res_mng;
 
   // measConfig resources.
   du_meas_config_manager meas_cfg_mng;

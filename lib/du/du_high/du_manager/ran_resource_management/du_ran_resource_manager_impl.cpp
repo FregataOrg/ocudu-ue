@@ -87,14 +87,6 @@ static std::unique_ptr<du_srs_resource_manager> build_srs_res_mng(span<const du_
   return std::make_unique<du_srs_policy_max_ul_rate>(cell_cfg_list);
 }
 
-static std::unique_ptr<du_cg_resource_manager> build_cg_res_mng(span<const du_cell_config> cell_cfg_list)
-{
-  if (cell_cfg_list[0].ran.init_bwp.cg_cfg.has_value()) {
-    return std::make_unique<du_cg_policy_single_ue>(cell_cfg_list);
-  }
-  return nullptr;
-}
-
 du_ran_resource_manager_impl::du_ran_resource_manager_impl(span<const du_cell_config>                cell_cfg_list_,
                                                            const scheduler_expert_config&            scheduler_cfg,
                                                            const std::map<srb_id_t, du_srb_config>&  srbs,
@@ -108,7 +100,6 @@ du_ran_resource_manager_impl::du_ran_resource_manager_impl(span<const du_cell_co
   pusch_res_mng(cell_cfg_list, test_cfg),
   bearer_res_mng(srbs, qos, logger),
   srs_res_mng(build_srs_res_mng(cell_cfg_list)),
-  cg_res_mng(build_cg_res_mng(cell_cfg_list)),
   meas_cfg_mng(cell_cfg_list),
   drx_res_mng(cell_cfg_list),
   ra_res_alloc(cell_cfg_list)
@@ -117,9 +108,7 @@ du_ran_resource_manager_impl::du_ran_resource_manager_impl(span<const du_cell_co
     const auto&           cell     = cell_cfg_list[cell_idx_uint];
     const du_cell_index_t cell_idx = to_du_cell_index(cell_idx_uint);
     pucch_res_mng.add_cell(cell_idx, cell.ran);
-    if (cg_res_mng != nullptr) {
-      cg_res_mng->add_cell(cell_idx, cell);
-    }
+    cg_res_mng.add_cell(cell_idx, cell);
 
     const bool is_periodic_csi_report =
         cell.ran.init_bwp.csi.has_value() and cell.ran.init_bwp.csi->csi_report_slot_offset.has_value();
@@ -262,19 +251,19 @@ du_ran_resource_manager_impl::update_context(du_ue_index_t                      
       resp.failed_drbs.end(), bearer_resp.drbs_failed_to_mod.begin(), bearer_resp.drbs_failed_to_mod.end());
 
   // > Allocate or deallocate Configured Grant resources based on DRB presence.
-  if (cg_res_mng != nullptr and ue_mcg.cell_group.cells.contains(SERVING_PCELL_IDX)) {
+  if (ue_mcg.cell_group.cells.contains(SERVING_PCELL_IDX)) {
     const bool has_drbs = not ue_mcg.drbs.empty();
     const bool cg_active =
         ue_mcg.cell_group.cells.at(SERVING_PCELL_IDX).serv_cell_cfg.ul_config.has_value() and
         ue_mcg.cell_group.cells.at(SERVING_PCELL_IDX).serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.has_value();
     if (has_drbs and not cg_active) {
-      if (not cg_res_mng->alloc_resources(ue_mcg.cell_group)) {
+      if (not cg_res_mng.alloc_resources(ue_mcg.cell_group)) {
         resp.procedure_error = make_unexpected(fmt::format("Unable to allocate CG resources for ue={} at cell={}",
                                                            fmt::underlying(ue_index),
                                                            fmt::underlying(pcell_idx)));
       }
     } else if (not has_drbs and cg_active) {
-      cg_res_mng->dealloc_resources(ue_mcg.cell_group);
+      cg_res_mng.dealloc_resources(ue_mcg.cell_group);
     }
   }
 
@@ -369,9 +358,7 @@ void du_ran_resource_manager_impl::deallocate_cell_resources(du_ue_index_t ue_in
     srs_res_mng->dealloc_resources(ue_res.cell_group);
     pdsch_res_mng.dealloc_resources(ue_res.cell_group);
     pusch_res_mng.dealloc_resources(ue_res.cell_group);
-    if (cg_res_mng != nullptr) {
-      cg_res_mng->dealloc_resources(ue_res.cell_group);
-    }
+    cg_res_mng.dealloc_resources(ue_res.cell_group);
     ue_res.cell_group.cells.at(SERVING_PCELL_IDX).serv_cell_cfg.cell_index = INVALID_DU_CELL_INDEX;
   } else {
     // TODO: Remove of SCell params.

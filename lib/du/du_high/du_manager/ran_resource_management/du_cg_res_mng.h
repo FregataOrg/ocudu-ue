@@ -18,23 +18,6 @@ struct cell_group_config;
 ///
 /// This class implements the CG resource allocation assuming a single UE: no inter-UE collision avoidance is
 /// performed when assigning CG parameters.
-class du_cg_policy_single_ue : public du_cg_resource_manager
-{
-public:
-  explicit du_cg_policy_single_ue(span<const du_cell_config> cell_cfg_list_);
-
-  bool alloc_resources(cell_group_config& cell_grp_cfg) override;
-
-  void dealloc_resources(cell_group_config& cell_grp_cfg) override;
-
-private:
-  span<const du_cell_config> cell_cfg_list;
-};
-
-/// \brief Configured Grant resource manager for the single-UE case.
-///
-/// This class implements the CG resource allocation assuming a single UE: no inter-UE collision avoidance is
-/// performed when assigning CG parameters.
 class du_cg_type1_res_mng : public du_cg_resource_manager
 {
 public:

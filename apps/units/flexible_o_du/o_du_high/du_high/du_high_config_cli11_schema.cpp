@@ -1412,6 +1412,12 @@ static void configure_cli11_cg_args(CLI::App& app, du_high_configured_grants& cg
              "Number of HARQ processes for CG transmissions. Values: {1,...,16}")
       ->capture_default_str()
       ->check(CLI::Range(1U, 16U));
+  add_option(app,
+             "--max_nof_cg_rbs",
+             cg_params.max_nof_cg_rbs,
+             "Maximum number of PRBs that can be allocated to CG resources across all UEs. Values: {1,...,275}")
+      ->capture_default_str()
+      ->check(CLI::Range(1U, 275U));
 }
 
 static void configure_cli11_si_sched_info(CLI::App& app, du_high_unit_sib_config::si_sched_info_config& si_sched_info)

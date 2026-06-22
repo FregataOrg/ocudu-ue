@@ -531,6 +531,7 @@ struct du_high_configured_grants {
   unsigned                nof_rbs            = 10;
   unsigned                mcs                = 5;
   unsigned                nof_harq_processes = 4;
+  unsigned                max_nof_cg_rbs     = 20;
 };
 
 struct du_high_unit_srs_config {

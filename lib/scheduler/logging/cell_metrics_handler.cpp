@@ -145,6 +145,14 @@ void cell_metrics_handler::handle_msg3_crc_indication(const ul_crc_pdu_indicatio
   }
 }
 
+void cell_metrics_handler::handle_conres_timer_expired()
+{
+  if (not enabled()) {
+    return;
+  }
+  data.nof_conres_timer_expired++;
+}
+
 void cell_metrics_handler::handle_crc_indication(slot_point                   sl_rx,
                                                  const ul_crc_pdu_indication& crc_pdu,
                                                  units::bytes                 tbs)
@@ -298,8 +306,9 @@ void cell_metrics_handler::handle_sr_indication(du_ue_index_t ue_index, slot_poi
 {
   if (ues.contains(ue_index)) {
     auto& u = ues[ue_index];
-    if (not u.data.last_sr_slot.valid()) {
-      u.data.last_sr_slot = sr_slot;
+    if (not u.oldest_unserved_sr_slot.valid()) {
+      // Note: We only count the oldest unserved SR.
+      u.oldest_unserved_sr_slot = sr_slot;
     }
     ++u.data.count_sr;
   }
@@ -350,6 +359,26 @@ void cell_metrics_handler::handle_dl_buffer_state_indication(const dl_buffer_sta
   }
   if (ues.contains(dl_bs.ue_index)) {
     auto& u = ues[dl_bs.ue_index];
+
+    if (dl_bs.lcid == LCID_SRB0 or dl_bs.lcid == LCID_SRB1) {
+      if ((u.last_dl_bs[dl_bs.lcid] > 0) != (dl_bs.bs > 0)) {
+        slot_point& oldest_bo_slot = u.oldest_positive_dl_bo_slot[dl_bs.lcid];
+        if (dl_bs.bs > 0) {
+          // Edge trigger from 0 -> positive.
+          oldest_bo_slot = last_slot_tx.without_hyper_sfn();
+        } else {
+          // Edge trigger from positive -> 0.
+          // Save latency and reset count.
+          const unsigned flush_delay_slots = last_slot_tx.without_hyper_sfn() - oldest_bo_slot;
+          if (dl_bs.lcid == LCID_SRB0) {
+            u.data.max_dl_lcid0_flush_delay_slots = flush_delay_slots;
+          } else {
+            u.data.max_dl_lcid1_flush_delay_slots = flush_delay_slots;
+          }
+          oldest_bo_slot.clear();
+        }
+      }
+    }
 
     // Store last DL buffer state.
     u.last_dl_bs[dl_bs.lcid] = dl_bs.bs;
@@ -416,6 +445,7 @@ void cell_metrics_handler::report_metrics()
   next_report->nof_failed_uci_allocs     = data.nof_failed_uci_allocs;
   next_report->nof_msg3_ok               = data.nof_msg3_ok;
   next_report->nof_msg3_nok              = data.nof_msg3_nok;
+  next_report->nof_conres_timer_expired  = data.nof_conres_timer_expired;
   next_report->avg_prach_delay_slots =
       data.nof_prach_preambles > 0
           ? std::optional{static_cast<float>(data.sum_prach_delay_slots) / static_cast<float>(data.nof_prach_preambles)}
@@ -528,11 +558,11 @@ void cell_metrics_handler::handle_slot_result(slot_point_extended       sl_tx,
     ue_metric_context& u = ues[it->second];
     u.data.ul_mcs += ul_grant.pusch_cfg.mcs_index.value();
     u.last_ul_olla = ul_grant.context.olla_offset;
-    if (u.data.last_sr_slot.valid()) {
-      unsigned sr_to_pusch_delay = last_slot_tx.without_hyper_sfn() - u.data.last_sr_slot;
+    if (u.oldest_unserved_sr_slot.valid()) {
+      unsigned sr_to_pusch_delay = last_slot_tx.without_hyper_sfn() - u.oldest_unserved_sr_slot;
       u.data.sum_sr_to_pusch_delay_slots += sr_to_pusch_delay;
       u.data.max_sr_to_pusch_delay_slots = std::max(sr_to_pusch_delay, u.data.max_sr_to_pusch_delay_slots);
-      u.data.last_sr_slot.clear();
+      u.oldest_unserved_sr_slot.clear();
       u.data.count_handled_sr++;
     }
     ++u.data.nof_puschs;
@@ -674,6 +704,12 @@ cell_metrics_handler::ue_metric_context::compute_report(std::chrono::millisecond
     ret.avg_sr_to_pusch_delay_ms =
         convert_slots_to_ms(data.sum_sr_to_pusch_delay_slots) / static_cast<float>(data.count_handled_sr);
     ret.max_sr_to_pusch_delay_ms = convert_slots_to_ms(data.max_sr_to_pusch_delay_slots);
+  }
+  if (data.max_dl_lcid0_flush_delay_slots > 0) {
+    ret.max_dl_lcid0_flush_delay_ms = convert_slots_to_ms(data.max_dl_lcid0_flush_delay_slots);
+  }
+  if (data.max_dl_lcid1_flush_delay_slots > 0) {
+    ret.max_dl_lcid1_flush_delay_ms = convert_slots_to_ms(data.max_dl_lcid1_flush_delay_slots);
   }
 
   // Reset UE stats metrics on every report.

@@ -81,6 +81,8 @@ struct scheduler_ue_metrics {
   std::optional<float> max_pucch_harq_delay_ms;
   std::optional<float> avg_sr_to_pusch_delay_ms;
   std::optional<float> max_sr_to_pusch_delay_ms;
+  std::optional<float> max_dl_lcid0_flush_delay_ms;
+  std::optional<float> max_dl_lcid1_flush_delay_ms;
   /// @}
   std::optional<float>    last_dl_olla;
   std::optional<float>    last_ul_olla;
@@ -154,6 +156,8 @@ struct scheduler_cell_metrics {
   unsigned nof_msg3_ok = 0;
   /// Number of MSG3 KOs.
   unsigned nof_msg3_nok = 0;
+  /// Number of ra-ContentionResolutionTimer expiries that occurred before the ConRes CE could be scheduled.
+  unsigned nof_conres_timer_expired = 0;
   /// Average PRACH delay in slots.
   std::optional<float> avg_prach_delay_slots;
   /// Number of failed PDSCH allocations due to late HARQs.

@@ -114,7 +114,7 @@ module "settings" {
   container_expiration_policy = {
     cadence           = "1d"
     enabled           = true
-    keep_n            = 25
+    keep_n            = 100
     older_than        = "7d"
     name_regex_delete = ".*"
     name_regex_keep   = null
@@ -163,6 +163,20 @@ module "settings" {
       allowed_to_push  = [{ access_level = "no one" }]
     }
     main = {
+      allow_force_push             = false
+      code_owner_approval_required = false
+
+      allowed_to_merge = [{ access_level = "no one" }]
+      allowed_to_push  = [{ access_level = "maintainer" }]
+    }
+    srs_functional = {
+      allow_force_push             = false
+      code_owner_approval_required = false
+
+      allowed_to_merge = [{ access_level = "no one" }]
+      allowed_to_push  = [{ access_level = "maintainer" }]
+    }
+    srs_performance = {
       allow_force_push             = false
       code_owner_approval_required = false
 

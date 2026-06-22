@@ -7,9 +7,16 @@
 #include "ocudu/mac/mac_ue_configurator.h"
 #include "ocudu/support/async/async_no_op_task.h"
 #include "ocudu/support/async/execute_on_blocking.h"
+#include "ocudu/support/async/manual_event.h"
 
 using namespace ocudu;
 using namespace odu;
+
+/// Guard timeout for the SRB RLC TX buffer flush performed before disconnecting the bearers. It bounds the teardown
+/// latency in case the buffer never drains (e.g. the UE is no longer scheduled). The flush normally completes much
+/// earlier, as soon as the pending STATUS PDU is handed to the lower layers, but 20ms is defined for heavy UE amount
+/// scenario.
+static constexpr std::chrono::milliseconds srb_tx_flush_timeout{20};
 
 static const char* get_rlf_cause_str(rlf_cause cause)
 {
@@ -271,7 +278,26 @@ async_task<void> du_ue_controller_impl::handle_rb_stop_request(bool stop_srbs)
     logger.debug("ue={}: Stopping DRB traffic...", ue_index);
   }
 
-  // Disconnect bearers from within the UE execution context.
+  return launch_async([this, stop_srbs](coro_context<async_task<void>>& ctx) {
+    CORO_BEGIN(ctx);
+
+    // Before disconnecting the SRBs, give their RLC a chance to flush any pending STATUS PDU (e.g. the ACK for the last
+    // received uplink). Otherwise, when the UE is released without an RRC Release (switch-off detach), the UE's
+    // t-PollRetransmit would expire and trigger spurious SRs and a RACH carrying a C-RNTI MAC CE for an already-removed
+    // context.
+    if (stop_srbs) {
+      CORO_AWAIT(flush_srb_tx_buffers());
+    }
+
+    // Disconnect bearers from within the UE execution context.
+    CORO_AWAIT(disconnect_bearers(stop_srbs));
+
+    CORO_RETURN();
+  });
+}
+
+async_task<void> du_ue_controller_impl::disconnect_bearers(bool stop_srbs)
+{
   return run_in_ue_executor([this, stop_srbs]() {
     // > Disconnect all DRBs.
     for (const auto& drb_pair : bearers.drbs()) {
@@ -291,6 +317,50 @@ async_task<void> du_ue_controller_impl::handle_rb_stop_request(bool stop_srbs)
     } else {
       logger.info("ue={}: DRB traffic stopped", fmt::underlying(ue_index));
     }
+  });
+}
+
+async_task<void> du_ue_controller_impl::flush_srb_tx_buffers()
+{
+  return launch_async([this, sig = std::make_shared<manual_event_flag>(), timer = unique_timer{}](
+                          coro_context<async_task<void>>& ctx) mutable {
+    CORO_BEGIN(ctx);
+
+    {
+      // Count the SRBs whose TX buffer we want flushed.
+      unsigned nof_srbs = 0;
+      for (du_ue_srb& srb : bearers.srbs()) {
+        static_cast<void>(srb);
+        ++nof_srbs;
+      }
+      if (nof_srbs == 0) {
+        CORO_EARLY_RETURN();
+      }
+
+      auto           remaining = std::make_shared<unsigned>(nof_srbs);
+      task_executor* exec      = &cfg.services.du_mng_exec;
+
+      // Arm the guard timeout. Whichever fires first (all SRBs drained or timeout) completes the flush.
+      timer = cfg.services.timers.create_unique_timer(cfg.services.du_mng_exec);
+      timer.set(srb_tx_flush_timeout, [sig](timer_id_t /*tid*/) { sig->set(); });
+      timer.run();
+
+      // Arm a one-shot drain notification on each SRB. The callback may be invoked from an internal RLC executor,
+      // so it hops to the DU manager executor, where sig/remaining are operated on in a serialized manner.
+      for (du_ue_srb& srb : bearers.srbs()) {
+        srb.rlc_bearer->request_tx_buffer_empty_notification([sig, remaining, exec]() {
+          static_cast<void>(exec->defer([sig, remaining]() {
+            if (*remaining > 0 && --(*remaining) == 0) {
+              sig->set();
+            }
+          }));
+        });
+      }
+    }
+
+    CORO_AWAIT(*sig);
+
+    CORO_RETURN();
   });
 }
 

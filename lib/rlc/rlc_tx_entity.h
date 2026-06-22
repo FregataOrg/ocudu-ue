@@ -96,6 +96,12 @@ public:
   /// Note: This function shall only be called from ue_executor.
   virtual void stop() = 0;
 
+  /// \brief Requests a one-shot notification for when the TX buffer becomes empty.
+  ///
+  /// The default implementation has nothing to flush (RLC UM/TM) and invokes the callback right away. RLC AM overrides
+  /// this to wait until any pending STATUS PDU and queued data have been handed over to the lower layers.
+  virtual void request_tx_buffer_empty_notification(unique_task callback) { callback(); }
+
   rlc_tx_metrics get_metrics()
   {
     rlc_tx_metrics m;

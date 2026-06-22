@@ -36,10 +36,31 @@ void merge_into(schema_node& dst, schema_node&& src)
         existing = &dst_child;
         break;
       }
+      if (std::holds_alternative<array_node>(dst_child.body) && std::holds_alternative<array_node>(src_child.body)) {
+        // Same-name array already present. CLI11 chains the parse callbacks
+        // so both units' element-vectors get populated from the same input;
+        // for the schema we keep dst's for_each_element iterator (first wins)
+        // and union the items_shape children — the emitted reference then
+        // lists all fields from all units in a single block.
+        existing = &dst_child;
+        break;
+      }
     }
     if (existing != nullptr) {
       if (std::holds_alternative<group_node>(existing->body) && std::holds_alternative<group_node>(src_child.body)) {
         merge_into(*existing, std::move(src_child));
+      } else if (std::holds_alternative<array_node>(existing->body) && std::holds_alternative<array_node>(src_child.body)) {
+        auto& dst_arr = std::get<array_node>(existing->body);
+        auto& src_arr = std::get<array_node>(src_child.body);
+        if (dst_arr.items_shape && src_arr.items_shape) {
+          // Union the per-element fields by name; dst's binding wins.
+          schema_node dst_items_holder;
+          dst_items_holder.body = std::move(*dst_arr.items_shape);
+          schema_node src_items_holder;
+          src_items_holder.body = std::move(*src_arr.items_shape);
+          merge_into(dst_items_holder, std::move(src_items_holder));
+          *dst_arr.items_shape = std::move(std::get<group_node>(dst_items_holder.body));
+        }
       }
       // Same-name leaves: do nothing — dst already has the option recorded.
       continue;

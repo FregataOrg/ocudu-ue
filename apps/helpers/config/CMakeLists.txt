@@ -4,6 +4,7 @@
 
 set(SOURCES
         config_builder.cpp
+        config_reference_emitter.cpp
         docs_emitter.cpp
         schema_emitter.cpp
         yaml_writer.cpp

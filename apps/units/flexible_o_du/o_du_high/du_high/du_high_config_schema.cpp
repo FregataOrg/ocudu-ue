@@ -1132,9 +1132,9 @@ static void declare_prach_args(config::config_builder& b, du_high_unit_rach_conf
              });
 
   // two_step is std::optional. Legacy code emplaced only when the "two_step" subcommand was used.
-  // Eagerly emplace; gating must move to a runtime validator. (TODO)
+  // Eagerly construct; gating must move to a runtime validator. (TODO)
   if (!prach_params.two_step.has_value()) {
-    prach_params.two_step.emplace();
+    prach_params.two_step = du_high_unit_rach_config::two_step_info{};
   }
   b.group("two_step", "Two-step RACH (MsgA/MsgB) configuration",
           [&](config::config_builder& sub) { declare_two_step_rach_args(sub, *prach_params.two_step); });
@@ -1366,7 +1366,7 @@ static void declare_sib_args(config::config_builder& b, du_high_unit_sib_config&
   // Optional sub-structs; emplace eagerly (TODO: subcommand-presence gating must be re-introduced via runtime
   // validator).
   if (!sib_params.sib2_cfg.has_value()) {
-    sib_params.sib2_cfg.emplace();
+    sib_params.sib2_cfg = du_high_unit_sib_config::sib2_config{};
   }
   b.group("sib2", "SIB2 parameters",
           [&](config::config_builder& sub) { declare_sib2_config_args(sub, *sib_params.sib2_cfg); });
@@ -1396,13 +1396,13 @@ static void declare_sib_args(config::config_builder& b, du_high_unit_sib_config&
           [&](config::config_builder& sub) { declare_sib16_config_args(sub, *sib_params.sib16_cfg); });
 
   if (!sib_params.etws_cfg.has_value()) {
-    sib_params.etws_cfg.emplace();
+    sib_params.etws_cfg = du_high_unit_sib_config::etws_config{};
   }
   b.group("etws", "ETWS configuration parameters",
           [&](config::config_builder& sub) { declare_etws_args(sub, *sib_params.etws_cfg); });
 
   if (!sib_params.cmas_cfg.has_value()) {
-    sib_params.cmas_cfg.emplace();
+    sib_params.cmas_cfg = du_high_unit_sib_config::cmas_config{};
   }
   b.group("cmas", "CMAS configuration parameters",
           [&](config::config_builder& sub) { declare_cmas_args(sub, *sib_params.cmas_cfg); });

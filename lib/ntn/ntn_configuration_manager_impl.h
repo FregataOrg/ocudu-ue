@@ -56,6 +56,16 @@ private:
     explicit per_satellite_context(orbit_propagator_type type) : ocm(type) {}
 
     ntn_orbital_compute_module ocm;
+
+    /// Cached result of the last OCM computation.
+    struct cached_result {
+      time_point        epoch_time;
+      slot_point        epoch_slot;
+      unsigned          ntn_ul_sync_validity_dur;
+      bool              use_state_vector;
+      ntn_orbital_state state;
+    };
+    std::optional<cached_result> last_result;
   };
 
   /// Full cell config snapshot at a specific epoch time.
@@ -83,6 +93,13 @@ private:
   /// \brief Looks up the per-satellite context for a given satellite index.
   /// \return Pointer to the context, or nullptr if no satellite with this index is configured.
   per_satellite_context* find_satellite_context(unsigned satellite_index);
+
+  /// \brief Returns a cached OCM result if the epoch_slot and epoch_time matches, otherwise recomputes.
+  ntn_orbital_state get_orbital_state(per_satellite_context& sat,
+                                      time_point             epoch_time,
+                                      slot_point             epoch_slot,
+                                      unsigned               ntn_ul_sync_validity_dur,
+                                      bool                   use_state_vector);
 
   /// \brief Computes and sends a request to apply CFO compensation for the feeder link Doppler shift.
   ///

@@ -56,7 +56,7 @@ static circular_vector<crb_bitmap> build_alloc_grid(const du_cell_config& cell_c
   ocudu_assert(pucch_crbs.size() == bwp_nof_crbs, "PUCCH CRB bitmap size mismatch with BWP size");
   for (unsigned n = 0; n != alloc_grid_slot_size; ++n) {
     alloc_grid[n] |= pucch_crbs;
-    if (td_mapper.has_slot_index_prach_occasion(n % prach_period_sl)) {
+    if (td_mapper.has_prach_occasion(slot_point(ul_scs, n))) {
       alloc_grid[n].fill(0, bwp_nof_crbs);
     }
   }

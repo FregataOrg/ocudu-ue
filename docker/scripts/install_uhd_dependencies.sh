@@ -20,8 +20,7 @@ install_uhd_dependencies_debian_ubuntu() {
         python3-mako python3-numpy python3-setuptools python3-requests
     )
     local -a run_pkgs=(
-        inetutils-tools libboost-all-dev libncurses5-dev libusb-1.0-0 libusb-1.0-0-dev
-        libusb-dev python3-dev python3-requests
+        libusb-1.0-0 python3-requests
     )
     local -a extra_pkgs=(
         inetutils-tools libncurses5-dev libusb-1.0-0 libusb-1.0-0-dev

@@ -186,6 +186,44 @@ static void configure_cli11_ephemeris_info_orbital(CLI::App& app, orbital_coordi
       ->check(CLI::Range(0.0, 6.28407400155));
 }
 
+static CLI::Option* add_timestamp_option(CLI::App&                                              app,
+                                          const std::string&                                    name,
+                                          std::optional<std::chrono::system_clock::time_point>& dest,
+                                          const std::string&                                    desc)
+{
+  return app
+      .add_option_function<std::string>(
+          name,
+          [&dest](const std::string& value) {
+            if (is_number(value)) {
+              dest = std::chrono::system_clock::time_point(
+                  std::chrono::milliseconds(app_services::parse_int<int64_t>(value).value()));
+            } else {
+              dest = parse_timestamp_ms(value).value();
+            }
+          },
+          desc)
+      ->check([](const std::string& input) -> std::string {
+        return (!is_number(input) && !is_valid_timestamp(input)) ? "Invalid timestamp format" : std::string{};
+      });
+}
+
+using ephemeris_variant_t = std::variant<ecef_coordinates_t, orbital_coordinates_t>;
+
+template<typename Setter>
+static void add_ephemeris_subcommands(CLI::App& app, Setter setter)
+{
+  static ecef_coordinates_t ecef_coords;
+  CLI::App*                 ecef_subcmd = add_subcommand(app, "ephemeris_info_ecef", "ECEF ephemeris");
+  configure_cli11_ephemeris_info_ecef(*ecef_subcmd, ecef_coords);
+  ecef_subcmd->parse_complete_callback([setter]() { setter(ecef_coords); });
+
+  static orbital_coordinates_t orbital_coords;
+  CLI::App*                    orb_subcmd = add_subcommand(app, "ephemeris_orbital", "Orbital ephemeris");
+  configure_cli11_ephemeris_info_orbital(*orb_subcmd, orbital_coords);
+  orb_subcmd->parse_complete_callback([setter]() { setter(orbital_coords); });
+}
+
 static void configure_cli11_ntn_polarization(CLI::App& app, ntn_polarization_t& polarization)
 {
   add_option_function<std::string>(
@@ -226,33 +264,10 @@ static void configure_cli11_ntn_neighbor_cell_args(CLI::App& app, du_high_unit_n
                  "Reference to a globally-defined satellite. "
                  "Mutually exclusive with epoch_timestamp, ephemeris_info, gateway_location and ta_info.");
 
-  app.add_option_function<std::string>(
-         "--epoch_timestamp",
-         [&ncell](const std::string& value) {
-           if (is_number(value)) {
-             auto ms               = app_services::parse_int<int64_t>(value).value();
-             ncell.epoch_timestamp = std::chrono::system_clock::time_point(std::chrono::milliseconds(ms));
-           } else {
-             ncell.epoch_timestamp = parse_timestamp_ms(value).value();
-           }
-         },
-         "Epoch timestamp (Unix ms or ISO 8601: YYYY-MM-DDTHH:MM:SS[.mmm])")
-      ->check([](const std::string& input) -> std::string {
-        if (!is_number(input) && !is_valid_timestamp(input)) {
-          return "Invalid timestamp format";
-        }
-        return {};
-      });
+  add_timestamp_option(app, "--epoch_timestamp", ncell.epoch_timestamp,
+                       "Epoch timestamp (Unix ms or ISO 8601: YYYY-MM-DDTHH:MM:SS[.mmm])");
 
-  static ecef_coordinates_t ecef_coords;
-  CLI::App* ecef_subcmd = add_subcommand(app, "ephemeris_info_ecef", "ECEF ephemeris for this neighbor");
-  configure_cli11_ephemeris_info_ecef(*ecef_subcmd, ecef_coords);
-  ecef_subcmd->parse_complete_callback([&ncell]() { ncell.ephemeris_info = ecef_coords; });
-
-  static orbital_coordinates_t orbital_coords;
-  CLI::App* orb_subcmd = add_subcommand(app, "ephemeris_orbital", "Orbital ephemeris for this neighbor");
-  configure_cli11_ephemeris_info_orbital(*orb_subcmd, orbital_coords);
-  orb_subcmd->parse_complete_callback([&ncell]() { ncell.ephemeris_info = orbital_coords; });
+  add_ephemeris_subcommands(app, [&ncell](ephemeris_variant_t v) { ncell.ephemeris_info = std::move(v); });
 
   static geodetic_coordinates_t gateway_loc;
   CLI::App*                     gw_subcmd = add_subcommand(app, "gateway_location", "NTN gateway geodetic coordinates");
@@ -301,24 +316,8 @@ static void configure_cli11_sat_switch_with_resync(CLI::App& app, du_high_unit_s
                  "Reference to a globally-defined satellite by its satellite_idx. "
                  "Mutually exclusive with epoch_timestamp, ephemeris_info, gateway_location and ta_info.");
 
-  app.add_option_function<std::string>(
-         "--epoch_timestamp",
-         [&sat_switch_config](const std::string& value) {
-           if (is_number(value)) {
-             auto ms_since_epoch = app_services::parse_int<int64_t>(value).value();
-             sat_switch_config.epoch_timestamp =
-                 std::chrono::system_clock::time_point(std::chrono::milliseconds(ms_since_epoch));
-           } else {
-             sat_switch_config.epoch_timestamp = parse_timestamp_ms(value).value();
-           }
-         },
-         "Epoch timestamp for NTN assistance info (Unix time in ms or ISO 8601: YYYY-MM-DDTHH:MM:SS[.mmm])")
-      ->check([](const std::string& input) {
-        if (!is_number(input) && !is_valid_timestamp(input)) {
-          return std::string("Invalid timestamp format. Expected Unix time (ms) or YYYY-MM-DDTHH:MM:SS[.mmm]");
-        }
-        return std::string();
-      });
+  add_timestamp_option(app, "--epoch_timestamp", sat_switch_config.epoch_timestamp,
+                       "Epoch timestamp for NTN assistance info (Unix time in ms or ISO 8601: YYYY-MM-DDTHH:MM:SS[.mmm])");
 
   static geodetic_coordinates_t ntn_gateway_location;
   CLI::App*                     gateway_location_subcmd =
@@ -339,42 +338,12 @@ static void configure_cli11_sat_switch_with_resync(CLI::App& app, du_high_unit_s
     }
   });
 
-  static ecef_coordinates_t ecef_coords;
-  CLI::App* ecef_subcmd = add_subcommand(app, "ephemeris_info_ecef", "ECEF ephemeris for switch target");
-  configure_cli11_ephemeris_info_ecef(*ecef_subcmd, ecef_coords);
-  ecef_subcmd->parse_complete_callback([&]() {
-    if (app.get_subcommand("ephemeris_info_ecef")->count() != 0) {
-      sat_switch_config.ephemeris_info = ecef_coords;
-    }
+  add_ephemeris_subcommands(app, [&sat_switch_config](ephemeris_variant_t v) {
+    sat_switch_config.ephemeris_info = std::move(v);
   });
 
-  static orbital_coordinates_t orbital_coords;
-  CLI::App* orb_subcmd = add_subcommand(app, "ephemeris_orbital", "Orbital ephemeris for switch target");
-  configure_cli11_ephemeris_info_orbital(*orb_subcmd, orbital_coords);
-  orb_subcmd->parse_complete_callback([&]() {
-    if (app.get_subcommand("ephemeris_orbital")->count() != 0) {
-      sat_switch_config.ephemeris_info = orbital_coords;
-    }
-  });
-
-  app.add_option_function<std::string>(
-         "--t_service_start",
-         [&sat_switch_config](const std::string& value) {
-           if (is_number(value)) {
-             auto ms_since_epoch = app_services::parse_int<int64_t>(value).value();
-             sat_switch_config.t_service_start =
-                 std::chrono::system_clock::time_point(std::chrono::milliseconds(ms_since_epoch));
-           } else {
-             sat_switch_config.t_service_start = parse_timestamp_ms(value).value();
-           }
-         },
-         "Time when target satellite starts serving (Unix time in ms or ISO 8601: YYYY-MM-DDTHH:MM:SS[.mmm])")
-      ->check([](const std::string& input) {
-        if (!is_number(input) && !is_valid_timestamp(input)) {
-          return std::string("Invalid timestamp format. Expected Unix time (ms) or YYYY-MM-DDTHH:MM:SS[.mmm]");
-        }
-        return std::string();
-      });
+  add_timestamp_option(app, "--t_service_start", sat_switch_config.t_service_start,
+                       "Time when target satellite starts serving (Unix time in ms or ISO 8601: YYYY-MM-DDTHH:MM:SS[.mmm])");
 
   app.add_option("--ssb_time_offset_sf", sat_switch_config.ssb_time_offset_sf, "SSB time offset in subframes (0-159)")
       ->check(CLI::Range(0U, 159U));
@@ -448,27 +417,7 @@ void ocudu::configure_cli11_ntn_config_args(CLI::App& app, ntn_config& config)
     }
   });
 
-  // Ephemeris configuration: ECEF state vector.
-  static ecef_coordinates_t ecef_coordinates;
-  CLI::App*                 ephem_subcmd_ecef =
-      add_subcommand(app, "ephemeris_info_ecef", "Ephermeris information of the satellite in ecef coordinates");
-  configure_cli11_ephemeris_info_ecef(*ephem_subcmd_ecef, ecef_coordinates);
-  ephem_subcmd_ecef->parse_complete_callback([&]() {
-    if (app.get_subcommand("ephemeris_info_ecef")->count() != 0) {
-      config.ephemeris_info = ecef_coordinates;
-    }
-  });
-
-  // Ephemeris configuration: Orbital parameters.
-  static orbital_coordinates_t orbital_coordinates;
-  CLI::App*                    ephem_subcmd_orbital =
-      add_subcommand(app, "ephemeris_orbital", "Ephermeris information of the satellite in orbital coordinates");
-  configure_cli11_ephemeris_info_orbital(*ephem_subcmd_orbital, orbital_coordinates);
-  ephem_subcmd_orbital->parse_complete_callback([&]() {
-    if (app.get_subcommand("ephemeris_orbital")->count() != 0) {
-      config.ephemeris_info = orbital_coordinates;
-    }
-  });
+  add_ephemeris_subcommands(app, [&config](ephemeris_variant_t v) { config.ephemeris_info = std::move(v); });
 
   app.add_option_function<bool>(
       "--ta_report",
@@ -524,27 +473,7 @@ static void configure_cli11_ntn_args(CLI::App& app, du_high_unit_cell_ntn_config
     }
   });
 
-  // Ephemeris configuration: ECEF state vector.
-  static ecef_coordinates_t ecef_coordinates;
-  CLI::App*                 ephem_subcmd_ecef =
-      add_subcommand(app, "ephemeris_info_ecef", "Ephermeris information of the satellite in ecef coordinates");
-  configure_cli11_ephemeris_info_ecef(*ephem_subcmd_ecef, ecef_coordinates);
-  ephem_subcmd_ecef->parse_complete_callback([&]() {
-    if (app.get_subcommand("ephemeris_info_ecef")->count() != 0) {
-      config.ephemeris_info = ecef_coordinates;
-    }
-  });
-
-  // Ephemeris configuration: Orbital parameters.
-  static orbital_coordinates_t orbital_coordinates;
-  CLI::App*                    ephem_subcmd_orbital =
-      add_subcommand(app, "ephemeris_orbital", "Ephermeris information of the satellite in orbital coordinates");
-  configure_cli11_ephemeris_info_orbital(*ephem_subcmd_orbital, orbital_coordinates);
-  ephem_subcmd_orbital->parse_complete_callback([&]() {
-    if (app.get_subcommand("ephemeris_orbital")->count() != 0) {
-      config.ephemeris_info = orbital_coordinates;
-    }
-  });
+  add_ephemeris_subcommands(app, [&config](ephemeris_variant_t v) { config.ephemeris_info = std::move(v); });
 
   // Distance from the serving cell reference location.
   app.add_option(
@@ -555,29 +484,10 @@ static void configure_cli11_ntn_args(CLI::App& app, du_high_unit_cell_ntn_config
       ->check(CLI::Range(0, 3276250));
 
   // T-Service.
-  app.add_option_function<std::string>(
-         "--t_service",
-         [&config](const std::string& value) {
-           if (is_number(value)) {
-             // Parse Unix timestamp in milliseconds and convert to timepoint.
-             auto ms_since_epoch = app_services::parse_int<int64_t>(value).value();
-             config.t_service    = std::chrono::system_clock::time_point(std::chrono::milliseconds(ms_since_epoch));
-           } else {
-             // Parse as UTC time string.
-             config.t_service = parse_timestamp_ms(value).value();
-           }
-         },
-         "Indicates end of service for the current cell, in ms unit of Unix time or as UTC time string "
-         "(YYYY-MM-DDTHH:MM:SS[.mmm])")
-      ->capture_default_str()
-      ->check([](const std::string& input) {
-        if (!is_number(input)) {
-          if (!is_valid_timestamp(input)) {
-            return std::string("Invalid timestamp format. Expected YYYY-MM-DDTHH:MM:SS[.mmm]");
-          }
-        }
-        return std::string();
-      });
+  add_timestamp_option(app, "--t_service", config.t_service,
+                       "Indicates end of service for the current cell, in ms unit of Unix time or as UTC time string "
+                       "(YYYY-MM-DDTHH:MM:SS[.mmm])")
+      ->capture_default_str();
 
   // TA-report.
   app.add_option("--ta_report",
@@ -593,29 +503,10 @@ static void configure_cli11_ntn_args(CLI::App& app, du_high_unit_cell_ntn_config
       ->capture_default_str();
 
   // Epoch timestamp.
-  app.add_option_function<std::string>(
-         "--epoch_timestamp",
-         [&config](const std::string& value) {
-           if (is_number(value)) {
-             // Parse Unix timestamp in milliseconds and convert to timepoint.
-             auto ms_since_epoch    = app_services::parse_int<int64_t>(value).value();
-             config.epoch_timestamp = std::chrono::system_clock::time_point(std::chrono::milliseconds(ms_since_epoch));
-           } else {
-             // Parse as UTC time string.
-             config.epoch_timestamp = parse_timestamp_ms(value).value();
-           }
-         },
-         "Epoch timestamp for the NTN assistance information in ms unit of Unix time or as UTC time string "
-         "(YYYY-MM-DDTHH:MM:SS[.mmm])")
-      ->capture_default_str()
-      ->check([](const std::string& input) {
-        if (!is_number(input)) {
-          if (!is_valid_timestamp(input)) {
-            return std::string("Invalid timestamp format. Expected YYYY-MM-DDTHH:MM:SS[.mmm]");
-          }
-        }
-        return std::string();
-      });
+  add_timestamp_option(app, "--epoch_timestamp", config.epoch_timestamp,
+                       "Epoch timestamp for the NTN assistance information in ms unit of Unix time or as UTC time string "
+                       "(YYYY-MM-DDTHH:MM:SS[.mmm])")
+      ->capture_default_str();
 
   // Epoch time offset in nof SFNs.
   app.add_option("--epoch_sfn_offset",
@@ -699,23 +590,8 @@ static void configure_cli11_ntn_satellite_args(CLI::App& app, du_high_unit_ntn_s
 {
   app.add_option("--satellite_idx", sat.satellite_idx, "User-defined satellite index (must be unique)")->required();
 
-  app.add_option_function<std::string>(
-         "--epoch_timestamp",
-         [&sat](const std::string& value) {
-           if (is_number(value)) {
-             auto ms             = app_services::parse_int<int64_t>(value).value();
-             sat.epoch_timestamp = std::chrono::system_clock::time_point(std::chrono::milliseconds(ms));
-           } else {
-             sat.epoch_timestamp = parse_timestamp_ms(value).value();
-           }
-         },
-         "Epoch timestamp (Unix ms or ISO 8601: YYYY-MM-DDTHH:MM:SS[.mmm])")
-      ->check([](const std::string& input) -> std::string {
-        if (!is_number(input) && !is_valid_timestamp(input)) {
-          return "Invalid timestamp format";
-        }
-        return {};
-      });
+  add_timestamp_option(app, "--epoch_timestamp", sat.epoch_timestamp,
+                       "Epoch timestamp (Unix ms or ISO 8601: YYYY-MM-DDTHH:MM:SS[.mmm])");
 
   app.add_option_function<std::string>(
          "--propagator_type",
@@ -726,15 +602,7 @@ static void configure_cli11_ntn_satellite_args(CLI::App& app, du_high_unit_ntn_s
          "Orbit propagator: rk4 or keplerian")
       ->check(CLI::IsMember({"rk4", "keplerian"}));
 
-  static ecef_coordinates_t ecef_coords;
-  CLI::App*                 ecef_subcmd = add_subcommand(app, "ephemeris_info_ecef", "ECEF ephemeris");
-  configure_cli11_ephemeris_info_ecef(*ecef_subcmd, ecef_coords);
-  ecef_subcmd->parse_complete_callback([&sat]() { sat.ephemeris_info = ecef_coords; });
-
-  static orbital_coordinates_t orbital_coords;
-  CLI::App*                    orb_subcmd = add_subcommand(app, "ephemeris_orbital", "Orbital ephemeris");
-  configure_cli11_ephemeris_info_orbital(*orb_subcmd, orbital_coords);
-  orb_subcmd->parse_complete_callback([&sat]() { sat.ephemeris_info = orbital_coords; });
+  add_ephemeris_subcommands(app, [&sat](ephemeris_variant_t v) { sat.ephemeris_info = std::move(v); });
 
   static geodetic_coordinates_t gateway_loc;
   CLI::App*                     gw_subcmd = add_subcommand(app, "gateway_location", "NTN gateway geodetic coordinates");

@@ -178,18 +178,65 @@ void ocudu::fill_ntn_config_in_yaml_schema(YAML::Node& node, const du_high_unit_
   }
 
   // Satellite switch with resynchronization (R18 extension).
-  if (config.sat_switch_with_resync.has_value()) {
-    const auto& sat_sw = config.sat_switch_with_resync.value();
+  if (config.sat_switch_with_resync) {
+    const auto& sw = *config.sat_switch_with_resync;
     YAML::Node  sat_sw_node;
 
-    // TODO: add ntn-config dump.
-
-    if (sat_sw.t_service_start.has_value()) {
-      sat_sw_node["t_service_start"] = timepoint_to_iso8601(sat_sw.t_service_start.value());
+    if (sw.epoch_timestamp) {
+      sat_sw_node["epoch_timestamp"] = timepoint_to_iso8601(*sw.epoch_timestamp);
     }
-
-    if (sat_sw.ssb_time_offset_sf.has_value()) {
-      sat_sw_node["ssb_time_offset_sf"] = static_cast<unsigned>(sat_sw.ssb_time_offset_sf->value());
+    if (sw.ephemeris_info) {
+      if (const auto* ecef = std::get_if<ecef_coordinates_t>(&*sw.ephemeris_info)) {
+        YAML::Node ecef_node;
+        ecef_node["pos_x"]                 = ecef->position_x;
+        ecef_node["pos_y"]                 = ecef->position_y;
+        ecef_node["pos_z"]                 = ecef->position_z;
+        ecef_node["vel_x"]                 = ecef->velocity_vx;
+        ecef_node["vel_y"]                 = ecef->velocity_vy;
+        ecef_node["vel_z"]                 = ecef->velocity_vz;
+        sat_sw_node["ephemeris_info_ecef"] = ecef_node;
+      } else if (const auto* orb = std::get_if<orbital_coordinates_t>(&*sw.ephemeris_info)) {
+        YAML::Node orb_node;
+        orb_node["semi_major_axis"]      = orb->semi_major_axis;
+        orb_node["eccentricity"]         = orb->eccentricity;
+        orb_node["periapsis"]            = orb->periapsis;
+        orb_node["longitude"]            = orb->longitude;
+        orb_node["inclination"]          = orb->inclination;
+        orb_node["mean_anomaly"]         = orb->mean_anomaly;
+        sat_sw_node["ephemeris_orbital"] = orb_node;
+      }
+    }
+    if (sw.gateway_location) {
+      YAML::Node gw_node;
+      gw_node["altitude"]             = sw.gateway_location->altitude;
+      gw_node["latitude"]             = sw.gateway_location->latitude;
+      gw_node["longitude"]            = sw.gateway_location->longitude;
+      sat_sw_node["gateway_location"] = gw_node;
+    }
+    if (sw.ta_info) {
+      YAML::Node ta_node;
+      ta_node["ta_common"]               = sw.ta_info->ta_common;
+      ta_node["ta_common_drift"]         = sw.ta_info->ta_common_drift;
+      ta_node["ta_common_drift_variant"] = sw.ta_info->ta_common_drift_variant;
+      sat_sw_node["ta_info"]             = ta_node;
+    }
+    if (sw.t_service_start) {
+      sat_sw_node["t_service_start"] = timepoint_to_iso8601(*sw.t_service_start);
+    }
+    if (sw.ssb_time_offset_sf) {
+      sat_sw_node["ssb_time_offset_sf"] = *sw.ssb_time_offset_sf;
+    }
+    if (sw.ntn_ul_sync_validity_dur) {
+      sat_sw_node["ntn_ul_sync_validity_dur"] = *sw.ntn_ul_sync_validity_dur;
+    }
+    if (sw.cell_specific_koffset) {
+      sat_sw_node["cell_specific_koffset"] = static_cast<unsigned>(sw.cell_specific_koffset->count());
+    }
+    if (sw.k_mac) {
+      sat_sw_node["k_mac"] = *sw.k_mac;
+    }
+    if (sw.ta_report) {
+      sat_sw_node["ta_report"] = *sw.ta_report;
     }
 
     ntn_node["sat_switch_with_resync"] = sat_sw_node;

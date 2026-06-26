@@ -5,6 +5,7 @@
 #include "du_high_ntn_config_cli11_schema.h"
 #include "apps/services/cmdline/cmdline_command_dispatcher_utils.h"
 #include "du_high_unit_cell_ntn_config.h"
+#include "du_high_unit_ntn_satellite_config.h"
 #include "ocudu/ran/ntn.h"
 #include "ocudu/support/cli11_utils.h"
 #include "ocudu/support/config_parsers.h"
@@ -231,6 +232,12 @@ static void configure_cli11_ntn_polarization(CLI::App& app, ntn_polarization_t& 
 
 static void configure_cli11_sat_switch_with_resync(CLI::App& app, du_high_unit_sat_switch_config& sat_switch_config)
 {
+  // Optional reference to a globally-defined satellite.
+  app.add_option("--satellite_idx",
+                 sat_switch_config.satellite_idx,
+                 "Reference to a globally-defined satellite by its satellite_idx. "
+                 "Mutually exclusive with epoch_timestamp, ephemeris_info, gateway_location and ta_info.");
+
   app.add_option_function<std::string>(
          "--epoch_timestamp",
          [&sat_switch_config](const std::string& value) {
@@ -428,6 +435,12 @@ static void configure_cli11_ntn_args(CLI::App& app, du_high_unit_cell_ntn_config
       ->default_str("rk4")
       ->check(CLI::IsMember({"rk4", "keplerian"}));
 
+  // Optional reference to a globally-defined satellite.
+  app.add_option("--satellite_idx",
+                 config.satellite_idx,
+                 "Reference to a globally-defined satellite by its satellite_idx. "
+                 "Mutually exclusive with epoch_timestamp, ephemeris_info, gateway_location and ta_info.");
+
   // Epoch time.
   static epoch_time_t epoch_time;
   CLI::App* epoch_time_subcmd = add_subcommand(app, "epoch_time", "Epoch time for the NTN assistance information");
@@ -617,6 +630,78 @@ static void configure_cli11_ntn_args(CLI::App& app, du_high_unit_cell_ntn_config
       config.sat_switch_with_resync = sat_switch_config;
     }
   });
+}
+
+static void configure_cli11_ntn_satellite_args(CLI::App& app, du_high_unit_ntn_satellite_config& sat)
+{
+  app.add_option("--satellite_idx", sat.satellite_idx, "User-defined satellite index (must be unique)")->required();
+
+  app.add_option_function<std::string>(
+         "--epoch_timestamp",
+         [&sat](const std::string& value) {
+           if (is_number(value)) {
+             auto ms             = app_services::parse_int<int64_t>(value).value();
+             sat.epoch_timestamp = std::chrono::system_clock::time_point(std::chrono::milliseconds(ms));
+           } else {
+             sat.epoch_timestamp = parse_timestamp_ms(value).value();
+           }
+         },
+         "Epoch timestamp (Unix ms or ISO 8601: YYYY-MM-DDTHH:MM:SS[.mmm])")
+      ->check([](const std::string& input) -> std::string {
+        if (!is_number(input) && !is_valid_timestamp(input)) {
+          return "Invalid timestamp format";
+        }
+        return {};
+      });
+
+  app.add_option_function<std::string>(
+         "--propagator_type",
+         [&sat](const std::string& value) {
+           sat.propagator_type = (value == "keplerian") ? ocudu_ntn::orbit_propagator_type::keplerian
+                                                        : ocudu_ntn::orbit_propagator_type::rk4;
+         },
+         "Orbit propagator: rk4 or keplerian")
+      ->check(CLI::IsMember({"rk4", "keplerian"}));
+
+  static ecef_coordinates_t ecef_coords;
+  CLI::App*                 ecef_subcmd = add_subcommand(app, "ephemeris_info_ecef", "ECEF ephemeris");
+  configure_cli11_ephemeris_info_ecef(*ecef_subcmd, ecef_coords);
+  ecef_subcmd->parse_complete_callback([&sat]() { sat.ephemeris_info = ecef_coords; });
+
+  static orbital_coordinates_t orbital_coords;
+  CLI::App*                    orb_subcmd = add_subcommand(app, "ephemeris_orbital", "Orbital ephemeris");
+  configure_cli11_ephemeris_info_orbital(*orb_subcmd, orbital_coords);
+  orb_subcmd->parse_complete_callback([&sat]() { sat.ephemeris_info = orbital_coords; });
+
+  static geodetic_coordinates_t gateway_loc;
+  CLI::App*                     gw_subcmd = add_subcommand(app, "gateway_location", "NTN gateway geodetic coordinates");
+  configure_cli11_geodetic_coordinates(*gw_subcmd, gateway_loc);
+  gw_subcmd->parse_complete_callback([&sat]() { sat.gateway_location = gateway_loc; });
+
+  static ta_info_t ta_info_val;
+  CLI::App* ta_subcmd = add_subcommand(app, "ta_info", "TA info override (mutually exclusive with gateway_location)");
+  configure_cli11_ta_info(*ta_subcmd, ta_info_val);
+  ta_subcmd->parse_complete_callback([&sat]() { sat.ta_info = ta_info_val; });
+}
+
+void ocudu::configure_cli11_ntn_satellites_args(CLI::App&                                       app,
+                                                std::vector<du_high_unit_ntn_satellite_config>& ntn_satellites)
+{
+  add_option_cell(
+      app,
+      "--satellites",
+      [&ntn_satellites](const std::vector<std::string>& values) {
+        ntn_satellites.resize(values.size());
+        for (unsigned i = 0, e = values.size(); i != e; ++i) {
+          CLI::App subapp("NTN satellite", "satellite #" + std::to_string(i));
+          subapp.config_formatter(create_yaml_config_parser());
+          subapp.allow_config_extras(CLI::config_extras_mode::capture);
+          configure_cli11_ntn_satellite_args(subapp, ntn_satellites[i]);
+          std::istringstream ss(values[i]);
+          subapp.parse_from_stream(ss);
+        }
+      },
+      "Globally-defined NTN satellites referenced by satellite_idx in cell ntn configs");
 }
 
 void ocudu::configure_cli11_cell_ntn_args(CLI::App& app, std::optional<du_high_unit_cell_ntn_config>& cell_ntn_params)

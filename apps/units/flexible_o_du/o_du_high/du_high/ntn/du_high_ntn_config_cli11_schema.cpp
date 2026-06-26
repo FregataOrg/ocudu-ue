@@ -224,36 +224,29 @@ static void add_ephemeris_subcommands(CLI::App& app, Setter setter)
   orb_subcmd->parse_complete_callback([setter]() { setter(orbital_coords); });
 }
 
+static ntn_polarization_t::polarization_type parse_polarization_type(const std::string& value)
+{
+  if (value == to_string(ntn_polarization_t::polarization_type::lhcp)) {
+    return ntn_polarization_t::polarization_type::lhcp;
+  }
+  if (value == to_string(ntn_polarization_t::polarization_type::rhcp)) {
+    return ntn_polarization_t::polarization_type::rhcp;
+  }
+  return ntn_polarization_t::polarization_type::linear;
+}
+
 static void configure_cli11_ntn_polarization(CLI::App& app, ntn_polarization_t& polarization)
 {
   add_option_function<std::string>(
-      app,
-      "--dl",
-      [&polarization](const std::string& value) {
-        if (value == to_string(ntn_polarization_t::polarization_type::lhcp)) {
-          polarization.dl = ntn_polarization_t::polarization_type::lhcp;
-        } else if (value == to_string(ntn_polarization_t::polarization_type::rhcp)) {
-          polarization.dl = ntn_polarization_t::polarization_type::rhcp;
-        } else {
-          polarization.dl = ntn_polarization_t::polarization_type::linear;
-        }
-      },
+      app, "--dl",
+      [&polarization](const std::string& value) { polarization.dl = parse_polarization_type(value); },
       "Polarization information for downlink transmission on service link")
       ->check(CLI::IsMember({"lhcp", "rhcp", "linear"}, CLI::ignore_case));
 
   add_option_function<std::string>(
-      app,
-      "--ul",
-      [&polarization](const std::string& value) {
-        if (value == to_string(ntn_polarization_t::polarization_type::lhcp)) {
-          polarization.ul = ntn_polarization_t::polarization_type::lhcp;
-        } else if (value == to_string(ntn_polarization_t::polarization_type::rhcp)) {
-          polarization.ul = ntn_polarization_t::polarization_type::rhcp;
-        } else {
-          polarization.ul = ntn_polarization_t::polarization_type::linear;
-        }
-      },
-      "Polarization information for downlink transmission on service link")
+      app, "--ul",
+      [&polarization](const std::string& value) { polarization.ul = parse_polarization_type(value); },
+      "Polarization information for uplink transmission on service link")
       ->check(CLI::IsMember({"lhcp", "rhcp", "linear"}, CLI::ignore_case));
 }
 

@@ -4,6 +4,8 @@
 
 #include "du_high_ntn_config_yaml_writer.h"
 #include "du_high_unit_cell_ntn_config.h"
+#include "du_high_unit_ntn_satellite_config.h"
+#include <vector>
 
 using namespace ocudu;
 
@@ -29,6 +31,10 @@ static std::string timepoint_to_iso8601(const std::chrono::system_clock::time_po
 void ocudu::fill_ntn_config_in_yaml_schema(YAML::Node& node, const du_high_unit_cell_ntn_config& config)
 {
   auto ntn_node = node["ntn"];
+
+  if (config.satellite_idx) {
+    ntn_node["satellite_idx"] = *config.satellite_idx;
+  }
 
   ntn_node["cell_specific_koffset"] = config.cell_specific_koffset.count();
 
@@ -182,6 +188,9 @@ void ocudu::fill_ntn_config_in_yaml_schema(YAML::Node& node, const du_high_unit_
     const auto& sw = *config.sat_switch_with_resync;
     YAML::Node  sat_sw_node;
 
+    if (sw.satellite_idx) {
+      sat_sw_node["satellite_idx"] = *sw.satellite_idx;
+    }
     if (sw.epoch_timestamp) {
       sat_sw_node["epoch_timestamp"] = timepoint_to_iso8601(*sw.epoch_timestamp);
     }
@@ -241,4 +250,67 @@ void ocudu::fill_ntn_config_in_yaml_schema(YAML::Node& node, const du_high_unit_
 
     ntn_node["sat_switch_with_resync"] = sat_sw_node;
   }
+}
+
+void ocudu::fill_ntn_satellites_in_yaml_schema(YAML::Node&                                           node,
+                                               const std::vector<du_high_unit_ntn_satellite_config>& satellites)
+{
+  if (satellites.empty()) {
+    return;
+  }
+
+  auto       ntn_node = node["ntn"];
+  YAML::Node sats_node;
+
+  for (const auto& sat : satellites) {
+    YAML::Node sat_node;
+    sat_node["satellite_idx"] = sat.satellite_idx;
+
+    if (sat.epoch_timestamp) {
+      sat_node["epoch_timestamp"] = timepoint_to_iso8601(*sat.epoch_timestamp);
+    }
+
+    if (const auto* ecef = std::get_if<ecef_coordinates_t>(&sat.ephemeris_info)) {
+      if (ecef->position_x != 0 || ecef->position_y != 0 || ecef->position_z != 0 || ecef->velocity_vx != 0 ||
+          ecef->velocity_vy != 0 || ecef->velocity_vz != 0) {
+        YAML::Node ecef_node;
+        ecef_node["pos_x"]              = ecef->position_x;
+        ecef_node["pos_y"]              = ecef->position_y;
+        ecef_node["pos_z"]              = ecef->position_z;
+        ecef_node["vel_x"]              = ecef->velocity_vx;
+        ecef_node["vel_y"]              = ecef->velocity_vy;
+        ecef_node["vel_z"]              = ecef->velocity_vz;
+        sat_node["ephemeris_info_ecef"] = ecef_node;
+      }
+    } else if (const auto* orb = std::get_if<orbital_coordinates_t>(&sat.ephemeris_info)) {
+      YAML::Node orb_node;
+      orb_node["semi_major_axis"]   = orb->semi_major_axis;
+      orb_node["eccentricity"]      = orb->eccentricity;
+      orb_node["periapsis"]         = orb->periapsis;
+      orb_node["longitude"]         = orb->longitude;
+      orb_node["inclination"]       = orb->inclination;
+      orb_node["mean_anomaly"]      = orb->mean_anomaly;
+      sat_node["ephemeris_orbital"] = orb_node;
+    }
+
+    if (sat.gateway_location) {
+      YAML::Node gw_node;
+      gw_node["altitude"]          = sat.gateway_location->altitude;
+      gw_node["latitude"]          = sat.gateway_location->latitude;
+      gw_node["longitude"]         = sat.gateway_location->longitude;
+      sat_node["gateway_location"] = gw_node;
+    }
+
+    if (sat.ta_info) {
+      YAML::Node ta_node;
+      ta_node["ta_common"]               = sat.ta_info->ta_common;
+      ta_node["ta_common_drift"]         = sat.ta_info->ta_common_drift;
+      ta_node["ta_common_drift_variant"] = sat.ta_info->ta_common_drift_variant;
+      sat_node["ta_info"]                = ta_node;
+    }
+
+    sats_node.push_back(sat_node);
+  }
+
+  ntn_node["satellites"] = sats_node;
 }

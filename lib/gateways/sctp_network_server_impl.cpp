@@ -519,8 +519,11 @@ void sctp_network_server_impl::handle_sctp_comm_up(const struct sctp_assoc_chang
   printf("PROTO = %d\n", proto);
 
   /// Create SSL connection and BIO. We associate this BIO with the correct association at this point.
-  assoc_ctxt.ssl       = SSL_new(ssl_ctx);
-  assoc_ctxt.bio       = BIO_new_dgram_sctp(assoc_fd_raw, BIO_NOCLOSE);
+  assoc_ctxt.ssl = SSL_new(ssl_ctx);
+  assoc_ctxt.bio = BIO_new_dgram_sctp(assoc_fd_raw, BIO_NOCLOSE);
+
+  BIO_dgram_sctp_notification_handler_fn cb = &sctp_associaton_context::dtls_notification_cb;
+  BIO_dgram_sctp_notification_cb(assoc_ctxt.bio, cb, &assoc_ctxt);
   assoc_ctxt.dtls_mode = node_cfg.dtls_cfg->mode;
   assoc_ctxt.parent    = this;
   printf("ssl=%p bio=%p\n", (void*)assoc_ctxt.ssl, (void*)assoc_ctxt.bio);

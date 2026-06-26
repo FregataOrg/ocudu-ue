@@ -141,6 +141,45 @@ private:
       // Note: For SCTP, we avoid byte buffer allocation failures by resorting to fallback allocation.
       sctp_data_recv_notifier->on_new_sdu(byte_buffer{byte_buffer::fallback_allocation_tag{}, buff});
     }
+
+    static void dtls_notification_cb(BIO* bio, void* context, void* buf)
+    {
+      auto* self = static_cast<sctp_associaton_context*>(context);
+
+      self->handle_notification(buf);
+    }
+
+    void handle_notification(void* buf)
+    {
+      auto* notif = static_cast<union sctp_notification*>(buf);
+      /// Handling notifications.
+      switch (notif->sn_header.sn_type) {
+        case SCTP_ASSOC_CHANGE: {
+          const struct sctp_assoc_change* n = &notif->sn_assoc_change;
+          switch (n->sac_state) {
+            case SCTP_COMM_UP:
+              /// handle_sctp_comm_up(*n, src_addr, src_addr_len);
+              fmt::println("Conn up");
+              break;
+            case SCTP_COMM_LOST:
+              fmt::println("Conn lost");
+              /// handle_sctp_comm_lost(n->sac_assoc_id);
+              break;
+            case SCTP_CANT_STR_ASSOC:
+              /// handle_cannot_start_association(n->sac_assoc_id, src_addr, src_addr_len);
+              fmt::println("Conn lost");
+              break;
+            case SCTP_SHUTDOWN_COMP:
+              /// handle_sctp_shutdown_comp(n->sac_assoc_id);
+              fmt::println("Shutdown complete");
+              break;
+            default:
+              break;
+          }
+          break;
+        }
+      }
+    }
   };
 
   // We use unique_ptr to maintain address stability.

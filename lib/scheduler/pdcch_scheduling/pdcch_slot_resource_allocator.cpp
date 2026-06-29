@@ -62,8 +62,12 @@ bool pdcch_slot_allocator::alloc_pdcch(dci_context_information&          pdcch_c
     }
   } while (get_next_dfs(slot_alloc));
 
-  // Revert steps to initial state, before dci record allocation was attempted
+  // Revert steps to initial state, before dci record allocation was attempted. The DFS exploration above cleared the
+  // resource grid for every popped node, so restore the grid fills of the saved allocation.
   dfs_tree.swap(saved_dfs_tree);
+  for (const tree_node& node : dfs_tree) {
+    allocate_cce(slot_alloc, records[node.record_index], node.dci_iter_index);
+  }
 
   return false;
 }
@@ -134,8 +138,10 @@ bool pdcch_slot_allocator::get_next_dfs(cell_slot_resource_allocator& slot_alloc
       // If we reach root, the allocation failed.
       return false;
     }
-    // Attempt to re-add last tree node, but with a higher leaf index.
+    // Attempt to re-add last tree node, but with a higher leaf index. Clear its grid reservation first, so the grid
+    // keeps matching the live DFS tree.
     uint32_t start_child_idx = dfs_tree.back().dci_iter_index + 1;
+    deallocate_cce(slot_alloc, records[dfs_tree.back().record_index], dfs_tree.back().dci_iter_index);
     dfs_tree.pop_back();
     while (dfs_tree.size() < records.size() and alloc_dfs_node(slot_alloc, records[dfs_tree.size()], start_child_idx)) {
       start_child_idx = 0;
@@ -169,4 +175,15 @@ bool pdcch_slot_allocator::allocate_cce(cell_slot_resource_allocator& slot_alloc
   slot_alloc.dl_res_grid.fill(record.pdcch_ctx->bwp_cfg->scs, symbols, pdcch_crbs);
 
   return true;
+}
+
+void pdcch_slot_allocator::deallocate_cce(cell_slot_resource_allocator& slot_alloc,
+                                          const alloc_record&           record,
+                                          unsigned                      dci_iter_index)
+{
+  const coreset_configuration& cs_cfg = *record.pdcch_ctx->coreset_cfg;
+  const crb_index_list_span    pdcch_crbs =
+      record.cs_cfg->candidate_crbs(record.pdcch_candidates[dci_iter_index], record.pdcch_ctx->cces.aggr_lvl);
+  const ofdm_symbol_range symbols{0, (uint8_t)cs_cfg.duration()};
+  slot_alloc.dl_res_grid.clear(record.pdcch_ctx->bwp_cfg->scs, symbols, pdcch_crbs);
 }

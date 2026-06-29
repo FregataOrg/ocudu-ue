@@ -543,6 +543,48 @@ TEST(pdcch_resource_allocator_test, monitoring_period)
   }
 }
 
+TEST(pdcch_resource_allocator_test, failed_allocation_does_not_leave_stale_cce_reservations)
+{
+  const scheduler_expert_config            sched_cfg = config_helpers::make_default_scheduler_expert_config();
+  sched_cell_configuration_request_message msg = sched_config_helper::make_default_sched_cell_configuration_request();
+  // SearchSpace#1 with AL4 (2 candidates: CCE 0 and CCE 4) and AL8 (1 candidate: CCE 0).
+  msg.ran.dl_cfg_common.init_dl_bwp.pdcch_common.search_spaces[1].set_non_ss0_nof_candidates({0, 0, 2, 1, 0});
+
+  test_helpers::test_sched_config_manager cfg_mng{sched_cfg};
+  const cell_configuration&               cfg = *cfg_mng.add_cell(msg);
+  cell_resource_allocator                 res_grid{cfg};
+  pdcch_resource_allocator_impl           pdcch_sch{cfg};
+
+  // Advance until SearchSpace#1 PDCCH monitoring is active.
+  const search_space_configuration& ss1_cfg = cfg.params.dl_cfg_common.init_dl_bwp.pdcch_common.search_spaces[1];
+  slot_point                        sl{0, 0};
+  for (unsigned n = 0; n != 100; ++n, ++sl) {
+    res_grid.slot_indication(sl);
+    pdcch_sch.slot_indication(sl);
+    if (pdcch_helper::is_pdcch_monitoring_active(sl, ss1_cfg)) {
+      break;
+    }
+  }
+  const search_space_id ss_id = to_search_space_id(1);
+
+  // Allocate the lowest-CCE AL4 candidate.
+  pdcch_dl_information* first =
+      pdcch_sch.alloc_dl_pdcch_common(res_grid[0], to_rnti(0x1), ss_id, aggregation_level::n4);
+  ASSERT_NE(first, nullptr);
+
+  // Attempt an AL8 allocation that cannot fit, as its only candidate collides with the AL4 grant. This failed attempt
+  // must not leave stale CCE reservations behind.
+  pdcch_dl_information* failed =
+      pdcch_sch.alloc_dl_pdcch_common(res_grid[0], to_rnti(0x2), ss_id, aggregation_level::n8);
+  ASSERT_EQ(failed, nullptr);
+
+  // The remaining AL4 candidate must still be allocatable.
+  pdcch_dl_information* second =
+      pdcch_sch.alloc_dl_pdcch_common(res_grid[0], to_rnti(0x3), ss_id, aggregation_level::n4);
+  ASSERT_NE(second, nullptr);
+  ASSERT_NE(second->ctx.cces.ncce, first->ctx.cces.ncce);
+}
+
 struct multi_alloc_test_params {
   struct alloc {
     alloc_type              type;

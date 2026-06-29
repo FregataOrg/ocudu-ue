@@ -1239,8 +1239,7 @@ static scheduler_expert_config generate_scheduler_expert_config(const du_high_un
   out_cfg.ra.nof_prach_guardbands_rbs = prach.nof_prach_guardbands_rbs;
 
   // SI parameters.
-  out_cfg.si.sib1_mcs_index    = pdsch.fixed_sib1_mcs;
-  out_cfg.si.sib1_dci_aggr_lev = aggregation_level::n4;
+  out_cfg.si.sib1_mcs_index = pdsch.fixed_sib1_mcs;
 
   // Logging and tracing.
   out_cfg.log_broadcast_messages       = config.loggers.broadcast_enabled;

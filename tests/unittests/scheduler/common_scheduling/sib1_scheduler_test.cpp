@@ -27,7 +27,8 @@ public:
   pdcch_dl_information* alloc_dl_pdcch_common(cell_slot_resource_allocator& slot_alloc,
                                               rnti_t                        rnti,
                                               search_space_id               ss_id,
-                                              aggregation_level             aggr_lvl) override
+                                              aggregation_level             min_aggr_lvl,
+                                              aggregation_level             max_aggr_lvl) override
   {
     TESTASSERT_EQ(fmt::underlying(ss_id),
                   fmt::underlying(slot_alloc.cfg.params.dl_cfg_common.init_dl_bwp.pdcch_common.sib1_search_space_id));
@@ -63,7 +64,8 @@ public:
   pdcch_ul_information* alloc_ul_pdcch_common(cell_slot_resource_allocator& slot_alloc,
                                               rnti_t                        rnti,
                                               search_space_id               ss_id,
-                                              aggregation_level             aggr_lvl) override
+                                              aggregation_level             min_aggr_lvl,
+                                              aggregation_level             max_aggr_lvl) override
   {
     ocudu_terminate("Common PDCCHs should not be called while allocating RARs");
     return nullptr;

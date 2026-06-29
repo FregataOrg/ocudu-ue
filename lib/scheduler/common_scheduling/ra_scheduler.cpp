@@ -1170,9 +1170,9 @@ auto ra_scheduler::schedule_rar(std::vector<pending_rar_alloc>::iterator rar_it,
   rar_crbs.resize(get_nof_pdsch_prbs_required(pdsch_time_res_index, max_nof_allocs).nof_prbs);
 
   // > Find space in PDCCH for RAR.
-  static constexpr aggregation_level aggr_lvl = aggregation_level::n4;
-  const search_space_id              ss_id = cell_cfg.params.dl_cfg_common.init_dl_bwp.pdcch_common.ra_search_space_id;
-  pdcch_dl_information*              pdcch = pdcch_sch.alloc_dl_pdcch_common(pdcch_alloc, rar.ra_rnti, ss_id, aggr_lvl);
+  const search_space_id ss_id = cell_cfg.params.dl_cfg_common.init_dl_bwp.pdcch_common.ra_search_space_id;
+  pdcch_dl_information* pdcch =
+      pdcch_sch.alloc_dl_pdcch_common(pdcch_alloc, rar.ra_rnti, ss_id, aggregation_level::n1, aggregation_level::n16);
   if (pdcch == nullptr) {
     log_postponed_rar(rar, "No PDCCH space for RAR", pdcch_slot);
     ++rar.failed_attempts.pdcch;
@@ -1397,8 +1397,8 @@ void ra_scheduler::schedule_msg3_retx(cell_resource_allocator& res_alloc, pendin
     // [3GPP TS 38.213, clause 10.1] a UE monitors PDCCH candidates in one or more of the following search spaces sets
     //  - a Type1-PDCCH CSS set configured by ra-SearchSpace in PDCCH-ConfigCommon for a DCI format with
     //    CRC scrambled by a RA-RNTI, a MsgB-RNTI, or a TC-RNTI on the primary cell.
-    pdcch_ul_information* pdcch =
-        pdcch_sch.alloc_ul_pdcch_common(pdcch_alloc, msg3_ctx.preamble.tc_rnti, ss_cfg.get_id(), aggregation_level::n4);
+    pdcch_ul_information* pdcch = pdcch_sch.alloc_ul_pdcch_common(
+        pdcch_alloc, msg3_ctx.preamble.tc_rnti, ss_cfg.get_id(), aggregation_level::n1, aggregation_level::n16);
     if (pdcch == nullptr) {
       // Early exit. No point in continuing iteration if PDCCH fails to allocate.
       log_failed_msg3_retx(
@@ -1506,7 +1506,6 @@ void ra_scheduler::schedule_pending_msgbs(cell_resource_allocator& res_alloc, sl
   const subcarrier_spacing                                dl_scs        = init_dl_bwp.generic_params.scs;
   const span<const pdsch_time_domain_resource_allocation> pdsch_td_list = get_ra_pdsch_td_list(cell_cfg);
   const span<const pusch_time_domain_resource_allocation> pusch_td_list = get_pusch_td_list(cell_cfg);
-  static constexpr aggregation_level                      aggr_lvl      = aggregation_level::n4;
   const search_space_id                                   ss_id         = init_dl_bwp.pdcch_common.ra_search_space_id;
 
   for (auto msgb_it = pending_msgbs.begin(); msgb_it != pending_msgbs.end();) {
@@ -1650,7 +1649,8 @@ void ra_scheduler::schedule_pending_msgbs(cell_resource_allocator& res_alloc, sl
 
     // -- Allocate PDCCH for MsgB-RNTI --
     cell_slot_resource_allocator& pdcch_alloc = res_alloc[pdcch_slot];
-    pdcch_dl_information*         pdcch = pdcch_sch.alloc_dl_pdcch_common(pdcch_alloc, msgb.msgb_rnti, ss_id, aggr_lvl);
+    pdcch_dl_information*         pdcch       = pdcch_sch.alloc_dl_pdcch_common(
+        pdcch_alloc, msgb.msgb_rnti, ss_id, aggregation_level::n1, aggregation_level::n16);
     if (pdcch == nullptr) {
       logger.debug("msgb-rnti={}: MsgB postponed. Cause: No PDCCH space available", msgb.msgb_rnti);
       ++msgb_it;

@@ -8,12 +8,12 @@ namespace ocudu {
 
 /// SSB constants.
 /// FR1 = [ 410 MHz – 7125 MHz] (TS 38.101, Section 5.1) and ARFCN corresponding to 7.125GHz is 875000.
-const unsigned FR1_MAX_FREQUENCY_ARFCN = 875000;
-const unsigned NOF_SSB_OFDM_SYMBOLS    = 4;
+constexpr unsigned FR1_MAX_FREQUENCY_ARFCN = 875000;
+constexpr unsigned NOF_SSB_OFDM_SYMBOLS    = 4;
 
 /// SIB1 constants.
 /// SIB1 periodicity, see TS 38.331, Section 5.2.1.
-constexpr unsigned  SIB1_PERIODICITY = 160;
+constexpr unsigned SIB1_PERIODICITY = 160;
 /// [Implementation defined] Max numbers of beams, to be used for SIB1 scheduler.
 /// NOTE: This is temporary, and valid only for FR1.
 constexpr unsigned MAX_NUM_BEAMS = 8;

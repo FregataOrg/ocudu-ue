@@ -30,13 +30,12 @@ namespace {
 struct cg_test_params {
   // If set, it's TDD; the struct fields configure the TDD pattern.
   std::optional<unsigned> nof_ul_slots;
-  std::optional<unsigned> nof_ul_symbols;
 };
 
 std::ostream& operator<<(std::ostream& out, const cg_test_params& p)
 {
   if (p.nof_ul_slots.has_value()) {
-    out << fmt::format("TDD_ul_slots_{}_ul_sym_{}", p.nof_ul_slots.value(), p.nof_ul_symbols.value_or(0));
+    out << fmt::format("TDD_ul_slots_{}", p.nof_ul_slots.value());
   } else {
     out << "FDD";
   }
@@ -50,25 +49,25 @@ struct fmt::formatter<cg_test_params> : ostream_formatter {};
 
 // ---- Helpers ----
 
-/// Builds cell_config_builder_params for FDD or TDD depending on the test parameter.
+// Builds cell_config_builder_params for FDD or TDD depending on the test parameter.
 static cell_config_builder_params make_cell_cfg_params(const cg_test_params& params)
 {
   const bool                 is_tdd = params.nof_ul_slots.has_value();
   cell_config_builder_params cell_params =
       cell_config_builder_profiles::create(is_tdd ? duplex_mode::TDD : duplex_mode::FDD);
   if (is_tdd) {
-    auto&          tdd_cfg    = cell_params.tdd_ul_dl_cfg_common.emplace();
-    const unsigned nof_ul_sl  = params.nof_ul_slots.value();
-    const unsigned nof_ul_sym = params.nof_ul_symbols.value_or(0);
-    const unsigned nof_dl_sl  = 10 - nof_ul_sl - (nof_ul_sym > 0 ? 1 : 0);
-    const unsigned nof_dl_sym = nof_ul_sym > 0 ? (14 - nof_ul_sym) : 0;
-    tdd_cfg.pattern1          = {10, nof_dl_sl, nof_dl_sym, nof_ul_sl, nof_ul_sym};
-    tdd_cfg.ref_scs           = subcarrier_spacing::kHz30;
+    auto&              tdd_cfg    = cell_params.tdd_ul_dl_cfg_common.emplace();
+    const unsigned     nof_ul_sl  = params.nof_ul_slots.value();
+    constexpr unsigned nof_ul_sym = 0U;
+    const unsigned     nof_dl_sl  = 10U - nof_ul_sl - 1U;
+    constexpr unsigned nof_dl_sym = 10U;
+    tdd_cfg.pattern1              = {nof_dl_sl + 1U + nof_ul_sl, nof_dl_sl, nof_dl_sym, nof_ul_sl, nof_ul_sym};
+    tdd_cfg.ref_scs               = subcarrier_spacing::kHz30;
   }
   return cell_params;
 }
 
-/// Creates a du_cell_config with CG enabled using the given builder params.
+// Creates a du_cell_config with CG enabled using the given builder params.
 static du_cell_config make_cg_du_cell_config(const cell_config_builder_params& cell_params,
                                              const cg_builder_params&          cg_params)
 {
@@ -77,12 +76,12 @@ static du_cell_config make_cg_du_cell_config(const cell_config_builder_params& c
   return du_cfg;
 }
 
-/// Helper struct that uniquely identifies a CG resource allocation for collision detection.
-struct cg_alloc_id {
+// Helper struct that uniquely identifies a CG resource allocation for collision detection.
+struct ue_cg_alloc_params {
   unsigned     offset;
   vrb_interval vrbs;
 
-  bool operator==(const cg_alloc_id& rhs) const { return offset == rhs.offset and vrbs == rhs.vrbs; }
+  bool operator==(const ue_cg_alloc_params& rhs) const { return offset == rhs.offset and vrbs == rhs.vrbs; }
 };
 
 // ---- Test fixture ----
@@ -99,8 +98,8 @@ protected:
     cg_res_mng.add_cell(to_du_cell_index(0), cell_cfg_list.front());
   }
 
-  /// Creates a cell_group_config for a new UE with a PCell, then calls alloc_resources.
-  /// \return The cell_group_config if allocation succeeded, nullopt otherwise.
+  // Creates a cell_group_config for a new UE with a PCell, then calls alloc_resources.
+  // Return the cell_group_config if allocation succeeded, nullopt otherwise.
   std::optional<cell_group_config> add_ue(du_ue_index_t ue_idx)
   {
     cell_group_config cell_grp_cfg;
@@ -118,7 +117,7 @@ protected:
     return cell_grp_cfg;
   }
 
-  /// Deallocates CG resources for the given UE and removes it from the pool.
+  // Deallocates CG resources for the given UE and removes it from the pool.
   void rem_ue(du_ue_index_t ue_idx)
   {
     ASSERT_TRUE(ues.contains(ue_idx));
@@ -126,17 +125,17 @@ protected:
     ues.erase(ue_idx);
   }
 
-  /// Extracts the CG allocation identifier (offset, VRBs) from a UE's cell group config.
-  cg_alloc_id get_cg_alloc(const cell_group_config& cell_grp) const
+  // Extracts the CG allocation identifier (offset, VRBs) from a UE's cell group config.
+  ue_cg_alloc_params get_cg_alloc(const cell_group_config& cell_grp) const
   {
     const auto& ue_cg = cell_grp.cells.at(SERVING_PCELL_IDX).bwps[0].ul.cg;
     return {ue_cg.cg_offset, ue_cg.vrbs};
   }
 
-  /// Returns the CG period in slots.
+  // Returns the CG period in slots.
   unsigned cg_period_slots() const { return static_cast<unsigned>(cg_params.periodicity.value()); }
 
-  /// Returns the PRACH slot helper for collision checks.
+  // Returns the PRACH slot helper for collision checks.
   prach_helper::preamble_slot_mapping make_prach_mapper() const
   {
     const auto& ran = cell_cfg_list.front().ran;
@@ -146,7 +145,7 @@ protected:
         ran.ul_cfg_common.init_ul_bwp.rach_cfg_common.value().rach_cfg_generic.prach_config_index);
   }
 
-  /// Returns the PUCCH guardband CRBs bitmap (BWP-relative).
+  // Returns the PUCCH guardband CRBs bitmap (BWP-relative).
   crb_bitmap get_pucch_crbs() const
   {
     const auto& ran                 = cell_cfg_list.front().ran;
@@ -157,7 +156,7 @@ protected:
                               cell_pucch_res_list);
   }
 
-  /// Checks whether the given slot offset (within the CG period) falls on a PRACH occasion.
+  // Checks whether the given slot offset (within the CG period) falls on a PRACH occasion.
   bool is_prach_slot(unsigned slot_offset) const
   {
     const auto td_mapper = make_prach_mapper();
@@ -165,8 +164,8 @@ protected:
     return td_mapper.has_prach_occasion(slot_point(ul_scs, slot_offset));
   }
 
-  /// Checks whether CG VRBs overlap with PUCCH CRBs.
-  bool cg_overlaps_pucch(const cg_alloc_id& alloc) const
+  // Checks whether CG VRBs overlap with PUCCH CRBs.
+  bool cg_overlaps_pucch(const ue_cg_alloc_params& alloc) const
   {
     const auto&    ran           = cell_cfg_list.front().ran;
     const unsigned bwp_crb_start = ran.ul_cfg_common.init_ul_bwp.generic_params.crbs.start();
@@ -181,18 +180,16 @@ protected:
     return false;
   }
 
-  /// Checks whether two CG allocations collide (same offset with overlapping VRBs).
-  static bool cg_resources_collide(const cg_alloc_id& a, const cg_alloc_id& b, unsigned period)
+  // Checks whether two CG allocations collide (same offset with overlapping VRBs).
+  static bool cg_resources_collide(const ue_cg_alloc_params& ue_1, const ue_cg_alloc_params& ue_2, unsigned period)
   {
     // Two CG allocations collide if they appear in the same slot (i.e. offsets are congruent modulo the period)
     // AND their VRB intervals overlap.
-    if (a.offset % period != b.offset % period) {
+    if (ue_1.offset % period != ue_2.offset % period) {
       return false;
     }
     // Check VRB overlap.
-    const unsigned start = std::max(a.vrbs.start(), b.vrbs.start());
-    const unsigned stop  = std::min(a.vrbs.stop(), b.vrbs.stop());
-    return start < stop;
+    return ue_1.vrbs.overlaps(ue_2.vrbs);
   }
 
   cg_builder_params                                cg_params;
@@ -241,16 +238,16 @@ TEST_P(du_cg_type1_res_mng_test, cg_offset_does_not_collide_with_prach)
   auto ue = add_ue(to_du_ue_index(0));
   ASSERT_TRUE(ue.has_value());
 
-  const auto alloc = get_cg_alloc(*ue);
+  const auto [offset, vrbs] = get_cg_alloc(*ue);
 
   // Verify the CG offset does not collide with any PRACH occasion across all periodic repetitions.
-  const auto     td_mapper    = make_prach_mapper();
-  const auto     ul_scs       = cell_cfg_list.front().ran.ul_cfg_common.init_ul_bwp.generic_params.scs;
-  const auto     sl           = slot_point(ul_scs, 0);
-  const unsigned prach_period = static_cast<unsigned>(sl.nof_slots_per_frame()) * td_mapper.sfn_period();
-  const unsigned lcm_period   = std::lcm(prach_period, cg_period_slots());
+  const auto     td_mapper = make_prach_mapper();
+  const auto     ul_scs    = cell_cfg_list.front().ran.ul_cfg_common.init_ul_bwp.generic_params.scs;
+  const unsigned prach_period =
+      get_nof_slots_per_subframe(ul_scs) * static_cast<unsigned>(NOF_SUBFRAMES_PER_FRAME) * td_mapper.sfn_period();
+  const unsigned lcm_period = std::lcm(prach_period, cg_period_slots());
 
-  for (unsigned n = alloc.offset; n < lcm_period; n += cg_period_slots()) {
+  for (unsigned n = offset; n < lcm_period; n += cg_period_slots()) {
     EXPECT_FALSE(is_prach_slot(n)) << "CG slot offset " << n << " collides with a PRACH occasion";
   }
 }
@@ -267,7 +264,7 @@ TEST_P(du_cg_type1_res_mng_test, cg_rbs_do_not_collide_with_pucch)
 /// Test: multiple UEs get orthogonal CG resources (no collision in offset+VRBs).
 TEST_P(du_cg_type1_res_mng_test, multiple_ues_get_orthogonal_cg_resources)
 {
-  std::vector<cg_alloc_id> used_allocs;
+  std::vector<ue_cg_alloc_params> used_allocs;
 
   for (unsigned i = 0; i != MAX_NOF_DU_UES; ++i) {
     auto ue = add_ue(to_du_ue_index(i));
@@ -344,7 +341,7 @@ TEST_P(du_cg_type1_res_mng_test, dealloc_and_realloc_succeeds)
 
   // The new allocation must not collide with remaining UEs.
   const auto new_alloc = get_cg_alloc(*new_ue);
-  for (unsigned i = 0; i < nof_allocated; ++i) {
+  for (unsigned i = 0; i != nof_allocated; ++i) {
     const du_ue_index_t idx = to_du_ue_index(i);
     if (not ues.contains(idx)) {
       continue;
@@ -362,7 +359,7 @@ INSTANTIATE_TEST_SUITE_P(du_cg_type1_res_mng,
                          ::testing::Values(
                              // FDD.
                              cg_test_params{},
-                             // TDD DL-heavy: 7 DL + 1 partial (12S DL, 2S UL) + 2 UL.
-                             cg_test_params{.nof_ul_slots = 2, .nof_ul_symbols = 2},
-                             // TDD UL-heavy: 3 DL + 1 partial (6S DL, 8S UL) + 6 UL.
-                             cg_test_params{.nof_ul_slots = 6, .nof_ul_symbols = 8}));
+                             // TDD DL-heavy: 7 DL + 1 partial (10S DL, 0S UL) + 2 UL.
+                             cg_test_params{.nof_ul_slots = 2},
+                             // TDD UL-heavy: 3 DL + 1 partial (10S DL, 0S UL) + 6 UL.
+                             cg_test_params{.nof_ul_slots = 6}));

@@ -26,14 +26,14 @@ static circular_vector<crb_bitmap> build_alloc_grid(const du_cell_config& cell_c
       ul_scs,
       cell_cfg.ran.ul_cfg_common.init_ul_bwp.rach_cfg_common.value().rach_cfg_generic.prach_config_index);
 
-  const slot_point sl(ul_scs, 0);
-  const unsigned   prach_period_sl = static_cast<unsigned>(sl.nof_slots_per_frame()) * td_mapper.sfn_period();
+  const unsigned prach_period_sl =
+      get_nof_slots_per_subframe(ul_scs) * static_cast<unsigned>(NOF_SUBFRAMES_PER_FRAME) * td_mapper.sfn_period();
   ocudu_assert(prach_period_sl > 0, "PRACH opportunities period must be positive");
 
   ocudu_assert(cell_cfg.ran.init_bwp.cg_cfg.has_value() and
                    cell_cfg.ran.init_bwp.cg_cfg.value().periodicity.has_value(),
                "Configured Grant must be configured and with a period set");
-  const unsigned cg_period_sl = static_cast<unsigned>(cell_cfg.ran.init_bwp.cg_cfg.value().periodicity.value());
+  const auto cg_period_sl = static_cast<unsigned>(cell_cfg.ran.init_bwp.cg_cfg.value().periodicity.value());
 
   const unsigned alloc_grid_slot_size = std::lcm(prach_period_sl, cg_period_sl);
 
@@ -90,7 +90,7 @@ std::optional<unsigned> du_cg_type1_res_mng::cell_context::find_optimal_cg_offse
     return nof_rbs_allocated[offset];
   };
 
-  const unsigned cg_period_sl = static_cast<unsigned>(cell_cfg.ran.init_bwp.cg_cfg.value().periodicity.value());
+  const auto cg_period_sl = static_cast<unsigned>(cell_cfg.ran.init_bwp.cg_cfg.value().periodicity.value());
 
   // This is the vector with the metrics of all slots, repeated up to LCM of CG period and PRACH period.
   std::vector<unsigned> metric_values_extended(cg_alloc_grid.size(), max_metric);
@@ -124,14 +124,15 @@ bool du_cg_type1_res_mng::alloc_resources(cell_group_config& cell_grp_cfg)
 {
   ocudulog::fetch_basic_logger("DU-MNG").debug("Allocating CG config");
 
-  auto&                 cell_cfg_ded = cell_grp_cfg.cells.at(SERVING_PCELL_IDX);
-  auto&                 cell         = cells[cell_cfg_ded.serv_cell_cfg.cell_index];
-  const du_cell_config& cell_cfg     = cell.cell_cfg;
+  auto& cell_cfg_ded = cell_grp_cfg.cells.at(SERVING_PCELL_IDX);
 
-  // Skip cells without CG configured.
-  if (not cell_cfg.ran.init_bwp.cg_cfg.has_value()) {
+  // Skip cells without CG configured (not registered in the CG resource manager).
+  if (not cells.contains(cell_cfg_ded.serv_cell_cfg.cell_index)) {
     return true;
   }
+
+  auto&                 cell     = cells[cell_cfg_ded.serv_cell_cfg.cell_index];
+  const du_cell_config& cell_cfg = cell.cell_cfg;
 
   // Check if there are available PRBs.
   const std::optional<unsigned> offset = cell.find_optimal_cg_offset();
@@ -212,14 +213,18 @@ bool du_cg_type1_res_mng::alloc_resources(cell_group_config& cell_grp_cfg)
 
 void du_cg_type1_res_mng::dealloc_resources(cell_group_config& cell_grp_cfg)
 {
-  auto&       cell_cfg_ded = cell_grp_cfg.cells.at(SERVING_PCELL_IDX);
-  auto&       cell         = cells[cell_cfg_ded.serv_cell_cfg.cell_index];
-  const auto& cell_cfg     = cell.cell_cfg;
+  auto& cell_cfg_ded = cell_grp_cfg.cells.at(SERVING_PCELL_IDX);
 
+  if (not cells.contains(cell_cfg_ded.serv_cell_cfg.cell_index)) {
+    return;
+  }
   if (not cell_cfg_ded.serv_cell_cfg.ul_config.has_value() or
       not cell_cfg_ded.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.has_value()) {
     return;
   }
+
+  auto&       cell     = cells[cell_cfg_ded.serv_cell_cfg.cell_index];
+  const auto& cell_cfg = cell.cell_cfg;
 
   // Recover the allocated CRBs from the UE BWP config.
   const auto&        ue_cg         = cell_cfg_ded.init_bwp().ul.cg;

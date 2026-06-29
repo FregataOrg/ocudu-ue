@@ -1403,9 +1403,9 @@ static void configure_cli11_cg_args(CLI::App& app, du_high_configured_grants& cg
   add_option(app, "--nof_rbs", cg_params.nof_rbs, "Number of PRBs allocated to the CG resource. Values: {1,...,275}")
       ->capture_default_str()
       ->check(CLI::Range(1U, 275U));
-  add_option(app, "--mcs", cg_params.mcs, "MCS index for the CG PUSCH. Values: {0,...,31}")
+  add_option(app, "--mcs", cg_params.mcs, "MCS index for the CG PUSCH. Values: {0,...,28}")
       ->capture_default_str()
-      ->check(CLI::Range(0U, 31U));
+      ->check(CLI::Range(0U, 28U));
   add_option(app,
              "--nof_harq_processes",
              cg_params.nof_harq_processes,

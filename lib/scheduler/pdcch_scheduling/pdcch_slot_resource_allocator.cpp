@@ -9,6 +9,10 @@
 
 using namespace ocudu;
 
+/// Maximum number of CCE-position permutations of previously placed PDCCHs that are tried to fit a new PDCCH. Bounds
+/// the rearrangement backtracking so it cannot blow up when the CORESET is congested.
+static constexpr unsigned MAX_NOF_DFS_ITERATIONS = 64;
+
 pdcch_slot_allocator::pdcch_slot_allocator()
 {
   dfs_tree.reserve(MAX_DL_PDCCH_PDUS_PER_SLOT + MAX_UL_PDCCH_PDUS_PER_SLOT);
@@ -42,6 +46,10 @@ bool pdcch_slot_allocator::alloc_pdcch(dci_context_information&          pdcch_c
 
   // Try to allocate PDCCH for one of the possible CCE positions. If this operation fails, retry it, but using a
   // different permutation of past grant CCE positions.
+  // Note: The rearrangement search is bounded. With an accurate resource grid, the DFS would otherwise explore the
+  // full permutation space of the previously placed PDCCHs, which becomes prohibitively expensive (and breaks the
+  // scheduler real-time deadline) when the CORESET is congested with many grants.
+  unsigned nof_dfs_iterations = 0;
   do {
     if (alloc_dfs_node(slot_alloc, record, 0)) {
       // Set CCE start index.
@@ -60,10 +68,14 @@ bool pdcch_slot_allocator::alloc_pdcch(dci_context_information&          pdcch_c
     if (saved_dfs_tree.empty()) {
       saved_dfs_tree = dfs_tree;
     }
-  } while (get_next_dfs(slot_alloc));
+  } while (++nof_dfs_iterations < MAX_NOF_DFS_ITERATIONS and get_next_dfs(slot_alloc));
 
-  // Revert steps to initial state, before dci record allocation was attempted. The DFS exploration above cleared the
-  // resource grid for every popped node, so restore the grid fills of the saved allocation.
+  // Revert to the state before this allocation was attempted. Clear whatever the in-progress DFS currently reserves on
+  // the grid, then restore the saved allocation's reservations. (When get_next_dfs exhausted all permutations, dfs_tree
+  // is already empty and the first loop is a no-op.)
+  for (const tree_node& node : dfs_tree) {
+    deallocate_cce(slot_alloc, records[node.record_index], node.dci_iter_index);
+  }
   dfs_tree.swap(saved_dfs_tree);
   for (const tree_node& node : dfs_tree) {
     allocate_cce(slot_alloc, records[node.record_index], node.dci_iter_index);

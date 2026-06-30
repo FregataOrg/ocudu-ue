@@ -48,36 +48,79 @@ void pdcch_resource_allocator_impl::slot_indication(slot_point sl_tx)
 pdcch_dl_information* pdcch_resource_allocator_impl::alloc_dl_pdcch_common(cell_slot_resource_allocator& slot_alloc,
                                                                            rnti_t                        rnti,
                                                                            search_space_id               ss_id,
-                                                                           aggregation_level             aggr_lvl)
+                                                                           aggregation_level             min_aggr_lvl,
+                                                                           aggregation_level             max_aggr_lvl)
 {
   // Find Common BWP and CORESET configurations.
   const sched_search_space_config& ss_cfg = *cell_cfg.init_bwp.dl.pdcch().search_spaces()[ss_id];
   ocudu_sanity_check(ss_cfg.cfg().is_common_search_space(), "Invalid searchSpace type");
 
-  return alloc_dl_pdcch_helper(slot_alloc,
-                               rnti,
-                               cell_cfg.init_bwp.dl.cfg(),
-                               ss_cfg.cs(),
-                               ss_cfg.cfg(),
-                               aggr_lvl,
-                               pdcch_common_candidates[ss_id][to_aggregation_level_index(aggr_lvl)].candidates);
+  // Avoid inflating the failure counters once per attempted aggregation level when monitoring is inactive.
+  if (not pdcch_helper::is_pdcch_monitoring_active(slot_alloc.slot, ss_cfg.cfg())) {
+    ++slot_alloc.result.failed_attempts.dl_pdcch;
+    ++slot_alloc.result.failed_attempts.common_dl_pdcch;
+    return nullptr;
+  }
+
+  // Try the highest configured aggregation level first and fall back to smaller ones within [min, max].
+  span<const uint8_t> nof_candidates = ss_cfg.cfg().get_nof_candidates();
+  const int           min_idx        = to_aggregation_level_index(min_aggr_lvl);
+  for (int lidx = std::min<int>(to_aggregation_level_index(max_aggr_lvl), NOF_AGGREGATION_LEVELS - 1); lidx >= min_idx;
+       --lidx) {
+    if (nof_candidates[lidx] == 0) {
+      continue;
+    }
+    pdcch_dl_information* pdcch = alloc_dl_pdcch_helper(slot_alloc,
+                                                        rnti,
+                                                        cell_cfg.init_bwp.dl.cfg(),
+                                                        ss_cfg.cs(),
+                                                        ss_cfg.cfg(),
+                                                        aggregation_index_to_level(lidx),
+                                                        pdcch_common_candidates[ss_id][lidx].candidates);
+    if (pdcch != nullptr) {
+      return pdcch;
+    }
+  }
+  return nullptr;
 }
 
 pdcch_ul_information* pdcch_resource_allocator_impl::alloc_ul_pdcch_common(cell_slot_resource_allocator& slot_alloc,
                                                                            rnti_t                        rnti,
                                                                            search_space_id               ss_id,
-                                                                           aggregation_level             aggr_lvl)
+                                                                           aggregation_level             min_aggr_lvl,
+                                                                           aggregation_level             max_aggr_lvl)
 {
   // Find Common BWP and CORESET configurations.
   const sched_search_space_config& ss_cfg = *cell_cfg.init_bwp.dl.pdcch().search_spaces()[ss_id];
+  ocudu_sanity_check(ss_cfg.cfg().is_common_search_space(), "Invalid searchSpace type");
 
-  return alloc_ul_pdcch_helper(slot_alloc,
-                               rnti,
-                               cell_cfg.init_bwp.ul.cfg(),
-                               ss_cfg.cs(),
-                               ss_cfg.cfg(),
-                               aggr_lvl,
-                               pdcch_common_candidates[ss_id][to_aggregation_level_index(aggr_lvl)].candidates);
+  // Avoid inflating the failure counters once per attempted aggregation level when monitoring is inactive.
+  if (not pdcch_helper::is_pdcch_monitoring_active(slot_alloc.slot, ss_cfg.cfg())) {
+    ++slot_alloc.result.failed_attempts.ul_pdcch;
+    ++slot_alloc.result.failed_attempts.common_ul_pdcch;
+    return nullptr;
+  }
+
+  // Try the highest configured aggregation level first and fall back to smaller ones within [min, max].
+  span<const uint8_t> nof_candidates = ss_cfg.cfg().get_nof_candidates();
+  const int           min_idx        = to_aggregation_level_index(min_aggr_lvl);
+  for (int lidx = std::min<int>(to_aggregation_level_index(max_aggr_lvl), NOF_AGGREGATION_LEVELS - 1); lidx >= min_idx;
+       --lidx) {
+    if (nof_candidates[lidx] == 0) {
+      continue;
+    }
+    pdcch_ul_information* pdcch = alloc_ul_pdcch_helper(slot_alloc,
+                                                        rnti,
+                                                        cell_cfg.init_bwp.ul.cfg(),
+                                                        ss_cfg.cs(),
+                                                        ss_cfg.cfg(),
+                                                        aggregation_index_to_level(lidx),
+                                                        pdcch_common_candidates[ss_id][lidx].candidates);
+    if (pdcch != nullptr) {
+      return pdcch;
+    }
+  }
+  return nullptr;
 }
 
 pdcch_dl_information* pdcch_resource_allocator_impl::alloc_dl_pdcch_ue(cell_slot_resource_allocator& slot_alloc,

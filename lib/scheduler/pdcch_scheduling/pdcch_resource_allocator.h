@@ -15,26 +15,34 @@ class pdcch_resource_allocator
 public:
   virtual ~pdcch_resource_allocator() = default;
 
-  /// Allocates RE space for common PDCCH, avoiding in the process collisions with other PDCCH allocations.
+  /// Allocates RE space for common DL PDCCH, avoiding in the process collisions with other PDCCH allocations. Tries the
+  /// SearchSpace's configured aggregation levels from \c max_aggr_lvl down to \c min_aggr_lvl, and returns the first
+  /// successful allocation.
   /// \param rnti RNTI of allocation. Values: SI-RNTI, P-RNTI, RA-RNTIs.
   /// \param ss_id Search Space Id to use.
-  /// \param aggr_lvl Aggregation Level of PDCCH allocation.
+  /// \param min_aggr_lvl Lowest Aggregation Level to attempt.
+  /// \param max_aggr_lvl Highest Aggregation Level to attempt.
   /// \return Allocated PDCCH if successful.
   virtual pdcch_dl_information* alloc_dl_pdcch_common(cell_slot_resource_allocator& slot_alloc,
                                                       rnti_t                        rnti,
                                                       search_space_id               ss_id,
-                                                      aggregation_level             aggr_lvl) = 0;
+                                                      aggregation_level             min_aggr_lvl,
+                                                      aggregation_level             max_aggr_lvl) = 0;
 
-  /// Allocates RE space for common UL PDCCH, avoiding in the process collisions with other PDCCH allocations.
+  /// Allocates RE space for common UL PDCCH, avoiding in the process collisions with other PDCCH allocations. Tries the
+  /// SearchSpace's configured aggregation levels from \c max_aggr_lvl down to \c min_aggr_lvl, and returns the first
+  /// successful allocation.
   /// \param slot_alloc Grid Resources for the slot where PDCCH is going to be allocated.
   /// \param rnti RNTI of allocation. Potential types: TC-RNTI.
   /// \param ss_id Search Space Id to use.
-  /// \param aggr_lvl Aggregation Level of PDCCH allocation.
+  /// \param min_aggr_lvl Lowest Aggregation Level to attempt.
+  /// \param max_aggr_lvl Highest Aggregation Level to attempt.
   /// \return Allocated PDCCH if successful.
   virtual pdcch_ul_information* alloc_ul_pdcch_common(cell_slot_resource_allocator& slot_alloc,
                                                       rnti_t                        rnti,
                                                       search_space_id               ss_id,
-                                                      aggregation_level             aggr_lvl) = 0;
+                                                      aggregation_level             min_aggr_lvl,
+                                                      aggregation_level             max_aggr_lvl) = 0;
 
   /// Allocates RE space for UE-dedicated DL PDCCH, avoiding in the process collisions with other PDCCH allocations.
   /// \param rnti RNTI of UE being allocated.

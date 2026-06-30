@@ -221,10 +221,10 @@ struct scheduler_ue_expert_config {
 /// \brief System Information scheduling statically configurable expert parameters.
 struct scheduler_si_expert_config {
   /// As per TS 38.214, Section 5.1.3.1, only an MCS with modulation order 2 allowed for SIB1.
-  sch_mcs_index     sib1_mcs_index          = 5;
-  aggregation_level sib1_dci_aggr_lev       = aggregation_level::n4;
-  sch_mcs_index     si_message_mcs_index    = 5;
-  aggregation_level si_message_dci_aggr_lev = aggregation_level::n4;
+  sch_mcs_index     sib1_mcs_index              = 5;
+  aggregation_level min_sib1_dci_aggr_lev       = aggregation_level::n1;
+  sch_mcs_index     si_message_mcs_index        = 5;
+  aggregation_level min_si_message_dci_aggr_lev = aggregation_level::n1;
   /// SIB1 retx period.
   sib1_rtx_periodicity sib1_retx_period = sib1_rtx_periodicity::ms160;
 };
@@ -244,9 +244,9 @@ struct scheduler_ra_expert_config {
 /// \brief Paging scheduling statically configurable expert parameters.
 struct scheduler_paging_expert_config {
   /// As per TS 38.214, Section 5.1.3.1, only an MCS with modulation order 2 allowed for Paging.
-  sch_mcs_index     paging_mcs_index    = 5;
-  aggregation_level paging_dci_aggr_lev = aggregation_level::n4;
-  unsigned          max_paging_retries  = 2;
+  sch_mcs_index     paging_mcs_index        = 5;
+  aggregation_level min_paging_dci_aggr_lev = aggregation_level::n1;
+  unsigned          max_paging_retries      = 2;
 };
 
 /// \brief Scheduling statically configurable expert parameters.

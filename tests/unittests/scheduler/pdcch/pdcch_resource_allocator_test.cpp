@@ -301,8 +301,8 @@ TEST_F(common_pdcch_allocator_tester, single_pdcch_sib1_allocation)
   // Since we schedule SIB1 on (n0 + 1)th slot we need to run once more.
   run_slot();
 
-  pdcch_dl_information* pdcch =
-      pdcch_sch.alloc_dl_pdcch_common(res_grid[0], rnti_t::SI_RNTI, to_search_space_id(0), aggregation_level::n4);
+  pdcch_dl_information* pdcch = pdcch_sch.alloc_dl_pdcch_common(
+      res_grid[0], rnti_t::SI_RNTI, to_search_space_id(0), aggregation_level::n4, aggregation_level::n4);
 
   ASSERT_TRUE(res_grid[0].result.dl.ul_pdcchs.empty());
   ASSERT_EQ(res_grid[0].result.dl.dl_pdcchs.size(), 1);
@@ -321,8 +321,8 @@ TEST_F(common_pdcch_allocator_tester, single_pdcch_sib1_allocation)
 TEST_F(common_pdcch_allocator_tester, single_pdcch_rar_allocation)
 {
   rnti_t                ra_rnti = to_rnti(test_rng::uniform_int<unsigned>(1, 9));
-  pdcch_dl_information* pdcch =
-      pdcch_sch.alloc_dl_pdcch_common(res_grid[0], ra_rnti, to_search_space_id(1), aggregation_level::n4);
+  pdcch_dl_information* pdcch   = pdcch_sch.alloc_dl_pdcch_common(
+      res_grid[0], ra_rnti, to_search_space_id(1), aggregation_level::n4, aggregation_level::n4);
 
   ASSERT_TRUE(res_grid[0].result.dl.ul_pdcchs.empty());
   ASSERT_EQ(res_grid[0].result.dl.dl_pdcchs.size(), 1);
@@ -342,10 +342,10 @@ TEST_F(common_pdcch_allocator_tester, when_no_pdcch_space_for_rar_then_allocatio
 {
   rnti_t                ra_rnti1 = to_rnti(test_rng::uniform_int<unsigned>(1, 9));
   rnti_t                ra_rnti2 = to_rnti(test_rng::uniform_int<unsigned>(1, 9));
-  pdcch_dl_information* pdcch1 =
-      pdcch_sch.alloc_dl_pdcch_common(res_grid[0], ra_rnti1, to_search_space_id(1), aggregation_level::n4);
-  pdcch_dl_information* pdcch2 =
-      pdcch_sch.alloc_dl_pdcch_common(res_grid[0], ra_rnti2, to_search_space_id(1), aggregation_level::n4);
+  pdcch_dl_information* pdcch1   = pdcch_sch.alloc_dl_pdcch_common(
+      res_grid[0], ra_rnti1, to_search_space_id(1), aggregation_level::n4, aggregation_level::n4);
+  pdcch_dl_information* pdcch2 = pdcch_sch.alloc_dl_pdcch_common(
+      res_grid[0], ra_rnti2, to_search_space_id(1), aggregation_level::n4, aggregation_level::n4);
 
   ASSERT_EQ(1, res_grid[0].result.dl.dl_pdcchs.size());
   ASSERT_EQ(pdcch1, &res_grid[0].result.dl.dl_pdcchs[0]);
@@ -358,6 +358,107 @@ TEST_F(common_pdcch_allocator_tester, when_no_pdcch_space_for_rar_then_allocatio
   ASSERT_EQ(failed.common_dl_pdcch, 1);
   ASSERT_EQ(failed.ul_pdcch, 0);
   ASSERT_EQ(failed.common_ul_pdcch, 0);
+}
+
+namespace {
+
+// Allocates a common PDCCH in SearchSpace#1 using the adaptive (highest-configured-with-fallback) method, after
+// configuring SearchSpace#1 with the given per-aggregation-level candidate counts. Returns the aggregation level of
+// the resulting allocation, or nullopt on failure.
+std::optional<aggregation_level>
+adaptive_alloc_on_ss1(std::array<uint8_t, 5> ss1_nof_candidates, aggregation_level max_aggr_lvl, bool is_dl)
+{
+  const scheduler_expert_config            sched_cfg = config_helpers::make_default_scheduler_expert_config();
+  sched_cell_configuration_request_message msg = sched_config_helper::make_default_sched_cell_configuration_request();
+  msg.ran.dl_cfg_common.init_dl_bwp.pdcch_common.search_spaces[1].set_non_ss0_nof_candidates(ss1_nof_candidates);
+
+  test_helpers::test_sched_config_manager cfg_mng{sched_cfg};
+  const cell_configuration&               cfg = *cfg_mng.add_cell(msg);
+  cell_resource_allocator                 res_grid{cfg};
+  pdcch_resource_allocator_impl           pdcch_sch{cfg};
+
+  // Advance until SearchSpace#1 PDCCH monitoring is active.
+  const search_space_configuration& ss1_cfg = cfg.params.dl_cfg_common.init_dl_bwp.pdcch_common.search_spaces[1];
+  slot_point                        sl{0, 0};
+  for (unsigned n = 0; n != 100; ++n, ++sl) {
+    res_grid.slot_indication(sl);
+    pdcch_sch.slot_indication(sl);
+    if (pdcch_helper::is_pdcch_monitoring_active(sl, ss1_cfg)) {
+      break;
+    }
+  }
+
+  const search_space_id ss_id = to_search_space_id(1);
+  if (is_dl) {
+    pdcch_dl_information* pdcch =
+        pdcch_sch.alloc_dl_pdcch_common(res_grid[0], to_rnti(0x1), ss_id, aggregation_level::n1, max_aggr_lvl);
+    return pdcch != nullptr ? std::optional<aggregation_level>{pdcch->ctx.cces.aggr_lvl} : std::nullopt;
+  }
+  pdcch_ul_information* pdcch =
+      pdcch_sch.alloc_ul_pdcch_common(res_grid[0], to_rnti(0x1), ss_id, aggregation_level::n1, max_aggr_lvl);
+  return pdcch != nullptr ? std::optional<aggregation_level>{pdcch->ctx.cces.aggr_lvl} : std::nullopt;
+}
+
+} // namespace
+
+TEST(adaptive_common_pdcch_allocator_test, dl_allocation_picks_highest_configured_aggregation_level)
+{
+  // SearchSpace#1 configured with AL2 and AL4.
+  std::optional<aggregation_level> al = adaptive_alloc_on_ss1({0, 1, 1, 0, 0}, aggregation_level::n16, true);
+  ASSERT_TRUE(al.has_value());
+  ASSERT_EQ(*al, aggregation_level::n4);
+}
+
+TEST(adaptive_common_pdcch_allocator_test, ul_allocation_picks_highest_configured_aggregation_level)
+{
+  std::optional<aggregation_level> al = adaptive_alloc_on_ss1({0, 1, 1, 0, 0}, aggregation_level::n16, false);
+  ASSERT_TRUE(al.has_value());
+  ASSERT_EQ(*al, aggregation_level::n4);
+}
+
+TEST(adaptive_common_pdcch_allocator_test, allocation_is_capped_at_max_aggregation_level)
+{
+  // SearchSpace#1 configured with AL2 and AL4, but ceiling forces the smaller AL2.
+  std::optional<aggregation_level> al = adaptive_alloc_on_ss1({0, 1, 1, 0, 0}, aggregation_level::n2, true);
+  ASSERT_TRUE(al.has_value());
+  ASSERT_EQ(*al, aggregation_level::n2);
+}
+
+TEST(adaptive_common_pdcch_allocator_test, falls_back_to_smaller_aggregation_level_when_highest_does_not_fit)
+{
+  const scheduler_expert_config            sched_cfg = config_helpers::make_default_scheduler_expert_config();
+  sched_cell_configuration_request_message msg = sched_config_helper::make_default_sched_cell_configuration_request();
+  // SearchSpace#1 configured with AL4 (2 candidates) and AL8 (1 candidate).
+  msg.ran.dl_cfg_common.init_dl_bwp.pdcch_common.search_spaces[1].set_non_ss0_nof_candidates({0, 0, 2, 1, 0});
+
+  test_helpers::test_sched_config_manager cfg_mng{sched_cfg};
+  const cell_configuration&               cfg = *cfg_mng.add_cell(msg);
+  cell_resource_allocator                 res_grid{cfg};
+  pdcch_resource_allocator_impl           pdcch_sch{cfg};
+
+  const search_space_configuration& ss1_cfg = cfg.params.dl_cfg_common.init_dl_bwp.pdcch_common.search_spaces[1];
+  slot_point                        sl{0, 0};
+  for (unsigned n = 0; n != 100; ++n, ++sl) {
+    res_grid.slot_indication(sl);
+    pdcch_sch.slot_indication(sl);
+    if (pdcch_helper::is_pdcch_monitoring_active(sl, ss1_cfg)) {
+      break;
+    }
+  }
+  const search_space_id ss_id = to_search_space_id(1);
+
+  // Occupy the lowest-CCE AL4 candidate, which blocks the single AL8 candidate from fitting.
+  pdcch_dl_information* first =
+      pdcch_sch.alloc_dl_pdcch_common(res_grid[0], to_rnti(0x1), ss_id, aggregation_level::n4, aggregation_level::n4);
+  ASSERT_NE(first, nullptr);
+  ASSERT_EQ(first->ctx.cces.aggr_lvl, aggregation_level::n4);
+
+  // The highest configured AL8 can no longer be placed, so allocation falls back to the remaining AL4 candidate.
+  pdcch_dl_information* second =
+      pdcch_sch.alloc_dl_pdcch_common(res_grid[0], to_rnti(0x2), ss_id, aggregation_level::n1, aggregation_level::n16);
+  ASSERT_NE(second, nullptr);
+  ASSERT_EQ(second->ctx.cces.aggr_lvl, aggregation_level::n4);
+  ASSERT_NE(second->ctx.cces.ncce, first->ctx.cces.ncce);
 }
 
 class ue_pdcch_resource_allocator_scrambling_tester : public base_pdcch_resource_allocator_tester,
@@ -524,8 +625,8 @@ TEST(pdcch_resource_allocator_test, monitoring_period)
           res_grid.slot_indication(sl_tx);
           pdcch_sch.slot_indication(sl_tx);
 
-          pdcch_dl_information* pdcch =
-              pdcch_sch.alloc_dl_pdcch_common(res_grid[0], ra_rnti, to_search_space_id(1), aggregation_level::n4);
+          pdcch_dl_information* pdcch = pdcch_sch.alloc_dl_pdcch_common(
+              res_grid[0], ra_rnti, to_search_space_id(1), aggregation_level::n4, aggregation_level::n4);
 
           if (expected_result[i]) {
             // Inside PDCCH monitoring window.
@@ -569,18 +670,18 @@ TEST(pdcch_resource_allocator_test, failed_allocation_does_not_leave_stale_cce_r
 
   // Allocate the lowest-CCE AL4 candidate.
   pdcch_dl_information* first =
-      pdcch_sch.alloc_dl_pdcch_common(res_grid[0], to_rnti(0x1), ss_id, aggregation_level::n4);
+      pdcch_sch.alloc_dl_pdcch_common(res_grid[0], to_rnti(0x1), ss_id, aggregation_level::n4, aggregation_level::n4);
   ASSERT_NE(first, nullptr);
 
   // Attempt an AL8 allocation that cannot fit, as its only candidate collides with the AL4 grant. This failed attempt
   // must not leave stale CCE reservations behind.
   pdcch_dl_information* failed =
-      pdcch_sch.alloc_dl_pdcch_common(res_grid[0], to_rnti(0x2), ss_id, aggregation_level::n8);
+      pdcch_sch.alloc_dl_pdcch_common(res_grid[0], to_rnti(0x2), ss_id, aggregation_level::n8, aggregation_level::n8);
   ASSERT_EQ(failed, nullptr);
 
   // The remaining AL4 candidate must still be allocatable.
   pdcch_dl_information* second =
-      pdcch_sch.alloc_dl_pdcch_common(res_grid[0], to_rnti(0x3), ss_id, aggregation_level::n4);
+      pdcch_sch.alloc_dl_pdcch_common(res_grid[0], to_rnti(0x3), ss_id, aggregation_level::n4, aggregation_level::n4);
   ASSERT_NE(second, nullptr);
   ASSERT_NE(second->ctx.cces.ncce, first->ctx.cces.ncce);
 }
@@ -723,13 +824,13 @@ protected:
         }
         // Since we schedule SIB1 on (n0 + 1)th slot we need to run once more.
         run_slot();
-        pdcch_dl_information* sib_pdcch =
-            pdcch_sch.alloc_dl_pdcch_common(res_grid[0], rnti_t::SI_RNTI, to_search_space_id(0), alloc.aggr_lvl);
+        pdcch_dl_information* sib_pdcch = pdcch_sch.alloc_dl_pdcch_common(
+            res_grid[0], rnti_t::SI_RNTI, to_search_space_id(0), alloc.aggr_lvl, alloc.aggr_lvl);
         return sib_pdcch != nullptr ? &sib_pdcch->ctx : nullptr;
       } break;
       case alloc_type::ra_rnti: {
-        pdcch_dl_information* rar_pdcch =
-            pdcch_sch.alloc_dl_pdcch_common(res_grid[0], alloc.rnti, to_search_space_id(1), alloc.aggr_lvl);
+        pdcch_dl_information* rar_pdcch = pdcch_sch.alloc_dl_pdcch_common(
+            res_grid[0], alloc.rnti, to_search_space_id(1), alloc.aggr_lvl, alloc.aggr_lvl);
         return rar_pdcch != nullptr ? &rar_pdcch->ctx : nullptr;
 
       } break;

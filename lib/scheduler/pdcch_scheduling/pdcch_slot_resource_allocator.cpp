@@ -17,6 +17,27 @@ pdcch_slot_allocator::pdcch_slot_allocator()
 {
   dfs_tree.reserve(MAX_DL_PDCCH_PDUS_PER_SLOT + MAX_UL_PDCCH_PDUS_PER_SLOT);
   saved_dfs_tree.reserve(MAX_DL_PDCCH_PDUS_PER_SLOT + MAX_UL_PDCCH_PDUS_PER_SLOT);
+  unallocatable_positions.reserve(MAX_NOF_CORESETS_PER_BWP);
+}
+
+bounded_bitset<pdcch_slot_allocator::MAX_NOF_CORESET_CCES>&
+pdcch_slot_allocator::get_unallocatable_positions(const sched_coreset_config& cs_cfg, aggregation_level aggr_lvl)
+{
+  const size_t cs_idx = static_cast<size_t>(cs_cfg.id());
+  if (cs_idx >= unallocatable_positions.size()) {
+    unallocatable_positions.resize(cs_idx + 1);
+  }
+  unallocatable_positions_per_al& per_al = unallocatable_positions[cs_idx];
+
+  // Size each aggregation level's bitset to this CORESET's number of CCEs on its first use (gap entries created while
+  // growing the vector are left empty and sized when their own CORESET is accessed).
+  const unsigned nof_cces = cs_cfg.cfg().get_nof_cces();
+  if (per_al[0].size() != nof_cces) {
+    for (auto& bitset : per_al) {
+      bitset.resize(nof_cces);
+    }
+  }
+  return per_al[to_aggregation_level_index(aggr_lvl)];
 }
 
 pdcch_slot_allocator::~pdcch_slot_allocator() {}
@@ -26,6 +47,11 @@ void pdcch_slot_allocator::clear()
   records.clear();
   dfs_tree.clear();
   saved_dfs_tree.clear();
+  for (auto& per_cs : unallocatable_positions) {
+    for (auto& bitset : per_cs) {
+      bitset.reset();
+    }
+  }
 }
 
 bool pdcch_slot_allocator::alloc_pdcch(dci_context_information&          pdcch_ctx,
@@ -43,6 +69,21 @@ bool pdcch_slot_allocator::alloc_pdcch(dci_context_information&          pdcch_c
   record.cs_cfg           = &cs_cfg;
   record.ss_cfg           = &ss_cfg;
   record.pdcch_candidates = ss_candidates;
+
+  // Memoized set of candidate CCE positions that already proved unallocatable this slot for this (CORESET, AL).
+  bounded_bitset<MAX_NOF_CORESET_CCES>& unalloc = get_unallocatable_positions(cs_cfg, pdcch_ctx.cces.aggr_lvl);
+
+  // If every candidate position already failed this slot, the rearrangement search would fail again: skip it.
+  bool all_unallocatable = not ss_candidates.empty();
+  for (uint8_t ncce : ss_candidates) {
+    if (not unalloc.test(ncce)) {
+      all_unallocatable = false;
+      break;
+    }
+  }
+  if (all_unallocatable) {
+    return false;
+  }
 
   // Try to allocate PDCCH for one of the possible CCE positions. If this operation fails, retry it, but using a
   // different permutation of past grant CCE positions.
@@ -81,6 +122,12 @@ bool pdcch_slot_allocator::alloc_pdcch(dci_context_information&          pdcch_c
     allocate_cce(slot_alloc, records[node.record_index], node.dci_iter_index);
   }
 
+  // Memoize that none of the candidate positions could be allocated, so future attempts at this (CORESET, AL) skip
+  // the rearrangement search.
+  for (uint8_t ncce : ss_candidates) {
+    unalloc.set(ncce);
+  }
+
   return false;
 }
 
@@ -108,6 +155,14 @@ bool pdcch_slot_allocator::cancel_last_pdcch(cell_slot_resource_allocator& slot_
 
   dfs_tree.pop_back();
   records.pop_back();
+
+  // Freeing CCEs may make previously unallocatable positions fit again: invalidate the memoized set.
+  for (auto& per_cs : unallocatable_positions) {
+    for (auto& bitset : per_cs) {
+      bitset.reset();
+    }
+  }
+
   return true;
 }
 

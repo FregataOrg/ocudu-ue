@@ -16,6 +16,7 @@
 #include "ocudu/scheduler/scheduler_configurator.h"
 #include "ocudu/support/ocudu_test.h"
 #include "fmt/std.h"
+#include <chrono>
 #include <gtest/gtest.h>
 #include <unordered_map>
 #include <utility>
@@ -842,3 +843,67 @@ INSTANTIATE_TEST_SUITE_P(
      {alloc_type::dl_crnti, to_rnti(0x4605), aggregation_level::n4, to_search_space_id(2), 14}}}
 ));
 // clang-format on
+
+namespace {
+// Benchmark: UE-dedicated PDCCHs in a fragmented CORESET (few candidates per UE, tight-but-feasible load) where greedy
+// first-fit collides. Measures achievable packing (success/slot) and per-slot allocation time.
+class pdcch_ue_frag_perf_tester : public pdcch_test::base_pdcch_resource_allocator_tester, public ::testing::Test
+{
+protected:
+  static constexpr bs_channel_bandwidth   bw    = bs_channel_bandwidth::MHz20;
+  static constexpr std::array<uint8_t, 5> cands = {0, 2, 0, 0, 0}; // AL2: 2 candidates per UE.
+  pdcch_ue_frag_perf_tester() :
+    base_pdcch_resource_allocator_tester(
+        to_rnti(0x4601),
+        []() {
+          sched_cell_configuration_request_message msg =
+              sched_config_helper::make_default_sched_cell_configuration_request(
+                  cell_config_builder_params{.dl_carrier{.carrier_bw = bw}});
+          msg.ran.init_bwp.pdcch_cfg->search_spaces[0].set_non_ss0_nof_candidates(cands);
+          return msg;
+        }(),
+        []() {
+          ue_cell_config ue_cell = config_helpers::make_default_ue_cell_config(
+              config_helpers::make_default_ran_cell_config(cell_config_builder_params{.dl_carrier{.carrier_bw = bw}}));
+          ue_cell.serv_cell_cfg.init_dl_bwp.pdcch_cfg->search_spaces[0].set_non_ss0_nof_candidates(cands);
+          return ue_cell;
+        }())
+  {
+  }
+  test_ue& make_ue(rnti_t rnti)
+  {
+    auto req = base_pdcch_resource_allocator_tester::create_ue_cfg(rnti);
+    (*req.cfg.cells)[0].serv_cell_cfg.init_dl_bwp.pdcch_cfg->search_spaces[0].set_non_ss0_monitored_dci_formats(
+        search_space_configuration::ue_specific_dci_format::f0_1_and_1_1);
+    (*req.cfg.cells)[0].serv_cell_cfg.init_dl_bwp.pdcch_cfg->coresets[0] =
+        config_helpers::make_default_coreset_config(cell_config_builder_params{.dl_carrier{.carrier_bw = bw}});
+    return *add_ue(req);
+  }
+};
+} // namespace
+
+TEST_F(pdcch_ue_frag_perf_tester, ue_dedicated_fragmented_benchmark)
+{
+  constexpr unsigned    nof_ues   = 22;
+  constexpr unsigned    nof_slots = 1000;
+  std::vector<test_ue*> ues;
+  for (unsigned i = 0; i != nof_ues; ++i) {
+    ues.push_back(&make_ue(to_rnti(0x4601 + i)));
+  }
+  const search_space_id ss_id = to_search_space_id(2);
+  unsigned              succ  = 0;
+  auto                  t0    = std::chrono::steady_clock::now();
+  for (unsigned n = 0; n != nof_slots; ++n) {
+    run_slot();
+    for (test_ue* u : ues) {
+      if (pdcch_sch.alloc_dl_pdcch_ue(res_grid[0], u->rnti, *u->pcell_cfg, ss_id, aggregation_level::n2) != nullptr) {
+        ++succ;
+      }
+    }
+  }
+  auto t1 = std::chrono::steady_clock::now();
+  fmt::print(stderr,
+             "PROBE per_slot_us={} success_per_slot={}\n",
+             std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count() / (double)nof_slots,
+             succ / (double)nof_slots);
+}

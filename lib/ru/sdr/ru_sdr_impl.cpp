@@ -11,56 +11,39 @@ ru_sdr_impl::ru_sdr_impl(const ru_sdr_impl_config& config, const ru_sdr_impl_dep
   radio_metrics_collector(),
   radio_event_logger(dependencies.radio_logger),
   radio_event_dispatcher({&radio_metrics_collector, &radio_event_logger}),
-  error_adapter(dependencies.logger, dependencies.error_notifier),
-  rx_adapter(dependencies.rx_symbol_handler),
-  timing_adapter(dependencies.timing_handler),
   metrics_collector(radio_metrics_collector),
-  radio_unit_controller(config.srate_MHz, config.start_time),
-  ru_downlink_hdlr({}),
-  ru_uplink_request_hdlr({})
+  radio_unit_controller(config.srate_MHz, config.start_time)
 {
 }
 
-void ru_sdr_impl::set_lower_phy_sectors(std::vector<std::unique_ptr<lower_phy_sector>> lower_phy_sectors)
+radio_unit_sector& ru_sdr_impl::get_sector(unsigned sector_id)
 {
-  phy_sectors = std::move(lower_phy_sectors);
+  ocudu_assert(sector_id < sectors.size(), "Invalid sector ID '{}'. Number of sectors '{}'", sector_id, sectors.size());
 
-  ocudu_assert(!phy_sectors.empty(), "SDR Radio Unit received an empty list of sectors");
+  return *sectors[sector_id];
+}
 
-  radio_unit_controller.set_lower_phy_sectors([this]() -> std::vector<lower_phy_sector*> {
-    std::vector<lower_phy_sector*> sectors;
-    sectors.reserve(phy_sectors.size());
-    for (auto& sector : phy_sectors) {
-      sectors.push_back(sector.get());
+void ru_sdr_impl::set_lower_phy_sectors(std::vector<std::unique_ptr<ru_sdr_sector_impl>> ru_sectors)
+{
+  sectors = std::move(ru_sectors);
+
+  ocudu_assert(!sectors.empty(), "SDR Radio Unit received an empty list of sectors");
+
+  radio_unit_controller.set_lower_phy_sectors([this]() -> std::vector<lower_phy*> {
+    std::vector<lower_phy*> low_phy_sectors;
+    low_phy_sectors.reserve(sectors.size());
+    for (auto& sector : sectors) {
+      low_phy_sectors.push_back(&sector->get_lower_phy());
     }
-    return sectors;
+    return low_phy_sectors;
   }());
 
   metrics_collector.set_lower_phy_sectors([this]() -> std::vector<lower_phy_sector_metrics_collector*> {
     std::vector<lower_phy_sector_metrics_collector*> collectors;
-    collectors.reserve(phy_sectors.size());
-    for (auto& sector : phy_sectors) {
+    collectors.reserve(sectors.size());
+    for (auto& sector : sectors) {
       collectors.push_back(&sector->get_metrics_collector());
     }
     return collectors;
   }());
-
-  ru_downlink_hdlr = ru_lower_phy_downlink_handler_impl([this]() -> std::vector<lower_phy_downlink_handler*> {
-    std::vector<lower_phy_downlink_handler*> handlers;
-    handlers.reserve(phy_sectors.size());
-    for (auto& sector : phy_sectors) {
-      handlers.push_back(&sector->get_downlink_handler());
-    }
-    return handlers;
-  }());
-
-  ru_uplink_request_hdlr =
-      ru_lower_phy_uplink_request_handler_impl([this]() -> std::vector<lower_phy_uplink_request_handler*> {
-        std::vector<lower_phy_uplink_request_handler*> handlers;
-        handlers.reserve(phy_sectors.size());
-        for (auto& sector : phy_sectors) {
-          handlers.push_back(&sector->get_uplink_request_handler());
-        }
-        return handlers;
-      }());
 }

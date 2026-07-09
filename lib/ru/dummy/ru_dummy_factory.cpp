@@ -10,7 +10,7 @@
 using namespace ocudu;
 
 std::unique_ptr<radio_unit> ocudu::create_dummy_ru(const ru_dummy_configuration& config,
-                                                   ru_dummy_dependencies&        dependencies)
+                                                   const ru_dummy_dependencies&  dependencies)
 {
   return std::make_unique<ru_dummy_impl>(config, dependencies);
 }

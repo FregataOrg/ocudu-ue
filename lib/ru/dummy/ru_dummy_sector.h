@@ -13,6 +13,8 @@
 #include "ocudu/ru/dummy/ru_dummy_metrics.h"
 #include "ocudu/ru/ru_downlink_plane.h"
 #include "ocudu/ru/ru_error_notifier.h"
+#include "ocudu/ru/ru_sector.h"
+#include "ocudu/ru/ru_timing_notifier.h"
 #include "ocudu/ru/ru_uplink_plane.h"
 #include "ocudu/support/synchronization/stop_event.h"
 #include <thread>
@@ -22,7 +24,7 @@
 namespace ocudu {
 
 /// Implements a RU dummy sector.
-class ru_dummy_sector : public ru_uplink_plane_handler, public ru_downlink_plane_handler
+class ru_dummy_sector : public radio_unit_sector, public ru_uplink_plane_handler, public ru_downlink_plane_handler
 {
   /// Calculates the request buffer size from a downlink data margin.
   static constexpr unsigned get_request_buffer_size(unsigned margin)
@@ -40,23 +42,35 @@ class ru_dummy_sector : public ru_uplink_plane_handler, public ru_downlink_plane
 
 public:
   /// \brief Creates a dummy RU sector.
-  /// \param dl_data_margin_    Downlink data handling margin.
-  /// \param logger_            Internal logger, used for notifying real-time failures.
-  /// \param symbol_notifier_   Receive symbol notifier.
-  /// \param error_notifier_    RU error notifier notifier.
+  /// \param dl_data_margin_  Downlink data handling margin.
+  /// \param logger_          Internal logger, used for notifying real-time failures.
+  /// \param symbol_notifier_ Receive symbol notifier.
+  /// \param error_notifier_  RU error notifier notifier.
+  /// \param timing_notifier_ RU timing notifier notifier.
   ru_dummy_sector(unsigned                            dl_data_margin_,
                   ocudulog::basic_logger&             logger_,
                   ru_uplink_plane_rx_symbol_notifier& symbol_notifier_,
-                  ru_error_notifier&                  error_notifier_) :
+                  ru_error_notifier&                  error_notifier_,
+                  ru_timing_notifier&                 timing_notifier_) :
     logger(logger_),
     symbol_notifier(symbol_notifier_),
     error_notifier(error_notifier_),
+    timing_notifier(timing_notifier_),
     dl_data_margin(dl_data_margin_),
     ul_request(get_request_buffer_size(dl_data_margin)),
     prach_request(get_request_buffer_size(dl_data_margin)),
     dl_request(get_request_buffer_size(dl_data_margin))
   {
   }
+
+  // See interface for documentation.
+  ru_sector_controller* get_controller() override { return nullptr; }
+
+  // See interface for documentation.
+  ru_downlink_plane_handler& get_downlink_plane_handler() override { return *this; }
+
+  // See interface for documentation.
+  ru_uplink_plane_handler& get_uplink_plane_handler() override { return *this; }
 
   // See ru_downlink_plane_handler interface for documentation.
   void handle_dl_data(const resource_grid_context& context, const shared_resource_grid& grid) override
@@ -130,6 +144,9 @@ public:
       late_ul_request_count.fetch_add(1, std::memory_order_relaxed);
     }
   }
+
+  /// Return the timing notifier of this sector.
+  ru_timing_notifier& get_timing_notifier() { return timing_notifier; }
 
   /// Notifies a new slot boundary.
   void new_slot_boundary(slot_point slot)
@@ -301,6 +318,8 @@ private:
   ru_uplink_plane_rx_symbol_notifier& symbol_notifier;
   /// RU error notifier.
   ru_error_notifier& error_notifier;
+  /// RU timing notifier.
+  ru_timing_notifier& timing_notifier;
   /// Downlink request margin.
   unsigned dl_data_margin;
   /// Buffer containing the UL requests slots.

@@ -3,7 +3,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "ru_controller_sdr_impl.h"
-#include "lower_phy/lower_phy_sector.h"
+#include "lower_phy/ru_sdr_sector_impl.h"
 #include "ocudu/gateways/baseband/baseband_gateway_receiver.h"
 #include "ocudu/gateways/baseband/baseband_gateway_transmitter.h"
 #include "ocudu/gateways/baseband/baseband_gateway_transmitter_metadata.h"
@@ -88,7 +88,7 @@ void ru_controller_sdr_impl::stop()
   }
 }
 
-void ru_controller_sdr_impl::set_lower_phy_sectors(std::vector<lower_phy_sector*> sectors)
+void ru_controller_sdr_impl::set_lower_phy_sectors(std::vector<lower_phy*> sectors)
 {
   ocudu_assert(!sectors.empty(), "Could not set empty sectors");
 

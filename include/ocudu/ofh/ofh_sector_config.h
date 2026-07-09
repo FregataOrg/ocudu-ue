@@ -118,17 +118,17 @@ struct sector_configuration {
 /// Open Fronthaul sector dependencies.
 struct sector_dependencies {
   /// Logger.
-  ocudulog::basic_logger* logger = nullptr;
+  ocudulog::basic_logger& logger;
   /// Error notifier.
-  error_notifier* err_notifier = nullptr;
+  error_notifier& err_notifier;
   /// Downlink task executor.
-  task_executor* downlink_executor = nullptr;
+  task_executor& downlink_executor;
   /// Message transmitter and receiver task executor.
-  task_executor* txrx_executor = nullptr;
+  task_executor& txrx_executor;
   /// Uplink task executor.
-  task_executor* uplink_executor = nullptr;
+  task_executor& uplink_executor;
   /// User-Plane received symbol notifier.
-  uplane_rx_symbol_notifier* notifier = nullptr;
+  uplane_rx_symbol_notifier& notifier;
   /// Optional Ethernet transmitter.
   std::optional<std::unique_ptr<ether::transmitter>> eth_transmitter;
   /// Optional Ethernet receiver.

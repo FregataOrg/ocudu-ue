@@ -5,12 +5,13 @@
 #pragma once
 
 #include "ocudu/adt/span.h"
+#include "ocudu/phy/lower/lower_phy.h"
 #include "ocudu/ru/ru_controller.h"
 #include <vector>
 
 namespace ocudu {
 
-class lower_phy_sector;
+class ru_sdr_sector_impl;
 class lower_phy_cfo_controller;
 class lower_phy_controller;
 class lower_phy_metrics_notifier;
@@ -36,15 +37,12 @@ public:
 /// SDR Radio Unit carrier frequency offset controller implementation.
 class ru_cfo_controller_sdr_impl : public ru_cfo_controller
 {
-  std::vector<lower_phy_sector*> phy_sectors;
+  std::vector<lower_phy*> phy_sectors;
 
 public:
   ru_cfo_controller_sdr_impl() = default;
 
-  explicit ru_cfo_controller_sdr_impl(std::vector<lower_phy_sector*> phy_sectors_) :
-    phy_sectors(std::move(phy_sectors_))
-  {
-  }
+  explicit ru_cfo_controller_sdr_impl(std::vector<lower_phy*> phy_sectors_) : phy_sectors(std::move(phy_sectors_)) {}
 
   // See interface for documentation.
   bool set_tx_cfo(unsigned sector_id, const cfo_compensation_request& cfo_request) override;
@@ -56,13 +54,13 @@ public:
 /// SDR Radio Unit center frequency controller implementation.
 class ru_center_frequency_controller_sdr_impl : public ru_center_frequency_controller
 {
-  std::vector<lower_phy_sector*> phy_sectors;
-  radio_session**                radio = nullptr;
+  std::vector<lower_phy*> phy_sectors;
+  radio_session**         radio = nullptr;
 
 public:
   ru_center_frequency_controller_sdr_impl() = default;
 
-  ru_center_frequency_controller_sdr_impl(std::vector<lower_phy_sector*> phy_sectors_, radio_session** radio_) :
+  ru_center_frequency_controller_sdr_impl(std::vector<lower_phy*> phy_sectors_, radio_session** radio_) :
     phy_sectors(std::move(phy_sectors_)), radio(radio_)
   {
   }
@@ -77,12 +75,12 @@ public:
 /// SDR Radio Unit transmit time offset controller implementation.
 class ru_tx_time_offset_controller_sdr_impl : public ru_tx_time_offset_controller
 {
-  std::vector<lower_phy_sector*> phy_sectors;
+  std::vector<lower_phy*> phy_sectors;
 
 public:
   ru_tx_time_offset_controller_sdr_impl() = default;
 
-  explicit ru_tx_time_offset_controller_sdr_impl(std::vector<lower_phy_sector*> phy_sectors_) :
+  explicit ru_tx_time_offset_controller_sdr_impl(std::vector<lower_phy*> phy_sectors_) :
     phy_sectors(std::move(phy_sectors_))
   {
   }
@@ -122,13 +120,13 @@ public:
   void set_radio(radio_session& session) { radio = &session; }
 
   /// Set lower phy sectors.
-  void set_lower_phy_sectors(std::vector<lower_phy_sector*> sectors);
+  void set_lower_phy_sectors(std::vector<lower_phy*> sectors);
 
 private:
   double                                               srate_MHz;
   std::optional<std::chrono::system_clock::time_point> start_time;
   radio_session*                                       radio = nullptr;
-  std::vector<lower_phy_sector*>                       lower_phy_sectors;
+  std::vector<lower_phy*>                              lower_phy_sectors;
   ru_gain_controller_sdr_impl                          gain_controller;
   ru_cfo_controller_sdr_impl                           cfo_controller;
   ru_center_frequency_controller_sdr_impl              center_freq_controller;

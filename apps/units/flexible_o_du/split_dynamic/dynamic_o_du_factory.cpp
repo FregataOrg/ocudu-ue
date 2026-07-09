@@ -41,16 +41,20 @@ static std::unique_ptr<radio_unit> create_dummy_radio_unit(const ru_dummy_unit_c
                                                            const flexible_o_du_ru_config&       ru_config,
                                                            const flexible_o_du_ru_dependencies& ru_dependencies)
 {
-  ru_dummy_dependencies dependencies{
-      .logger          = ocudulog::fetch_basic_logger("RU", true),
-      .executor        = &ru_dependencies.workers.get_dummy_ru_executor_mapper().common_executor(),
-      .symbol_notifier = ru_dependencies.symbol_notifier,
-      .timing_notifier = ru_dependencies.timing_notifier,
-      .error_notifier  = ru_dependencies.error_notifier,
-  };
+  std::vector<ru_dummy_sector_dependencies> sector_dependencies;
+  // Configure sector.
+  for (unsigned i = 0, e = ru_dependencies.sectors.size(); i != e; ++i) {
+    auto& sect_deps = ru_dependencies.sectors[i];
+    sector_dependencies.emplace_back(ru_dummy_sector_dependencies{.symbol_notifier = sect_deps.symbol_notifier,
+                                                                  .timing_notifier = sect_deps.timing_notifier,
+                                                                  .error_notifier  = sect_deps.error_notifier});
+  }
 
-  return create_dummy_ru(generate_ru_dummy_config(ru_cfg, ru_config.cells, ru_config.max_processing_delay),
-                         dependencies);
+  return create_dummy_ru(
+      generate_ru_dummy_config(ru_cfg, ru_config.cells, ru_config.max_processing_delay),
+      ru_dummy_dependencies{.logger   = ocudulog::fetch_basic_logger("RU", true),
+                            .executor = ru_dependencies.workers.get_dummy_ru_executor_mapper().common_executor(),
+                            .sector_dependencies = std::move(sector_dependencies)});
 }
 
 std::unique_ptr<radio_unit>

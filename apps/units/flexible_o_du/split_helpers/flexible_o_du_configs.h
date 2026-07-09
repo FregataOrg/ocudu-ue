@@ -55,12 +55,16 @@ struct flexible_o_du_ru_config {
   unsigned                 prach_nof_ports;
 };
 
-/// Radio Unit dependencies of the flexible O-RAN DU.
-struct flexible_o_du_ru_dependencies {
-  worker_manager&                     workers;
+struct flexible_o_du_ru_sector_dependencies {
   ru_uplink_plane_rx_symbol_notifier& symbol_notifier;
   ru_timing_notifier&                 timing_notifier;
   ru_error_notifier&                  error_notifier;
+};
+
+/// Radio Unit dependencies of the flexible O-RAN DU.
+struct flexible_o_du_ru_dependencies {
+  worker_manager&                                   workers;
+  std::vector<flexible_o_du_ru_sector_dependencies> sectors;
 };
 
 } // namespace ocudu

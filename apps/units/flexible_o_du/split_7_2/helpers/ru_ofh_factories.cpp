@@ -16,25 +16,27 @@ std::unique_ptr<radio_unit> ocudu::create_ofh_radio_unit(const ru_ofh_unit_confi
 {
   auto& ofh_exec_map = ru_dependencies.workers.get_ofh_ru_executor_mapper();
 
-  ru_ofh_dependencies dependencies;
-
-  dependencies.logger             = &ocudulog::fetch_basic_logger("OFH");
-  dependencies.rt_timing_executor = &ofh_exec_map.timing_executor();
-  dependencies.timing_notifier    = &ru_dependencies.timing_notifier;
-  dependencies.rx_symbol_notifier = &ru_dependencies.symbol_notifier;
-  dependencies.error_notifier     = &ru_dependencies.error_notifier;
-
+  auto&                                   logger = ocudulog::fetch_basic_logger("OFH");
+  std::vector<ru_ofh_sector_dependencies> sector_dependencies;
   // Configure sector.
   for (unsigned i = 0, e = ru_cfg.cells.size(); i != e; ++i) {
-    ofh::sector_dependencies& sector_deps = dependencies.sector_dependencies.emplace_back();
+    auto& sect_deps = ru_dependencies.sectors[i];
+    sector_dependencies.emplace_back(
+        ru_ofh_sector_dependencies{.timing_notifier    = sect_deps.timing_notifier,
+                                   .error_notifier     = sect_deps.error_notifier,
+                                   .rx_symbol_notifier = sect_deps.symbol_notifier,
+                                   .logger             = logger,
+                                   .downlink_executor  = ofh_exec_map[i].downlink_executor(),
+                                   .txrx_executor      = ofh_exec_map[i].txrx_executor(),
+                                   .uplink_executor    = ofh_exec_map[i].uplink_executor(),
+                                   .eth_transmitter    = {},
+                                   .eth_receiver       = {}});
 
     // Note, one executor for transmitter and receiver tasks is shared per two sectors.
-    sector_deps.txrx_executor     = &ofh_exec_map[i].txrx_executor();
-    sector_deps.uplink_executor   = &ofh_exec_map[i].uplink_executor();
-    sector_deps.downlink_executor = &ofh_exec_map[i].downlink_executor();
-    sector_deps.logger            = dependencies.logger;
   }
 
   return create_ofh_ru(generate_ru_ofh_config(ru_cfg, ru_config.cells, ru_config.max_processing_delay),
-                       std::move(dependencies));
+                       ru_ofh_dependencies{.logger              = logger,
+                                           .rt_timing_executor  = ofh_exec_map.timing_executor(),
+                                           .sector_dependencies = std::move(sector_dependencies)});
 }

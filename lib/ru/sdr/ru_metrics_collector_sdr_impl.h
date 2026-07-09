@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "lower_phy/lower_phy_sector.h"
+#include "lower_phy/ru_sdr_sector_impl.h"
 #include "ocudu/ru/ru_metrics_collector.h"
 #include <vector>
 

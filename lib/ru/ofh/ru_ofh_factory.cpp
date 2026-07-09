@@ -4,22 +4,13 @@
 
 #include "ocudu/ru/ofh/ru_ofh_factory.h"
 #include "ru_ofh_impl.h"
-#include "ru_ofh_rx_symbol_handler_impl.h"
 #include "ocudu/ofh/ofh_factories.h"
 #include "ocudu/support/error_handling.h"
 
 using namespace ocudu;
 
-std::unique_ptr<radio_unit> ocudu::create_ofh_ru(const ru_ofh_configuration& config, ru_ofh_dependencies&& dependencies)
+std::unique_ptr<radio_unit> ocudu::create_ofh_ru(const ru_ofh_configuration& config, ru_ofh_dependencies dependencies)
 {
-  report_fatal_error_if_not(dependencies.timing_notifier, "Invalid timing notifier");
-
-  ru_ofh_impl_dependencies ofh_dependencies;
-  ofh_dependencies.logger             = dependencies.logger;
-  ofh_dependencies.timing_notifier    = dependencies.timing_notifier;
-  ofh_dependencies.error_notifier     = dependencies.error_notifier;
-  ofh_dependencies.rx_symbol_notifier = dependencies.rx_symbol_notifier;
-
   // Prepare OFH controller configuration.
   ofh::controller_config controller_cfg;
   controller_cfg.cp                            = config.sector_configs.back().cp;
@@ -30,21 +21,18 @@ std::unique_ptr<radio_unit> ocudu::create_ofh_ru(const ru_ofh_configuration& con
   controller_cfg.enable_busy_waiting           = config.enable_busy_waiting;
 
   // Create OFH timing controller.
-  ofh_dependencies.timing_mngr =
-      ofh::create_ofh_timing_manager(controller_cfg, *dependencies.logger, *dependencies.rt_timing_executor);
-  report_fatal_error_if_not(ofh_dependencies.timing_mngr, "Unable to create OFH timing manager");
+  auto timing_mngr =
+      ofh::create_ofh_timing_manager(controller_cfg, dependencies.logger, dependencies.rt_timing_executor);
+  report_fatal_error_if_not(timing_mngr, "Unable to create OFH timing manager");
 
-  ru_ofh_impl_config ru_config;
-  ru_config.nof_slot_offset_du_ru = config.sector_configs.back().max_processing_delay_slots;
-  ru_config.nof_symbols_per_slot  = get_nsymb_per_slot(config.sector_configs.back().cp);
-  ru_config.scs                   = config.sector_configs.back().scs;
+  auto ru_ofh = std::make_unique<ru_ofh_impl>(
+      ru_ofh_impl_dependencies{.logger = dependencies.logger, .timing_mngr = std::move(timing_mngr)});
 
-  auto ru_ofh = std::make_unique<ru_ofh_impl>(ru_config, std::move(ofh_dependencies));
-
-  std::vector<std::unique_ptr<ofh::sector>> sectors;
+  std::vector<std::unique_ptr<ru_ofh_sector_impl>> sectors;
   // Create sectors.
   for (unsigned i = 0, e = config.sector_configs.size(); i != e; ++i) {
-    const auto& sector_cfg = config.sector_configs[i];
+    const auto& sector_cfg  = config.sector_configs[i];
+    auto&       sector_deps = dependencies.sector_dependencies[i];
 
     report_fatal_error_if_not(sector_cfg.max_processing_delay_slots >= 1,
                               "max_processing_delay_slots option should be greater than or equal to 1");
@@ -53,14 +41,27 @@ std::unique_ptr<radio_unit> ocudu::create_ofh_ru(const ru_ofh_configuration& con
         sector_cfg.ru_operating_bw >= sector_cfg.bw,
         "The RU operating bandwidth should be greater than or equal to the bandwidth of the cell");
 
-    // Fill the notifier in the dependencies.
-    dependencies.sector_dependencies[i].notifier     = &ru_ofh->get_uplane_rx_symbol_notifier();
-    dependencies.sector_dependencies[i].err_notifier = &ru_ofh->get_error_notifier();
+    auto& ru_sector = sectors.emplace_back(std::make_unique<ru_ofh_sector_impl>(
+        ru_ofh_sector_impl_config{.nof_slot_offset_du_ru = config.sector_configs.back().max_processing_delay_slots,
+                                  .nof_symbols_per_slot  = get_nsymb_per_slot(config.sector_configs.back().cp),
+                                  .scs                   = config.sector_configs.back().scs},
+        ru_ofh_sector_impl_dependencies{.error_notifier     = sector_deps.error_notifier,
+                                        .rx_symbol_notifier = sector_deps.rx_symbol_notifier,
+                                        .timing_notifier    = sector_deps.timing_notifier}));
 
+    // Build OFH sector dependencies.
+    ofh::sector_dependencies ofh_deps = {.logger            = sector_deps.logger,
+                                         .err_notifier      = ru_sector->get_ofh_error_notifier(),
+                                         .downlink_executor = sector_deps.downlink_executor,
+                                         .txrx_executor     = sector_deps.txrx_executor,
+                                         .uplink_executor   = sector_deps.uplink_executor,
+                                         .notifier          = ru_sector->get_ofh_rx_symbol_notifier(),
+                                         .eth_transmitter   = std::move(sector_deps.eth_transmitter),
+                                         .eth_receiver      = std::move(sector_deps.eth_receiver)};
     // Create OFH sector.
-    auto sector = ofh::create_ofh_sector(sector_cfg, std::move(dependencies.sector_dependencies[i]));
+    auto sector = ofh::create_ofh_sector(sector_cfg, std::move(ofh_deps));
     report_fatal_error_if_not(sector, "Unable to create OFH sector");
-    sectors.emplace_back(std::move(sector));
+    ru_sector->set_ofh_sector(std::move(sector));
 
     fmt::println("Initializing the Open Fronthaul Interface for sector#{}: ul_compr=[{},{}], dl_compr=[{},{}], "
                  "prach_compr=[{},{}], prach_cp_enabled={}{}",

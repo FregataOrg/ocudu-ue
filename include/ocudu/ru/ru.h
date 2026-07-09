@@ -6,10 +6,9 @@
 
 namespace ocudu {
 
+class radio_unit_sector;
 class ru_controller;
-class ru_downlink_plane_handler;
 class ru_metrics_collector;
-class ru_uplink_plane_handler;
 
 /// \brief Radio Unit interface.
 ///
@@ -25,11 +24,8 @@ public:
   /// Returns the controller interface of this Radio Unit.
   virtual ru_controller& get_controller() = 0;
 
-  /// Returns the downlink plane handler interface of this Radio Unit.
-  virtual ru_downlink_plane_handler& get_downlink_plane_handler() = 0;
-
-  /// Returns the uplink plane interface handler of this Radio Unit.
-  virtual ru_uplink_plane_handler& get_uplink_plane_handler() = 0;
+  /// Returns the Radio Unit sector for the given sector id.
+  virtual radio_unit_sector& get_sector(unsigned sector_id) = 0;
 
   /// Returns the metrics collector of this Radio Unit.
   virtual ru_metrics_collector* get_metrics_collector() = 0;

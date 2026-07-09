@@ -23,13 +23,34 @@ static uint64_t get_current_system_slot(std::chrono::microseconds slot_duration,
   return (time_since_epoch / slot_duration) % nof_slots_in_all_hyper_sfns;
 }
 
+void ru_dummy_impl::ru_dummy_timing_notifier::notify_slot(slot_point_extended slot)
+{
+  // Notify new slot boundary.
+  tti_boundary_context context = {.slot = slot + max_processing_delay_slots,
+                                  .time_point =
+                                      std::chrono::system_clock::now() + (slot_duration * max_processing_delay_slots)};
+
+  // Notify UL half slot.
+  slot_point slot_tx = slot.without_hyper_sfn();
+
+  for (auto notifier : notifiers) {
+    // Notify slot.
+    notifier->on_tti_boundary(context);
+
+    // Notify UL hald slot.
+    notifier->on_ul_half_slot_boundary(slot_tx);
+
+    // Notify UL full slot.
+    notifier->on_ul_full_slot_boundary(slot_tx);
+  }
+}
+
 ru_dummy_impl::ru_dummy_impl(const ru_dummy_configuration& config, ru_dummy_dependencies dependencies) noexcept :
   are_metrics_enabled(config.are_metrics_enabled),
   logger(dependencies.logger),
-  executor(*dependencies.executor),
-  timing_notifier(dependencies.timing_notifier),
+  executor(dependencies.executor),
   slot_duration(static_cast<unsigned>(config.time_scaling * 1000.0 / pow2(to_numerology_value(config.scs)))),
-  max_processing_delay_slots(config.max_processing_delay_slots),
+  timing_notifier(slot_duration, config.max_processing_delay_slots),
   current_slot(config.scs, config.max_processing_delay_slots),
   metrics_collector({})
 {
@@ -40,13 +61,21 @@ ru_dummy_impl::ru_dummy_impl(const ru_dummy_configuration& config, ru_dummy_depe
   std::vector<ru_dummy_sector*> sector_ptrs;
   sector_ptrs.reserve(config.nof_sectors);
 
+  std::vector<ru_timing_notifier*> sector_timing_notifier;
+  sector_timing_notifier.reserve(config.nof_sectors);
   for (unsigned i_sector = 0; i_sector != config.nof_sectors; ++i_sector) {
-    auto& sector = sectors.emplace_back(std::make_unique<ru_dummy_sector>(
-        config.dl_processing_delay, logger, dependencies.symbol_notifier, dependencies.error_notifier));
+    const auto& sector_deps = dependencies.sector_dependencies[i_sector];
+    auto&       sector      = sectors.emplace_back(std::make_unique<ru_dummy_sector>(config.dl_processing_delay,
+                                                                          logger,
+                                                                          sector_deps.symbol_notifier,
+                                                                          sector_deps.error_notifier,
+                                                                          sector_deps.timing_notifier));
     sector_ptrs.emplace_back(sector.get());
+    sector_timing_notifier.push_back(&sector->get_timing_notifier());
   }
 
   metrics_collector = ru_dummy_metrics_collector(std::move(sector_ptrs));
+  timing_notifier.set_notifiers(std::move(sector_timing_notifier));
 }
 
 void ru_dummy_impl::start()
@@ -106,18 +135,10 @@ void ru_dummy_impl::loop()
     // Increment current slot.
     ++current_slot;
 
-    // Notify new slot boundary.
-    timing_notifier.on_tti_boundary(tti_boundary_context{.slot       = current_slot + max_processing_delay_slots,
-                                                         .time_point = std::chrono::system_clock::now() +
-                                                                       (slot_duration * max_processing_delay_slots)});
+    // Notify new slot.
+    timing_notifier.notify_slot(current_slot);
 
-    // Notify UL half slot.
     slot_point slot = current_slot.without_hyper_sfn();
-    timing_notifier.on_ul_half_slot_boundary(slot);
-
-    // Notify UL full slot.
-    timing_notifier.on_ul_full_slot_boundary(slot);
-
     // Notify the slot boundary in all the sectors.
     for (auto& sector : sectors) {
       sector->new_slot_boundary(slot);

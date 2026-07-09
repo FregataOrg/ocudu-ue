@@ -23,7 +23,7 @@ std::unique_ptr<receiver> create_receiver(const receiver_config&                
                                           ocudulog::basic_logger&                                 logger,
                                           task_executor&                                          uplink_executor,
                                           std::unique_ptr<ether::receiver>                        eth_receiver,
-                                          uplane_rx_symbol_notifier*                              notifier,
+                                          uplane_rx_symbol_notifier&                              notifier,
                                           std::shared_ptr<prach_context_repository>               prach_context_repo,
                                           std::shared_ptr<uplink_context_repository>              ul_slot_context_repo,
                                           std::shared_ptr<uplink_cplane_context_repository>       ul_cp_context_repo,

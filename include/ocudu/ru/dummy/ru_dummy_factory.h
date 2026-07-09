@@ -13,6 +13,7 @@ struct ru_dummy_configuration;
 struct ru_dummy_dependencies;
 
 /// Returns a dummy Radio Unit using the given configuration.
-std::unique_ptr<radio_unit> create_dummy_ru(const ru_dummy_configuration& config, ru_dummy_dependencies& dependencies);
+std::unique_ptr<radio_unit> create_dummy_ru(const ru_dummy_configuration& config,
+                                            const ru_dummy_dependencies&  dependencies);
 
 } // namespace ocudu

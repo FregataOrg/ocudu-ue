@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
-#include "lower_phy_factory.h"
+#include "ru_sdr_sector_impl_factory.h"
+#include "ru_sdr_sector_impl.h"
 
 using namespace ocudu;
 
@@ -79,16 +80,21 @@ static std::shared_ptr<lower_phy_factory> create_lower_phy_factory(const lower_p
   return create_lower_phy_factory_sw(downlink_proc_factory, uplink_proc_factory);
 }
 
-std::unique_ptr<lower_phy_sector> ocudu::create_lower_phy_sector(const lower_phy_configuration&       lower_phy_config,
-                                                                 const lower_phy_sector_dependencies& sector_deps)
+std::unique_ptr<ru_sdr_sector_impl>
+ocudu::create_lower_phy_sector(const lower_phy_configuration&            lower_phy_config,
+                               const ru_sdr_sector_factory_dependencies& sector_deps)
 {
-  auto sector = std::make_unique<lower_phy_sector>(sector_deps.timing_notifier);
+  auto sector = std::make_unique<ru_sdr_sector_impl>(
+      ru_sdr_sector_impl_dependencies{.logger             = sector_deps.logger,
+                                      .timing_notifier    = sector_deps.timing_notifier,
+                                      .rx_symbol_notifier = sector_deps.rx_symbol_notifier,
+                                      .error_notifier     = sector_deps.error_notifier});
 
   lower_phy_dependencies dependencies = {.logger               = sector_deps.logger,
                                          .bb_gateway           = sector_deps.bb_gateway,
-                                         .rx_symbol_notifier   = sector_deps.rx_symbol_notifier,
+                                         .rx_symbol_notifier   = sector->get_rx_symbol_notifier(),
                                          .timing_notifier      = sector->get_timing_notifier(),
-                                         .error_notifier       = sector_deps.error_notifier,
+                                         .error_notifier       = sector->get_error_notifier(),
                                          .metric_notifier      = sector->get_metrics_collector(),
                                          .rx_task_executor     = sector_deps.rx_task_executor,
                                          .tx_task_executor     = sector_deps.tx_task_executor,

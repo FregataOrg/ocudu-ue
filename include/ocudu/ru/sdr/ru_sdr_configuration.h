@@ -43,6 +43,12 @@ struct ru_sdr_sector_dependencies {
   task_executor& ul_task_executor;
   /// PRACH asynchronous task executor.
   task_executor& prach_async_executor;
+  /// Radio Unit uplink plane received symbol notifier.
+  ru_uplink_plane_rx_symbol_notifier& symbol_notifier;
+  /// Radio Unit timing notifier.
+  ru_timing_notifier& timing_notifier;
+  /// Radio Unit error notifier.
+  ru_error_notifier& error_notifier;
 };
 
 /// SDR Radio Unit dependencies.
@@ -51,12 +57,6 @@ struct ru_sdr_dependencies {
   task_executor& radio_exec;
   /// Radio logger.
   ocudulog::basic_logger& rf_logger;
-  /// Radio Unit uplink plane received symbol notifier.
-  ru_uplink_plane_rx_symbol_notifier& symbol_notifier;
-  /// Radio Unit timing notifier.
-  ru_timing_notifier& timing_notifier;
-  /// Radio Unit error notifier.
-  ru_error_notifier& error_notifier;
   /// SDR RU sector dependencies.
   std::vector<ru_sdr_sector_dependencies> sector_dependencies;
 };

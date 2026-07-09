@@ -6,19 +6,13 @@
 
 #include "ru_dummy_metrics_collector.h"
 #include "ru_dummy_sector.h"
-#include "ocudu/adt/interval.h"
 #include "ocudu/ocudulog/logger.h"
 #include "ocudu/phy/support/prach_buffer.h"
-#include "ocudu/phy/support/prach_buffer_context.h"
-#include "ocudu/phy/support/resource_grid.h"
-#include "ocudu/phy/support/resource_grid_context.h"
 #include "ocudu/ran/slot_point.h"
 #include "ocudu/ru/dummy/ru_dummy_configuration.h"
 #include "ocudu/ru/ru.h"
 #include "ocudu/ru/ru_controller.h"
-#include "ocudu/ru/ru_downlink_plane.h"
 #include "ocudu/ru/ru_timing_notifier.h"
-#include "ocudu/ru/ru_uplink_plane.h"
 #include "ocudu/support/executors/task_executor.h"
 #include "ocudu/support/ocudu_assert.h"
 #include "ocudu/support/synchronization/stop_event.h"
@@ -35,12 +29,31 @@ namespace ocudu {
 /// any RF device.
 ///
 /// It determines the timing from the system time.
-class ru_dummy_impl : public radio_unit,
-                      private ru_controller,
-                      private ru_operation_controller,
-                      private ru_downlink_plane_handler,
-                      private ru_uplink_plane_handler
+class ru_dummy_impl : public radio_unit, private ru_controller, private ru_operation_controller
 {
+  /// Helper class to propagate the current slot notification to the RU sectors.
+  class ru_dummy_timing_notifier
+  {
+    /// Slot time in microseconds.
+    std::chrono::microseconds slot_duration;
+    /// Number of slots is notified in advance of the transmission time.
+    const unsigned max_processing_delay_slots;
+    /// RU timing notifiers.
+    std::vector<ru_timing_notifier*> notifiers;
+
+  public:
+    ru_dummy_timing_notifier(std::chrono::microseconds slot_duration_, unsigned max_processing_delay_slots_) :
+      slot_duration(slot_duration_), max_processing_delay_slots(max_processing_delay_slots_)
+    {
+    }
+
+    /// Notifies the given slot.
+    void notify_slot(slot_point_extended slot);
+
+    /// Set notifiers.
+    void set_notifiers(std::vector<ru_timing_notifier*> timing_notifiers) { notifiers = std::move(timing_notifiers); }
+  };
+
 public:
   /// Creates a dummy radio unit from its configuration.
   explicit ru_dummy_impl(const ru_dummy_configuration& config, ru_dummy_dependencies dependencies) noexcept;
@@ -49,10 +62,15 @@ public:
   ru_controller& get_controller() override { return *this; }
 
   // See the radio_unit interface for documentation.
-  ru_downlink_plane_handler& get_downlink_plane_handler() override { return *this; }
+  radio_unit_sector& get_sector(unsigned sector_id) override
+  {
+    ocudu_assert(sector_id < sectors.size(),
+                 "Invalid sector id '{}'. Number of available sectors '{}'",
+                 sector_id,
+                 sectors.size());
 
-  // See the radio_unit interface for documentation.
-  ru_uplink_plane_handler& get_uplink_plane_handler() override { return *this; }
+    return *sectors[sector_id];
+  }
 
   // See the radio_unit interface for documentation.
   ru_metrics_collector* get_metrics_collector() override { return are_metrics_enabled ? &metrics_collector : nullptr; }
@@ -82,39 +100,6 @@ private:
   // See interface for documentation.
   ru_tx_time_offset_controller* get_tx_time_offset_controller() override { return nullptr; }
 
-  // See ru_downlink_plane_handler for documentation.
-  void handle_dl_data(const resource_grid_context& context, const shared_resource_grid& grid) override
-  {
-    interval<unsigned> sector_range(0, sectors.size());
-    ocudu_assert(sector_range.contains(context.sector),
-                 "Sector identifier (i.e., {}) is out-of-bounds {}.",
-                 context.sector,
-                 sector_range);
-    sectors[context.sector]->handle_dl_data(context, grid);
-  }
-
-  // See ru_uplink_plane_handler for documentation.
-  void handle_prach_occasion(const prach_buffer_context& context, shared_prach_buffer buffer) override
-  {
-    interval<unsigned> sector_range(0, sectors.size());
-    ocudu_assert(sector_range.contains(context.sector),
-                 "Sector identifier (i.e., {}) is out-of-bounds {}.",
-                 context.sector,
-                 sector_range);
-    sectors[context.sector]->handle_prach_occasion(context, std::move(buffer));
-  }
-
-  // See ru_uplink_plane_handler for documentation.
-  void handle_new_uplink_slot(const resource_grid_context& context, const shared_resource_grid& grid) override
-  {
-    interval<unsigned> sector_range(0, sectors.size());
-    ocudu_assert(sector_range.contains(context.sector),
-                 "Sector identifier (i.e., {}) is out-of-bounds {}.",
-                 context.sector,
-                 sector_range);
-    sectors[context.sector]->handle_new_uplink_slot(context, grid);
-  }
-
   /// Defer loop task if the RU is running.
   /// \remark A fatal error is triggered if the executor fails to defer the loop task.
   void defer_loop();
@@ -128,14 +113,12 @@ private:
   ocudulog::basic_logger& logger;
   /// Internal executor.
   task_executor& executor;
-  /// Radio Unit timing notifier.
-  ru_timing_notifier& timing_notifier;
-  /// Stop control.
-  rt_stop_event_source stop_control;
   /// Slot time in microseconds.
   std::chrono::microseconds slot_duration;
-  /// Number of slots is notified in advance of the transmission time.
-  const unsigned max_processing_delay_slots;
+  /// Radio Unit timing notifier.
+  ru_dummy_timing_notifier timing_notifier;
+  /// Stop control.
+  rt_stop_event_source stop_control;
   /// Current slot.
   slot_point_extended current_slot;
   /// Radio unit sectors.

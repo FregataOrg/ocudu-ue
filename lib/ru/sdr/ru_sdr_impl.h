@@ -4,15 +4,12 @@
 
 #pragma once
 
-#include "lower_phy/lower_phy_sector.h"
+#include "lower_phy/ru_lower_phy_error_adapter.h"
+#include "lower_phy/ru_sdr_sector_impl.h"
 #include "ru_controller_sdr_impl.h"
-#include "ru_lower_phy_downlink_handler_impl.h"
-#include "ru_lower_phy_error_adapter.h"
 #include "ru_lower_phy_timing_adapter.h"
-#include "ru_lower_phy_uplink_request_handler_impl.h"
 #include "ru_metrics_collector_sdr_impl.h"
 #include "ru_radio_metrics_collector.h"
-#include "rx_symbol_adapter.h"
 #include "ocudu/radio/radio_session.h"
 #include "ocudu/ru/ru.h"
 #include <memory>
@@ -28,11 +25,8 @@ struct ru_sdr_impl_config {
 
 /// SDR based Radio Unit implementation dependencies.
 struct ru_sdr_impl_dependencies {
-  ru_uplink_plane_rx_symbol_notifier& rx_symbol_handler;
-  ru_timing_notifier&                 timing_handler;
-  ocudulog::basic_logger&             logger;
-  ocudulog::basic_logger&             radio_logger;
-  ru_error_notifier&                  error_notifier;
+  ocudulog::basic_logger& logger;
+  ocudulog::basic_logger& radio_logger;
 };
 
 /// SDR Radio Unit implementation.
@@ -44,23 +38,11 @@ public:
   // See interface for documentation.
   ru_controller& get_controller() override { return radio_unit_controller; }
 
-  // See interface for documentation
-  ru_downlink_plane_handler& get_downlink_plane_handler() override { return ru_downlink_hdlr; }
-
   // See interface for documentation.
-  ru_uplink_plane_handler& get_uplink_plane_handler() override { return ru_uplink_request_hdlr; }
+  radio_unit_sector& get_sector(unsigned sector_id) override;
 
   // See interface for documentation.
   ru_metrics_collector* get_metrics_collector() override { return are_metrics_enabled ? &metrics_collector : nullptr; }
-
-  /// Returns the lower PHY rx symbol notifier of this RU.
-  lower_phy_rx_symbol_notifier& get_rx_symbol_notifier() { return rx_adapter; }
-
-  /// Returns the lower PHY timing notifier of this RU.
-  lower_phy_timing_notifier& get_timing_notifier() { return timing_adapter; }
-
-  /// Returns the lower PHY error notifier of this RU.
-  lower_phy_error_notifier& get_error_notifier() { return error_adapter; }
 
   /// Returns the radio event notifier of this RU.
   radio_event_notifier& get_radio_event_notifier() { return radio_event_dispatcher; }
@@ -74,7 +56,7 @@ public:
   }
 
   /// Sets the RU lower PHY sectors.
-  void set_lower_phy_sectors(std::vector<std::unique_ptr<lower_phy_sector>> lower_phy_sectors);
+  void set_lower_phy_sectors(std::vector<std::unique_ptr<ru_sdr_sector_impl>> ru_sectors);
 
   /// Returns the baseband gateway for the given sector.
   baseband_gateway& get_baseband_gateway(unsigned sector_id)
@@ -84,19 +66,14 @@ public:
   }
 
 private:
-  const bool                                     are_metrics_enabled;
-  ru_radio_metrics_collector                     radio_metrics_collector;
-  ru_radio_logger_event_handler                  radio_event_logger;
-  ru_radio_event_dispatcher                      radio_event_dispatcher;
-  ru_lower_phy_error_adapter                     error_adapter;
-  ru_lower_phy_rx_symbol_adapter                 rx_adapter;
-  ru_lower_phy_timing_adapter                    timing_adapter;
-  std::unique_ptr<radio_session>                 radio;
-  std::vector<std::unique_ptr<lower_phy_sector>> phy_sectors;
-  ru_metrics_collector_sdr_impl                  metrics_collector;
-  ru_controller_sdr_impl                         radio_unit_controller;
-  ru_lower_phy_downlink_handler_impl             ru_downlink_hdlr;
-  ru_lower_phy_uplink_request_handler_impl       ru_uplink_request_hdlr;
+  const bool                                       are_metrics_enabled;
+  ru_radio_metrics_collector                       radio_metrics_collector;
+  ru_radio_logger_event_handler                    radio_event_logger;
+  ru_radio_event_dispatcher                        radio_event_dispatcher;
+  std::unique_ptr<radio_session>                   radio;
+  std::vector<std::unique_ptr<ru_sdr_sector_impl>> sectors;
+  ru_metrics_collector_sdr_impl                    metrics_collector;
+  ru_controller_sdr_impl                           radio_unit_controller;
 };
 
 } // namespace ocudu

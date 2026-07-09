@@ -422,15 +422,23 @@ o_du_unit flexible_o_du_factory::create_flexible_o_du(const o_du_unit_dependenci
   // Create flexible O-DU implementation.
   auto du_impl = std::make_unique<flexible_o_du_impl>(nof_cells, flexible_odu_metrics_notifier);
 
+  span<upper_phy_ru_sector_adapter> du_ru_adapters = du_impl->get_upper_ru_sector_adapters();
+
   o_du_low_unit_config odu_low_cfg =
       generate_o_du_low_config(du_lo, config.ru_cfg.dBFS_calibration_value, du_cells, du_hi.cells_cfg);
-  o_du_low_unit_dependencies odu_low_dependencies = {.rg_gateway = du_impl->get_upper_ru_dl_rg_adapter(),
-                                                     .rx_symbol_request_notifier =
-                                                         du_impl->get_upper_ru_ul_request_adapter(),
-                                                     .workers = dependencies.workers->get_du_low_executor_mapper(),
-                                                     .fapi_p5_executor = dependencies.workers->get_cmd_line_executor()};
-  o_du_low_unit_factory      odu_low_factory(du_lo.hal_config);
-  auto                       odu_lo_unit = odu_low_factory.create(odu_low_cfg, odu_low_dependencies);
+
+  std::vector<o_du_low_unit_sector_dependencies> odulow_sectors_deps;
+  for (auto adapt : du_ru_adapters) {
+    odulow_sectors_deps.emplace_back(o_du_low_unit_sector_dependencies{
+        .rg_gateway = adapt.dl_adapter, .rx_symbol_request_notifier = adapt.ul_request_adapter});
+  }
+
+  o_du_low_unit_factory odu_low_factory(du_lo.hal_config);
+  auto                  odu_lo_unit = odu_low_factory.create(
+      odu_low_cfg,
+      o_du_low_unit_dependencies{.workers = dependencies.workers->get_du_low_executor_mapper(),
+                                                  .fapi_p5_executor = dependencies.workers->get_cmd_line_executor(),
+                                                  .sectors          = std::move(odulow_sectors_deps)});
 
   std::for_each(odu_lo_unit.metrics.begin(), odu_lo_unit.metrics.end(), [&](auto& e) {
     o_du.metrics.emplace_back(std::move(e));
@@ -513,10 +521,15 @@ o_du_unit flexible_o_du_factory::create_flexible_o_du(const o_du_unit_dependenci
 
   flexible_o_du_ru_config ru_config = generate_o_du_ru_config(
       du_cells, du_lo.expert_phy_cfg.max_processing_delay_slots, du_hi.cells_cfg.front().cell.prach_cfg.ports.size());
-  flexible_o_du_ru_dependencies ru_dependencies{*dependencies.workers,
-                                                du_impl->get_upper_ru_ul_adapter(),
-                                                du_impl->get_upper_ru_timing_adapter(),
-                                                du_impl->get_upper_ru_error_adapter()};
+
+  std::vector<flexible_o_du_ru_sector_dependencies> ru_sect_deps;
+  for (auto& adapt : du_ru_adapters) {
+    ru_sect_deps.emplace_back(flexible_o_du_ru_sector_dependencies{.symbol_notifier = adapt.rx_data_adapter,
+                                                                   .timing_notifier = adapt.timing_adapter,
+                                                                   .error_notifier  = adapt.error_adapter});
+  }
+
+  flexible_o_du_ru_dependencies ru_dependencies{.workers = *dependencies.workers, .sectors = std::move(ru_sect_deps)};
 
   std::unique_ptr<radio_unit> ru = create_radio_unit(ru_config, ru_dependencies);
 

@@ -166,7 +166,7 @@ create_txrx(const sector_configuration&                        sector_cfg,
 }
 
 std::unique_ptr<sector> ocudu::ofh::create_ofh_sector(const sector_configuration& sector_cfg,
-                                                      sector_dependencies&&       sector_deps)
+                                                      sector_dependencies         sector_deps)
 {
   unsigned repository_size = calculate_repository_size(sector_cfg.scs, sector_cfg.max_processing_delay_slots * 4);
 
@@ -180,8 +180,8 @@ std::unique_ptr<sector> ocudu::ofh::create_ofh_sector(const sector_configuration
   auto eth_txrx = create_txrx(sector_cfg,
                               std::move(sector_deps.eth_transmitter),
                               std::move(sector_deps.eth_receiver),
-                              *sector_deps.txrx_executor,
-                              *sector_deps.logger);
+                              sector_deps.txrx_executor,
+                              sector_deps.logger);
 
   ether::transmitter& eth_transmitter = *eth_txrx.first;
   ether::receiver&    eth_receiver    = *eth_txrx.second;
@@ -189,8 +189,8 @@ std::unique_ptr<sector> ocudu::ofh::create_ofh_sector(const sector_configuration
   // Build the OFH receiver.
   auto rx_config = generate_receiver_config(sector_cfg);
   auto receiver  = create_receiver(rx_config,
-                                  *sector_deps.logger,
-                                  *sector_deps.uplink_executor,
+                                  sector_deps.logger,
+                                  sector_deps.uplink_executor,
                                   std::move(eth_txrx.second),
                                   sector_deps.notifier,
                                   ul_prach_repo,
@@ -199,15 +199,13 @@ std::unique_ptr<sector> ocudu::ofh::create_ofh_sector(const sector_configuration
                                   prach_cp_repo,
                                   ul_grid_symbol_notified_repo);
 
-  ocudu_assert(sector_deps.err_notifier, "Invalid error notifier");
-
   // Build the OFH transmitter.
   auto tx_config   = generate_transmitter_config(sector_cfg);
   auto transmitter = create_transmitter(tx_config,
-                                        *sector_deps.logger,
-                                        *sector_deps.txrx_executor,
-                                        *sector_deps.downlink_executor,
-                                        *sector_deps.err_notifier,
+                                        sector_deps.logger,
+                                        sector_deps.txrx_executor,
+                                        sector_deps.downlink_executor,
+                                        sector_deps.err_notifier,
                                         std::move(eth_txrx.first),
                                         ul_prach_repo,
                                         ul_data_repo,

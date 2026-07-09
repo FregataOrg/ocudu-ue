@@ -26,21 +26,36 @@ struct ru_ofh_configuration {
   bool enable_busy_waiting = false;
 };
 
+/// Radio Unit sector dependencies for the Open Fronthaul implementation.
+struct ru_ofh_sector_dependencies {
+  /// Radio Unit timing notifier.
+  ru_timing_notifier& timing_notifier;
+  /// Radio Unit error notifier.
+  ru_error_notifier& error_notifier;
+  /// Radio Unit received symbol notifier.
+  ru_uplink_plane_rx_symbol_notifier& rx_symbol_notifier;
+  /// Logger.
+  ocudulog::basic_logger& logger;
+  /// Downlink task executor.
+  task_executor& downlink_executor;
+  /// Message transmitter and receiver task executor.
+  task_executor& txrx_executor;
+  /// Uplink task executor.
+  task_executor& uplink_executor;
+  /// Optional Ethernet transmitter.
+  std::optional<std::unique_ptr<ether::transmitter>> eth_transmitter;
+  /// Optional Ethernet receiver.
+  std::optional<std::unique_ptr<ether::receiver>> eth_receiver;
+};
+
 /// Radio Unit dependencies for the Open Fronthaul implementation.
 struct ru_ofh_dependencies {
   /// Logger.
-  ocudulog::basic_logger* logger = nullptr;
-  /// Radio Unit timing notifier.
-  ru_timing_notifier* timing_notifier = nullptr;
-  /// Radio Unit error notifier.
-  ru_error_notifier* error_notifier = nullptr;
-  /// Radio Unit received symbol notifier.
-  ru_uplink_plane_rx_symbol_notifier* rx_symbol_notifier = nullptr;
+  ocudulog::basic_logger& logger;
   /// Realtime timing task executor.
-  task_executor* rt_timing_executor = nullptr;
-
-  /// Individual Open Fronthaul sector dependencies.
-  std::vector<ofh::sector_dependencies> sector_dependencies;
+  task_executor& rt_timing_executor;
+  /// Individual Open Fronthaul RU sector dependencies.
+  std::vector<ru_ofh_sector_dependencies> sector_dependencies;
 };
 
 /// Returns true if the given Open Fronthaul configuration is valid, otherwise false.

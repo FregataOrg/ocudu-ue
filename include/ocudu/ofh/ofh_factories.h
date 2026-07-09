@@ -40,7 +40,7 @@ std::unique_ptr<timing_manager>
 create_ofh_timing_manager(const controller_config& config, ocudulog::basic_logger& logger, task_executor& executor);
 
 /// Creates an Open Fronthaul sector.
-std::unique_ptr<sector> create_ofh_sector(const sector_configuration& sector_cfg, sector_dependencies&& sector_deps);
+std::unique_ptr<sector> create_ofh_sector(const sector_configuration& sector_cfg, sector_dependencies sector_deps);
 
 } // namespace ofh
 } // namespace ocudu

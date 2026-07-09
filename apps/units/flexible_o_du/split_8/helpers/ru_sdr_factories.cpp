@@ -19,26 +19,26 @@ std::unique_ptr<radio_unit> ocudu::create_sdr_radio_unit(const ru_sdr_unit_confi
 
   ru_sdr_executor_mapper& exec_map = ru_dependencies.workers.get_sdr_ru_executor_mapper();
 
-  ru_sdr_dependencies deps = {
-      .radio_exec      = exec_map.asynchronous_radio_executor(),
-      .rf_logger       = ocudulog::fetch_basic_logger("RF"),
-      .symbol_notifier = ru_dependencies.symbol_notifier,
-      .timing_notifier = ru_dependencies.timing_notifier,
-      .error_notifier  = ru_dependencies.error_notifier,
-  };
-
-  deps.sector_dependencies.reserve(config.lower_phy_config.size());
+  std::vector<ru_sdr_sector_dependencies> sector_dependencies;
+  sector_dependencies.reserve(config.lower_phy_config.size());
   for (unsigned i = 0, e = config.lower_phy_config.size(); i != e; ++i) {
     ru_sdr_sector_executor_mapper& sector_exec_map = exec_map[i];
+    auto&                          sect_deps       = ru_dependencies.sectors[i];
 
-    deps.sector_dependencies.emplace_back(
+    sector_dependencies.emplace_back(
         ru_sdr_sector_dependencies{.logger               = ocudulog::fetch_basic_logger("PHY"),
                                    .rx_task_executor     = sector_exec_map.receiver_executor(),
                                    .tx_task_executor     = sector_exec_map.transmitter_executor(),
                                    .dl_task_executor     = sector_exec_map.downlink_executor(),
                                    .ul_task_executor     = sector_exec_map.uplink_executor(),
-                                   .prach_async_executor = sector_exec_map.prach_executor()});
+                                   .prach_async_executor = sector_exec_map.prach_executor(),
+                                   .symbol_notifier      = sect_deps.symbol_notifier,
+                                   .timing_notifier      = sect_deps.timing_notifier,
+                                   .error_notifier       = sect_deps.error_notifier});
   }
 
-  return create_sdr_ru(config, deps);
+  return create_sdr_ru(config,
+                       ru_sdr_dependencies{.radio_exec          = exec_map.asynchronous_radio_executor(),
+                                           .rf_logger           = ocudulog::fetch_basic_logger("RF"),
+                                           .sector_dependencies = std::move(sector_dependencies)});
 }

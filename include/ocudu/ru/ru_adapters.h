@@ -68,97 +68,73 @@ private:
 class upper_phy_ru_ul_adapter : public ru_uplink_plane_rx_symbol_notifier
 {
 public:
-  explicit upper_phy_ru_ul_adapter(unsigned nof_sectors) : handlers(nof_sectors) {}
-
   // See interface for documentation.
   void on_new_uplink_symbol(const ru_uplink_rx_symbol_context& context,
                             const shared_resource_grid&        grid,
                             bool                               is_valid) override
   {
-    ocudu_assert(context.sector < handlers.size(), "Unsupported sector {}", context.sector);
-    handlers[context.sector]->handle_rx_symbol({context.sector, context.slot, context.symbol_id}, grid, is_valid);
+    ocudu_assert(handler, "Adapter is not connected");
+    handler->handle_rx_symbol({context.sector, context.slot, context.symbol_id}, grid, is_valid);
   }
 
   // See interface for documentation.
   void on_new_prach_window_data(const prach_buffer_context& context, shared_prach_buffer buffer) override
   {
-    ocudu_assert(context.sector < handlers.size(), "Unsupported sector {}", context.sector);
-    handlers[context.sector]->handle_rx_prach_window(context, std::move(buffer));
+    ocudu_assert(handler, "Adapter is not connected");
+    handler->handle_rx_prach_window(context, std::move(buffer));
   }
 
   /// Maps the given upper PHY received symbol handler and sector to this adapter.
-  void map_handler(unsigned sector, upper_phy_rx_symbol_handler& hndlr)
-  {
-    ocudu_assert(sector < handlers.size(), "Unsupported sector {}", sector);
-
-    handlers[sector] = &hndlr;
-  }
+  void map_handler(upper_phy_rx_symbol_handler& hndlr) { handler = &hndlr; }
 
 private:
-  std::vector<upper_phy_rx_symbol_handler*> handlers;
+  upper_phy_rx_symbol_handler* handler = nullptr;
 };
 
 /// Upper PHY - Radio Unit timing adapter.
 class upper_phy_ru_timing_adapter : public ru_timing_notifier
 {
 public:
-  explicit upper_phy_ru_timing_adapter(unsigned nof_sectors) : handlers(nof_sectors) {}
-
   // See interface for documentation.
   void on_tti_boundary(const tti_boundary_context& slot_context) override
   {
-    ocudu_assert(!handlers.empty(), "Adapter is not connected");
-    for (auto& handler : handlers) {
-      handler->handle_tti_boundary(
-          upper_phy_timing_context{.slot = slot_context.slot, .time_point = slot_context.time_point});
-    }
+    ocudu_assert(handler, "Adapter is not connected");
+    handler->handle_tti_boundary(
+        upper_phy_timing_context{.slot = slot_context.slot, .time_point = slot_context.time_point});
   }
 
   // See interface for documentation.
   void on_ul_half_slot_boundary(slot_point slot) override
   {
-    ocudu_assert(!handlers.empty(), "Adapter is not connected");
-    for (auto& handler : handlers) {
-      handler->handle_ul_half_slot_boundary(
-          upper_phy_timing_context{.slot = slot_point_extended(slot), .time_point = {}});
-    }
+    ocudu_assert(handler, "Adapter is not connected");
+    handler->handle_ul_half_slot_boundary(
+        upper_phy_timing_context{.slot = slot_point_extended(slot), .time_point = {}});
   }
 
   // See interface for documentation.
   void on_ul_full_slot_boundary(slot_point slot) override
   {
-    ocudu_assert(!handlers.empty(), "Adapter is not connected");
-    for (auto& handler : handlers) {
-      handler->handle_ul_full_slot_boundary(
-          upper_phy_timing_context{.slot = slot_point_extended(slot), .time_point = {}});
-    }
+    ocudu_assert(handler, "Adapter is not connected");
+    handler->handle_ul_full_slot_boundary(
+        upper_phy_timing_context{.slot = slot_point_extended(slot), .time_point = {}});
   }
 
   /// Maps the given upper PHY timing handler and sector to this adapter.
-  void map_handler(unsigned sector, upper_phy_timing_handler& hndlr)
-  {
-    ocudu_assert(sector < handlers.size(), "Unsupported sector {}", sector);
-
-    handlers[sector] = &hndlr;
-  }
+  void map_handler(upper_phy_timing_handler& hndlr) { handler = &hndlr; }
 
 private:
-  std::vector<upper_phy_timing_handler*> handlers;
+  upper_phy_timing_handler* handler = nullptr;
 };
 
 /// Upper PHY - Radio Unit error adapter.
 class upper_phy_ru_error_adapter : public ru_error_notifier
 {
 public:
-  explicit upper_phy_ru_error_adapter(unsigned nof_sectors) : handlers(nof_sectors) {}
-
   // See interface for documentation.
   void on_late_downlink_message(const ru_error_context& context) override
   {
-    ocudu_assert(context.sector < handlers.size(), "Invalid sector '{}'", context.sector);
-    ocudu_assert(handlers[context.sector], "Adapter for sector '{}' is not connected", context.sector);
-
-    handlers[context.sector]->handle_late_downlink_message(context.slot);
+    ocudu_assert(handler, "Adapter is not connected");
+    handler->handle_late_downlink_message(context.slot);
     general_critical_tracer << instant_trace_event{
         "handle_dl_data_late", instant_trace_event::cpu_scope::thread, instant_trace_event::event_criticality::severe};
   }
@@ -166,10 +142,8 @@ public:
   // See interface for documentation.
   void on_late_uplink_message(const ru_error_context& context) override
   {
-    ocudu_assert(context.sector < handlers.size(), "Invalid sector '{}'", context.sector);
-    ocudu_assert(handlers[context.sector], "Adapter for sector '{}' is not connected", context.sector);
-
-    handlers[context.sector]->handle_late_uplink_message(context.slot);
+    ocudu_assert(handler, "Adapter is not connected");
+    handler->handle_late_uplink_message(context.slot);
     general_critical_tracer << instant_trace_event{"handle_ul_request_late",
                                                    instant_trace_event::cpu_scope::thread,
                                                    instant_trace_event::event_criticality::severe};
@@ -178,25 +152,27 @@ public:
   // See interface for documentation.
   void on_late_prach_message(const ru_error_context& context) override
   {
-    ocudu_assert(context.sector < handlers.size(), "Invalid sector '{}'", context.sector);
-    ocudu_assert(handlers[context.sector], "Adapter for sector '{}' is not connected", context.sector);
-
-    handlers[context.sector]->handle_late_prach_message(context.slot);
+    ocudu_assert(handler, "Adapter is not connected");
+    handler->handle_late_prach_message(context.slot);
     general_critical_tracer << instant_trace_event{"handle_late_prach_message",
                                                    instant_trace_event::cpu_scope::thread,
                                                    instant_trace_event::event_criticality::severe};
   }
 
   /// Maps the given upper PHY error handler and sector to this adapter.
-  void map_handler(unsigned sector, upper_phy_error_handler& hndlr)
-  {
-    ocudu_assert(sector < handlers.size(), "Unsupported sector {}", sector);
-
-    handlers[sector] = &hndlr;
-  }
+  void map_handler(upper_phy_error_handler& hndlr) { handler = &hndlr; }
 
 private:
-  std::vector<upper_phy_error_handler*> handlers;
+  upper_phy_error_handler* handler = nullptr;
+};
+
+/// Upper PHY - Radio Unit adaptors for a sector.
+struct upper_phy_ru_sector_adapter {
+  upper_phy_ru_error_adapter      error_adapter;
+  upper_phy_ru_timing_adapter     timing_adapter;
+  upper_phy_ru_ul_adapter         rx_data_adapter;
+  upper_phy_ru_dl_rg_adapter      dl_adapter;
+  upper_phy_ru_ul_request_adapter ul_request_adapter;
 };
 
 } // namespace ocudu

@@ -144,7 +144,14 @@ std::shared_ptr<dft_processor_ci16_factory> ocudu::create_dft_processor_ci16_fac
 
 std::shared_ptr<dft_processor_factory> ocudu::create_dft_processor_factory_fftw()
 {
-#if !defined(BUILD_TYPE_RELEASE) || !defined(__x86_64__) || defined(__SANITIZE_THREAD__) || defined(__SANITIZE_MEMORY__)
+#ifdef __has_feature
+#if ((__has_feature(address_sanitizer) || __has_feature(thread_sanitizer) || __has_feature(memory_sanitizer)) ||       \
+     __has_feature(realtime_sanitizer))
+#define ANY_SANITIZE
+#endif
+#endif
+
+#if !defined(BUILD_TYPE_RELEASE) || !defined(__x86_64__) || defined(ANY_SANITIZE)
   return create_dft_processor_factory_fftw_slow();
 #else
   return create_dft_processor_factory_fftw_fast();

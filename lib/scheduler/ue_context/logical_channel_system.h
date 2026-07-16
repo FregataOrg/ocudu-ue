@@ -5,13 +5,13 @@
 #pragma once
 
 #include "../config/logical_channel_list_config.h"
-#include "../slicing/ran_slice_id.h"
 #include "ocudu/adt/soa_table.h"
 #include "ocudu/adt/stable_id_map.h"
 #include "ocudu/adt/static_flat_map.h"
 #include "ocudu/mac/mac_pdu_format.h"
 #include "ocudu/ran/logical_channel/lcid_dl_sch.h"
 #include "ocudu/scheduler/result/pdsch_info.h"
+#include "ocudu/scheduler/slice_id.h"
 #include "ocudu/support/math/exponential_averager.h"
 #include "ocudu/support/units.h"
 

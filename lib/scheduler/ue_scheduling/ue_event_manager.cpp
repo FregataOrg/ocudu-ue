@@ -525,8 +525,8 @@ void ue_cell_event_manager::handle_crc_indication(const ul_crc_indication& crc_i
 
       // Update HARQ.
       const bool was_pending_cfra = ue_cc->get_pcell_state().conres_st == ue_conres_state::pending_cfra;
-      const auto tbs              = ue_cc->handle_crc_pdu(sl_rx, *crc_ptr);
-      if (not tbs.has_value()) {
+      const auto grant_params     = ue_cc->handle_crc_pdu(sl_rx, *crc_ptr);
+      if (not grant_params.has_value()) {
         if (was_pending_cfra and crc_ptr->tb_crc_success and ue_db.cfra_msg3_acked(crc_ptr->ue_index)) {
           // CFRA Msg3 ACKed. UE is directly added to slice scheduling. It doesn't need to be in fallback mode.
           if (not ue_cc->is_in_fallback_mode()) {
@@ -552,7 +552,7 @@ void ue_cell_event_manager::handle_crc_indication(const ul_crc_indication& crc_i
                                                           crc_ptr->ul_sinr_dB});
 
       // Notify metrics handler.
-      metrics.handle_crc_indication(sl_rx, *crc_ptr, tbs.value());
+      metrics.handle_crc_indication(sl_rx, *crc_ptr, grant_params->tbs, grant_params->slice_id);
 
       return event_result::processed;
     };
@@ -983,7 +983,8 @@ void ue_cell_event_manager::handle_harq_ind(ue_cell&                            
     }
 
     // Notify metrics handler with HARQ outcome.
-    metrics.handle_dl_harq_ack(ue_cc.ue_index, status == mac_harq_ack_report_status::ack, tbs);
+    metrics.handle_dl_harq_ack(
+        ue_cc.ue_index, status == mac_harq_ack_report_status::ack, tbs, h_dl->get_grant_params().slice_id);
   }
 }
 

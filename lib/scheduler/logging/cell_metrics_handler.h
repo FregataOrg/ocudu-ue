@@ -7,6 +7,7 @@
 #include "scheduler_metrics_ue_configurator.h"
 #include "ocudu/adt/flat_map.h"
 #include "ocudu/adt/slotted_vector.h"
+#include "ocudu/adt/static_vector.h"
 #include "ocudu/ran/slot_point_extended.h"
 #include "ocudu/scheduler/scheduler_configurator.h"
 #include "ocudu/scheduler/scheduler_dl_buffer_state_indication_handler.h"
@@ -29,6 +30,9 @@ class cell_metrics_handler final : public sched_metrics_ue_configurator
   using usecs = std::chrono::microseconds;
 
   struct ue_metric_context {
+    /// Maximum number of distinct RAN slices a UE can be granted in within a single report period.
+    static constexpr size_t max_active_slices = 8;
+
     /// \brief In this struct we store all the metadata that is reset at every report.
     struct non_persistent_data {
       unsigned   count_uci_harq_acks            = 0;
@@ -89,6 +93,8 @@ class cell_metrics_handler final : public sched_metrics_ue_configurator
       sample_statistics<unsigned> dl_ri;
       /// UL RI statistics over the metrics report interval.
       sample_statistics<unsigned> ul_ri;
+      /// RAN slices this UE was granted a PDSCH or PUSCH in during the report period.
+      static_vector<ran_slice_id_t, max_active_slices> active_slices;
     };
 
     // This user provided constructor is added here to fix a Clang compilation error related to the use of nested types
@@ -115,6 +121,24 @@ class cell_metrics_handler final : public sched_metrics_ue_configurator
 
     scheduler_ue_metrics compute_report(std::chrono::milliseconds metric_report_period, unsigned nof_slots_per_sf);
     void                 reset();
+  };
+
+  struct slice_metric_context {
+    /// \brief In this struct we store all the metadata that is reset at every report.
+    struct non_persistent_data {
+      unsigned nof_prbs_dl     = 0;
+      unsigned nof_prbs_ul     = 0;
+      uint64_t sum_dl_tb_bytes = 0;
+      uint64_t sum_ul_tb_bytes = 0;
+      unsigned nof_ues         = 0;
+    };
+
+    ran_slice_id_t           id;
+    std::optional<s_nssai_t> s_nssai;
+    non_persistent_data      data;
+
+    scheduler_slice_metrics compute_report(std::chrono::milliseconds metric_report_period);
+    void                    reset();
   };
 
   /// Counters for scheduler cell metrics that get reset on every report.
@@ -185,10 +209,11 @@ class cell_metrics_handler final : public sched_metrics_ue_configurator
   /// Last slot indication handled.
   slot_point_extended last_slot_tx;
 
-  slotted_id_vector<du_ue_index_t, ue_metric_context> ues;
-  flat_map<rnti_t, du_ue_index_t>                     rnti_to_ue_index_lookup;
-  std::vector<unsigned>                               ul_prbs_used_per_tdd_slot_idx;
-  std::vector<unsigned>                               dl_prbs_used_per_tdd_slot_idx;
+  slotted_id_vector<du_ue_index_t, ue_metric_context>     ues;
+  flat_map<rnti_t, du_ue_index_t>                         rnti_to_ue_index_lookup;
+  std::vector<unsigned>                                   ul_prbs_used_per_tdd_slot_idx;
+  std::vector<unsigned>                                   dl_prbs_used_per_tdd_slot_idx;
+  slotted_id_vector<ran_slice_id_t, slice_metric_context> slices;
 
   /// Metrics tracked that are reset on every report.
   non_persistent_data data;
@@ -224,7 +249,10 @@ public:
   void handle_conres_ce_never_acked();
 
   /// \brief Register CRC indication.
-  void handle_crc_indication(slot_point sl_rx, const ul_crc_pdu_indication& crc_pdu, units::bytes tbs);
+  void handle_crc_indication(slot_point                    sl_rx,
+                             const ul_crc_pdu_indication&  crc_pdu,
+                             units::bytes                  tbs,
+                             std::optional<ran_slice_id_t> slice_id);
 
   /// \brief Handle SRS indication.
   void handle_srs_indication(const srs_indication::srs_indication_pdu& srs_pdu, unsigned ri);
@@ -233,7 +261,7 @@ public:
   void handle_uci_with_harq_ack(du_ue_index_t ue_index, slot_point slot_rx, bool pucch);
 
   /// \brief Register HARQ-ACK UCI indication.
-  void handle_dl_harq_ack(du_ue_index_t ue_index, bool ack, units::bytes tbs);
+  void handle_dl_harq_ack(du_ue_index_t ue_index, bool ack, units::bytes tbs, std::optional<ran_slice_id_t> slice_id);
 
   /// \brief Register HARQ timeout.
   void handle_harq_timeout(du_ue_index_t ue_index, bool is_dl);
@@ -276,10 +304,12 @@ public:
 private:
   void handle_pucch_sinr(ue_metric_context& u, float sinr);
   void handle_csi_report(ue_metric_context& u, const csi_report_data& csi);
-  void report_metrics();
-  void handle_slot_result(slot_point_extended       sl_tx,
-                          const sched_result&       slot_result,
-                          std::chrono::microseconds slot_decision_latency);
+  /// Record that \c u was granted a PDSCH or PUSCH in RAN slice \c slice_id during the current report period.
+  static void note_active_slice(ue_metric_context& u, ran_slice_id_t slice_id);
+  void        report_metrics();
+  void        handle_slot_result(slot_point_extended       sl_tx,
+                                 const sched_result&       slot_result,
+                                 std::chrono::microseconds slot_decision_latency);
 
   std::vector<scheduler_cell_event> pending_events;
 };

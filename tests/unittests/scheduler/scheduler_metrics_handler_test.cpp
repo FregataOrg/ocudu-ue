@@ -165,10 +165,10 @@ TEST_F(scheduler_metrics_handler_tester, compute_nof_dl_oks_and_noks)
   unsigned nof_nacks = test_rng::uniform_int<unsigned>(1, 100);
 
   for (unsigned i = 0; i != nof_acks; ++i) {
-    metrics.handle_dl_harq_ack(test_ue_index, true, units::bytes{1});
+    metrics.handle_dl_harq_ack(test_ue_index, true, units::bytes{1}, std::nullopt);
   }
   for (unsigned i = 0; i != nof_nacks; ++i) {
-    metrics.handle_dl_harq_ack(test_ue_index, false, units::bytes{1});
+    metrics.handle_dl_harq_ack(test_ue_index, false, units::bytes{1}, std::nullopt);
   }
 
   this->get_next_metric();
@@ -194,11 +194,11 @@ TEST_F(scheduler_metrics_handler_tester, compute_nof_ul_oks_and_noks)
   crc_pdu.ue_index       = test_ue_index;
   crc_pdu.tb_crc_success = true;
   for (unsigned i = 0; i != nof_acks; ++i) {
-    metrics.handle_crc_indication(next_sl_tx.without_hyper_sfn() - 1, crc_pdu, units::bytes{1});
+    metrics.handle_crc_indication(next_sl_tx.without_hyper_sfn() - 1, crc_pdu, units::bytes{1}, std::nullopt);
   }
   crc_pdu.tb_crc_success = false;
   for (unsigned i = 0; i != nof_nacks; ++i) {
-    metrics.handle_crc_indication(next_sl_tx.without_hyper_sfn() - 1, crc_pdu, units::bytes{1});
+    metrics.handle_crc_indication(next_sl_tx.without_hyper_sfn() - 1, crc_pdu, units::bytes{1}, std::nullopt);
   }
 
   this->get_next_metric();
@@ -257,12 +257,12 @@ TEST_F(scheduler_metrics_handler_tester, compute_bitrate)
   units::bytes ul_tbs{test_rng::uniform_int<unsigned>(1, 1000)};
 
   // Slot with bytes ACKed.
-  metrics.handle_dl_harq_ack(test_ue_index, true, dl_tbs);
+  metrics.handle_dl_harq_ack(test_ue_index, true, dl_tbs, std::nullopt);
   ul_crc_pdu_indication crc_pdu;
   crc_pdu.rnti           = to_rnti(0x4601);
   crc_pdu.ue_index       = test_ue_index;
   crc_pdu.tb_crc_success = true;
-  metrics.handle_crc_indication(next_sl_tx.without_hyper_sfn() - 1, crc_pdu, ul_tbs);
+  metrics.handle_crc_indication(next_sl_tx.without_hyper_sfn() - 1, crc_pdu, ul_tbs, std::nullopt);
 
   this->get_next_metric();
   unsigned             msec_elapsed = metrics_notif.last_report.nof_slots * next_sl_tx.nof_slots_per_subframe();
@@ -280,11 +280,11 @@ TEST_F(scheduler_metrics_handler_tester, compute_bitrate)
   ASSERT_EQ(ue_metrics.ul_brate_kbps, 0) << "UL bitrate not reset";
 
   // Slot with bytes NACKed.
-  metrics.handle_dl_harq_ack(test_ue_index, false, dl_tbs);
+  metrics.handle_dl_harq_ack(test_ue_index, false, dl_tbs, std::nullopt);
   crc_pdu.rnti           = to_rnti(0x4601);
   crc_pdu.ue_index       = test_ue_index;
   crc_pdu.tb_crc_success = false;
-  metrics.handle_crc_indication(next_sl_tx.without_hyper_sfn() - 1, crc_pdu, ul_tbs);
+  metrics.handle_crc_indication(next_sl_tx.without_hyper_sfn() - 1, crc_pdu, ul_tbs, std::nullopt);
 
   this->get_next_metric();
   ue_metrics = metrics_notif.last_report.ue_metrics[0];
@@ -338,11 +338,11 @@ TEST_F(scheduler_metrics_handler_tester, when_ue_is_removed_mid_period_then_its_
 
   crc_pdu.tb_crc_success = true;
   for (unsigned i = 0; i != nof_acks; ++i) {
-    metrics.handle_crc_indication(next_sl_tx.without_hyper_sfn() - 1, crc_pdu, units::bytes{1});
+    metrics.handle_crc_indication(next_sl_tx.without_hyper_sfn() - 1, crc_pdu, units::bytes{1}, std::nullopt);
   }
   crc_pdu.tb_crc_success = false;
   for (unsigned i = 0; i != nof_nacks; ++i) {
-    metrics.handle_crc_indication(next_sl_tx.without_hyper_sfn() - 1, crc_pdu, units::bytes{1});
+    metrics.handle_crc_indication(next_sl_tx.without_hyper_sfn() - 1, crc_pdu, units::bytes{1}, std::nullopt);
   }
 
   // Remove the UE before the periodic report is generated.
@@ -409,4 +409,166 @@ TEST_F(scheduler_metrics_handler_tester, failed_pdcch_allocs_are_accumulated_per
   ASSERT_EQ(metrics_notif.last_report.failed_common_dl_pdcch, 0);
   ASSERT_EQ(metrics_notif.last_report.failed_ul_pdcch, 0);
   ASSERT_EQ(metrics_notif.last_report.failed_common_ul_pdcch, 0);
+}
+
+TEST_F(scheduler_metrics_handler_tester, default_drb_slice_is_always_reported_even_when_idle)
+{
+  this->get_next_metric();
+
+  ASSERT_EQ(metrics_notif.last_report.slice_metrics.size(), 1);
+  const scheduler_slice_metrics& slice = metrics_notif.last_report.slice_metrics[0];
+  ASSERT_EQ(slice.id, DEFAULT_DRB_RAN_SLICE_ID);
+  ASSERT_FALSE(slice.s_nssai.has_value());
+  ASSERT_EQ(slice.nof_prbs_dl, 0);
+  ASSERT_EQ(slice.nof_prbs_ul, 0);
+  ASSERT_EQ(slice.dl_brate_kbps, 0);
+  ASSERT_EQ(slice.ul_brate_kbps, 0);
+  ASSERT_EQ(slice.nof_ues, 0);
+}
+
+TEST_F(scheduler_metrics_handler_tester, slice_metrics_track_prb_usage_bitrate_and_ue_count)
+{
+  // Discard first report, as it may have not enough slots.
+  get_next_metric();
+  metrics_notif.last_report = {};
+
+  units::bytes dl_tbs{100};
+  units::bytes ul_tbs{200};
+
+  sched_result res;
+  res.dl.nof_dl_symbols   = 14;
+  res.ul.nof_ul_symbols   = 14;
+  dl_msg_alloc& dl_msg    = res.dl.ue_grants.emplace_back();
+  dl_msg.pdsch_cfg.rnti   = to_rnti(0x4601);
+  dl_msg.pdsch_cfg.rbs    = vrb_interval{0, 10};
+  dl_msg.context.slice_id = DEFAULT_DRB_RAN_SLICE_ID;
+  ul_sched_info& ul_msg   = res.ul.puschs.emplace_back();
+  ul_msg.pusch_cfg.rnti   = to_rnti(0x4601);
+  ul_msg.pusch_cfg.rbs    = vrb_interval{0, 20};
+  ul_msg.context.slice_id = DEFAULT_DRB_RAN_SLICE_ID;
+
+  run_slot(res);
+
+  metrics.handle_dl_harq_ack(test_ue_index, true, dl_tbs, DEFAULT_DRB_RAN_SLICE_ID);
+  ul_crc_pdu_indication crc_pdu;
+  crc_pdu.rnti           = to_rnti(0x4601);
+  crc_pdu.ue_index       = test_ue_index;
+  crc_pdu.tb_crc_success = true;
+  metrics.handle_crc_indication(next_sl_tx.without_hyper_sfn() - 1, crc_pdu, ul_tbs, DEFAULT_DRB_RAN_SLICE_ID);
+
+  this->get_next_metric();
+  unsigned msec_elapsed = metrics_notif.last_report.nof_slots * next_sl_tx.nof_slots_per_subframe();
+
+  ASSERT_EQ(metrics_notif.last_report.slice_metrics.size(), 1);
+  const scheduler_slice_metrics& slice = metrics_notif.last_report.slice_metrics[0];
+  ASSERT_EQ(slice.id, DEFAULT_DRB_RAN_SLICE_ID);
+  ASSERT_EQ(slice.nof_prbs_dl, 10);
+  ASSERT_EQ(slice.nof_prbs_ul, 20);
+  ASSERT_EQ(slice.dl_brate_kbps, static_cast<double>(dl_tbs.value() * 8) / msec_elapsed);
+  ASSERT_EQ(slice.ul_brate_kbps, static_cast<double>(ul_tbs.value() * 8) / msec_elapsed);
+  ASSERT_EQ(slice.nof_ues, 1);
+
+  // Counters reset on the next report.
+  this->get_next_metric();
+  const scheduler_slice_metrics& next_slice = metrics_notif.last_report.slice_metrics[0];
+  ASSERT_EQ(next_slice.nof_prbs_dl, 0);
+  ASSERT_EQ(next_slice.nof_prbs_ul, 0);
+  ASSERT_EQ(next_slice.dl_brate_kbps, 0);
+  ASSERT_EQ(next_slice.ul_brate_kbps, 0);
+  ASSERT_EQ(next_slice.nof_ues, 0);
+}
+
+TEST_F(scheduler_metrics_handler_tester, grants_with_no_slice_id_default_to_default_drb_slice)
+{
+  // Discard first report, as it may have not enough slots.
+  get_next_metric();
+  metrics_notif.last_report = {};
+
+  sched_result res;
+  res.dl.nof_dl_symbols = 14;
+  res.ul.nof_ul_symbols = 14;
+  dl_msg_alloc& dl_msg  = res.dl.ue_grants.emplace_back();
+  dl_msg.pdsch_cfg.rnti = to_rnti(0x4601);
+  dl_msg.pdsch_cfg.rbs  = vrb_interval{0, 5};
+  // Note: dl_msg.context.slice_id is intentionally left unset.
+
+  run_slot(res);
+
+  this->get_next_metric();
+  ASSERT_EQ(metrics_notif.last_report.slice_metrics.size(), 1);
+  ASSERT_EQ(metrics_notif.last_report.slice_metrics[0].id, DEFAULT_DRB_RAN_SLICE_ID);
+  ASSERT_EQ(metrics_notif.last_report.slice_metrics[0].nof_prbs_dl, 5);
+}
+
+TEST_F(scheduler_metrics_handler_tester, srb_slice_is_excluded_from_slice_metrics)
+{
+  // Discard first report, as it may have not enough slots.
+  get_next_metric();
+  metrics_notif.last_report = {};
+
+  sched_result res;
+  res.dl.nof_dl_symbols   = 14;
+  res.ul.nof_ul_symbols   = 14;
+  dl_msg_alloc& dl_msg    = res.dl.ue_grants.emplace_back();
+  dl_msg.pdsch_cfg.rnti   = to_rnti(0x4601);
+  dl_msg.pdsch_cfg.rbs    = vrb_interval{0, 10};
+  dl_msg.context.slice_id = SRB_RAN_SLICE_ID;
+
+  run_slot(res);
+
+  this->get_next_metric();
+  // Only the always-present default DRB slice is reported; SRB traffic is not attributed to it.
+  ASSERT_EQ(metrics_notif.last_report.slice_metrics.size(), 1);
+  ASSERT_EQ(metrics_notif.last_report.slice_metrics[0].id, DEFAULT_DRB_RAN_SLICE_ID);
+  ASSERT_EQ(metrics_notif.last_report.slice_metrics[0].nof_prbs_dl, 0);
+}
+
+TEST(scheduler_metrics_handler_multi_slice_test, grants_are_attributed_to_the_correct_configured_slice)
+{
+  test_helpers::test_sched_config_manager cfg_mng{config_helpers::make_default_scheduler_expert_config()};
+
+  sched_cell_configuration_request_message req = sched_config_helper::make_default_sched_cell_configuration_request();
+  slice_rrm_policy_config                  custom_slice;
+  custom_slice.rrc_member.s_nssai = s_nssai_t{slice_service_type{1}, slice_differentiator{}};
+  req.rrm_policy_members.push_back(custom_slice);
+
+  const cell_configuration& cell_cfg = *cfg_mng.add_cell(req);
+
+  test_scheduler_cell_metrics_notifier notif;
+  notif.period_slots = 100;
+  cell_metrics_handler metrics(cell_cfg, sched_cell_configuration_request_message::metrics_config{&notif});
+
+  du_ue_index_t ue_index = to_du_ue_index(0);
+  metrics.handle_ue_creation(ue_index, to_rnti(0x4601), pci_t{0});
+
+  // RAN slice id 2 is the first slice created out of the configured RRM policy members (0 and 1 are reserved for
+  // the default SRB and DRB slices).
+  const ran_slice_id_t custom_slice_id{2};
+
+  slot_point_extended sl_tx{subcarrier_spacing::kHz15, 0};
+  sched_result        res;
+  res.dl.nof_dl_symbols   = 14;
+  res.ul.nof_ul_symbols   = 14;
+  dl_msg_alloc& dl_msg    = res.dl.ue_grants.emplace_back();
+  dl_msg.pdsch_cfg.rnti   = to_rnti(0x4601);
+  dl_msg.pdsch_cfg.rbs    = vrb_interval{0, 15};
+  dl_msg.context.slice_id = custom_slice_id;
+
+  for (unsigned i = 0; i != notif.period_slots; ++i) {
+    metrics.push_result(sl_tx, res, std::chrono::microseconds{0});
+    ++sl_tx;
+  }
+
+  ASSERT_EQ(notif.last_report.slice_metrics.size(), 2);
+  for (const scheduler_slice_metrics& slice : notif.last_report.slice_metrics) {
+    if (slice.id == custom_slice_id) {
+      ASSERT_TRUE(slice.s_nssai.has_value());
+      ASSERT_EQ(slice.s_nssai->sst.value(), 1);
+      ASSERT_EQ(slice.nof_prbs_dl, 15 * notif.period_slots);
+    } else {
+      ASSERT_EQ(slice.id, DEFAULT_DRB_RAN_SLICE_ID);
+      ASSERT_FALSE(slice.s_nssai.has_value());
+      ASSERT_EQ(slice.nof_prbs_dl, 0);
+    }
+  }
 }

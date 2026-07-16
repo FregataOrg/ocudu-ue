@@ -13,6 +13,7 @@
 #include "ocudu/scheduler/config/bwp_configuration.h"
 #include "ocudu/scheduler/result/dmrs_info.h"
 #include "ocudu/scheduler/result/vrb_alloc.h"
+#include "ocudu/scheduler/slice_id.h"
 #include "ocudu/support/units.h"
 
 namespace ocudu {
@@ -125,6 +126,8 @@ struct ul_sched_info {
     std::optional<float> olla_offset;
     /// Number of overhead PRBs.
     unsigned nof_oh_prb;
+    /// RAN slice that this PUSCH grant belongs to.
+    std::optional<ran_slice_id_t> slice_id;
   } context;
 };
 

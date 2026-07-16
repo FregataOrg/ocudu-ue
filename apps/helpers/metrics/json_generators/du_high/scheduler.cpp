@@ -103,6 +103,22 @@ void to_json(nlohmann::json& json, const scheduler_ue_metrics& metrics)
       metrics.max_dl_lcid1_flush_delay_ms.has_value() ? metrics.max_dl_lcid1_flush_delay_ms : 0.0f;
 }
 
+void to_json(nlohmann::json& json, const scheduler_slice_metrics& metrics)
+{
+  json["slice_id"] = metrics.id.value();
+  if (metrics.s_nssai.has_value()) {
+    json["s_nssai"]["sst"] = metrics.s_nssai->sst.value();
+    if (metrics.s_nssai->sd.is_set()) {
+      json["s_nssai"]["sd"] = metrics.s_nssai->sd.value();
+    }
+  }
+  json["nof_prbs_dl"] = metrics.nof_prbs_dl;
+  json["nof_prbs_ul"] = metrics.nof_prbs_ul;
+  json["dl_brate"]    = metrics.dl_brate_kbps * 1e3;
+  json["ul_brate"]    = metrics.ul_brate_kbps * 1e3;
+  json["nof_ues"]     = metrics.nof_ues;
+}
+
 void to_json(nlohmann::json& json, const scheduler_cell_metrics& metrics)
 {
   // Cell metrics.
@@ -138,6 +154,9 @@ void to_json(nlohmann::json& json, const scheduler_cell_metrics& metrics)
   }
   if (!metrics.events.empty()) {
     json["event_list"] = metrics.events;
+  }
+  if (!metrics.slice_metrics.empty()) {
+    json["slice_list"] = metrics.slice_metrics;
   }
 }
 

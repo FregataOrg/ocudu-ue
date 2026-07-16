@@ -123,7 +123,7 @@ std::optional<dl_harq_process_handle> ue_cell::handle_dl_ack_info(slot_point    
   return h_dl;
 }
 
-expected<units::bytes> ue_cell::handle_crc_pdu(slot_point pusch_slot, const ul_crc_pdu_indication& crc_pdu)
+expected<ue_cell::crc_grant_params> ue_cell::handle_crc_pdu(slot_point pusch_slot, const ul_crc_pdu_indication& crc_pdu)
 {
   // Find UL HARQ with matching PUSCH slot.
   std::optional<ul_harq_process_handle> h_ul = harqs.find_ul_harq_waiting_ack(pusch_slot);
@@ -143,23 +143,25 @@ expected<units::bytes> ue_cell::handle_crc_pdu(slot_point pusch_slot, const ul_c
   // Update UL HARQ state.
   auto tbs_ret = h_ul->ul_crc_info(crc_pdu.tb_crc_success);
 
-  if (tbs_ret.has_value()) {
-    // HARQ with matching ID and UCI slot was found.
-
-    // Update link adaptation controller.
-    components.ue_mcs_calculator->handle_ul_crc_info(crc_pdu.tb_crc_success,
-                                                     h_ul->get_grant_params().mcs,
-                                                     h_ul->get_grant_params().mcs_table,
-                                                     h_ul->get_grant_params().olla_mcs,
-                                                     crc_pdu.ul_sinr_dB);
-
-    // Update PUSCH SNR reported from PHY.
-    if (crc_pdu.ul_sinr_dB.has_value()) {
-      components.channel_state->update_pusch_snr(crc_pdu.ul_sinr_dB.value());
-    }
+  if (not tbs_ret.has_value()) {
+    return make_unexpected(tbs_ret.error());
   }
 
-  return tbs_ret;
+  // HARQ with matching ID and UCI slot was found.
+
+  // Update link adaptation controller.
+  components.ue_mcs_calculator->handle_ul_crc_info(crc_pdu.tb_crc_success,
+                                                   h_ul->get_grant_params().mcs,
+                                                   h_ul->get_grant_params().mcs_table,
+                                                   h_ul->get_grant_params().olla_mcs,
+                                                   crc_pdu.ul_sinr_dB);
+
+  // Update PUSCH SNR reported from PHY.
+  if (crc_pdu.ul_sinr_dB.has_value()) {
+    components.channel_state->update_pusch_snr(crc_pdu.ul_sinr_dB.value());
+  }
+
+  return crc_grant_params{tbs_ret.value(), h_ul->get_grant_params().slice_id};
 }
 
 void ue_cell::handle_srs_channel_matrix(const srs_channel_matrix& channel_matrix)

@@ -132,8 +132,14 @@ public:
     return cell_cfg.expert_cfg.ue.pusch_rv_sequence[nof_retxs % cell_cfg.expert_cfg.ue.pusch_rv_sequence.size()];
   }
 
+  /// \brief Outcome of a CRC PDU indication used for the purpose of metrics reporting.
+  struct crc_grant_params {
+    units::bytes                  tbs;
+    std::optional<ran_slice_id_t> slice_id;
+  };
+
   /// \brief Handle CRC PDU indication.
-  expected<units::bytes> handle_crc_pdu(slot_point pusch_slot, const ul_crc_pdu_indication& crc_pdu);
+  expected<crc_grant_params> handle_crc_pdu(slot_point pusch_slot, const ul_crc_pdu_indication& crc_pdu);
 
   /// \brief Handle Sounding Reference Signal (SRS) channel matrix.
   void handle_srs_channel_matrix(const srs_channel_matrix& channel_matrix);

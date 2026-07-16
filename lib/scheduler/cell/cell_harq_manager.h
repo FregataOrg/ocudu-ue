@@ -4,7 +4,6 @@
 
 #pragma once
 
-#include "../slicing/ran_slice_id.h"
 #include "ocudu/adt/intrusive_list.h"
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/ran/csi_report/csi_report_data.h"
@@ -17,6 +16,7 @@
 #include "ocudu/ran/slot_point.h"
 #include "ocudu/scheduler/result/dci_info.h"
 #include "ocudu/scheduler/result/vrb_alloc.h"
+#include "ocudu/scheduler/slice_id.h"
 
 namespace ocudu {
 

@@ -10,6 +10,7 @@
 #include "ocudu/ran/slot_point.h"
 #include "ocudu/scheduler/result/sched_result.h"
 #include "ocudu/scheduler/scheduler_rach_handler.h"
+#include <algorithm>
 
 using namespace ocudu;
 
@@ -25,6 +26,7 @@ private:
     // do nothing
     null_report.ue_metrics.clear();
     null_report.events.clear();
+    null_report.slice_metrics.clear();
   }
   bool is_sched_report_required(slot_point_extended sl_tx) const override { return false; }
 
@@ -55,6 +57,19 @@ cell_metrics_handler::cell_metrics_handler(
   unsigned tdd_period_slots = cell_cfg.is_tdd() ? nof_slots_per_tdd_period(*cell_cfg.params.tdd_cfg) : 0U;
   ul_prbs_used_per_tdd_slot_idx.resize(tdd_period_slots);
   dl_prbs_used_per_tdd_slot_idx.resize(tdd_period_slots);
+
+  // Create one slice_metric_context per configured RRM policy member, plus the default DRB slice. The SRB slice is
+  // intentionally excluded from slice-level reporting.
+  slices.reserve(cell_cfg.rrm_policy_members.size() + 1);
+  slices.emplace(DEFAULT_DRB_RAN_SLICE_ID);
+  slices[DEFAULT_DRB_RAN_SLICE_ID].id = DEFAULT_DRB_RAN_SLICE_ID;
+  ran_slice_id_t next_slice_id{2};
+  for (const slice_rrm_policy_config& rrm : cell_cfg.rrm_policy_members) {
+    slices.emplace(next_slice_id);
+    slices[next_slice_id].id      = next_slice_id;
+    slices[next_slice_id].s_nssai = rrm.rrc_member.s_nssai;
+    ++next_slice_id;
+  }
 }
 
 cell_metrics_handler::~cell_metrics_handler() {}
@@ -162,9 +177,10 @@ void cell_metrics_handler::handle_conres_ce_never_acked()
   data.nof_conres_ce_never_acked++;
 }
 
-void cell_metrics_handler::handle_crc_indication(slot_point                   sl_rx,
-                                                 const ul_crc_pdu_indication& crc_pdu,
-                                                 units::bytes                 tbs)
+void cell_metrics_handler::handle_crc_indication(slot_point                    sl_rx,
+                                                 const ul_crc_pdu_indication&  crc_pdu,
+                                                 units::bytes                  tbs,
+                                                 std::optional<ran_slice_id_t> slice_id)
 {
   if (not enabled()) {
     return;
@@ -183,6 +199,10 @@ void cell_metrics_handler::handle_crc_indication(slot_point                   sl
     }
     if (crc_pdu.tb_crc_success) {
       u.data.sum_ul_tb_bytes += tbs.value();
+      const ran_slice_id_t sid = slice_id.value_or(DEFAULT_DRB_RAN_SLICE_ID);
+      if (slices.contains(sid)) {
+        slices[sid].data.sum_ul_tb_bytes += tbs.value();
+      }
     }
     if (crc_pdu.time_advance_offset.has_value()) {
       u.data.ta.update(crc_pdu.time_advance_offset.value().to_seconds());
@@ -206,6 +226,15 @@ void cell_metrics_handler::handle_srs_indication(const srs_indication::srs_indic
       u.data.srs_ta.update(srs_pdu.time_advance_offset.value().to_seconds());
       u.data.ul_ri.update(ri);
     }
+  }
+}
+
+void cell_metrics_handler::note_active_slice(ue_metric_context& u, ran_slice_id_t slice_id)
+{
+  auto& active_slices = u.data.active_slices;
+  if (std::find(active_slices.begin(), active_slices.end(), slice_id) == active_slices.end() and
+      active_slices.size() < active_slices.capacity()) {
+    active_slices.push_back(slice_id);
   }
 }
 
@@ -243,7 +272,10 @@ void cell_metrics_handler::handle_uci_with_harq_ack(du_ue_index_t ue_index, slot
   }
 }
 
-void cell_metrics_handler::handle_dl_harq_ack(du_ue_index_t ue_index, bool ack, units::bytes tbs)
+void cell_metrics_handler::handle_dl_harq_ack(du_ue_index_t                 ue_index,
+                                              bool                          ack,
+                                              units::bytes                  tbs,
+                                              std::optional<ran_slice_id_t> slice_id)
 {
   if (ues.contains(ue_index)) {
     auto& u = ues[ue_index];
@@ -251,6 +283,10 @@ void cell_metrics_handler::handle_dl_harq_ack(du_ue_index_t ue_index, bool ack, 
     ++u.data.count_uci_harqs;
     if (ack) {
       u.data.sum_dl_tb_bytes += tbs.value();
+      const ran_slice_id_t sid = slice_id.value_or(DEFAULT_DRB_RAN_SLICE_ID);
+      if (slices.contains(sid)) {
+        slices[sid].data.sum_dl_tb_bytes += tbs.value();
+      }
     }
   }
 }
@@ -415,11 +451,21 @@ void cell_metrics_handler::report_metrics()
 
   const std::chrono::milliseconds report_period{data.nof_slots / last_slot_tx.nof_slots_per_subframe()};
   for (ue_metric_context& ue : ues) {
+    // Tally this UE against the RAN slices it was active in during the report period, before its per-UE metrics
+    // (and, with them, the active slice list) are reset below.
+    for (ran_slice_id_t sid : ue.data.active_slices) {
+      if (slices.contains(sid)) {
+        ++slices[sid].data.nof_ues;
+      }
+    }
     // Compute statistics of the UE metrics and push the result to the report. This includes the final report of UEs
     // that were removed during this report period.
     next_report->ue_metrics.push_back(ue.compute_report(report_period, nof_slots_per_sf));
   }
   next_report->report_ue_metrics = report_ue_metrics;
+  for (slice_metric_context& sl : slices) {
+    next_report->slice_metrics.push_back(sl.compute_report(report_period));
+  }
   // Now that their final metrics have been reported, erase the UEs that were removed during this report period.
   for (auto it = ues.begin(); it != ues.end();) {
     if (it->pending_removal) {
@@ -538,6 +584,11 @@ void cell_metrics_handler::handle_slot_result(slot_point_extended       sl_tx,
     if (not dl_prbs_used_per_tdd_slot_idx.empty()) {
       dl_prbs_used_per_tdd_slot_idx[last_slot_tx.count() % dl_prbs_used_per_tdd_slot_idx.size()] += grant_prbs;
     }
+    const ran_slice_id_t dl_sid = dl_grant.context.slice_id.value_or(DEFAULT_DRB_RAN_SLICE_ID);
+    if (slices.contains(dl_sid)) {
+      slices[dl_sid].data.nof_prbs_dl += grant_prbs;
+      note_active_slice(u, dl_sid);
+    }
     u.last_dl_olla = dl_grant.context.olla_offset;
     if (u.data.last_pdsch_slot.valid()) {
       u.data.max_pdsch_distance_slots =
@@ -567,7 +618,12 @@ void cell_metrics_handler::handle_slot_result(slot_point_extended       sl_tx,
     if (not ul_prbs_used_per_tdd_slot_idx.empty()) {
       ul_prbs_used_per_tdd_slot_idx[last_slot_tx.count() % ul_prbs_used_per_tdd_slot_idx.size()] += grant_prbs;
     }
-    ue_metric_context& u = ues[it->second];
+    ue_metric_context&   u      = ues[it->second];
+    const ran_slice_id_t ul_sid = ul_grant.context.slice_id.value_or(DEFAULT_DRB_RAN_SLICE_ID);
+    if (slices.contains(ul_sid)) {
+      slices[ul_sid].data.nof_prbs_ul += grant_prbs;
+      note_active_slice(u, ul_sid);
+    }
     u.data.ul_mcs += ul_grant.pusch_cfg.mcs_index.value();
     u.last_ul_olla = ul_grant.context.olla_offset;
     if (u.oldest_unserved_sr_slot.valid()) {
@@ -734,5 +790,27 @@ cell_metrics_handler::ue_metric_context::compute_report(std::chrono::millisecond
 void cell_metrics_handler::ue_metric_context::reset()
 {
   // Note: for BSR and CQI we just keep the last without resetting the value at every slot.
+  data = {};
+}
+
+scheduler_slice_metrics
+cell_metrics_handler::slice_metric_context::compute_report(std::chrono::milliseconds metric_report_period)
+{
+  scheduler_slice_metrics ret{};
+  ret.id            = id;
+  ret.s_nssai       = s_nssai;
+  ret.nof_prbs_dl   = data.nof_prbs_dl;
+  ret.nof_prbs_ul   = data.nof_prbs_ul;
+  ret.dl_brate_kbps = static_cast<double>(data.sum_dl_tb_bytes * 8U) / metric_report_period.count();
+  ret.ul_brate_kbps = static_cast<double>(data.sum_ul_tb_bytes * 8U) / metric_report_period.count();
+  ret.nof_ues       = data.nof_ues;
+
+  reset();
+
+  return ret;
+}
+
+void cell_metrics_handler::slice_metric_context::reset()
+{
   data = {};
 }

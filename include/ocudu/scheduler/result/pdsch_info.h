@@ -18,6 +18,7 @@
 #include "ocudu/scheduler/config/bwp_configuration.h"
 #include "ocudu/scheduler/result/dmrs_info.h"
 #include "ocudu/scheduler/result/vrb_alloc.h"
+#include "ocudu/scheduler/slice_id.h"
 #include "ocudu/support/units.h"
 #include <optional>
 
@@ -134,6 +135,8 @@ struct dl_msg_alloc {
     unsigned buffer_occupancy;
     /// Offset that the OLLA algorithm applied to the DL MCS candidate to account for channel impairments.
     std::optional<float> olla_offset;
+    /// RAN slice that this PDSCH grant belongs to.
+    std::optional<ran_slice_id_t> slice_id;
   } context;
 };
 

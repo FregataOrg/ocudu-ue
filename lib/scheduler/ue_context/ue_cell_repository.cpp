@@ -27,7 +27,7 @@ public:
   void on_feedback_disabled_harq_timeout(du_ue_index_t ue_idx, bool is_dl, units::bytes tbs) override
   {
     if (is_dl) {
-      metrics_handler.handle_dl_harq_ack(ue_idx, true, tbs);
+      metrics_handler.handle_dl_harq_ack(ue_idx, true, tbs, std::nullopt);
     }
   }
 

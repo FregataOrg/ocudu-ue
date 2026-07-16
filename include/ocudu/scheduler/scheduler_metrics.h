@@ -7,9 +7,11 @@
 #include "ocudu/ran/du_types.h"
 #include "ocudu/ran/pci.h"
 #include "ocudu/ran/rnti.h"
+#include "ocudu/ran/s_nssai.h"
 #include "ocudu/ran/sch/sch_mcs.h"
 #include "ocudu/ran/slot_point.h"
 #include "ocudu/ran/slot_point_extended.h"
+#include "ocudu/scheduler/slice_id.h"
 #include "ocudu/support/math/stats.h"
 #include "ocudu/support/zero_copy_notifier.h"
 #include <array>
@@ -102,6 +104,27 @@ struct scheduler_ue_metrics {
   sample_statistics<unsigned> ul_ri_stats;
 };
 
+/// \brief Snapshot of the metrics for a RAN slice of a cell.
+struct scheduler_slice_metrics {
+  /// RAN slice identifier.
+  ran_slice_id_t id;
+  /// S-NSSAI of the slice. Absent for the default DRB slice, which is a catch-all for DRB traffic that doesn't
+  /// match any configured RRM policy member.
+  std::optional<s_nssai_t> s_nssai;
+  /// Number of RBs used for PDSCH by this slice.
+  unsigned nof_prbs_dl;
+  /// Number of RBs used for PUSCH by this slice.
+  unsigned nof_prbs_ul;
+  /// Experienced MAC DL bit rate in kbps for this slice, considering the size of the allocated MAC DL PDUs for which
+  /// a positive HARQ-ACK was received.
+  double dl_brate_kbps;
+  /// Experienced MAC UL bit rate in kbps for this slice, considering the size of the allocated MAC UL PDUs for which
+  /// the respective CRC was decoded.
+  double ul_brate_kbps;
+  /// Number of distinct UEs granted a PDSCH or PUSCH in this slice during the report period.
+  unsigned nof_ues;
+};
+
 /// \brief Event that occurred in the cell of the scheduler.
 struct scheduler_cell_event {
   enum class event_type { ue_add, ue_reconf, ue_rem };
@@ -179,10 +202,11 @@ struct scheduler_cell_metrics {
   slot_point                              max_decision_latency_slot;
   std::array<unsigned, latency_hist_bins> latency_histogram{0};
   /// Average number of RBs used for PUSCH per slot index in the TDD pattern.
-  std::vector<unsigned>             pusch_prbs_used_per_tdd_slot_idx;
-  std::vector<unsigned>             pdsch_prbs_used_per_tdd_slot_idx;
-  std::vector<scheduler_cell_event> events;
-  std::vector<scheduler_ue_metrics> ue_metrics;
+  std::vector<unsigned>                pusch_prbs_used_per_tdd_slot_idx;
+  std::vector<unsigned>                pdsch_prbs_used_per_tdd_slot_idx;
+  std::vector<scheduler_cell_event>    events;
+  std::vector<scheduler_ue_metrics>    ue_metrics;
+  std::vector<scheduler_slice_metrics> slice_metrics;
   /// Whether the per-UE metrics in this report should be consumed/printed by consumers.
   bool report_ue_metrics = true;
 };

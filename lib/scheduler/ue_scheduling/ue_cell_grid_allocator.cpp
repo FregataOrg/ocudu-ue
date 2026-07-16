@@ -358,6 +358,7 @@ void ue_cell_grid_allocator::set_pdsch_params(dl_grant_info&                    
   msg.context.ss_id            = grant.cfg.ss_id;
   msg.context.nof_retxs        = grant.h_dl.nof_retxs();
   msg.context.buffer_occupancy = 0; // We fill this value later, after the TB is built.
+  msg.context.slice_id         = grant.user->ran_slice_id();
   if (not is_retx and ue_cc.link_adaptation_controller().is_dl_olla_enabled()) {
     msg.context.olla_offset = ue_cc.link_adaptation_controller().dl_cqi_offset();
   }
@@ -779,6 +780,7 @@ void ue_cell_grid_allocator::set_pusch_params(ul_grant_info& grant, const vrb_in
   msg.context.k2         = final_k2;
   msg.context.nof_retxs  = grant.h_ul.nof_retxs();
   msg.context.nof_oh_prb = pusch_cfg.nof_oh_prb;
+  msg.context.slice_id   = grant.user->ran_slice_id();
   if (not is_retx and ue_cc.link_adaptation_controller().is_ul_olla_enabled()) {
     msg.context.olla_offset = ue_cc.link_adaptation_controller().ul_snr_offset_db();
   }

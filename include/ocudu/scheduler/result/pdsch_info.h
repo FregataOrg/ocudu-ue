@@ -16,9 +16,9 @@
 #include "ocudu/ran/slot_pdu_capacity_constants.h"
 #include "ocudu/ran/time_alignment_config.h"
 #include "ocudu/scheduler/config/bwp_configuration.h"
+#include "ocudu/scheduler/ran_slice_id.h"
 #include "ocudu/scheduler/result/dmrs_info.h"
 #include "ocudu/scheduler/result/vrb_alloc.h"
-#include "ocudu/scheduler/slice_id.h"
 #include "ocudu/support/units.h"
 #include <optional>
 

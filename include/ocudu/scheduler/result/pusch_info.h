@@ -11,9 +11,9 @@
 #include "ocudu/ran/rnti.h"
 #include "ocudu/ran/uci/uci_configuration.h"
 #include "ocudu/scheduler/config/bwp_configuration.h"
+#include "ocudu/scheduler/ran_slice_id.h"
 #include "ocudu/scheduler/result/dmrs_info.h"
 #include "ocudu/scheduler/result/vrb_alloc.h"
-#include "ocudu/scheduler/slice_id.h"
 #include "ocudu/support/units.h"
 
 namespace ocudu {

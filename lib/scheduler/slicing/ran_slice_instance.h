@@ -8,7 +8,7 @@
 #include "../ue_context/ue_repository.h"
 #include "slice_ue_repository.h"
 #include "ocudu/scheduler/config/slice_rrm_policy_config.h"
-#include "ocudu/scheduler/slice_id.h"
+#include "ocudu/scheduler/ran_slice_id.h"
 
 namespace ocudu {
 

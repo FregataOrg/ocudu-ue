@@ -11,7 +11,7 @@
 #include "ocudu/ran/sch/sch_mcs.h"
 #include "ocudu/ran/slot_point.h"
 #include "ocudu/ran/slot_point_extended.h"
-#include "ocudu/scheduler/slice_id.h"
+#include "ocudu/scheduler/ran_slice_id.h"
 #include "ocudu/support/math/stats.h"
 #include "ocudu/support/zero_copy_notifier.h"
 #include <array>
@@ -121,8 +121,6 @@ struct scheduler_slice_metrics {
   /// Experienced MAC UL bit rate in kbps for this slice, considering the size of the allocated MAC UL PDUs for which
   /// the respective CRC was decoded.
   double ul_brate_kbps;
-  /// Number of distinct UEs granted a PDSCH or PUSCH in this slice during the report period.
-  unsigned nof_ues;
 };
 
 /// \brief Event that occurred in the cell of the scheduler.

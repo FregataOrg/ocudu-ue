@@ -229,15 +229,6 @@ void cell_metrics_handler::handle_srs_indication(const srs_indication::srs_indic
   }
 }
 
-void cell_metrics_handler::note_active_slice(ue_metric_context& u, ran_slice_id_t slice_id)
-{
-  auto& active_slices = u.data.active_slices;
-  if (std::find(active_slices.begin(), active_slices.end(), slice_id) == active_slices.end() and
-      active_slices.size() < active_slices.capacity()) {
-    active_slices.push_back(slice_id);
-  }
-}
-
 void cell_metrics_handler::handle_pucch_sinr(ue_metric_context& u, float sinr)
 {
   ++u.data.nof_pucch_snr_reports;
@@ -451,13 +442,6 @@ void cell_metrics_handler::report_metrics()
 
   const std::chrono::milliseconds report_period{data.nof_slots / last_slot_tx.nof_slots_per_subframe()};
   for (ue_metric_context& ue : ues) {
-    // Tally this UE against the RAN slices it was active in during the report period, before its per-UE metrics
-    // (and, with them, the active slice list) are reset below.
-    for (ran_slice_id_t sid : ue.data.active_slices) {
-      if (slices.contains(sid)) {
-        ++slices[sid].data.nof_ues;
-      }
-    }
     // Compute statistics of the UE metrics and push the result to the report. This includes the final report of UEs
     // that were removed during this report period.
     next_report->ue_metrics.push_back(ue.compute_report(report_period, nof_slots_per_sf));
@@ -587,7 +571,6 @@ void cell_metrics_handler::handle_slot_result(slot_point_extended       sl_tx,
     const ran_slice_id_t dl_sid = dl_grant.context.slice_id.value_or(DEFAULT_DRB_RAN_SLICE_ID);
     if (slices.contains(dl_sid)) {
       slices[dl_sid].data.nof_prbs_dl += grant_prbs;
-      note_active_slice(u, dl_sid);
     }
     u.last_dl_olla = dl_grant.context.olla_offset;
     if (u.data.last_pdsch_slot.valid()) {
@@ -622,7 +605,6 @@ void cell_metrics_handler::handle_slot_result(slot_point_extended       sl_tx,
     const ran_slice_id_t ul_sid = ul_grant.context.slice_id.value_or(DEFAULT_DRB_RAN_SLICE_ID);
     if (slices.contains(ul_sid)) {
       slices[ul_sid].data.nof_prbs_ul += grant_prbs;
-      note_active_slice(u, ul_sid);
     }
     u.data.ul_mcs += ul_grant.pusch_cfg.mcs_index.value();
     u.last_ul_olla = ul_grant.context.olla_offset;
@@ -803,7 +785,6 @@ cell_metrics_handler::slice_metric_context::compute_report(std::chrono::millisec
   ret.nof_prbs_ul   = data.nof_prbs_ul;
   ret.dl_brate_kbps = static_cast<double>(data.sum_dl_tb_bytes * 8U) / metric_report_period.count();
   ret.ul_brate_kbps = static_cast<double>(data.sum_ul_tb_bytes * 8U) / metric_report_period.count();
-  ret.nof_ues       = data.nof_ues;
 
   reset();
 

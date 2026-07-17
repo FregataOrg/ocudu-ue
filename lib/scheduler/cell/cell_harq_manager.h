@@ -14,9 +14,9 @@
 #include "ocudu/ran/pusch/pusch_mcs.h"
 #include "ocudu/ran/slot_pdu_capacity_constants.h"
 #include "ocudu/ran/slot_point.h"
+#include "ocudu/scheduler/ran_slice_id.h"
 #include "ocudu/scheduler/result/dci_info.h"
 #include "ocudu/scheduler/result/vrb_alloc.h"
-#include "ocudu/scheduler/slice_id.h"
 
 namespace ocudu {
 

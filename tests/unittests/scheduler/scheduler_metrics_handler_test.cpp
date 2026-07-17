@@ -423,10 +423,9 @@ TEST_F(scheduler_metrics_handler_tester, default_drb_slice_is_always_reported_ev
   ASSERT_EQ(slice.nof_prbs_ul, 0);
   ASSERT_EQ(slice.dl_brate_kbps, 0);
   ASSERT_EQ(slice.ul_brate_kbps, 0);
-  ASSERT_EQ(slice.nof_ues, 0);
 }
 
-TEST_F(scheduler_metrics_handler_tester, slice_metrics_track_prb_usage_bitrate_and_ue_count)
+TEST_F(scheduler_metrics_handler_tester, slice_metrics_track_prb_usage_and_bitrate)
 {
   // Discard first report, as it may have not enough slots.
   get_next_metric();
@@ -466,7 +465,6 @@ TEST_F(scheduler_metrics_handler_tester, slice_metrics_track_prb_usage_bitrate_a
   ASSERT_EQ(slice.nof_prbs_ul, 20);
   ASSERT_EQ(slice.dl_brate_kbps, static_cast<double>(dl_tbs.value() * 8) / msec_elapsed);
   ASSERT_EQ(slice.ul_brate_kbps, static_cast<double>(ul_tbs.value() * 8) / msec_elapsed);
-  ASSERT_EQ(slice.nof_ues, 1);
 
   // Counters reset on the next report.
   this->get_next_metric();
@@ -475,7 +473,6 @@ TEST_F(scheduler_metrics_handler_tester, slice_metrics_track_prb_usage_bitrate_a
   ASSERT_EQ(next_slice.nof_prbs_ul, 0);
   ASSERT_EQ(next_slice.dl_brate_kbps, 0);
   ASSERT_EQ(next_slice.ul_brate_kbps, 0);
-  ASSERT_EQ(next_slice.nof_ues, 0);
 }
 
 TEST_F(scheduler_metrics_handler_tester, grants_with_no_slice_id_default_to_default_drb_slice)

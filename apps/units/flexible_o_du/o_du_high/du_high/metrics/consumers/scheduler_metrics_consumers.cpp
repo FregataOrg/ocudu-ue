@@ -284,14 +284,13 @@ void scheduler_cell_metrics_consumer_log::handle_metric(const std::optional<sche
       bool first = true;
       for (const auto& sl : cell.slice_metrics) {
         fmt::format_to(std::back_inserter(buffer),
-                       "{}{{slice_id={} dl_prbs={} ul_prbs={} dl_brate={}bps ul_brate={}bps nof_ues={}}}",
+                       "{}{{slice_id={} dl_prbs={} ul_prbs={} dl_brate={}bps ul_brate={}bps}}",
                        first ? "" : ", ",
                        sl.id.value(),
                        sl.nof_prbs_dl,
                        sl.nof_prbs_ul,
                        float_to_eng_string(sl.dl_brate_kbps * 1e3, 2, false),
-                       float_to_eng_string(sl.ul_brate_kbps * 1e3, 2, false),
-                       sl.nof_ues);
+                       float_to_eng_string(sl.ul_brate_kbps * 1e3, 2, false));
         first = false;
       }
       fmt::format_to(std::back_inserter(buffer), "]");

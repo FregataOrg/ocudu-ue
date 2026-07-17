@@ -116,7 +116,6 @@ void to_json(nlohmann::json& json, const scheduler_slice_metrics& metrics)
   json["nof_prbs_ul"] = metrics.nof_prbs_ul;
   json["dl_brate"]    = metrics.dl_brate_kbps * 1e3;
   json["ul_brate"]    = metrics.ul_brate_kbps * 1e3;
-  json["nof_ues"]     = metrics.nof_ues;
 }
 
 void to_json(nlohmann::json& json, const scheduler_cell_metrics& metrics)

@@ -45,6 +45,35 @@ public:
         capacity);
   }
 
+  ~rlc_sdu_queue_lockfree()
+  {
+    // Consistency check: pop all SDUs and check state
+    state_t  state_remaining   = get_state();
+    uint32_t nof_read_sdus     = 0;
+    uint32_t nof_read_bytes    = 0;
+    uint32_t nof_read_failures = 0;
+    while (!is_empty()) {
+      rlc_sdu sdu;
+      bool    ok = read(sdu);
+      if (ok) {
+        nof_read_sdus += 1;
+        nof_read_bytes += sdu.buf.length();
+      } else {
+        nof_read_failures += 1;
+      }
+    }
+    state_t state_empty = get_state();
+    logger.log_error("SDU consistency check. rem_bytes={} read_bytes={} lost_bytes={} "
+                     "rem_sdus={} read_sdus={} lost_sdus={} read_failures={}",
+                     state_remaining.n_bytes,
+                     nof_read_bytes,
+                     state_empty.n_bytes,
+                     state_remaining.n_sdus,
+                     nof_read_sdus,
+                     state_empty.n_sdus,
+                     nof_read_failures);
+  }
+
   /// \brief Writes an RLC SDU (with optional PDCP SN) to the queue, if possible.
   ///
   /// This function may be called by the upper-layer thread.

@@ -13,7 +13,7 @@
 
 using namespace ocudu;
 
-static const uint32_t task_worker_queue_size = 2048;
+static const uint32_t task_worker_queue_size = 8192;
 
 namespace {
 

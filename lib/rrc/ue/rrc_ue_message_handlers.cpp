@@ -101,6 +101,37 @@ void rrc_ue_impl::handle_rrc_setup_request(const asn1::rrc_nr::rrc_setup_request
   context.connection_cause = asn1_to_establishment_cause(request_ies.establishment_cause.value);
 
   // Launch RRC setup procedure.
+  if (context.cfg.capability_harvest_mode) {
+    // Spike/research mode: after RRC Setup completes, request UE capabilities directly on SRB1 and release the UE,
+    // without ever establishing AS security or contacting NGAP. See rrc_ue_config.h for details.
+    cu_cp_ue_notifier.schedule_async_task(
+        launch_async([this, cap_harvest_result = false](coro_context<async_task<void>>& ctx) mutable {
+          CORO_BEGIN(ctx);
+
+          CORO_AWAIT(launch_async<rrc_setup_procedure>(context,
+                                                       du_to_cu_container,
+                                                       *this,
+                                                       get_rrc_ue_control_message_handler(),
+                                                       cu_cp_notifier,
+                                                       metrics_notifier,
+                                                       ngap_notifier,
+                                                       *event_mng,
+                                                       logger));
+
+          if (context.state == rrc_state::connected) {
+            CORO_AWAIT_VALUE(
+                cap_harvest_result,
+                launch_async<rrc_ue_capability_transfer_procedure>(context, *this, *event_mng, logger));
+            logger.log_info("Capability harvest {}",
+                            cap_harvest_result ? "succeeded" : "failed or timed out");
+
+            on_ue_release_required(ngap_cause_radio_network_t::unspecified);
+          }
+
+          CORO_RETURN();
+        }));
+    return;
+  }
   cu_cp_ue_notifier.schedule_async_task(launch_async<rrc_setup_procedure>(context,
                                                                           du_to_cu_container,
                                                                           *this,

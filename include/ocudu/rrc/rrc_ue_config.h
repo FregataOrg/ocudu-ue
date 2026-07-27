@@ -22,6 +22,9 @@ struct rrc_ue_cfg_t {
   std::vector<rrc_meas_timing>        meas_timings;
   bool                                force_reestablishment_fallback = false;
   bool                                force_resume_fallback          = false;
+  /// \brief Spike/research mode: request UE capabilities right after RRC Setup Complete and release the UE,
+  /// without ever establishing AS security or contacting NGAP. Not spec-compliant, downstream-only.
+  bool                                capability_harvest_mode        = false;
   std::optional<std::chrono::seconds> rrc_reject_wait_time           = std::nullopt;
   /// \brief Guard time used for RRC message exchange with UE.
   std::chrono::milliseconds rrc_procedure_guard_time_ms{500};

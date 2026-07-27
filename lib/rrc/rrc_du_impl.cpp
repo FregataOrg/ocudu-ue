@@ -314,6 +314,7 @@ rrc_ue_interface* rrc_du_impl::add_ue(const rrc_ue_creation_message& msg)
   rrc_ue_cfg_t     ue_cfg               = {};
   ue_cfg.force_reestablishment_fallback = cfg.force_reestablishment_fallback;
   ue_cfg.force_resume_fallback          = cfg.force_resume_fallback;
+  ue_cfg.capability_harvest_mode        = cfg.capability_harvest_mode;
   ue_cfg.rrc_procedure_guard_time_ms    = cfg.rrc_procedure_guard_time_ms;
   ue_cfg.meas_timings                   = cell_info_db.at(msg.cell.cgi.nci).meas_timings;
   ue_cfg.rrc_reject_wait_time           = cfg.rrc_reject_wait_time;

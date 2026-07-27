@@ -82,7 +82,7 @@ TEST_F(rrc_ue_capability_transfer_proc_test,
   lazy_task_launcher<bool> t_launcher(t);
 
   ASSERT_FALSE(t.ready());
-  check_rrc_ue_enquiry_pdu(2);
+  check_rrc_ue_enquiry_pdu();
 
   // Receive UE capability information
   receive_ue_capability_information(2);

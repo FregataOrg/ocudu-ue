@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
+#include "lib/rrc/ue/procedures/rrc_ue_capability_transfer_procedure.h"
 #include "lib/rrc/ue/rrc_asn1_converters.h"
 #include "ocudu/asn1/asn1_utils.h"
 #include "ocudu/asn1/rrc_nr/ul_dcch_msg_ies.h"
 #include "ocudu/ran/five_g_s_tmsi.h"
 #include <gtest/gtest.h>
+#include <set>
 
 using namespace ocudu;
 using namespace ocudu::ocucp;
@@ -54,4 +56,27 @@ TEST(rrc_asn1_helpers_test, test_amf_identifier_converter_for_valid_amf_id)
   ASSERT_EQ(245U, amf_id.amf_region_id);
   ASSERT_EQ(70U, amf_id.amf_set_id);
   ASSERT_EQ(50U, amf_id.amf_pointer);
+}
+
+/// Spike/research mode: verify the UE Capability Enquiry requests every RAT type (NR, EN-DC/NR-DC, LTE) with no
+/// band/frequency filter, so the UE reports its full, unrestricted capabilities.
+TEST(rrc_asn1_helpers_test, test_fill_ue_capability_enquiry_requests_every_rat_type_with_no_filter)
+{
+  asn1::rrc_nr::ue_cap_enquiry_s ue_cap_enquiry;
+  ocucp::fill_asn1_rrc_ue_capability_enquiry(ue_cap_enquiry, /*rrc_transaction_id=*/3);
+
+  ASSERT_EQ(ue_cap_enquiry.rrc_transaction_id, 3);
+
+  const auto& req_list = ue_cap_enquiry.crit_exts.ue_cap_enquiry().ue_cap_rat_request_list;
+  ASSERT_EQ(req_list.size(), 3);
+
+  std::set<asn1::rrc_nr::rat_type_opts::options> requested_rats;
+  for (const auto& req : req_list) {
+    requested_rats.insert(req.rat_type.value);
+    // No filter: the UE should report unrestricted capabilities for every band/technology.
+    EXPECT_EQ(req.cap_request_filt.length(), 0);
+  }
+  EXPECT_EQ(requested_rats.count(asn1::rrc_nr::rat_type_opts::nr), 1U);
+  EXPECT_EQ(requested_rats.count(asn1::rrc_nr::rat_type_opts::eutra_nr), 1U);
+  EXPECT_EQ(requested_rats.count(asn1::rrc_nr::rat_type_opts::eutra), 1U);
 }

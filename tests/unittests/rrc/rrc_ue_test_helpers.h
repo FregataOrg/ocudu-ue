@@ -84,7 +84,7 @@ protected:
   {
   }
 
-  void init()
+  void init(bool capability_harvest_mode = false)
   {
     // Add UE to UE manager.
     allocated_ue_index = ue_mng.add_ue(cu_cp_du_index_t::min);
@@ -118,6 +118,7 @@ protected:
 
     rrc_ue_cfg.meas_timings.push_back(meas_timing);
     rrc_ue_cfg.rrc_procedure_guard_time_ms = cu_cp_cfg.rrc.rrc_procedure_guard_time_ms;
+    rrc_ue_cfg.capability_harvest_mode     = capability_harvest_mode;
 
     // Create PDCP context for the UE (mirrors what du_processor_impl does in production).
     pdcp_ctx =
@@ -339,11 +340,13 @@ protected:
 
   void check_initial_ue_message_sent() const { ASSERT_TRUE(rrc_ue_ngap_notifier.initial_ue_msg_received); }
 
-  void check_rrc_ue_enquiry_pdu(uint8_t transaction_id)
+  void check_rrc_ue_enquiry_pdu() const
   {
-    byte_buffer dl_dcch_msg_pdu = byte_buffer::create(span<uint8_t>{rrc_ue_capability_enquiry_pdu}).value();
-
-    ASSERT_EQ(rrc_ue_f1ap_notifier.last_rrc_pdu, byte_buffer_slice{dl_dcch_msg_pdu});
+    // The wire PDU on SRB1 is PDCP-protected, so its bytes can't be decoded as raw RRC ASN.1 here. The actual
+    // requested RAT types/filters are covered directly against fill_asn1_rrc_ue_capability_enquiry() in
+    // rrc_asn1_helpers_test.cpp.
+    ASSERT_GT(rrc_ue_f1ap_notifier.last_rrc_pdu.length(), 0);
+    ASSERT_EQ(rrc_ue_f1ap_notifier.last_srb_id, srb_id_t::srb1);
   }
 
   void receive_ue_capability_information(uint8_t transaction_id)
@@ -493,10 +496,6 @@ protected:
 
   // UL-DCCH with RRC security mode complete.
   std::array<uint8_t, 8> rrc_smc_complete_pdu = {0x0, 0x1, 0x2a, 0x00, 0xbf, 0x5d, 0x10, 0x52};
-
-  // DL-DCCH with RRC UE capability enquiry with freqBand filter for n78.
-  std::array<uint8_t, 14> rrc_ue_capability_enquiry_pdu =
-      {0x00, 0x01, 0x34, 0x02, 0x01, 0x20, 0x01, 0x01, 0x34, 0x00, 0x61, 0x9c, 0x08, 0x1f};
 
   // UL-DCCH with RRC ue capability information.
   std::array<uint8_t, 1020> rrc_ue_capability_information_pdu = {

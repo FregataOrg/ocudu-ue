@@ -106,6 +106,9 @@ struct cu_cp_configuration {
     bool force_reestablishment_fallback = false;
     /// Force resume fallback.
     bool force_resume_fallback = false;
+    /// Spike/research mode: request UE capabilities right after RRC Setup Complete and release the UE,
+    /// without ever establishing AS security or contacting NGAP. Not spec-compliant, downstream-only.
+    bool capability_harvest_mode = false;
     /// Guard time for RRC procedures.
     std::chrono::milliseconds rrc_procedure_guard_time_ms{1000};
     /// Version of the RRC.

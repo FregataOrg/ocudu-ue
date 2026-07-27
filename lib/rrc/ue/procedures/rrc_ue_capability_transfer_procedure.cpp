@@ -63,7 +63,13 @@ void rrc_ue_capability_transfer_procedure::operator()(coro_context<async_task<bo
           context.capabilities = get_capabilities(ue_nr_cap, logger);
 
         } else {
-          logger.log_warning("Unsupported RAT type {}", fmt::underlying(ue_cap_rat_container.rat_type.value));
+          // Spike/research mode: EUTRA and EUTRA-NR (EN-DC/NR-DC) containers use different ASN.1 types
+          // (UE-EUTRA-Capability, UE-MRDC-Capability) that aren't decoded here yet. Log the raw container so the
+          // data isn't silently dropped; decoding is left as follow-up work.
+          logger.log_info("Received undecoded UE capability container for RAT type {} ({} bytes): {}",
+                          ue_cap_rat_container.rat_type.to_string(),
+                          ue_cap_rat_container.ue_cap_rat_container.length(),
+                          ue_cap_rat_container.ue_cap_rat_container.to_string());
         }
       }
     }
@@ -81,6 +87,6 @@ void rrc_ue_capability_transfer_procedure::send_rrc_ue_capability_enquiry()
   dl_dcch_msg_s dl_dcch_msg;
   dl_dcch_msg.msg.set_c1().set_ue_cap_enquiry();
   ue_cap_enquiry_s& rrc_ue_cap_enquiry = dl_dcch_msg.msg.c1().set_ue_cap_enquiry();
-  fill_asn1_rrc_ue_capability_enquiry(rrc_ue_cap_enquiry, transaction.id(), context.cell.bands);
+  fill_asn1_rrc_ue_capability_enquiry(rrc_ue_cap_enquiry, transaction.id());
   rrc_ue.on_new_dl_dcch(srb_id_t::srb1, dl_dcch_msg);
 }

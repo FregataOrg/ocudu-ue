@@ -119,7 +119,9 @@ void rrc_setup_procedure::operator()(coro_context<async_task<void>>& ctx)
   // Notify metrics about new RRC connection.
   metrics_notifier.on_new_rrc_connection();
 
-  send_initial_ue_msg();
+  if (!context.cfg.capability_harvest_mode) {
+    send_initial_ue_msg();
+  }
 
   logger.log_info("\"{}\" finished successfully", name());
 

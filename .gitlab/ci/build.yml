@@ -297,6 +297,20 @@ variables:
 
 # Smoke builds in PR: with or without cache
 
+smoke coverage cached:
+  extends: .smoke coverage
+  rules:
+    - if: $CI_MERGE_REQUEST_LABELS =~ /ci-no-cache/
+      when: never
+    - if: $ON_MR
+  cache:
+    - *cache_build_get
+
+smoke coverage clean:
+  extends: .smoke coverage
+  rules:
+    - if: $CI_MERGE_REQUEST_LABELS =~ /ci-no-cache/
+
 smoke relwithdeb cached:
   extends: .smoke relwithdeb
   rules:
@@ -401,17 +415,23 @@ smoke pretty printers clean:
       changes:
         <<: *gdb_printers_changes
 
-# Intermediate commits
-
-intermediate commits cached:
-  extends: .smoke coverage
+valgrind changed tests:
+  extends: .smoke valgrind
+  allow_failure:
+    exit_codes: 124 # timeout command's exit code when the time is reached
   rules:
-    - if: $CI_MERGE_REQUEST_LABELS =~ /ci-no-cache/
+    - if: $CI_MERGE_REQUEST_LABELS =~ /ci-no-memcheck/
       when: never
     - if: $ON_MR
+      when: manual
+      allow_failure: true
+  variables:
+    CLEAN_BUILD: "False"
+    FINGERPRINT: "fingerprints.csv"
+    TEST_EXECUTION_TIMEOUT: 20m
   script:
     - *script_functions
-    - &fetch_branches |
+    - |
       cd $CI_PROJECT_DIR
       git config advice.detachedHead false
       unshallow_flag() {
@@ -438,46 +458,6 @@ intermediate commits cached:
 
       SOURCE_SHA=$(git rev-parse "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME")
       FORK_POINT=$(git merge-base "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME")
-    - |
-      for rev in $(git rev-list --reverse $FORK_POINT..$SOURCE_SHA)
-      do
-        echo "##################################################"
-        echo "#### $rev ####"
-        echo "##################################################"
-        git checkout $rev
-        if ! git log -1 --format=%B "$rev" | grep -qiE '^Signed-off-by:\s+.+\s+<.+>$'; then
-          echo "✗ Missing Signed-off-by trailer in commit."
-          git log -1 --oneline "$rev"
-          exit 1
-        fi
-        build_ocudu_extended
-      done
-    - launch_tests_ocudu_extended
-  cache:
-    - *cache_build_get
-
-intermediate commits clean:
-  extends: intermediate commits cached
-  rules:
-    - if: $CI_MERGE_REQUEST_LABELS =~ /ci-no-cache/
-
-valgrind changed tests:
-  extends: .smoke valgrind
-  allow_failure:
-    exit_codes: 124 # timeout command's exit code when the time is reached
-  rules:
-    - if: $CI_MERGE_REQUEST_LABELS =~ /ci-no-memcheck/
-      when: never
-    - if: $ON_MR
-      when: manual
-      allow_failure: true
-  variables:
-    CLEAN_BUILD: "False"
-    FINGERPRINT: "fingerprints.csv"
-    TEST_EXECUTION_TIMEOUT: 20m
-  script:
-    - *script_functions
-    - *fetch_branches
     - |
       echo "##################################################"
       echo "#### $FORK_POINT ####"

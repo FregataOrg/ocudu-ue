@@ -21,7 +21,7 @@ template <typename ExecutorType, typename Tracer = detail::null_event_tracer>
 class executor_metrics_decorator : public task_executor
 {
   /// Maximum number of elements the pool can hold.
-  static constexpr unsigned POOL_SIZE = 128 * 1024;
+  static constexpr unsigned POOL_SIZE = 256 * 1024;
 
   /// Called before an allocated task is reclaimed by the pool, to ensure its capture is reset.
   struct task_pool_resetter {

@@ -190,7 +190,7 @@ struct cu_cp_unit_security_config {
 /// F1AP-CU configuration parameters.
 struct cu_cp_unit_f1ap_config {
   /// Timeout for the F1AP procedures in milliseconds.
-  unsigned procedure_timeout = 1000;
+  unsigned procedure_timeout = 5000;
   /// Enable sending a REFERENCE TIME INFORMATION REPORTING CONTROL to each DU on connection (TS 38.473 section 8.12).
   bool ref_time_reporting_enabled = false;
   /// Reporting mode: "on_demand" (single report) or "periodic" (recurring reports).

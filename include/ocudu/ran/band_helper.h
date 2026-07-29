@@ -42,6 +42,14 @@ const std::array<nr_band, 69> all_nr_bands_fr1{
     nr_band::n100, nr_band::n101, nr_band::n102, nr_band::n104, nr_band::n247, nr_band::n248, nr_band::n250,
     nr_band::n251, nr_band::n252, nr_band::n253, nr_band::n254, nr_band::n255, nr_band::n256};
 
+const std::array<nr_band, 7> all_nr_bands_fr2{nr_band::n257,
+                                              nr_band::n258,
+                                              nr_band::n259,
+                                              nr_band::n260,
+                                              nr_band::n261,
+                                              nr_band::n262,
+                                              nr_band::n263};
+
 constexpr uint16_t nr_band_to_uint(nr_band band)
 {
   return static_cast<uint16_t>(band);

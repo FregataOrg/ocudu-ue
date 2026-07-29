@@ -520,10 +520,10 @@ unit coverage:
     expire_in: 7 days
   retry: 2
   needs:
-    - job: intermediate commits cached
+    - job: smoke coverage cached
       optional: true
       artifacts: true
-    - job: intermediate commits clean
+    - job: smoke coverage clean
       optional: true
       artifacts: true
     - job: smoke coverage

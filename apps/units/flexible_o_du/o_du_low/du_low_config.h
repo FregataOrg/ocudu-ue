@@ -27,6 +27,11 @@ struct du_low_unit_expert_upper_phy_config {
   /// the default value for the given PRACH configuration: as a result, both the detection probability and the false
   /// alarm probability will increase.
   float prach_th_correction_factor = 1.0F;
+  /// \brief Small PRACH detection window flag.
+  ///
+  /// Set to true to use a shorter observation window in the PRACH detector, which may help detection when a lot of UEs
+  /// try to access at the same time.
+  bool prach_short_window = false;
   /// Number of PUSCH LDPC decoder iterations.
   unsigned pusch_decoder_max_iterations = 6;
   /// Set to true to enable the PUSCH LDPC decoder early stop.

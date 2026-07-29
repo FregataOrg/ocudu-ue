@@ -6,7 +6,6 @@
 #pragma once
 
 #include "ocudu/adt/expected.h"
-#include "ocudu/adt/tensor.h"
 #include "ocudu/phy/generic_functions/dft_processor.h"
 #include "ocudu/phy/upper/channel_processors/prach/prach_detector.h"
 #include "ocudu/phy/upper/channel_processors/prach/prach_generator.h"
@@ -33,12 +32,14 @@ public:
   /// \param[in] idft_short_      Inverse DFT processor for short preambles.
   /// \param[in] generator_       PRACH frequency-domain sequence generator.
   /// \param[in] th_scaling       PRACH threshold scaling factor.
+  /// \param[in] short_win        Boolean flag: if true the detection uses a shorter observation window.
   /// \remark Assertions are triggered if the IDFT sizes are smaller than their sequences or greater than \ref
   /// MAX_IDFT_SIZE.
   prach_detector_generic_impl(std::unique_ptr<dft_processor>   idft_long_,
                               std::unique_ptr<dft_processor>   idft_short_,
                               std::unique_ptr<prach_generator> generator_,
-                              float                            th_scaling);
+                              float                            th_scaling,
+                              bool                             short_win);
 
   // See interface for documentation.
   prach_detection_result detect(const prach_buffer& input, const configuration& config) override;
@@ -75,7 +76,7 @@ private:
     /// Correlation window for a sample.
     window,
     /// Total number of dimensions.
-    all
+    all,
   };
 
   /// \brief Detection threshold correction factor.
@@ -83,16 +84,16 @@ private:
   /// The actual detection threshold is given by the default value multiplied by this scaling factor.
   float threshold_scaling = 1.0F;
 
-  /// Metric global numerator.
-  static_tensor<static_cast<unsigned>(metric_global_dims::all), float, MAX_IDFT_SIZE, metric_global_dims>
-      metric_global_num;
-  /// Metric global denominator.
-  static_tensor<static_cast<unsigned>(metric_global_dims::all), float, MAX_IDFT_SIZE, metric_global_dims>
-      metric_global_den;
+  /// \brief Small PRACH detection window flag.
+  ///
+  /// Set to true to use a shorter observation window in the PRACH detector, which may help detection when a lot of UEs
+  /// try to access at the same time.
+  bool short_window = false;
+
   /// Temporal storage.
-  std::array<cf_t, MAX_IDFT_SIZE>  cf_temp;
-  std::array<float, MAX_IDFT_SIZE> temp;
-  std::array<float, MAX_IDFT_SIZE> temp2;
+  std::array<float, MAX_IDFT_SIZE> mod_square_global_storage;
+  std::array<cf_t, MAX_IDFT_SIZE>  combined_symbols_storage;
+  std::array<float, MAX_IDFT_SIZE> mod_square_storage;
 
   std::unique_ptr<dft_processor>   idft_long;
   std::unique_ptr<dft_processor>   idft_short;

@@ -6,7 +6,6 @@
 #pragma once
 
 #include "ocudu/adt/expected.h"
-#include "ocudu/adt/tensor.h"
 #include "ocudu/phy/generic_functions/dft_processor.h"
 #include "ocudu/phy/upper/channel_processors/prach/prach_detector.h"
 #include "ocudu/phy/upper/channel_processors/prach/prach_generator.h"
@@ -47,52 +46,14 @@ private:
   /// Maximum IDFT size allowed.
   static constexpr unsigned MAX_IDFT_SIZE = 4096;
 
-  /// \brief Estimates and accumulates the noise estimation.
-  ///
-  /// For each possible timing offset in the detection window, the noise is estimated by subtracting \c input (roughly
-  /// speaking, an estimation of the PRACH power) from \c reference (roughly speaking, the total measured energy).
-  ///
-  /// \param[in,out] accumulator Noise estimation accumulator.
-  /// \param[in]     reference   Reference power measurement, including noise.
-  /// \param[in]     input       Input samples.
-  /// \remark The input size must be equal to the accumulator size.
-  static void vector_noise_estimation(span<float> accumulator, float reference, span<const float> input)
-  {
-    std::transform(
-        input.begin(), input.end(), accumulator.begin(), accumulator.begin(), [&reference](float value, float acc) {
-          float diff = reference - value;
-          if (!std::isnormal(diff)) {
-            diff = 1e-9F;
-          }
-          return diff + acc;
-        });
-  }
-
-  /// Correlation tensor dimensions.
-  enum class metric_global_dims : unsigned {
-    /// Sample within a window.
-    sample = 0,
-    /// Correlation window for a sample.
-    window,
-    /// Total number of dimensions.
-    all
-  };
-
   /// \brief Detection threshold correction factor.
   ///
   /// The actual detection threshold is given by the default value multiplied by this scaling factor.
   float threshold_scaling = 1.0F;
 
-  /// Metric global numerator.
-  static_tensor<static_cast<unsigned>(metric_global_dims::all), float, MAX_IDFT_SIZE, metric_global_dims>
-      metric_global_num;
-  /// Metric global denominator.
-  static_tensor<static_cast<unsigned>(metric_global_dims::all), float, MAX_IDFT_SIZE, metric_global_dims>
-      metric_global_den;
   /// Temporal storage.
-  std::array<cf_t, MAX_IDFT_SIZE>  cf_temp;
-  std::array<float, MAX_IDFT_SIZE> temp;
-  std::array<float, MAX_IDFT_SIZE> temp2;
+  std::array<float, MAX_IDFT_SIZE> mod_square_global_storage;
+  std::array<cf_t, MAX_IDFT_SIZE>  combined_symbols_storage;
 
   std::unique_ptr<dft_processor>   idft_long;
   std::unique_ptr<dft_processor>   idft_short;

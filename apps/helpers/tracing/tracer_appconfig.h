@@ -16,6 +16,8 @@ struct tracer_appconfig {
   unsigned max_tracing_events_per_file = 1e6;
   /// Number of events to write prior to a severe event. Set to zero for writing all events.
   unsigned nof_tracing_events_after_severe = 0;
+  /// Set to true to also trigger the flush of pending trace events whenever a warning is logged.
+  bool trigger_on_warning = false;
 };
 
 } // namespace ocudu

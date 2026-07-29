@@ -7,8 +7,29 @@
 #include "sinks/file_sink.h"
 #include "sinks/syslog_sink.h"
 #include "sinks/udp_sink.h"
+#include <atomic>
 
 using namespace ocudulog;
+
+///
+/// Warning-triggered event tracing.
+///
+
+/// Hook invoked on every push through a channel decorated via \c log_channel::enable_warning_trace_hook. Read and
+/// written with relaxed ordering as it only gates an optional side effect.
+static std::atomic<void (*)()> warning_trace_hook{nullptr};
+
+void ocudulog::set_warning_trace_hook(void (*hook)())
+{
+  warning_trace_hook.store(hook, std::memory_order_relaxed);
+}
+
+void ocudulog::detail::notify_warning_trace_hook()
+{
+  if (void (*hook)() = warning_trace_hook.load(std::memory_order_relaxed)) {
+    hook();
+  }
+}
 
 /// Returns a copy of the input string with any occurrences of the '#' character
 /// removed.
@@ -328,6 +349,8 @@ static basic_logger& fetch_basic_logger_helper(const std::string& id, sink& s, b
                                instance.get_backend(),
                                log_channel_config{id, basic_logger_chan_tags[3], should_print_context});
 
+  warning.enable_warning_trace_hook();
+
   return fetch_logger<basic_logger>(id, error, warning, info, debug);
 }
 
@@ -447,6 +470,7 @@ basic_logger* ocudulog::create_basic_logger(const std::string& id, sink& s, bool
   log_channel* warning = create_and_register_log_channel(
       build_logger_name(id, basic_logger_chan_tags[1]), {id, basic_logger_chan_tags[1], should_print_context}, s);
   assert(warning && "Could not create channel");
+  warning->enable_warning_trace_hook();
   log_channel* info = create_and_register_log_channel(
       build_logger_name(id, basic_logger_chan_tags[2]), {id, basic_logger_chan_tags[2], should_print_context}, s);
   assert(info && "Could not create channel");

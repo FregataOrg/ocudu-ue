@@ -83,6 +83,12 @@ basic_logger& fetch_basic_logger(const std::string& id, bool should_print_contex
 /// to true the should_print_context argument.
 basic_logger& fetch_basic_logger(const std::string& id, sink& s, bool should_print_context = false);
 
+/// \brief Registers a hook that gets invoked every time a log entry is pushed through a "warning" channel of a
+/// basic logger (see \c log_channel::enable_warning_trace_hook). Used to trigger event tracing whenever a warning
+/// is logged. Pass \c nullptr to disable.
+/// NOTE: Thread safe. Takes effect on the next push, regardless of when loggers were created.
+void set_warning_trace_hook(void (*hook)());
+
 /// Returns a logger instance with the specified id string, type and channel
 /// references.
 /// NOTE: T should be a type that is a logger.

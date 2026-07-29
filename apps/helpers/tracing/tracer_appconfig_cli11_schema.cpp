@@ -22,6 +22,10 @@ static void configure_cli11_tracing_args(CLI::App& app, tracer_appconfig& tracin
                  tracing_params.nof_tracing_events_after_severe,
                  "Number of events to write prior to a severe event. Set to zero for writing all events")
       ->capture_default_str();
+  app.add_option("--trigger_on_warning",
+                 tracing_params.trigger_on_warning,
+                 "Set to true to also trigger the flush of pending trace events whenever a warning is logged")
+      ->capture_default_str();
 }
 
 void ocudu::configure_cli11_with_tracer_appconfig_schema(CLI::App& app, tracer_appconfig& config)

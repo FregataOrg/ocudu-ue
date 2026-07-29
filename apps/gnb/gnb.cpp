@@ -321,6 +321,7 @@ int main(int argc, char** argv)
     app_tracer.enable_tracer(gnb_cfg.trace_cfg.filename,
                              gnb_cfg.trace_cfg.max_tracing_events_per_file,
                              gnb_cfg.trace_cfg.nof_tracing_events_after_severe,
+                             gnb_cfg.trace_cfg.trigger_on_warning,
                              gnb_logger);
   }
 

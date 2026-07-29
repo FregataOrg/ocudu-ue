@@ -13,4 +13,5 @@ void ocudu::fill_tracer_appconfig_in_yaml_schema(YAML::Node& node, const tracer_
   log_node["filename"]                        = config.filename;
   log_node["max_tracing_events_per_file"]     = config.max_tracing_events_per_file;
   log_node["nof_tracing_events_after_severe"] = config.nof_tracing_events_after_severe;
+  log_node["trigger_on_warning"]              = config.trigger_on_warning;
 }

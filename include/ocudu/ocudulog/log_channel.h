@@ -10,6 +10,16 @@
 
 namespace ocudulog {
 
+namespace detail {
+
+/// \brief Invokes the hook registered via \c ocudulog::set_warning_trace_hook, if any.
+///
+/// This indirection lets a channel notify an external event-tracing system whenever it is pushed to, without
+/// creating a build dependency from ocudulog onto that system.
+void notify_warning_trace_hook();
+
+} // namespace detail
+
 /// Type trait to indicate if a type that is going to be passed through a log channel is unsafe to be copied with the
 /// default implementation and requires a user defined copy implementation.
 template <typename T>
@@ -98,6 +108,11 @@ public:
   /// Set to -1 to indicate no hex dump limit.
   void set_hex_dump_max_size(int size) { hex_max_size = size; }
 
+  /// \brief Marks this channel so that every future push notifies the hook registered via \c
+  /// ocudulog::set_warning_trace_hook (if any). Used for the logger's "warning" channel, to support triggering
+  /// event tracing whenever a warning is logged.
+  void enable_warning_trace_hook() { trace_on_push = true; }
+
   /// Builds the provided log entry and passes it to the backend. When the
   /// channel is disabled the log entry will be discarded.
   template <typename... Args>
@@ -105,6 +120,9 @@ public:
   {
     if (!enabled()) {
       return;
+    }
+    if (trace_on_push.load(std::memory_order_relaxed)) {
+      detail::notify_warning_trace_hook();
     }
 
     // Populate the store with all incoming arguments.
@@ -136,6 +154,9 @@ public:
   {
     if (!enabled()) {
       return;
+    }
+    if (trace_on_push.load(std::memory_order_relaxed)) {
+      detail::notify_warning_trace_hook();
     }
 
     // Populate the store with all incoming arguments.
@@ -169,6 +190,9 @@ public:
     if (!enabled()) {
       return;
     }
+    if (trace_on_push.load(std::memory_order_relaxed)) {
+      detail::notify_warning_trace_hook();
+    }
 
     // Populate the store with all incoming arguments.
     auto* store = backend.alloc_arg_store();
@@ -199,6 +223,9 @@ public:
   {
     if (!enabled()) {
       return;
+    }
+    if (trace_on_push.load(std::memory_order_relaxed)) {
+      detail::notify_warning_trace_hook();
     }
 
     // Populate the store with all incoming arguments.
@@ -242,6 +269,9 @@ public:
     if (!enabled()) {
       return;
     }
+    if (trace_on_push.load(std::memory_order_relaxed)) {
+      detail::notify_warning_trace_hook();
+    }
 
     // Populate the store with all incoming arguments.
     auto* store = backend.alloc_arg_store();
@@ -280,6 +310,9 @@ public:
     if (!enabled()) {
       return;
     }
+    if (trace_on_push.load(std::memory_order_relaxed)) {
+      detail::notify_warning_trace_hook();
+    }
 
     // Populate the store with all incoming arguments.
     auto* store = backend.alloc_arg_store();
@@ -317,6 +350,9 @@ public:
   {
     if (!enabled()) {
       return;
+    }
+    if (trace_on_push.load(std::memory_order_relaxed)) {
+      detail::notify_warning_trace_hook();
     }
 
     // Populate the store with all incoming arguments.
@@ -357,6 +393,9 @@ public:
     if (!enabled()) {
       return;
     }
+    if (trace_on_push.load(std::memory_order_relaxed)) {
+      detail::notify_warning_trace_hook();
+    }
 
     // Populate the store with all incoming arguments.
     auto* store = backend.alloc_arg_store();
@@ -395,6 +434,9 @@ public:
     if (!enabled()) {
       return;
     }
+    if (trace_on_push.load(std::memory_order_relaxed)) {
+      detail::notify_warning_trace_hook();
+    }
 
     // Send the log entry to the backend.
     log_formatter&    formatter = log_sink.get_formatter();
@@ -418,6 +460,9 @@ public:
   {
     if (!enabled()) {
       return;
+    }
+    if (trace_on_push.load(std::memory_order_relaxed)) {
+      detail::notify_warning_trace_hook();
     }
 
     // Populate the store with all incoming arguments.
@@ -452,6 +497,7 @@ private:
   std::atomic<uint64_t> ctx_value64;
   std::atomic<int>      hex_max_size;
   std::atomic<bool>     is_enabled;
+  std::atomic<bool>     trace_on_push{false};
 };
 
 } // namespace ocudulog

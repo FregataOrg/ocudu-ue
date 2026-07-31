@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 # Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
-
 set_directory_properties(PROPERTIES LABELS "cu_cp")
 
 include_directories(../../..)
@@ -42,6 +41,7 @@ target_link_libraries(cu_cp_test_helpers
         nrppa_asn1
         xnap_asn1
         e1ap_asn1 ocudu_e2)
+target_precompile_headers(cu_cp_test_helpers PRIVATE cu_cp_test_environment.h)
 
 
 add_executable(cu_cp_cell_command_test
@@ -65,6 +65,7 @@ target_link_libraries(cu_cp_cell_command_test
         xnap_test_doubles
         gtest
         ocudu_gtest_main)
+target_precompile_headers(cu_cp_cell_command_test REUSE_FROM cu_cp_test_helpers)
 gtest_discover_tests(cu_cp_cell_command_test)
 
 add_executable(cu_cp_test
@@ -109,6 +110,7 @@ target_link_libraries(cu_cp_test
         gtest
         ocudu_gtest_main)
 target_include_directories(cu_cp_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_precompile_headers(cu_cp_test REUSE_FROM cu_cp_test_helpers)
 gtest_discover_tests(cu_cp_test)
 
 add_executable(cu_cp_config_test cu_cp_config_test.cpp)

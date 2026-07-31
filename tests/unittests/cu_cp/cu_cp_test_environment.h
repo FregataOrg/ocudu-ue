@@ -4,7 +4,6 @@
 
 #pragma once
 
-#include "../../../lib/cu_cp/cu_cp_controller/amf_connection_manager.h"
 #include "../e1ap/common/e1ap_cu_cp_test_messages.h"
 #include "test_doubles/mock_amf.h"
 #include "test_doubles/mock_cu_up.h"

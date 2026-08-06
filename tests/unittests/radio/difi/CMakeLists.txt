@@ -6,6 +6,12 @@
 # the distribution.
 #
 
+add_executable(radio_difi_udp_socket_test radio_difi_udp_socket_test.cpp)
+target_link_libraries(radio_difi_udp_socket_test ocudu_radio_difi gtest gtest_main)
+target_include_directories(radio_difi_udp_socket_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/lib/radio/difi)
+add_test(radio_difi_udp_socket_test radio_difi_udp_socket_test)
+
 add_executable(radio_difi_context_packet_test radio_difi_context_packet_test.cpp)
 target_link_libraries(radio_difi_context_packet_test ocudu_radio_difi gtest gtest_main)
 target_include_directories(radio_difi_context_packet_test PRIVATE

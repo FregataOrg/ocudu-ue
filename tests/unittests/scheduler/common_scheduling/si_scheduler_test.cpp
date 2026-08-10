@@ -517,6 +517,63 @@ TEST_F(si_msg_scheduler_activation_test, when_activation_msg_len_exceeds_static_
   ASSERT_TRUE(found) << "SI-message was not scheduled within the expected window";
 }
 
+TEST_F(si_msg_scheduler_activation_test,
+       when_unrelated_si_update_applies_while_pws_is_active_then_activation_state_is_preserved)
+{
+  // Regression test: an unrelated SI-config version update (e.g. the SIB1 repack triggered by
+  // du_cell_manager::activate_pws_si_message the first time a Write-Replace Warning is received for a SI-message,
+  // or any other SIB1/SI-config change such as an SSB power modification) must not clobber an on-going PWS
+  // activation when it is finally applied at its own modification-window boundary. See
+  // si_message_scheduler::handle_si_message_update_indication, which must preserve the runtime "active"/msg_len
+  // state of any SI-message that is currently PWS-activated, rather than blindly resetting every SI-message back to
+  // its static (dormant/placeholder) config.
+  const units::bytes static_msg_len    = ACTIVATION_REQUIRED_SI_SCHED_CFG.si_messages[0].msg_len;
+  const units::bytes activated_msg_len = static_msg_len + units::bytes{64U};
+
+  // Activate the PWS SI-message with real (larger-than-static) content, broadcasting indefinitely so it is still
+  // active when the unrelated SI update below is applied.
+  si_sched.handle_pws_broadcast_indication(
+      pws_broadcast_request{to_du_cell_index(0), 0, std::nullopt, activated_msg_len});
+
+  // An unrelated SI-config update is pushed (e.g. a SIB1 repack) -- the static si_message_scheduling_config for the
+  // PWS SI-message is unchanged, but handle_si_message_update_indication() will still replace/reset pending_messages
+  // wholesale once this becomes due.
+  si_sched.handle_si_update_request(
+      si_scheduling_update_request{to_du_cell_index(0), 1, ACTIVATION_REQUIRED_SI_SCHED_CFG});
+
+  const unsigned si_ch_wind_len_rfs =
+      static_cast<unsigned>(cell_cfg.params.dl_cfg_common.bcch_cfg.mod_period_coeff) *
+      static_cast<unsigned>(cell_cfg.params.dl_cfg_common.pcch_cfg.default_paging_cycle);
+  const unsigned nof_test_slots = 2 * si_ch_wind_len_rfs * next_slot.nof_slots_per_frame();
+
+  bool sib1_version_applied     = false;
+  bool other_si_scheduled_at_v1 = false;
+  bool other_si_scheduled_ever  = false;
+  for (unsigned i = 0; i != nof_test_slots; ++i) {
+    run_slot();
+    for (const auto& sib : res_grid[0].result.dl.bc.sibs) {
+      if (sib.si_indicator == sib_information::sib1) {
+        if (sib.version == 1) {
+          sib1_version_applied = true;
+        }
+        continue;
+      }
+      other_si_scheduled_ever = true;
+      if (sib.version == 1) {
+        other_si_scheduled_at_v1 = true;
+        ASSERT_GE(sib.pdsch_cfg.codewords[0].tb_size_bytes, activated_msg_len)
+            << "PWS activation msg_len was reset to the static placeholder when the unrelated SI update applied";
+      }
+    }
+  }
+
+  ASSERT_TRUE(sib1_version_applied) << "SI update was never applied within the test window";
+  ASSERT_TRUE(other_si_scheduled_ever)
+      << "PWS SI-message went dormant (stopped being scheduled at all) when the unrelated SI update applied";
+  ASSERT_TRUE(other_si_scheduled_at_v1)
+      << "PWS SI-message was never observed at the bumped version after the unrelated SI update applied";
+}
+
 // SI-message 1 is given an explicit si_window_position (rather than the natural per-index offset) so that its
 // window lands on a slot where the (SSB-periodicity-driven) common search space is actually monitored, matching
 // SI-message 0's occasion parity.

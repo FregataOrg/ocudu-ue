@@ -67,6 +67,51 @@ TEST_F(cu_cp_write_replace_warning_test, when_mandatory_only_request_then_it_is_
   ASSERT_FALSE(get_du(du_idx).try_pop_dl_pdu(f1ap_pdu));
 }
 
+TEST_F(cu_cp_write_replace_warning_test,
+      when_raw_ngap_pdu_from_amf_is_mandatory_only_then_it_is_rejected_and_no_f1ap_request_is_sent)
+{
+  // Same scenario as when_mandatory_only_request_then_it_is_rejected_and_no_f1ap_request_is_sent above, but decoded
+  // straight from the raw ASN.1 PER bytes as captured on the wire from a real AMF, rather than built via the
+  // struct-based generate_write_replace_warning_request() helper. Only the mandatory IEs (Message Identifier,
+  // Serial Number, Repetition Period, Number of Broadcasts Requested) are present, all set to 0; there is no
+  // Warning Area List, Warning Type, Data Coding Scheme, or Warning Message Contents.
+  static const uint8_t ngap_bytes[] = {0x0, 0x33, 0x0, 0x1b, 0x0,  0x0, 0x4, 0x0, 0x23, 0x0, 0x2, 0x0, 0x0,
+                                       0x0, 0x5f, 0x0, 0x2,  0x0,  0x0, 0x0, 0x57, 0x0, 0x2, 0x0, 0x0,
+                                       0x0, 0x2f, 0x0, 0x2,  0x0,  0x0};
+
+  byte_buffer    buf = byte_buffer::create(ngap_bytes).value();
+  asn1::cbit_ref bref(buf);
+
+  ngap_message ngap_req = {};
+  ASSERT_EQ(ngap_req.pdu.unpack(bref), asn1::OCUDUASN_SUCCESS);
+  ASSERT_EQ(ngap_req.pdu.type().value, asn1::ngap::ngap_pdu_c::types_opts::init_msg);
+  ASSERT_EQ(ngap_req.pdu.init_msg().proc_code, ASN1_NGAP_ID_WRITE_REPLACE_WARNING);
+
+  // Sanity-check the decode: the raw bytes carry only the four mandatory IEs, all zero-valued.
+  const auto& ies = ngap_req.pdu.init_msg().value.write_replace_warning_request();
+  EXPECT_EQ(ies->msg_id.to_number(), 0U);
+  EXPECT_EQ(ies->serial_num.to_number(), 0U);
+  EXPECT_EQ(ies->repeat_period, 0U);
+  EXPECT_EQ(ies->nof_broadcasts_requested, 0U);
+  EXPECT_FALSE(ies->warning_area_list_present);
+  EXPECT_FALSE(ies->warning_type_present);
+  EXPECT_FALSE(ies->data_coding_scheme_present);
+  EXPECT_FALSE(ies->warning_msg_contents_present);
+
+  get_amf().push_tx_pdu(ngap_req);
+
+  // The NGAP response is still sent to the AMF...
+  ASSERT_TRUE(wait_for_ngap_tx_pdu(ngap_pdu));
+  ASSERT_EQ(ngap_pdu.pdu.successful_outcome().proc_code, ASN1_NGAP_ID_WRITE_REPLACE_WARNING);
+  const auto& resp = *ngap_pdu.pdu.successful_outcome().value.write_replace_warning_resp();
+  EXPECT_EQ(resp.msg_id.to_number(), 0U);
+  EXPECT_EQ(resp.serial_num.to_number(), 0U);
+
+  // ...but, since the request carries no actual warning content, no F1AP Write-Replace Warning Request was ever
+  // sent to the DU (see cu_cp_write_replace_warning_routine::build_f1ap_requests()).
+  ASSERT_FALSE(get_du(du_idx).try_pop_dl_pdu(f1ap_pdu));
+}
+
 TEST_F(cu_cp_write_replace_warning_test, when_f1ap_response_received_then_ngap_response_is_sent_to_amf)
 {
   // Inject NGAP Write-Replace Warning Request.

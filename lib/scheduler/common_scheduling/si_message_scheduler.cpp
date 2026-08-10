@@ -58,14 +58,31 @@ void si_message_scheduler::stop()
 void si_message_scheduler::handle_si_message_update_indication(unsigned                    new_version,
                                                                const si_scheduling_config& new_si_sched_cfg)
 {
+  // Preserve the runtime state of any SI-message that is currently PWS-activated.
+  // This is necessary because the new SI scheduling config may be unrelated to PWS (e.g. an SSB power change or a
+  // CU-driven SIB4 update).
+  std::vector<message_window_context> preserved_pws_state(pending_messages.size());
+  std::vector<bool>                   preserved(pending_messages.size(), false);
+  for (unsigned i = 0, e = pending_messages.size(); i != e; ++i) {
+    if (i < si_sched_cfg.si_messages.size() and si_sched_cfg.si_messages[i].requires_activation and
+        pending_messages[i].active) {
+      preserved_pws_state[i] = pending_messages[i];
+      preserved[i]           = true;
+    }
+  }
+
   // Update SI messages.
   version      = new_version;
   si_sched_cfg = new_si_sched_cfg;
   pending_messages.resize(si_sched_cfg.si_messages.size());
 
-  // Reset window and transmission counters.
+  // Reset window and transmission counters, except for SI-messages with a preserved, on-going PWS activation.
   std::fill(pending_messages.begin(), pending_messages.end(), message_window_context{});
   for (unsigned i = 0, e = pending_messages.size(); i != e; ++i) {
+    if (i < preserved.size() and preserved[i] and si_sched_cfg.si_messages[i].requires_activation) {
+      pending_messages[i] = preserved_pws_state[i];
+      continue;
+    }
     pending_messages[i].active  = not si_sched_cfg.si_messages[i].requires_activation;
     pending_messages[i].msg_len = si_sched_cfg.si_messages[i].msg_len;
   }

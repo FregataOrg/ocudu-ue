@@ -153,14 +153,19 @@ bool cu_cp_write_replace_warning_routine::build_f1ap_requests()
     f1ap_requests.push_back(std::move(seg_req));
   }
 
-  // When no optional IEs are present (mandatory-only request), send a minimal SIB8 to the DU
-  // so the basic WRITE-REPLACE WARNING flow always results in at least one F1AP request.
+  // TS 38.413 section 8.9.1: a WRITE-REPLACE WARNING REQUEST must carry actual warning content to broadcast --
+  // either an ETWS Warning Type (-> SIB6[+SIB7]) or, per section 9.3.1.37, a Warning Message Contents + Data
+  // Coding Scheme pair (-> SIB7/SIB8; DCS is mandatory whenever content is present). A request with none of these
+  // optional IEs -- or with Warning Message Contents but no Data Coding Scheme, which violates that mandatory
+  // pairing -- has nothing to broadcast. Reject it here rather than forwarding a content-less "fallback" SIB8 to
+  // the DU: such a message fails to unpack there (SIB8 has mandatory fields that cannot be derived from an empty
+  // payload, see pws_sib_encoder.cpp's own refusal to encode a zero-length segment) and is silently dropped, while
+  // the NGAP response would still (incorrectly) appear to have succeeded.
   if (f1ap_requests.empty()) {
-    f1ap_write_replace_warning_request fallback;
-    fallback.pws_sys_info.sib_type    = 8;
-    fallback.repeat_period            = request.repeat_period;
-    fallback.nof_broadcasts_requested = request.nof_broadcasts_requested;
-    f1ap_requests.push_back(std::move(fallback));
+    logger.warning("\"{}\" failed. Cause: NGAP request has no ETWS Warning Type nor a Warning Message "
+                   "Contents/Data Coding Scheme pair -- nothing to broadcast",
+                   name());
+    return false;
   }
 
   // Extract the NR CGI filter from the warning area list.

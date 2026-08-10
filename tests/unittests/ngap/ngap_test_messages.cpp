@@ -1418,6 +1418,12 @@ ocudu::ocucp::generate_write_replace_warning_request_with_nr_cgi_list(const std:
   ngap_message ngap_msg = generate_write_replace_warning_request();
   auto&        req      = ngap_msg.pdu.init_msg().value.write_replace_warning_request();
 
+  // Warning Type: ETWS primary notification. CU-CP requires at least one of Warning Type or a Warning Message
+  // Contents/Data Coding Scheme pair to have actual content to broadcast; this helper is only used to exercise
+  // warning-area targeting, so a minimal SIB6-only payload is enough.
+  req->warning_type_present = true;
+  req->warning_type.from_string("0180");
+
   req->warning_area_list_present = true;
   auto& nr_cgi_list              = req->warning_area_list.set_nr_cgi_list_for_warning();
   for (const auto& cgi : cgis) {
@@ -1434,6 +1440,10 @@ ngap_message ocudu::ocucp::generate_write_replace_warning_request_with_tai_list(
 {
   ngap_message ngap_msg = generate_write_replace_warning_request();
   auto&        req      = ngap_msg.pdu.init_msg().value.write_replace_warning_request();
+
+  // See comment in generate_write_replace_warning_request_with_nr_cgi_list() above.
+  req->warning_type_present = true;
+  req->warning_type.from_string("0180");
 
   req->warning_area_list_present = true;
   auto& tai_list                 = req->warning_area_list.set_tai_list_for_warning();

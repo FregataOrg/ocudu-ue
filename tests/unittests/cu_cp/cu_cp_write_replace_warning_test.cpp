@@ -16,6 +16,19 @@
 using namespace ocudu;
 using namespace ocucp;
 
+/// Minimal, spec-valid Write-Replace Warning request (ETWS primary/SIB6 only, no message content). Used by tests
+/// that exercise DU routing/timeout/multi-DU behaviour and don't care about the warning content itself -- unlike
+/// the truly mandatory-only \c generate_write_replace_warning_request(), which the CU-CP now correctly rejects
+/// (see when_mandatory_only_request_then_it_is_rejected_and_no_f1ap_request_is_sent below).
+static ngap_message generate_write_replace_warning_request_etws_primary()
+{
+  ngap_message ngap_req     = generate_write_replace_warning_request();
+  auto&        ies          = ngap_req.pdu.init_msg().value.write_replace_warning_request();
+  ies->warning_type_present = true;
+  ies->warning_type.from_string("0180");
+  return ngap_req;
+}
+
 class cu_cp_write_replace_warning_test : public cu_cp_test_environment, public ::testing::Test
 {
 public:
@@ -37,10 +50,27 @@ protected:
   f1ap_message f1ap_pdu;
 };
 
+TEST_F(cu_cp_write_replace_warning_test, when_mandatory_only_request_then_it_is_rejected_and_no_f1ap_request_is_sent)
+{
+  // A NGAP Write-Replace Warning Request with only the mandatory IEs (Message Identifier, Serial Number,
+  // Repetition Period, Number of Broadcasts Requested) carries no actual warning to broadcast -- it has neither
+  // an ETWS Warning Type nor a Warning Message Contents/Data Coding Scheme pair. The CU-CP must reject it rather
+  // than forward a content-less "fallback" SIB8, which would fail to unpack at the DU and be silently dropped.
+  get_amf().push_tx_pdu(generate_write_replace_warning_request());
+
+  // The NGAP response is still sent to the AMF (mirroring the "F1AP failure/timeout still gets an NGAP response"
+  // pattern in when_f1ap_request_times_out_then_ngap_response_is_still_sent below)...
+  ASSERT_TRUE(wait_for_ngap_tx_pdu(ngap_pdu));
+  ASSERT_EQ(ngap_pdu.pdu.successful_outcome().proc_code, ASN1_NGAP_ID_WRITE_REPLACE_WARNING);
+
+  // ...but no F1AP Write-Replace Warning Request was ever sent to the DU.
+  ASSERT_FALSE(get_du(du_idx).try_pop_dl_pdu(f1ap_pdu));
+}
+
 TEST_F(cu_cp_write_replace_warning_test, when_f1ap_response_received_then_ngap_response_is_sent_to_amf)
 {
   // Inject NGAP Write-Replace Warning Request.
-  get_amf().push_tx_pdu(generate_write_replace_warning_request());
+  get_amf().push_tx_pdu(generate_write_replace_warning_request_etws_primary());
 
   // Wait for F1AP Write-Replace Warning Request sent to DU and extract transaction ID.
   ASSERT_TRUE(wait_for_f1ap_tx_pdu(du_idx, f1ap_pdu));
@@ -60,7 +90,7 @@ TEST_F(cu_cp_write_replace_warning_test, when_f1ap_response_received_then_ngap_r
 TEST_F(cu_cp_write_replace_warning_test, when_ngap_response_sent_then_msg_id_and_serial_num_match_request)
 {
   // Inject NGAP Write-Replace Warning Request with known msg_id and serial_num.
-  get_amf().push_tx_pdu(generate_write_replace_warning_request());
+  get_amf().push_tx_pdu(generate_write_replace_warning_request_etws_primary());
 
   ASSERT_TRUE(wait_for_f1ap_tx_pdu(du_idx, f1ap_pdu));
   unsigned transaction_id = f1ap_pdu.pdu.init_msg().value.write_replace_warning_request()->transaction_id;
@@ -84,7 +114,7 @@ TEST_F(cu_cp_write_replace_warning_test, when_two_dus_connected_then_warning_is_
   ASSERT_TRUE(wait_for_f1ap_tx_pdu(du_idx2, f1ap_pdu));
 
   // Inject NGAP Write-Replace Warning Request without a warning area list (targets all cells).
-  get_amf().push_tx_pdu(generate_write_replace_warning_request());
+  get_amf().push_tx_pdu(generate_write_replace_warning_request_etws_primary());
 
   // DU 1 receives the F1AP request first (sequential DU iteration).
   ASSERT_TRUE(wait_for_f1ap_tx_pdu(du_idx, f1ap_pdu));
@@ -106,7 +136,7 @@ TEST_F(cu_cp_write_replace_warning_test, when_two_dus_connected_then_warning_is_
 TEST_F(cu_cp_write_replace_warning_test, when_f1ap_request_times_out_then_ngap_response_is_still_sent)
 {
   // Inject NGAP Write-Replace Warning Request.
-  get_amf().push_tx_pdu(generate_write_replace_warning_request());
+  get_amf().push_tx_pdu(generate_write_replace_warning_request_etws_primary());
   ASSERT_TRUE(wait_for_f1ap_tx_pdu(du_idx, f1ap_pdu));
 
   // Do not inject F1AP response; advance simulated clock past the F1AP transaction timeout.
@@ -189,21 +219,19 @@ TEST_F(cu_cp_write_replace_warning_test, when_etws_full_request_received_then_si
   ASSERT_EQ(ngap_pdu.pdu.successful_outcome().proc_code, ASN1_NGAP_ID_WRITE_REPLACE_WARNING);
 }
 
-TEST_F(cu_cp_write_replace_warning_test, when_warning_msg_contents_present_without_dcs_then_fallback_sib8_is_sent)
+TEST_F(cu_cp_write_replace_warning_test,
+      when_warning_msg_contents_present_without_dcs_then_request_is_rejected_and_no_f1ap_request_is_sent)
 {
-  // Per TS 38.413 section 9.3.1.37, DCS must be present when warning message contents is present.
-  // When DCS is absent, the CU-CP must not encode a SIB8 with content; only the fallback minimal SIB8 is sent.
+  // Per TS 38.413 section 9.3.1.37, DCS shall be present when Warning Message Contents is present. When DCS is
+  // absent, Warning Message Contents alone cannot become a valid SIB7/SIB8, and there is no Warning Type either
+  // (-> no SIB6). The CU-CP must reject the request rather than fabricate a content-less "fallback" SIB8.
   get_amf().push_tx_pdu(generate_write_replace_warning_request_with_msg_no_dcs());
 
-  ASSERT_TRUE(wait_for_f1ap_tx_pdu(du_idx, f1ap_pdu));
-  ASSERT_EQ(f1ap_pdu.pdu.init_msg().proc_code, ASN1_F1AP_ID_WRITE_REPLACE_WARNING);
-  EXPECT_EQ(f1ap_pdu.pdu.init_msg().value.write_replace_warning_request()->pws_sys_info.sib_type, 8U);
-
-  unsigned txn = f1ap_pdu.pdu.init_msg().value.write_replace_warning_request()->transaction_id;
-  get_du(du_idx).push_ul_pdu(test_helpers::generate_f1ap_write_replace_warning_response(txn));
-
-  // Exactly one F1AP exchange: no second request was sent.
+  // The NGAP response is still sent...
   ASSERT_TRUE(wait_for_ngap_tx_pdu(ngap_pdu));
+  ASSERT_EQ(ngap_pdu.pdu.successful_outcome().proc_code, ASN1_NGAP_ID_WRITE_REPLACE_WARNING);
+
+  // ...but no F1AP Write-Replace Warning Request was ever sent to the DU.
   ASSERT_FALSE(get_du(du_idx).try_pop_dl_pdu(f1ap_pdu));
 }
 
@@ -301,7 +329,7 @@ TEST_F(cu_cp_write_replace_warning_test, when_first_du_f1ap_times_out_then_secon
   get_du(du_idx2).push_ul_pdu(test_helpers::generate_f1_setup_request(int_to_gnb_du_id(0x12), {cell2}));
   ASSERT_TRUE(wait_for_f1ap_tx_pdu(du_idx2, f1ap_pdu));
 
-  get_amf().push_tx_pdu(generate_write_replace_warning_request());
+  get_amf().push_tx_pdu(generate_write_replace_warning_request_etws_primary());
 
   // DU 1 receives the F1AP request but does not respond.
   ASSERT_TRUE(wait_for_f1ap_tx_pdu(du_idx, f1ap_pdu));
@@ -433,7 +461,9 @@ protected:
 
 TEST_F(cu_cp_write_replace_warning_no_du_test, when_no_dus_connected_then_ngap_response_is_sent)
 {
-  get_amf().push_tx_pdu(generate_write_replace_warning_request());
+  // Use a valid (SIB6-only) request so this test genuinely exercises the "no DUs to route to" code path, rather
+  // than incidentally also being rejected for lack of content.
+  get_amf().push_tx_pdu(generate_write_replace_warning_request_etws_primary());
 
   ASSERT_TRUE(wait_for_ngap_tx_pdu(ngap_pdu));
   ASSERT_EQ(ngap_pdu.pdu.successful_outcome().proc_code, ASN1_NGAP_ID_WRITE_REPLACE_WARNING);

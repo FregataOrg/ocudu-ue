@@ -127,6 +127,50 @@ TEST_F(du_pws_broadcast_procedure_test, when_cell_not_provisioned_for_sib_type_t
   ASSERT_FALSE(dependencies.mac.mac_cell.last_cell_recfg_req.has_value());
 }
 
+/// Regression test: a CU-CP peer that (incorrectly) forwards a Write-Replace Warning with no actual SIB content --
+/// e.g. an empty sib_msg, as previously produced by a CU-CP-side bug for a content-less NGAP request -- must not
+/// be accepted, and must not reach the MAC. See lib/cu_cp/routines/write_replace_warning_routine.cpp, which now
+/// rejects such requests before they are ever forwarded over F1AP; this covers the DU as a defence-in-depth layer
+/// for any other/non-ocudu CU-CP peer that might still send one.
+TEST_F(du_pws_broadcast_procedure_provisioned_test, when_sib_content_is_empty_then_broadcast_is_not_accepted)
+{
+  write_replace_warning_information req;
+  req.sib_type = 6;
+  req.sib_msgs.push_back(byte_buffer{});
+  req.repeat_period            = std::chrono::seconds{60};
+  req.nof_broadcasts_requested = 4;
+  req.cells                    = {du_cell_index_t::MIN_DU_CELL_INDEX};
+
+  async_task<std::vector<du_cell_index_t>> t =
+      du_mng->get_f1ap_event_handler().get_pws_handler().handle_write_replace_warning(req);
+  lazy_task_launcher<std::vector<du_cell_index_t>> launcher{t};
+
+  ASSERT_TRUE(t.ready());
+  ASSERT_TRUE(t.get().empty()) << "An empty SIB6 payload must fail to unpack and must not be accepted";
+  ASSERT_FALSE(dependencies.mac.mac_cell.last_cell_recfg_req.has_value())
+      << "MAC must not be reconfigured when the SIB content fails to unpack";
+}
+
+/// Same as above, but with non-empty, garbage bytes instead of an empty buffer (e.g. a truncated/corrupted segment).
+TEST_F(du_pws_broadcast_procedure_provisioned_test, when_sib_content_is_malformed_then_broadcast_is_not_accepted)
+{
+  write_replace_warning_information req;
+  req.sib_type = 6;
+  req.sib_msgs.push_back(byte_buffer::create({0x1, 0x2, 0x3}).value());
+  req.repeat_period            = std::chrono::seconds{60};
+  req.nof_broadcasts_requested = 4;
+  req.cells                    = {du_cell_index_t::MIN_DU_CELL_INDEX};
+
+  async_task<std::vector<du_cell_index_t>> t =
+      du_mng->get_f1ap_event_handler().get_pws_handler().handle_write_replace_warning(req);
+  lazy_task_launcher<std::vector<du_cell_index_t>> launcher{t};
+
+  ASSERT_TRUE(t.ready());
+  ASSERT_TRUE(t.get().empty()) << "A malformed SIB6 payload must fail to unpack and must not be accepted";
+  ASSERT_FALSE(dependencies.mac.mac_cell.last_cell_recfg_req.has_value())
+      << "MAC must not be reconfigured when the SIB content fails to unpack";
+}
+
 TEST_F(du_pws_broadcast_procedure_provisioned_test,
        when_first_write_replace_warning_is_accepted_then_sib1_broadcast_status_is_activated)
 {

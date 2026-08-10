@@ -68,16 +68,16 @@ TEST_F(cu_cp_write_replace_warning_test, when_mandatory_only_request_then_it_is_
 }
 
 TEST_F(cu_cp_write_replace_warning_test,
-      when_raw_ngap_pdu_from_amf_is_mandatory_only_then_it_is_rejected_and_no_f1ap_request_is_sent)
+       when_raw_ngap_pdu_from_amf_is_mandatory_only_then_it_is_rejected_and_no_f1ap_request_is_sent)
 {
   // Same scenario as when_mandatory_only_request_then_it_is_rejected_and_no_f1ap_request_is_sent above, but decoded
   // straight from the raw ASN.1 PER bytes as captured on the wire from a real AMF, rather than built via the
   // struct-based generate_write_replace_warning_request() helper. Only the mandatory IEs (Message Identifier,
   // Serial Number, Repetition Period, Number of Broadcasts Requested) are present, all set to 0; there is no
   // Warning Area List, Warning Type, Data Coding Scheme, or Warning Message Contents.
-  static const uint8_t ngap_bytes[] = {0x0, 0x33, 0x0, 0x1b, 0x0,  0x0, 0x4, 0x0, 0x23, 0x0, 0x2, 0x0, 0x0,
-                                       0x0, 0x5f, 0x0, 0x2,  0x0,  0x0, 0x0, 0x57, 0x0, 0x2, 0x0, 0x0,
-                                       0x0, 0x2f, 0x0, 0x2,  0x0,  0x0};
+  static const uint8_t ngap_bytes[] = {0x0, 0x33, 0x0, 0x1b, 0x0,  0x0, 0x4, 0x0, 0x23, 0x0,  0x2,
+                                       0x0, 0x0,  0x0, 0x5f, 0x0,  0x2, 0x0, 0x0, 0x0,  0x57, 0x0,
+                                       0x2, 0x0,  0x0, 0x0,  0x2f, 0x0, 0x2, 0x0, 0x0};
 
   byte_buffer    buf = byte_buffer::create(ngap_bytes).value();
   asn1::cbit_ref bref(buf);
@@ -185,7 +185,8 @@ TEST_F(cu_cp_write_replace_warning_test, when_f1ap_request_times_out_then_ngap_r
   ASSERT_TRUE(wait_for_f1ap_tx_pdu(du_idx, f1ap_pdu));
 
   // Do not inject F1AP response; advance simulated clock past the F1AP transaction timeout.
-  tick_until(get_cu_cp_cfg().f1ap.proc_timeout + std::chrono::milliseconds{1000}, [&]() { return false; }, false);
+  tick_until(
+      get_cu_cp_cfg().f1ap.proc_timeout + std::chrono::milliseconds{1000}, [&]() { return false; }, false);
 
   // The routine must still send an NGAP response after the F1AP timeout.
   ASSERT_TRUE(wait_for_ngap_tx_pdu(ngap_pdu));
@@ -264,8 +265,70 @@ TEST_F(cu_cp_write_replace_warning_test, when_etws_full_request_received_then_si
   ASSERT_EQ(ngap_pdu.pdu.successful_outcome().proc_code, ASN1_NGAP_ID_WRITE_REPLACE_WARNING);
 }
 
+TEST_F(cu_cp_write_replace_warning_test, when_raw_ngap_pdu_from_amf_is_etws_earthquake_then_sib6_then_sib7_are_sent)
+{
+  // Same ETWS full path as when_etws_full_request_received_then_sib6_then_sib7_are_sent above, but decoded straight
+  // from raw ASN.1 PER bytes as captured on the wire from a real AMF: an actual ETWS earthquake warning (Message
+  // Identifier 4352, Serial Number 8000, Warning Type "Earthquake", English GSM 7-bit content "Urgent").
+  static const uint8_t ngap_bytes[] = {
+      0x0,  0x33, 0x0,  0x80, 0x80, 0x0,  0x0,  0x7,  0x0,  0x23, 0x0,  0x2,  0x11, 0x0,  0x0,  0x5f, 0x0,  0x2,  0x1f,
+      0x40, 0x0,  0x57, 0x0,  0x2,  0x0,  0x1,  0x0,  0x2f, 0x0,  0x2,  0x0,  0x1,  0x0,  0x7d, 0x40, 0x2,  0x0,  0x1,
+      0x0,  0x14, 0x40, 0x1,  0x1,  0x0,  0x7b, 0x40, 0x56, 0x0,  0x53, 0x1,  0x55, 0xf9, 0xb9, 0xec, 0xa6, 0x37, 0x1a,
+      0x8d, 0x46, 0xa3, 0xd1, 0x68, 0x34, 0x1a, 0x8d, 0x46, 0xa3, 0xd1, 0x68, 0x34, 0x1a, 0x8d, 0x46, 0xa3, 0xd1, 0x68,
+      0x34, 0x1a, 0x8d, 0x46, 0xa3, 0xd1, 0x68, 0x34, 0x1a, 0x8d, 0x46, 0xa3, 0xd1, 0x68, 0x34, 0x1a, 0x8d, 0x46, 0xa3,
+      0xd1, 0x68, 0x34, 0x1a, 0x8d, 0x46, 0xa3, 0xd1, 0x68, 0x34, 0x1a, 0x8d, 0x46, 0xa3, 0xd1, 0x68, 0x34, 0x1a, 0x8d,
+      0x46, 0xa3, 0xd1, 0x68, 0x34, 0x1a, 0x8d, 0x46, 0xa3, 0xd1, 0x68, 0x34, 0x1a, 0x8d, 0x46, 0xa3, 0xd1, 0x0,  0x6};
+
+  byte_buffer    buf = byte_buffer::create(ngap_bytes).value();
+  asn1::cbit_ref bref(buf);
+
+  ngap_message ngap_req = {};
+  ASSERT_EQ(ngap_req.pdu.unpack(bref), asn1::OCUDUASN_SUCCESS);
+  ASSERT_EQ(ngap_req.pdu.type().value, asn1::ngap::ngap_pdu_c::types_opts::init_msg);
+  ASSERT_EQ(ngap_req.pdu.init_msg().proc_code, ASN1_NGAP_ID_WRITE_REPLACE_WARNING);
+
+  // Sanity-check the decode against the Wireshark dissection of these bytes.
+  const auto& ies = ngap_req.pdu.init_msg().value.write_replace_warning_request();
+  EXPECT_EQ(ies->msg_id.to_number(), 4352U);
+  EXPECT_EQ(ies->serial_num.to_number(), 0x1f40U);
+  EXPECT_EQ(ies->repeat_period, 1U);
+  EXPECT_EQ(ies->nof_broadcasts_requested, 1U);
+  ASSERT_TRUE(ies->warning_type_present);
+  EXPECT_EQ(ies->warning_type.to_number(), 0x0001U); // Earthquake, no emergency user alert, no popup.
+  ASSERT_TRUE(ies->data_coding_scheme_present);
+  EXPECT_EQ(ies->data_coding_scheme.to_number(), 0x01U); // GSM 7-bit default alphabet, English.
+  ASSERT_TRUE(ies->warning_msg_contents_present);
+  asn1::bounded_octstring<1, 9600, true> expected_contents;
+  expected_contents.from_string("0155f9b9eca6371a8d46a3d168341a8d46a3d168341a8d46a3d168341a8d46a3d168341a8d46a3d168341a"
+                                "8d46a3d168341a8d46a3d168341a8d46a3d168341a8d46a3d168341a8d46a3d168341a8d46a3d10006");
+  EXPECT_EQ(ies->warning_msg_contents, expected_contents);
+
+  get_amf().push_tx_pdu(ngap_req);
+
+  // ETWS full path: Warning Type present + Data Coding Scheme + Warning Message Contents -> SIB6 then SIB7.
+  ASSERT_TRUE(wait_for_f1ap_tx_pdu(du_idx, f1ap_pdu));
+  ASSERT_EQ(f1ap_pdu.pdu.init_msg().proc_code, ASN1_F1AP_ID_WRITE_REPLACE_WARNING);
+  EXPECT_EQ(f1ap_pdu.pdu.init_msg().value.write_replace_warning_request()->pws_sys_info.sib_type, 6U);
+  EXPECT_FALSE(f1ap_pdu.pdu.init_msg().value.write_replace_warning_request()->pws_sys_info.sib_msg.empty());
+  unsigned txn1 = f1ap_pdu.pdu.init_msg().value.write_replace_warning_request()->transaction_id;
+  get_du(du_idx).push_ul_pdu(test_helpers::generate_f1ap_write_replace_warning_response(txn1));
+
+  ASSERT_TRUE(wait_for_f1ap_tx_pdu(du_idx, f1ap_pdu));
+  ASSERT_EQ(f1ap_pdu.pdu.init_msg().proc_code, ASN1_F1AP_ID_WRITE_REPLACE_WARNING);
+  EXPECT_EQ(f1ap_pdu.pdu.init_msg().value.write_replace_warning_request()->pws_sys_info.sib_type, 7U);
+  EXPECT_FALSE(f1ap_pdu.pdu.init_msg().value.write_replace_warning_request()->pws_sys_info.sib_msg.empty());
+  unsigned txn2b = f1ap_pdu.pdu.init_msg().value.write_replace_warning_request()->transaction_id;
+  get_du(du_idx).push_ul_pdu(test_helpers::generate_f1ap_write_replace_warning_response(txn2b));
+
+  ASSERT_TRUE(wait_for_ngap_tx_pdu(ngap_pdu));
+  ASSERT_EQ(ngap_pdu.pdu.successful_outcome().proc_code, ASN1_NGAP_ID_WRITE_REPLACE_WARNING);
+  const auto& resp = *ngap_pdu.pdu.successful_outcome().value.write_replace_warning_resp();
+  EXPECT_EQ(resp.msg_id.to_number(), 4352U);
+  EXPECT_EQ(resp.serial_num.to_number(), 0x1f40U);
+}
+
 TEST_F(cu_cp_write_replace_warning_test,
-      when_warning_msg_contents_present_without_dcs_then_request_is_rejected_and_no_f1ap_request_is_sent)
+       when_warning_msg_contents_present_without_dcs_then_request_is_rejected_and_no_f1ap_request_is_sent)
 {
   // Per TS 38.413 section 9.3.1.37, DCS shall be present when Warning Message Contents is present. When DCS is
   // absent, Warning Message Contents alone cannot become a valid SIB7/SIB8, and there is no Warning Type either
@@ -381,7 +444,8 @@ TEST_F(cu_cp_write_replace_warning_test, when_first_du_f1ap_times_out_then_secon
   ASSERT_EQ(f1ap_pdu.pdu.init_msg().proc_code, ASN1_F1AP_ID_WRITE_REPLACE_WARNING);
 
   // Advance simulated clock past the F1AP transaction timeout.
-  tick_until(get_cu_cp_cfg().f1ap.proc_timeout + std::chrono::milliseconds{1000}, [&]() { return false; }, false);
+  tick_until(
+      get_cu_cp_cfg().f1ap.proc_timeout + std::chrono::milliseconds{1000}, [&]() { return false; }, false);
 
   // DU 2 should still receive its F1AP request after DU 1 timed out.
   ASSERT_TRUE(wait_for_f1ap_tx_pdu(du_idx2, f1ap_pdu));

@@ -97,7 +97,7 @@ void du_manager_controller_impl::handle_du_stop_request(scoped_sync_token tk)
     // DU stop successfully finished.
     // Dispatch main async task loop destruction via defer so that the current coroutine ends successfully before
     // we start destroying the DU manager (in case stop is called from dtor).
-    while (not proc_ctxt.params.services.du_mng_exec.defer([this, tk = std::move(tk)]() {
+    while (not proc_ctxt.params.services.du_mng_exec.defer([this, tk]() {
       // Let main loop go out of scope and be destroyed.
       auto main_loop = main_task_sched.request_stop();
 

@@ -60,9 +60,11 @@ inline void security_nia2_cmac(sec_mac&           mac,
                                security_direction direction,
                                byte_buffer_view&  msg)
 {
+  /*
   int                          ret;
   mbedtls_cipher_context_t     ctx;
   const mbedtls_cipher_info_t* cipher_info;
+
   cipher_info = mbedtls_cipher_info_from_type(MBEDTLS_CIPHER_AES_128_ECB);
   if (cipher_info == nullptr) {
     return;
@@ -103,6 +105,7 @@ inline void security_nia2_cmac(sec_mac&           mac,
   for (int i = 0; i < 4; ++i) {
     mac[i] = tmp_mac[i];
   }
+  */
 }
 #endif
 

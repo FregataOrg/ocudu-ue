@@ -4,13 +4,12 @@
 
 #pragma once
 
-#include "mbedtls/cipher.h"
-#include "mbedtls/cmac.h" // Nested include of MBEDTLS_CMAC_C from either config.h (v2) or mbedtls_config.h (v3)
 #include "ocudu/security/integrity_engine.h"
 #include "ocudu/security/security.h"
+#include "ocudu/security/ssl.h"
+#include <psa/crypto.h>
 
-namespace ocudu {
-namespace security {
+namespace ocudu::security {
 
 #ifdef MBEDTLS_CMAC_C
 
@@ -37,10 +36,9 @@ private:
   bool                    allow_unprotected = false;
 
   const mbedtls_cipher_info_t* cipher_info;
-  mbedtls_cipher_context_t     ctx;
+  aes_context                  ctx;
 };
 
 #endif // MBEDTLS_CMAC_C
 
-} // namespace security
-} // namespace ocudu
+} // namespace ocudu::security

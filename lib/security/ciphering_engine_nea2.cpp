@@ -27,9 +27,7 @@ security_status ciphering_engine_nea2::apply_ciphering(byte_buffer& buf, size_t 
   logger.debug("K_enc: {}", k_128_enc);
   logger.debug(msg.begin(), msg.end(), "Ciphering input:");
 
-  unsigned char stream_blk[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-  unsigned char nonce_cnt[16]  = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-  size_t        nc_off         = 0;
+  unsigned char nonce_cnt[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
   // Construct nonce
   nonce_cnt[0] = (count >> 24) & 0xff;
@@ -39,10 +37,23 @@ security_status ciphering_engine_nea2::apply_ciphering(byte_buffer& buf, size_t 
   nonce_cnt[4] = ((bearer_id & 0x1f) << 3) | ((to_number(direction) & 0x01) << 2);
 
   // Encryption
+  psa_cipher_operation_t operation = PSA_CIPHER_OPERATION_INIT;
+  psa_status_t           status    = psa_cipher_encrypt_setup(&operation, ctx.ctr_key_id, PSA_ALG_CTR);
+  if (status != PSA_SUCCESS) {
+    return security_status::ciphering_failure;
+  }
+
+  status = psa_cipher_set_iv(&operation, nonce_cnt, sizeof(nonce_cnt));
+  if (status != PSA_SUCCESS) {
+    return security_status::ciphering_failure;
+  }
+
   byte_buffer_segment_span_range segments = msg.modifiable_segments();
   for (const auto& segment : segments) {
-    int ret = aes_crypt_ctr(&ctx, segment.size(), &nc_off, nonce_cnt, stream_blk, segment.data(), segment.data());
-    if (ret != 0) {
+    size_t output_len = 0;
+    status = psa_cipher_update(&operation, segment.data(), segment.size(), segment.data(), segment.size(), &output_len);
+    if (status != PSA_SUCCESS || output_len != segment.size()) {
+      psa_cipher_abort(&operation);
       return security_status::ciphering_failure;
     }
   }

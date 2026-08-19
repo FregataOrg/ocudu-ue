@@ -3,8 +3,8 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "integrity_engine_nia2_cmac.h"
-#include "mbedtls/cmac.h"
 #include "ocudu/security/security.h"
+#include "ocudu/security/ssl.h"
 
 using namespace ocudu;
 using namespace security;
@@ -21,40 +21,30 @@ integrity_engine_nia2_cmac::integrity_engine_nia2_cmac(sec_128_key        k_128_
   logger(ocudulog::fetch_basic_logger("SEC")),
   allow_unprotected(allow_unprotected_)
 {
-  cipher_info = mbedtls_cipher_info_from_type(MBEDTLS_CIPHER_AES_128_ECB);
-  if (cipher_info == nullptr) {
-    ocudu_assertion_failure("Failure in mbedtls_cipher_info_from_type");
-    return;
-  }
-  mbedtls_cipher_init(&ctx);
-
-  int ret;
-  ret = mbedtls_cipher_setup(&ctx, cipher_info);
+  int ret = aes_setkey_enc(&ctx, k_128_int.data(), 128);
   if (ret != 0) {
-    ocudu_assertion_failure("Failure in mbedtls_cipher_setup");
+    ocudu_assertion_failure("Failure in aes_setkey_enc");
     return;
   }
 
-  ret = mbedtls_cipher_cmac_starts(&ctx, k_128_int.data(), 128);
-  if (ret != 0) {
-    ocudu_assertion_failure("Failure in mbedtls_cipher_cmac_starts");
+  psa_mac_operation_t op     = PSA_MAC_OPERATION_INIT;
+  psa_status_t        status = psa_mac_sign_setup(&op, ctx.ecb_key_id, PSA_ALG_CMAC);
+
+  if (status != PSA_SUCCESS) {
     return;
   }
 }
 
 integrity_engine_nia2_cmac::~integrity_engine_nia2_cmac()
 {
-  mbedtls_cipher_free(&ctx);
+  // TODO cleanup.
+  // mbedtls_cipher_free(&ctx);
 }
 
 security_status integrity_engine_nia2_cmac::compute_mac(sec_mac& mac, const byte_buffer_view v, uint32_t count)
 {
-  // reset state machine
-  int ret;
-  ret = mbedtls_cipher_cmac_reset(&ctx);
-  if (ret != 0) {
-    return security_status::integrity_failure;
-  }
+  psa_mac_operation_t op     = PSA_MAC_OPERATION_INIT;
+  psa_status_t        status = psa_mac_sign_setup(&op, ctx.ecb_key_id, PSA_ALG_CMAC);
 
   // process preamble
   std::array<uint8_t, 8> preamble = {};
@@ -63,28 +53,33 @@ security_status integrity_engine_nia2_cmac::compute_mac(sec_mac& mac, const byte
   preamble[2]                     = (count >> 8) & 0xff;
   preamble[3]                     = count & 0xff;
   preamble[4]                     = (bearer_id << 3) | (to_number(direction) << 2);
-  ret                             = mbedtls_cipher_cmac_update(&ctx, preamble.data(), preamble.size());
-  if (ret != 0) {
+  status                          = psa_mac_update(&op, preamble.data(), preamble.size());
+
+  if (status != PSA_SUCCESS) {
+    psa_mac_abort(&op);
     return security_status::integrity_failure;
   }
 
   // process PDU segments
   const_byte_buffer_segment_span_range segments = v.segments();
   for (const auto& segment : segments) {
-    ret = mbedtls_cipher_cmac_update(&ctx, segment.data(), segment.size());
-    if (ret != 0) {
+    status = psa_mac_update(&op, segment.data(), segment.size());
+    if (status != PSA_SUCCESS) {
+      psa_mac_abort(&op);
       return security_status::integrity_failure;
     }
   }
 
   // complete CMAC computation
   std::array<uint8_t, 16> tmp_mac;
-  ret = mbedtls_cipher_cmac_finish(&ctx, tmp_mac.data());
-  if (ret != 0) {
+  size_t                  mac_len = 0;
+  status                          = psa_mac_sign_finish(&op, tmp_mac.data(), tmp_mac.size(), &mac_len);
+
+  if (status != PSA_SUCCESS || mac_len != tmp_mac.size()) {
     return security_status::integrity_failure;
   }
 
-  // copy first 4 bytes
+  // Copy first 4 bytes.
   std::copy(tmp_mac.begin(), tmp_mac.begin() + 4, mac.begin());
 
   return security_status::success;

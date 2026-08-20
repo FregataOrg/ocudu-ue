@@ -5,6 +5,7 @@
 #include "radio_difi_stream_config.h"
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/support/error_handling.h"
+#include <chrono>
 
 using namespace ocudu;
 
@@ -26,6 +27,8 @@ radio_session_difi_impl::radio_session_difi_impl(const radio_configuration::radi
   // Resolve bit depth from OTW format.
   unsigned bit_depth =
       (config.otw_format == radio_configuration::over_the_wire_format::SC8) ? SC8_BIT_DEPTH : DEFAULT_BIT_DEPTH;
+
+  sample_rate_Hz = config.sampling_rate_Hz;
 
   unsigned nof_streams = config.tx_streams.size();
   bb_gateways.reserve(nof_streams);
@@ -114,13 +117,47 @@ baseband_gateway_timestamp radio_session_difi_impl::read_current_time()
   return bb_gateways[0]->get_rx_stream().get_sample_count();
 }
 
+/// \brief Offset in sample ticks that maps the baseband timeline onto UTC.
+///
+/// Integer arithmetic throughout: at epoch scale the tick count exceeds the 53-bit mantissa of a
+/// double, and a rounding error there is a lost sample.
+static int64_t utc_epoch_offset_ticks(baseband_gateway_timestamp init_time, double sample_rate_Hz)
+{
+  if (sample_rate_Hz <= 0.0) {
+    return 0;
+  }
+
+  const auto     now   = std::chrono::system_clock::now().time_since_epoch();
+  const auto     ns    = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(now).count());
+  const uint64_t srate = static_cast<uint64_t>(sample_rate_Hz);
+  const uint64_t secs  = ns / 1000000000ULL;
+  const uint64_t rem   = ns % 1000000000ULL;
+
+  return static_cast<int64_t>(secs * srate + (rem * srate) / 1000000000ULL) - static_cast<int64_t>(init_time);
+}
+
 void radio_session_difi_impl::start(baseband_gateway_timestamp init_time)
 {
+  // \note DIFI timestamps are absolute UTC, so the baseband timeline - which starts near zero - is
+  // shifted onto the wall clock before going on the wire. This matches what DIFI equipment emits and
+  // what a third-party peer expects; without it our packets carry seconds-since-radio-start, which a
+  // peer reads as an epoch roughly 1.8 billion seconds in the past.
+  //
+  // The offset is deliberately applied symmetrically and computed once here rather than per stream:
+  // transmit adds it, receive subtracts it, so the receiver's shared-clock test still compares like
+  // with like and takes the ts_offset == 0 path instead of latching the peer's epoch. Two separate
+  // reads of the clock would leave the directions inconsistent by a scheduling delay.
+  //
+  // The offset is fixed at start() and never re-read, so a step in the system clock (NTP, or a manual
+  // change) shifts our stream relative to the peer's for the life of the session. That is the safer
+  // failure: a slewing offset would move the uplink between subframes while the cell is running.
+  const int64_t epoch_offset = utc_epoch_offset_ticks(init_time, sample_rate_Hz);
+
   for (auto& gateway : bb_gateways) {
-    gateway->get_rx_stream().start(init_time);
+    gateway->get_rx_stream().start(init_time, epoch_offset);
   }
   for (auto& gateway : bb_gateways) {
-    gateway->get_tx_stream().start(init_time);
+    gateway->get_tx_stream().start(init_time, epoch_offset);
   }
 }
 

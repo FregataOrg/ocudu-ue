@@ -102,6 +102,12 @@ inline void security_nea2(const sec_128_key& key,
   uint32_t msg_len_block_8 = (msg_len + 7) / 8;
   uint32_t len             = msg.length();
 
+  ret = crypto_init();
+  if (ret != 0) {
+    report_error("Failure in initializing crypto PSA");
+    return;
+  }
+
   ret = aes_setkey_enc(&ctx, key.data(), 128);
   if (ret != 0) {
     return;

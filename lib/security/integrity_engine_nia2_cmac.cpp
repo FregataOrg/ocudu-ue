@@ -21,9 +21,14 @@ integrity_engine_nia2_cmac::integrity_engine_nia2_cmac(sec_128_key        k_128_
   logger(ocudulog::fetch_basic_logger("SEC")),
   allow_unprotected(allow_unprotected_)
 {
-  int ret = aes_setkey_enc(&ctx, k_128_int.data(), 128);
+  int ret = crypto_init();
   if (ret != 0) {
-    ocudu_assertion_failure("Failure in aes_setkey_enc");
+    report_error("Failure in initializing crypto PSA");
+    return;
+  }
+  ret = aes_setkey_enc(&ctx, k_128_int.data(), 128);
+  if (ret != 0) {
+    report_error("Failure in setting AES key");
     return;
   }
 
@@ -44,7 +49,10 @@ integrity_engine_nia2_cmac::~integrity_engine_nia2_cmac()
 security_status integrity_engine_nia2_cmac::compute_mac(sec_mac& mac, const byte_buffer_view v, uint32_t count)
 {
   psa_mac_operation_t op     = PSA_MAC_OPERATION_INIT;
-  psa_status_t        status = psa_mac_sign_setup(&op, ctx.ecb_key_id, PSA_ALG_CMAC);
+  psa_status_t        status = psa_mac_sign_setup(&op, ctx.cmac_key_id, PSA_ALG_CMAC);
+  if (status != PSA_SUCCESS) {
+    return security_status::engine_failure;
+  }
 
   // process preamble
   std::array<uint8_t, 8> preamble = {};

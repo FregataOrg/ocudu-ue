@@ -3,14 +3,16 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #pragma once
+#include "ocudu/support/error_handling.h"
 #include <mbedtls/md.h>
 #include <psa/crypto.h>
 
 namespace ocudu::security {
 
 struct aes_context {
-  psa_key_id_t ecb_key_id = 0;
-  psa_key_id_t ctr_key_id = 0;
+  psa_key_id_t cmac_key_id = 0;
+  psa_key_id_t ecb_key_id  = 0;
+  psa_key_id_t ctr_key_id  = 0;
 };
 
 constexpr int aes_encrypt = 1;
@@ -32,10 +34,26 @@ inline int aes_setkey_enc(aes_context* ctx, const unsigned char* key, unsigned k
     psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
     psa_set_key_type(&attributes, PSA_KEY_TYPE_AES);
     psa_set_key_bits(&attributes, keysize);
-    psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_ENCRYPT);
+    psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_ENCRYPT | PSA_KEY_USAGE_DECRYPT);
     psa_set_key_algorithm(&attributes, PSA_ALG_ECB_NO_PADDING);
 
     psa_status_t status = psa_import_key(&attributes, key, keysize / 8, &ctx->ecb_key_id);
+
+    psa_reset_key_attributes(&attributes);
+
+    if (status != PSA_SUCCESS) {
+      return -1;
+    }
+  }
+  /// Set CMAC PSA key.
+  {
+    psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+    psa_set_key_type(&attributes, PSA_KEY_TYPE_AES);
+    psa_set_key_bits(&attributes, keysize);
+    psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_SIGN_MESSAGE);
+    psa_set_key_algorithm(&attributes, PSA_ALG_CMAC);
+
+    psa_status_t status = psa_import_key(&attributes, key, keysize / 8, &ctx->cmac_key_id);
 
     psa_reset_key_attributes(&attributes);
 
@@ -48,7 +66,7 @@ inline int aes_setkey_enc(aes_context* ctx, const unsigned char* key, unsigned k
     psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
     psa_set_key_type(&attributes, PSA_KEY_TYPE_AES);
     psa_set_key_bits(&attributes, keysize);
-    psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_ENCRYPT);
+    psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_ENCRYPT | PSA_KEY_USAGE_DECRYPT);
     psa_set_key_algorithm(&attributes, PSA_ALG_CTR);
 
     psa_status_t status = psa_import_key(&attributes, key, keysize / 8, &ctx->ctr_key_id);
@@ -83,6 +101,12 @@ inline void sha256(const unsigned char* key,
                    unsigned char        output[32],
                    int                  is224)
 {
+  int ret = crypto_init();
+  if (ret != 0) {
+    report_error("Failure in initializing crypto PSA");
+    return;
+  }
+
   psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
   psa_key_id_t         key_id     = 0;
 

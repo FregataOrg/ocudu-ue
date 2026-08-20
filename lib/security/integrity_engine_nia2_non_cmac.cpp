@@ -19,6 +19,12 @@ integrity_engine_nia2_non_cmac::integrity_engine_nia2_non_cmac(sec_128_key      
   logger(ocudulog::fetch_basic_logger("SEC")),
   allow_unprotected(allow_unprotected_)
 {
+  int ret = crypto_init();
+  if (ret != 0) {
+    report_error("Failure in initializing crypto PSA");
+    return;
+  }
+
   std::array<uint8_t, 16> l;
 
   // subkey L generation
@@ -81,21 +87,30 @@ integrity_engine_nia2_non_cmac::compute_mac(security::sec_mac& mac, const byte_b
     for (uint32_t j = 0; j < 16; j++) {
       tmp[j] = tmp_mac[j] ^ msg[i * 16 + j];
     }
-    aes_crypt_ecb(&ctx, aes_encrypt, tmp.data(), tmp_mac.data());
+    int ret = aes_crypt_ecb(&ctx, aes_encrypt, tmp.data(), tmp_mac.data());
+    if (ret != 0) {
+      return security_status::engine_failure;
+    }
   }
   uint32_t pad_bits = ((len_bits) + 64) % 128;
   if (pad_bits == 0) {
     for (uint32_t j = 0; j < 16; j++) {
       tmp[j] = tmp_mac[j] ^ k1[j] ^ msg[(n - 1) * 16 + j];
     }
-    aes_crypt_ecb(&ctx, aes_encrypt, tmp.data(), tmp_mac.data());
+    int ret = aes_crypt_ecb(&ctx, aes_encrypt, tmp.data(), tmp_mac.data());
+    if (ret != 0) {
+      return security_status::engine_failure;
+    }
   } else {
     pad_bits = (128 - pad_bits) - 1;
     msg[(n - 1) * 16 + (15 - (pad_bits / 8))] |= 0x1 << (pad_bits % 8);
     for (uint32_t j = 0; j < 16; j++) {
       tmp[j] = tmp_mac[j] ^ k2[j] ^ msg[(n - 1) * 16 + j];
     }
-    aes_crypt_ecb(&ctx, aes_encrypt, tmp.data(), tmp_mac.data());
+    int ret = aes_crypt_ecb(&ctx, aes_encrypt, tmp.data(), tmp_mac.data());
+    if (ret != 0) {
+      return security_status::engine_failure;
+    }
   }
 
   // copy first 4 bytes

@@ -60,24 +60,25 @@ inline void security_nia2_cmac(sec_mac&           mac,
                                security_direction direction,
                                byte_buffer_view&  msg)
 {
-  /*
-  int                          ret;
-  mbedtls_cipher_context_t     ctx;
-  const mbedtls_cipher_info_t* cipher_info;
+  int         ret;
+  aes_context ctx;
 
-  cipher_info = mbedtls_cipher_info_from_type(MBEDTLS_CIPHER_AES_128_ECB);
-  if (cipher_info == nullptr) {
+  ret = crypto_init();
+  if (ret != 0) {
+    report_error("Failure in initializing crypto PSA");
     return;
   }
-  mbedtls_cipher_init(&ctx);
-
-  ret = mbedtls_cipher_setup(&ctx, cipher_info);
+  ret = aes_setkey_enc(&ctx, key.data(), 128);
   if (ret != 0) {
+    report_error("Failure in setting AES key");
     return;
   }
 
-  ret = mbedtls_cipher_cmac_starts(&ctx, key.data(), 128);
-  if (ret != 0) {
+  psa_mac_operation_t op = PSA_MAC_OPERATION_INIT;
+
+  psa_status_t status = psa_mac_sign_setup(&op, ctx.cmac_key_id, PSA_ALG_CMAC);
+
+  if (status != PSA_SUCCESS) {
     return;
   }
 
@@ -87,25 +88,34 @@ inline void security_nia2_cmac(sec_mac&           mac,
   preamble[2]                     = (count >> 8) & 0xff;
   preamble[3]                     = count & 0xff;
   preamble[4]                     = (bearer << 3) | (to_number(direction) << 2);
-  ret                             = mbedtls_cipher_cmac_update(&ctx, preamble.data(), preamble.size());
+  status                          = psa_mac_update(&op, preamble.data(), preamble.size());
+  if (status != PSA_SUCCESS) {
+    psa_mac_abort(&op);
+    report_error("Failure in integrity protection operation");
+    return;
+  }
 
   byte_buffer_segment_span_range segments = msg.modifiable_segments();
   for (const auto& segment : segments) {
-    ret = mbedtls_cipher_cmac_update(&ctx, segment.data(), segment.size());
-    if (ret != 0) {
+    status = psa_mac_update(&op, segment.data(), segment.size());
+    if (status != PSA_SUCCESS) {
+      psa_mac_abort(&op);
+      report_error("Failure in integrity protection operation");
       return;
     }
   }
   uint8_t tmp_mac[16];
-  ret = mbedtls_cipher_cmac_finish(&ctx, tmp_mac);
-  if (ret != 0) {
+  size_t  mac_length = 0;
+  status             = psa_mac_sign_finish(&op, tmp_mac, sizeof(tmp_mac), &mac_length);
+
+  if (status != PSA_SUCCESS) {
+    psa_mac_abort(&op);
+    report_error("Failure in integrity protection operation");
     return;
   }
-  mbedtls_cipher_free(&ctx);
   for (int i = 0; i < 4; ++i) {
     mac[i] = tmp_mac[i];
   }
-  */
 }
 #endif
 
@@ -130,6 +140,12 @@ inline void security_nia2_non_cmac(sec_mac&           mac,
   uint8_t     K2[16];
   uint8_t     T[16];
   uint8_t     tmp[16];
+
+  int ret = crypto_init();
+  if (ret != 0) {
+    report_error("Failure in initializing crypto PSA");
+    return;
+  }
 
   const uint32_t msg_len_block_8_with_padding = msg_len_block_8 + 8 + 16;
   ocudu_assert(msg_len_block_8_with_padding <= sec_max_pdu_size,

@@ -85,7 +85,8 @@ split6_flexible_o_du_low_session_factory::create_o_du_low_session(const fapi::ce
   auto adaptor = p7_requests_adaptor_factory->create(config,
                                                      fapi_sector_adaptor.get_p7_requests_gateway(),
                                                      fapi_sector_adaptor.get_p7_last_request_notifier(),
-                                                     ru->get_controller());
+                                                     ru->get_controller(),
+                                                     *workers.split6_exec);
 
   if (!adaptor) {
     return nullptr;

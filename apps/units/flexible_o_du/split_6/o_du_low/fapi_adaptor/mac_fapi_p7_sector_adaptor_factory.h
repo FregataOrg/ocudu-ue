@@ -9,6 +9,8 @@
 
 namespace ocudu {
 
+class task_executor;
+
 namespace fapi {
 class p7_last_request_notifier;
 class p7_requests_gateway;
@@ -29,7 +31,8 @@ public:
   virtual std::unique_ptr<mac_fapi_p7_sector_adaptor> create(const fapi::cell_configuration& fapi_cfg,
                                                              fapi::p7_requests_gateway&      p7_gateway,
                                                              fapi::p7_last_request_notifier& p7_last_req_notifier,
-                                                             ru_controller&                  ru_ctrl) = 0;
+                                                             ru_controller&                  ru_ctrl,
+                                                             task_executor&                  executor) = 0;
 };
 
 } // namespace fapi_adaptor

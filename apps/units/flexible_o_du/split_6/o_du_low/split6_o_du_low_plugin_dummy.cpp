@@ -74,7 +74,8 @@ class mac_fapi_p7_sector_adaptor_factory_dummy : public fapi_adaptor::mac_fapi_p
   std::unique_ptr<fapi_adaptor::mac_fapi_p7_sector_adaptor> create(const fapi::cell_configuration& fapi_cfg,
                                                                    fapi::p7_requests_gateway&      p7_gateway,
                                                                    fapi::p7_last_request_notifier& p7_last_req_notifier,
-                                                                   ru_controller&                  ru_ctrl) override
+                                                                   ru_controller&                  ru_ctrl,
+                                                                   task_executor&                  executor) override
   {
     return std::make_unique<mac_fapi_p7_sector_adaptor_dummy>();
   }

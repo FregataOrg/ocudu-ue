@@ -12,9 +12,14 @@ ciphering_engine_nea2::ciphering_engine_nea2(sec_128_key        k_128_enc_,
                                              security_direction direction_) :
   bearer_id(bearer_id_), direction(direction_), k_128_enc(k_128_enc_), logger(ocudulog::fetch_basic_logger("SEC"))
 {
-  int ret = aes_setkey_enc(&ctx, k_128_enc.data(), 128);
+  int ret = crypto_init();
   if (ret != 0) {
-    ocudu_assertion_failure("Failure in aes_setkey_enc");
+    report_error("Failure in initializing crypto PSA");
+    return;
+  }
+  ret = aes_setkey_enc(&ctx, k_128_enc.data(), 128);
+  if (ret != 0) {
+    report_error("Failure in setting AES security key");
     return;
   }
 }

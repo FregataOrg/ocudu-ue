@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
 set -euo pipefail
 
 require_variable() {
@@ -28,7 +31,7 @@ done
 (
   cd anonymous-package
   sha256sum --check "${bundle_checksum}"
-  cosign verify-blob --key cosign.pub --signature "${bundle_signature}" "${bundle}"
+  cosign verify-blob --insecure-ignore-tlog --key cosign.pub --signature "${bundle_signature}" "${bundle}"
 )
 
 cp "anonymous-package/${bundle_checksum}" "anonymous-package/${bundle_signature}" \
@@ -37,7 +40,7 @@ curl --fail --silent --show-error --location --output "anonymous-artifact/${bund
 (
   cd anonymous-artifact
   sha256sum --check "${bundle_checksum}"
-  cosign verify-blob --key cosign.pub --signature "${bundle_signature}" "${bundle}"
+  cosign verify-blob --insecure-ignore-tlog --key cosign.pub --signature "${bundle_signature}" "${bundle}"
 )
 
 echo "Anonymous package and artifact downloads verified"

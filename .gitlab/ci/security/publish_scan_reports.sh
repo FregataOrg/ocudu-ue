@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
 set -euo pipefail
 
 require_variable() {
@@ -44,7 +47,7 @@ install -m 600 /dev/null "${private_key}"
 printf '%s' "${COSIGN_PRIVATE_KEY_B64}" | base64 --decode > "${private_key}"
 cosign public-key --key "${private_key}" > "${public_key}"
 cosign sign-blob --key "${private_key}" --tlog-upload=false --output-signature "${bundle_signature}" "${bundle}"
-cosign verify-blob --key "${public_key}" --signature "${bundle_signature}" "${bundle}"
+cosign verify-blob --insecure-ignore-tlog --key "${public_key}" --signature "${bundle_signature}" "${bundle}"
 
 printf '%s' "${CI_REGISTRY_PASSWORD}" | docker login "${CI_REGISTRY}" \
   --username "${CI_REGISTRY_USER}" --password-stdin
@@ -77,8 +80,9 @@ while IFS=$'\t' read -r image_id immutable_image vulnerability_report sbom; do
   echo "Attesting CycloneDX SBOM for ${image_id} at ${immutable_image}"
   cosign attest --key "${private_key}" --tlog-upload=false --type cyclonedx \
     --predicate "${report_directory}/${sbom}" "${immutable_image}"
-  cosign verify-attestation --key "${public_key}" --type vuln "${immutable_image}" >/dev/null
-  cosign verify-attestation --key "${public_key}" --type cyclonedx "${immutable_image}" >/dev/null
+  cosign verify-attestation --insecure-ignore-tlog --key "${public_key}" --type vuln "${immutable_image}" >/dev/null
+  cosign verify-attestation --insecure-ignore-tlog --key "${public_key}" --type cyclonedx \
+    "${immutable_image}" >/dev/null
 done < "${attestation_plan}"
 
 package_url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${REPORT_PACKAGE_NAME}/${REPORT_PACKAGE_VERSION}"

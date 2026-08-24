@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
 import copy
 import pathlib
 import sys
@@ -80,6 +83,16 @@ class ScanPipelineGenerationTest(unittest.TestCase):
         self.assertIn("verify_public_scan_reports.sh", pipeline)
         self.assertEqual(30, pipeline.count("      artifacts: true\n") - 3)
         self.assertIn("dotenv: report-package.env", pipeline)
+
+        publication_script = (SECURITY_DIRECTORY / "publish_scan_reports.sh").read_text(
+            encoding="utf-8"
+        )
+        public_verification_script = (
+            SECURITY_DIRECTORY / "verify_public_scan_reports.sh"
+        ).read_text(encoding="utf-8")
+        self.assertIn("cosign sign-blob", publication_script)
+        self.assertEqual(3, publication_script.count("--insecure-ignore-tlog"))
+        self.assertEqual(2, public_verification_script.count("--insecure-ignore-tlog"))
 
     def test_fails_on_incomplete_coverage(self):
         discovery = copy.deepcopy(self.discovery)

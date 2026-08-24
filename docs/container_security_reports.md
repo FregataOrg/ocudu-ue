@@ -102,6 +102,7 @@ bundle before extracting it:
 ```bash
 sha256sum --check stable-image-security-reports.tar.gz.sha256
 cosign verify-blob \
+  --insecure-ignore-tlog \
   --key cosign.pub \
   --signature stable-image-security-reports.tar.gz.sig \
   stable-image-security-reports.tar.gz
@@ -116,12 +117,14 @@ immutable public image digest. Copy `immutable_image` from `manifest.json` and v
 ```bash
 IMAGE="registry.gitlab.com/ocudu/ocudu/<repository>@sha256:<digest>"
 
-cosign verify-attestation --key cosign.pub --type vuln "${IMAGE}"
-cosign verify-attestation --key cosign.pub --type cyclonedx "${IMAGE}"
+cosign verify-attestation --insecure-ignore-tlog --key cosign.pub --type vuln "${IMAGE}"
+cosign verify-attestation --insecure-ignore-tlog --key cosign.pub --type cyclonedx "${IMAGE}"
 ```
 
 Verification by digest ensures the reports are associated with the exact scanned image rather than a
-mutable tag.
+mutable tag. The signatures use the protected OCUDU key and deliberately omit transparency-log upload;
+`--insecure-ignore-tlog` disables only the transparency-log check, while `--key cosign.pub` still verifies
+the cryptographic signature.
 
 ## Vulnerability triage
 

@@ -6,14 +6,12 @@ ARG PREFLIGHT_VERSION=1.19.1
 ARG COSIGN_VERSION=v2.6.4
 ARG REGCLIENT_VERSION=v0.11.5
 ARG SYFT_VERSION=v1.48.0
-ARG GRYPE_VERSION=v0.115.0
 
 FROM moby/buildkit:v${BUILDKIT_CLI_VERSION} AS buildkit
 FROM docker:29.6.1 AS docker-cli
 FROM ghcr.io/sigstore/cosign/cosign:${COSIGN_VERSION} AS cosign
 FROM ghcr.io/regclient/regctl:${REGCLIENT_VERSION} AS regclient
 FROM anchore/syft:${SYFT_VERSION} AS syft
-FROM anchore/grype:${GRYPE_VERSION} AS grype
 
 FROM registry.access.redhat.com/ubi9/ubi-minimal
 
@@ -31,11 +29,10 @@ COPY --from=buildkit /usr/bin/buildkit-runc /usr/local/bin/runc
 # Docker CLI
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 
-# Signing, attestation, and CVE scanning tools
+# Signing and attestation tools
 COPY --from=cosign   /ko-app/cosign /usr/local/bin/cosign
 COPY --from=regclient /regctl       /usr/local/bin/regctl
 COPY --from=syft     /syft          /usr/local/bin/syft
-COPY --from=grype    /grype         /usr/local/bin/grype
 
 # buildctl-daemonless wrapper (spawns ephemeral buildkitd)
 COPY buildctl-daemonless.sh /usr/local/bin/buildctl-daemonless.sh

@@ -269,6 +269,14 @@ struct ul_ta_report_indication_message {
   std::chrono::microseconds ul_ta;
 };
 
+/// Information and context relative to CG Confirmation forwarded by MAC.
+struct cg_confirmation_indication_message {
+  du_cell_index_t cell_index;
+  du_ue_index_t   ue_index;
+  rnti_t          rnti;
+  slot_point      slot_rx;
+};
+
 class scheduler_feedback_handler
 {
 public:
@@ -287,6 +295,8 @@ public:
   ///
   /// The reported T_TA places this UE's uplink measurement gap window when the cell has no estimate of its own.
   virtual void handle_ul_ta_report_indication(const ul_ta_report_indication_message& ta_report_ind) = 0;
+
+  virtual void handle_cg_confirmation_message(const cg_confirmation_indication_message& cg_conf_ind) = 0;
 
   /// \brief Command scheduling of DL MAC CE for a given UE.
   ///

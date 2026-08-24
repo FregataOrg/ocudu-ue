@@ -40,6 +40,7 @@ using slot_event_buffer = type_list_buffer_stream<cell_creation_event,
                                                   dl_mac_ce_indication,
                                                   dl_buffer_state_indication_message,
                                                   sel::phr_event,
+                                                  sel::cg_confirmation_event,
                                                   sel::srs_indication_event,
                                                   sel::slice_reconfiguration_event>;
 
@@ -234,6 +235,8 @@ void format_debug_level(FormatContext& ctx, const Event& ev)
     if (ev.p_cmax.has_value()) {
       fmt::format_to(ctx.out(), " p_cmax={}dBm", ev.p_cmax.value());
     }
+  } else if constexpr (std::is_same_v<Event, sel::cg_confirmation_event>) {
+    fmt::format_to(ctx.out(), "\n- CG conf: ue={} rnti={}", fmt::underlying(ev.ue_index), ev.rnti);
   } else if constexpr (std::is_same_v<Event, sel::srs_indication_event>) {
     fmt::format_to(ctx.out(), "\n- SRS: ue={} rnti={}", fmt::underlying(ev.ue_index), ev.rnti);
     if (ev.tpmi_info.has_value()) {
@@ -424,6 +427,13 @@ void scheduler_event_logger::enqueue_impl(const csi_report_event& csi)
 void scheduler_event_logger::enqueue_impl(const bsr_event& bsr)
 {
   if (not slot_buffer_writer->push(bsr)) {
+    logger.error("Scheduler event log entry exceeded segment size and was dropped");
+  }
+}
+
+void scheduler_event_logger::enqueue_impl(const cg_confirmation_event& cg_conf_ev)
+{
+  if (not slot_buffer_writer->push(cg_conf_ev)) {
     logger.error("Scheduler event log entry exceeded segment size and was dropped");
   }
 }

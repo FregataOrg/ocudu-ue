@@ -162,6 +162,14 @@ static auto make_ul_dci_log_entry(const dci_ul_info& dci)
       mcs                = dci0_0.modulation_coding_scheme;
       tpc_cmd            = dci0_0.tpc_command;
     } break;
+    case dci_ul_rnti_config_type::cs_rnti_f0_0: {
+      const auto& dci0_0 = dci.as_cs_rnti_f0_0();
+      h_id               = dci0_0.harq_process_number;
+      ndi                = dci0_0.new_data_indicator;
+      rv                 = dci0_0.redundancy_version;
+      mcs                = dci0_0.modulation_coding_scheme;
+      tpc_cmd            = dci0_0.tpc_command;
+    } break;
     case dci_ul_rnti_config_type::tc_rnti_f0_0: {
       const auto& dci0_0 = dci.as_tc_rnti_f0_0();
       rv                 = dci0_0.redundancy_version;
@@ -172,6 +180,18 @@ static auto make_ul_dci_log_entry(const dci_ul_info& dci)
     } break;
     case dci_ul_rnti_config_type::c_rnti_f0_1: {
       const auto& dci0_1 = dci.as_c_rnti_f0_1();
+      h_id               = dci0_1.harq_process_number;
+      ndi                = dci0_1.new_data_indicator;
+      rv                 = dci0_1.redundancy_version;
+      mcs                = dci0_1.modulation_coding_scheme;
+      tpc_cmd            = dci0_1.tpc_command;
+      dai                = dci0_1.first_dl_assignment_index;
+      nof_layers         = dci0_1.precoding_info_nof_layers;
+      ant                = dci0_1.antenna_ports;
+      csi_request        = dci0_1.csi_request;
+    } break;
+    case dci_ul_rnti_config_type::cs_rnti_f0_1: {
+      const auto& dci0_1 = dci.as_cs_rnti_f0_1();
       h_id               = dci0_1.harq_process_number;
       ndi                = dci0_1.new_data_indicator;
       rv                 = dci0_1.redundancy_version;

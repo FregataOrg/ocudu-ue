@@ -33,6 +33,8 @@ struct cg_test_params {
   unsigned                        nof_harq_procs = 4;
   /// When false, the cell is built without CG configured at cell level, so the CG scheduler is not instantiated.
   bool cell_cg_enabled = true;
+  /// Select Type 2 CG, which requires DCI activation before any CG PUSCH is scheduled.
+  bool type2 = false;
 };
 
 /// Default CG VRB allocation set by the config factory (see make_default_cg_config() in
@@ -91,6 +93,7 @@ protected:
     if (cg_params.cell_cg_enabled) {
       cell_req.ran.init_bwp.cg_cfg = cg_builder_params{
           .periodicity        = cg_params.periodicity,
+          .type2              = cg_params.type2,
           .mcs                = cg_params.mcs,
           .nof_harq_processes = cg_params.nof_harq_procs,
       };

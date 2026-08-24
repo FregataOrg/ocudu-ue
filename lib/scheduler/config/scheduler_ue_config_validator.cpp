@@ -26,7 +26,15 @@ static validator_result validate_cg_cfg(const uplink_config& ul_cfg, const cell_
          cg_configuration::configured_grant_timer,
          cg_cfg.nof_harq_processes);
 
-  VERIFY(cg_cfg.rrc_configured_ul_grant_cfg.has_value(), "Only Configured Grant type 1 supported");
+  const bool type2 = cell_cfg.params.init_bwp.cg_cfg.has_value() and cell_cfg.params.init_bwp.cg_cfg->type2;
+  VERIFY(cg_cfg.rrc_configured_ul_grant_cfg.has_value() != type2,
+         "Configured Grant type {} requires rrc_configured_ul_grant to be {}",
+         type2 ? 2 : 1,
+         type2 ? "absent" : "present");
+
+  if (type2) {
+    return {};
+  }
 
   const auto& cg_ul_grant = cg_cfg.rrc_configured_ul_grant_cfg.value();
 

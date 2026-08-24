@@ -164,7 +164,7 @@ private:
   std::unique_ptr<srs_resource_manager> srs_res_mng;
 
   // Allocator of Configured Grant resources.
-  cg_type1_res_mng cg_res_mng;
+  std::unique_ptr<cg_resource_manager> cg_res_mng;
 
   // measConfig resources.
   du_meas_config_manager meas_cfg_mng;

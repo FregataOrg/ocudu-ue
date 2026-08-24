@@ -74,6 +74,11 @@ public:
     ph_db_range                     ph;
     std::optional<p_cmax_dbm_range> p_cmax;
   };
+  struct cg_confirmation_event {
+    du_ue_index_t   ue_index;
+    rnti_t          rnti;
+    du_cell_index_t cell_index;
+  };
   struct error_indication_event {
     slot_point                            sl_tx;
     scheduler_slot_handler::error_outcome outcome;
@@ -130,6 +135,7 @@ private:
 
   void enqueue_impl(const sr_event& sr);
   void enqueue_impl(const bsr_event& bsr);
+  void enqueue_impl(const cg_confirmation_event& cg_conf_ev);
   void enqueue_impl(const harq_ack_event& harq_ev);
   void enqueue_impl(const csi_report_event& csi);
   void enqueue_impl(const crc_event& crc_ev);

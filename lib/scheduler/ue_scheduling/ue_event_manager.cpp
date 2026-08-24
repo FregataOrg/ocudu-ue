@@ -129,6 +129,7 @@ class ocudu::pdu_indication_pool
   static constexpr size_t CRC_INITIAL_POOL_SIZE      = MAX_PUSCH_PDUS_PER_SLOT * MAX_EXPECTED_SLOTS;
   static constexpr size_t SRS_INITIAL_POOL_SIZE      = MAX_SRS_PDUS_PER_SLOT * MAX_EXPECTED_SLOTS;
   static constexpr size_t BSR_INITIAL_POOL_SIZE      = MAX_PUSCH_PDUS_PER_SLOT * MAX_BSR_PHR_EXPECTED_SLOTS;
+  static constexpr size_t CG_CONF_INITIAL_POOL_SIZE  = MAX_PUSCH_PDUS_PER_SLOT * MAX_EXPECTED_SLOTS;
   static constexpr size_t POSITIONING_REQ_POOL_SIZE  = 1 * MAX_EXPECTED_SLOTS;
   static constexpr size_t SLICE_RECONF_POOL_SIZE     = 1 * MAX_EXPECTED_SLOTS;
   // TA reports are event-triggered and rare in steady state, at most one per UE per offsetThresholdTA of drift, but
@@ -145,6 +146,7 @@ class ocudu::pdu_indication_pool
   using pos_req_pool      = bounded_object_pool<positioning_measurement_request::cell_info>;
   using slice_reconf_pool = bounded_object_pool<du_cell_slice_reconfig_request>;
   using ta_report_pool    = bounded_object_pool<ul_ta_report_indication_message>;
+  using cg_conf_pool      = bounded_object_pool<cg_confirmation_indication_message>;
 
 public:
   pdu_indication_pool(ocudulog::basic_logger& logger_) :
@@ -156,7 +158,8 @@ public:
     pending_bsrs(BSR_INITIAL_POOL_SIZE),
     pending_pos_reqs(POSITIONING_REQ_POOL_SIZE),
     slice_reconf_reqs(SLICE_RECONF_POOL_SIZE),
-    pending_ta_reports(TA_REPORT_POOL_SIZE)
+    pending_ta_reports(TA_REPORT_POOL_SIZE),
+    pending_cg_confs(CG_CONF_INITIAL_POOL_SIZE)
   {
   }
 
@@ -180,6 +183,8 @@ public:
       return "slice reconfiguration request";
     } else if constexpr (std::is_same_v<PDUType, ul_ta_report_indication_message>) {
       return "TA report";
+    } else if constexpr (std::is_same_v<PDUType, cg_confirmation_indication_message>) {
+      return "CG confirmation";
     } else {
       return "unknown";
     }
@@ -210,8 +215,17 @@ private:
   pos_req_pool      pending_pos_reqs;
   slice_reconf_pool slice_reconf_reqs;
   ta_report_pool    pending_ta_reports;
+  cg_conf_pool      pending_cg_confs;
 
-  std::tuple<uci_pool*, phr_pool*, crc_pool*, srs_pool*, bsr_pool*, pos_req_pool*, slice_reconf_pool*, ta_report_pool*>
+  std::tuple<uci_pool*,
+             phr_pool*,
+             crc_pool*,
+             srs_pool*,
+             bsr_pool*,
+             pos_req_pool*,
+             slice_reconf_pool*,
+             ta_report_pool*,
+             cg_conf_pool*>
       pools{&pending_ucis,
             &pending_phrs,
             &pending_crcs,
@@ -219,7 +233,8 @@ private:
             &pending_bsrs,
             &pending_pos_reqs,
             &slice_reconf_reqs,
-            &pending_ta_reports};
+            &pending_ta_reports,
+            &pending_cg_confs};
 };
 
 // Initial capacity for the common and cell event lists, in order to avoid std::vector reallocations. We use the max
@@ -467,6 +482,9 @@ void ue_cell_event_manager::handle_ue_config_applied(du_cell_index_t pcell_idx, 
     // Notify slice scheduler only when the UE fully exits fallback (conres also done).
     if (not ue_db[ue_idx].get_pcell().is_in_fallback_mode()) {
       slice_sched.config_applied(ue_idx);
+      if (cg_sched != nullptr) {
+        cg_sched->notify_ue_ready_for_activation(ue_idx);
+      }
     }
 
     // Log UE config applied event.
@@ -566,6 +584,13 @@ void ue_cell_event_manager::handle_crc_indication(const ul_crc_indication& crc_i
         return event_result::invalid_ue_cc;
       }
 
+      // Save info regarding CG HARQ process, before it gets reset.
+      bool is_cg = false;
+      if (cg_sched != nullptr) {
+        std::optional<ul_harq_process_handle> h_ul = ue_cc->harqs.find_ul_harq_waiting_ack(sl_rx);
+        is_cg = h_ul.has_value() and h_ul->id() == crc_ptr->harq_id and h_ul.value().is_cg();
+      }
+
       // Update HARQ.
       const bool was_pending_cfra = ue_cc->get_pcell_state().conres_st == ue_conres_state::pending_cfra;
       const auto crc_process_res  = ue_cc->handle_crc_pdu(sl_rx, *crc_ptr);
@@ -592,6 +617,11 @@ void ue_cell_event_manager::handle_crc_indication(const ul_crc_indication& crc_i
                                                             scheduler_event_logger::crc_event::crc_res_t::dtx,
                                                             crc_ptr->ul_sinr_dB});
         return event_result::processed;
+      }
+
+      // Notify the CG scheduler that a CRC PDU (that wasn't DTX) has been received for this UE.
+      if (is_cg) {
+        cg_sched->handle_cg_activation_indication(crc_ptr->ue_index);
       }
 
       // Process Timing Advance Offset.
@@ -924,6 +954,40 @@ void ue_cell_event_manager::handle_crnti_ce_received(du_ue_index_t ue_index)
   push_event(cfg.cell_index, event_t{"CRNTI CE received", ue_index, std::move(handle_crnti_ce_received)});
 }
 
+void ue_cell_event_manager::handle_cg_confirmation_message(const cg_confirmation_indication_message& cg_conf_ind)
+{
+  auto ind_ptr = ind_pdu_pool->create_pdu(cg_conf_ind);
+  if (ind_ptr == nullptr) {
+    return;
+  }
+  const du_cell_index_t pcell_index = cg_conf_ind.cell_index;
+  const du_ue_index_t   ue_index    = cg_conf_ind.ue_index;
+
+  auto handle_cg_conf = [this, cg_conf = std::move(ind_ptr)]() {
+    if (not ue_db.contains(cg_conf->ue_index)) {
+      return event_result::invalid_ue;
+    }
+    if (cg_sched == nullptr) {
+      // CG Confirmation received in a cell with no configured grants configured.
+      logger.warning("ue={}: Discarding CG confirmation. Cause: No CG configured in this cell",
+                     fmt::underlying(cg_conf->ue_index));
+      return event_result::processed;
+    }
+    cg_sched->handle_cg_activation_indication(cg_conf->ue_index);
+
+    // Log event.
+    scheduler_event_logger::cg_confirmation_event event{};
+    event.ue_index   = cg_conf->ue_index;
+    event.rnti       = cg_conf->rnti;
+    event.cell_index = cg_conf->cell_index;
+    ev_logger.enqueue(event);
+
+    return event_result::processed;
+  };
+
+  push_event(pcell_index, event_t{"CG conf", ue_index, std::move(handle_cg_conf)});
+}
+
 void ue_cell_event_manager::handle_positioning_measurement_request(
     const positioning_measurement_request::cell_info& req)
 {
@@ -1025,6 +1089,12 @@ void ue_cell_event_manager::handle_error_indication(slot_point sl_tx, scheduler_
       handle_discarded_pusch(*prev_slot_result, ue_db);
 
       uci_selector.handle_discarded_ucis(sl_tx);
+    }
+
+    // Notify the CG scheduler, so that it does not mistake the CRC indications it will never receive for a UE that
+    // failed to receive its Type 2 activation.
+    if (cg_sched != nullptr) {
+      cg_sched->handle_error_indication(sl_tx, event);
     }
 
     // Log event.

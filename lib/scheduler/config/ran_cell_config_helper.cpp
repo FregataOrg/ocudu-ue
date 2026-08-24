@@ -452,8 +452,17 @@ cg_configuration config_helpers::make_default_cell_cg_config(const ran_cell_conf
                                         .serv_cell_cfg.ul_config.value()
                                         .init_ul_bwp.cg_cfg.value();
 
-  ocudu_assert(default_cg_cfg.rrc_configured_ul_grant_cfg.has_value(),
-               "rrc_configured_ul_grant must be set for a Type 1 CG");
+  // Set Beta_offset for UCI-on-CG.
+  if (cell_cfg.init_bwp.cg_cfg->uci_beta_offsets.has_value()) {
+    default_cg_cfg.uci_on_pusch_cfg.beta_offsets_cfg.emplace(cell_cfg.init_bwp.cg_cfg->uci_beta_offsets.value());
+  }
+
+  // For type2 CG, rrc_configured_ul_grant_cfg must not be configured.
+  if (cell_cfg.init_bwp.cg_cfg.value().type2) {
+    ocudu_assert(not default_cg_cfg.rrc_configured_ul_grant_cfg.has_value(),
+                 "This function cannot be called if CG is not set");
+    return default_cg_cfg;
+  }
 
   // Compute PUSCH symbols to avoid overlapping with SRS.
   const ofdm_symbol_range non_srs_symbols =
@@ -472,12 +481,6 @@ cg_configuration config_helpers::make_default_cell_cg_config(const ran_cell_conf
       break;
     }
   }
-
-  // Set Beta_offset for UCI-on-CG.
-  if (cell_cfg.init_bwp.cg_cfg->uci_beta_offsets.has_value()) {
-    default_cg_cfg.uci_on_pusch_cfg.beta_offsets_cfg.emplace(cell_cfg.init_bwp.cg_cfg->uci_beta_offsets.value());
-  }
-
   default_cg_cfg.rrc_configured_ul_grant_cfg.value().time_domain_allocation = cg_td_res_idx;
 
   return default_cg_cfg;
@@ -486,11 +489,33 @@ cg_configuration config_helpers::make_default_cell_cg_config(const ran_cell_conf
 unsigned config_helpers::compute_nof_cg_prbs_per_ue(const ran_cell_config& cell_cfg, const cg_configuration& cg_cfg)
 {
   ocudu_assert(cell_cfg.init_bwp.cg_cfg.has_value(), "This function cannot be called if CG is not set");
-  ocudu_assert(cg_cfg.rrc_configured_ul_grant_cfg.has_value(), "rrc_configured_ul_grant must be set for a Type 1 CG");
 
   const auto& pusch_td_list = cell_cfg.ul_cfg_common.init_ul_bwp.pusch_cfg_common->pusch_td_alloc_list;
-  const pusch_time_domain_resource_allocation& pusch_td_cfg =
-      pusch_td_list[cg_cfg.rrc_configured_ul_grant_cfg.value().time_domain_allocation];
+
+  unsigned cg_td_res_idx = 0U;
+  if (not cell_cfg.init_bwp.cg_cfg.value().type2) {
+    ocudu_assert(cg_cfg.rrc_configured_ul_grant_cfg.has_value(), "rrc_configured_ul_grant must be set for a Type 1 CG");
+    cg_td_res_idx = cg_cfg.rrc_configured_ul_grant_cfg.value().time_domain_allocation;
+  } else {
+    // For type2 CG, the TD allocation is not defined yet at this point; the scheduler will choose the symbols that do
+    // not collide with SRS. In the following, we proceed under that assumption.
+
+    // Compute PUSCH symbols to avoid overlapping with SRS.
+    const ofdm_symbol_range non_srs_symbols =
+        cell_cfg.init_bwp.srs_cfg.srs_type_enabled != srs_type::disabled
+            ? ofdm_symbol_range{0, NOF_OFDM_SYM_PER_SLOT_NORMAL_CP - cell_cfg.init_bwp.srs_cfg.max_nof_symbols.value()}
+            : ofdm_symbol_range{0, NOF_OFDM_SYM_PER_SLOT_NORMAL_CP};
+
+    // PUSCH time-domain resources are sorted by increasing k2 first, then by decreasing symbols .stop().
+    for (unsigned n = 0, sz = pusch_td_list.size(); n != sz; ++n) {
+      if (pusch_td_list[n].symbols.stop() <= non_srs_symbols.stop()) {
+        cg_td_res_idx = n;
+        break;
+      }
+    }
+  }
+
+  const pusch_time_domain_resource_allocation& pusch_td_cfg = pusch_td_list[cg_td_res_idx];
 
   static constexpr unsigned nof_layers             = 1;
   static constexpr bool     are_both_cws_enabled   = false;
@@ -507,7 +532,7 @@ unsigned config_helpers::compute_nof_cg_prbs_per_ue(const ran_cell_config& cell_
   constexpr bool            tp_pi2bpsk_present = false;
   const sch_mcs_description mcs_info =
       pusch_mcs_get_config(cg_cfg.mcs_table,
-                           sch_mcs_index{cg_cfg.rrc_configured_ul_grant_cfg.value().mcs},
+                           sch_mcs_index{static_cast<uint8_t>(cell_cfg.init_bwp.cg_cfg.value().mcs)},
                            use_transform_precoder,
                            tp_pi2bpsk_present);
 

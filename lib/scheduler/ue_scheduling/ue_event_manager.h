@@ -83,6 +83,7 @@ public:
   void handle_ul_ta_report_indication(const ul_ta_report_indication_message& ta_report_ind) override;
   void handle_dl_mac_ce_indication(const dl_mac_ce_indication& mac_ce) override;
   void handle_crnti_ce_received(du_ue_index_t ue_index) override;
+  void handle_cg_confirmation_message(const cg_confirmation_indication_message& cg_conf_ind) override;
 
   // scheduler_cell_positioning_handler methods.
   void handle_positioning_measurement_request(const positioning_measurement_request::cell_info& req) override;

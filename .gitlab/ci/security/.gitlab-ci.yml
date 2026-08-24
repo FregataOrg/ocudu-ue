@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: Copyright (C) 2026 Software Radio Systems Limited
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+.stable-image-security-rules: &stable-image-security-rules
+  - if: $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Nightly/ && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  - if: $STABLE_IMAGE_SCAN_REQUESTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stable image security tests:
+  stage: static
+  image: python:3.12-alpine
+  tags:
+    - ${OCUDU_RUNNER_TAG}-amd64
+  rules:
+    - if: $ON_MR
+      changes:
+        paths:
+          - .gitlab-ci.yml
+          - .gitlab/ci/security/**/*
+  script:
+    - python3 -m unittest discover -s .gitlab/ci/security/tests -v
+
+discover stable images:
+  stage: security
+  image: python:3.12-alpine
+  tags:
+    - ${OCUDU_RUNNER_TAG}-amd64
+  rules: *stable-image-security-rules
+  script:
+    - |
+      python3 .gitlab/ci/security/discover_stable_images.py \
+        --inventory .gitlab/ci/security/stable-images.json \
+        --output stable-images.json
+    - |
+      python3 .gitlab/ci/security/generate_scan_pipeline.py \
+        --discovery stable-images.json \
+        --inventory .gitlab/ci/security/stable-images.json \
+        --output generated-container-scanning.yml
+  artifacts:
+    paths:
+      - stable-images.json
+      - generated-container-scanning.yml
+    expire_in: 1 day
+
+trigger stable image scans:
+  stage: security
+  rules: *stable-image-security-rules
+  needs:
+    - job: discover stable images
+      artifacts: true
+  trigger:
+    include:
+      - artifact: generated-container-scanning.yml
+        job: discover stable images
+    strategy: mirror

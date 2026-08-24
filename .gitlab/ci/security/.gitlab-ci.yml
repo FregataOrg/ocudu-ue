@@ -52,3 +52,12 @@ trigger stable image scans:
       - artifact: generated-container-scanning.yml
         job: discover stable images
     strategy: mirror
+
+expire old stable image scan reports:
+  stage: security
+  image: python:3.12-alpine
+  tags:
+    - ${OCUDU_RUNNER_TAG}-amd64
+  rules: *stable-image-security-rules
+  script:
+    - python3 .gitlab/ci/security/expire_scan_reports.py

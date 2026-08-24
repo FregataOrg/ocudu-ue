@@ -58,7 +58,7 @@ private:
     intra_slice_scheduler intra_slice_sched;
 
     /// Configured Grant scheduler.
-    std::unique_ptr<configured_grant_scheduler_impl> cg_sched;
+    std::unique_ptr<configured_grant_scheduler> cg_sched;
 
     /// Triggered UL grant sub-scheduler.
     triggered_ul_grant_scheduler trig_ul_sched;

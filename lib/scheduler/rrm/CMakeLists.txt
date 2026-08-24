@@ -4,6 +4,8 @@
 
 add_library(sched_rrm STATIC
         cg_res_mng.cpp
+        cg_type2_res_mng.cpp
+        cg_resource_manager_factory.cpp
         pucch_resource_manager.cpp
         srs_resource_generator.cpp
         srs_resource_manager_helpers.cpp

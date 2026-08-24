@@ -121,13 +121,16 @@ void configured_grant_scheduler_impl::add_ue_to_wheel(const ue_cell_configuratio
   // Register the UE TBS in the TBS table.
   pusch_config_params pusch_params = build_cg_pusch_cfg_params(ue_cfg);
   const auto          cg_vrbs      = compute_cg_vrbs(ul_grant);
+  // In CG type1, res ID is not applicable.
+  constexpr unsigned non_applicable_res_id = 0U;
   ue_cc->get_conf_grant_state_manager().update_state(
       period_slots,
       compute_ul_tbs_unsafe(pusch_params, sch_mcs_index{ul_grant.mcs}, cg_vrbs.length()),
       cg_vrbs,
       ul_grant.mcs,
       ul_grant.time_domain_allocation,
-      ul_grant.time_domain_offset);
+      ul_grant.time_domain_offset,
+      non_applicable_res_id);
 }
 
 void configured_grant_scheduler_impl::rem_ue(const ue_cell_configuration& ue_cfg)
@@ -171,7 +174,7 @@ void configured_grant_scheduler_impl::rem_ue(const ue_cell_configuration& ue_cfg
     std::swap(*it, slot_wheel.back());
     slot_wheel.pop_back();
   }
-  ue_cc->get_conf_grant_state_manager().update_state(0U, units::bytes{0U}, {0U, 0U}, 0U, 0U, std::nullopt);
+  ue_cc->get_conf_grant_state_manager().reset_state();
 }
 
 void configured_grant_scheduler_impl::add_reconf_ue(const ue_cell_configuration& new_ue_cfg,

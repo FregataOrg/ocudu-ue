@@ -30,13 +30,16 @@ public:
     return slot.count() % periodicity_slots == time_offset.value();
   }
 
+  bool ue_cg_activated() const { return time_offset.has_value(); }
+
   /// Update CG state variables.
   void update_state(unsigned                period_slots,
                     units::bytes            tbs_,
                     vrb_interval            vrbs_,
                     uint8_t                 mcs_,
                     uint8_t                 td_alloc,
-                    std::optional<unsigned> t_offset)
+                    std::optional<unsigned> t_offset,
+                    unsigned                res_id)
   {
     periodicity_slots      = period_slots;
     tbs                    = tbs_;
@@ -44,12 +47,19 @@ public:
     time_domain_allocation = td_alloc;
     mcs                    = mcs_;
     time_offset            = t_offset;
+    resource_id            = res_id;
   }
+
+  void reset_state() { update_state(0U, units::bytes{0U}, {0U, 0U}, 0U, 0U, std::nullopt, 0U); }
 
   /// Getters for state variables.
   units::bytes get_tbs() const { return time_offset.has_value() ? tbs : units::bytes{0U}; }
   uint8_t      get_mcs() const { return time_offset.has_value() ? mcs : uint8_t{0U}; }
   vrb_interval get_vrbs() const { return time_offset.has_value() ? vrbs : vrb_interval{0U, 0U}; }
+  unsigned     get_resource_id() const { return time_offset.has_value() ? resource_id : 0U; }
+  uint8_t      get_td_allocation() const { return time_offset.has_value() ? time_domain_allocation : 0U; }
+  unsigned     get_cg_time_offset() const { return time_offset.value_or(0U); }
+  unsigned     get_periodicity_slots() const { return periodicity_slots; }
 
 private:
   // Values that are subject to change during scheduling life.
@@ -59,6 +69,7 @@ private:
   uint8_t                 mcs                    = 0U;
   vrb_interval            vrbs                   = {0U, 0U};
   uint8_t                 time_domain_allocation = 0U;
+  unsigned                resource_id            = 0U;
 };
 
 } // namespace ocudu

@@ -18,6 +18,8 @@ struct cg_builder_params {
   /// 2560, 5120}.
   /// For 12 symbols slots, values={1024, 5120} are not allowed.
   std::optional<cg_configuration::periodicity_t> periodicity = cg_configuration::periodicity_t::sl40;
+  /// True if Configured Grant is set as type 2.
+  bool type2 = false;
   /// Grant size in bytes or rate in bytes per second requested for this Configured Grant.
   /// NOTE: The default of 120 bytes results in 10 PRBs at the default MCS 5, which fits within the default
   /// \c max_nof_cell_cg_rbs.

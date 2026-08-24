@@ -20,7 +20,12 @@ class ScanPipelineGenerationTest(unittest.TestCase):
             "images": [
                 {
                     "id": image["id"],
-                    "immutable_image": (f"registry.gitlab.com/ocudu/ocudu/{image['id']}@sha256:" + f"{index + 1:064x}"),
+                    "image": f"registry.gitlab.com/ocudu/ocudu/{image['id']}:2026-08-24-stable",
+                    "tag": "2026-08-24-stable",
+                    "digest": f"sha256:{index + 1:064x}",
+                    "immutable_image": (
+                        f"registry.gitlab.com/ocudu/ocudu/{image['id']}@sha256:{index + 1:064x}"
+                    ),
                     "platform": image["platform"],
                     "report_visibility": image["report_visibility"],
                 }
@@ -39,10 +44,16 @@ class ScanPipelineGenerationTest(unittest.TestCase):
 
     def test_declares_gitlab_and_cyclonedx_reports(self):
         pipeline = render_pipeline(build_pipeline(self.discovery, self.inventory))
-        self.assertEqual(30, pipeline.count("container_scanning: gl-container-scanning-report.json"))
+        self.assertEqual(
+            30, pipeline.count("container_scanning: gl-container-scanning-report.json")
+        )
         self.assertEqual(30, pipeline.count("cyclonedx: gl-sbom-report.cdx.json"))
-        self.assertEqual(30, pipeline.count("    - test -s gl-container-scanning-report.json"))
+        self.assertEqual(
+            30, pipeline.count("    - test -s gl-container-scanning-report.json")
+        )
         self.assertEqual(30, pipeline.count("    - test -s gl-sbom-report.cdx.json"))
+        self.assertEqual(32, pipeline.count("    access: all"))
+        self.assertEqual(32, pipeline.count("    expire_in: 30 days"))
 
     def test_reports_all_findings_without_a_vulnerability_gate(self):
         pipeline = render_pipeline(build_pipeline(self.discovery, self.inventory))
@@ -59,6 +70,17 @@ class ScanPipelineGenerationTest(unittest.TestCase):
         self.assertIn('CS_REPORT_OS_EOL: "true"', pipeline)
         self.assertIn('TRIVY_PLATFORM: "linux/arm64"', pipeline)
 
+    def test_aggregates_signs_attests_and_verifies_public_downloads(self):
+        pipeline = render_pipeline(build_pipeline(self.discovery, self.inventory))
+        self.assertIn('"prepare stable image report bundle":', pipeline)
+        self.assertIn('"publish signed stable image reports":', pipeline)
+        self.assertIn('"verify public stable image reports":', pipeline)
+        self.assertIn("prepare_report_bundle.py", pipeline)
+        self.assertIn("publish_scan_reports.sh", pipeline)
+        self.assertIn("verify_public_scan_reports.sh", pipeline)
+        self.assertEqual(30, pipeline.count("      artifacts: true\n") - 3)
+        self.assertIn("dotenv: report-package.env", pipeline)
+
     def test_fails_on_incomplete_coverage(self):
         discovery = copy.deepcopy(self.discovery)
         discovery["images"].pop()
@@ -73,7 +95,9 @@ class ScanPipelineGenerationTest(unittest.TestCase):
 
     def test_rejects_mutable_image_reference(self):
         discovery = copy.deepcopy(self.discovery)
-        discovery["images"][0]["immutable_image"] = "registry.gitlab.com/ocudu/ocudu/image:stable"
+        discovery["images"][0][
+            "immutable_image"
+        ] = "registry.gitlab.com/ocudu/ocudu/image:stable"
         with self.assertRaisesRegex(PipelineError, "invalid immutable image reference"):
             build_pipeline(discovery, self.inventory)
 

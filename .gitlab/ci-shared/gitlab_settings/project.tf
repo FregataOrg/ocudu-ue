@@ -40,6 +40,7 @@ resource "gitlab_project" "this" {
   container_registry_access_level      = var.container_registry_access_level
   forking_access_level                 = var.forking_access_level
   merge_requests_access_level          = var.merge_requests_access_level
+  package_registry_access_level        = var.package_registry_access_level
   packages_enabled                     = var.packages_enabled
   pages_access_level                   = var.pages_access_level
   repository_access_level              = var.repository_access_level

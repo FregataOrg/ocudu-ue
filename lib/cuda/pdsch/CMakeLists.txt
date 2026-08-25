@@ -9,8 +9,10 @@ set(SOURCES
         ldpc_encoder_flexible.cu
         modulation.cu
         nr_constants.cu
+        pdsch_fused.cu
         rate_matching.cu
-        scrambling.cu)
+        scrambling.cu
+        transport_block_encode.cu)
 
 add_library(ocudu_cuda_pdsch ${SOURCES})
 

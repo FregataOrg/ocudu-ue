@@ -6,6 +6,7 @@
 #include "../../../../lib/ofh/receiver/ofh_message_receiver_impl.h"
 #include "../../../../lib/ofh/receiver/ofh_rx_window_checker.h"
 #include "../../../../lib/ofh/receiver/ofh_sequence_id_checker_dummy_impl.h"
+#include "../../../../lib/ofh/receiver/ofh_sequence_id_checker_impl.h"
 #include "../../support/task_executor_test_doubles.h"
 #include "../compression/ofh_iq_decompressor_test_doubles.h"
 #include "ocudu/adt/format.h"
@@ -58,6 +59,9 @@ public:
 
   /// Returns true if the decode_type1_message function has been called, otherwise false.
   bool has_decode_function_been_called() const { return decode_function_called; }
+
+  /// Clears the record of the calls to the decode_type1_message function.
+  void clear() { decode_function_called = false; }
 };
 
 /// Data flow User-Plane uplink PRACH spy.
@@ -75,6 +79,9 @@ public:
 
   /// Returns true if the decode_type1_message function has been called, otherwise false.
   bool has_decode_function_been_called() const { return decode_function_called; }
+
+  /// Clears the record of the calls to the decode_type1_message function.
+  void clear() { decode_function_called = false; }
 };
 
 /// VLAN frame decoder spy.
@@ -159,10 +166,11 @@ protected:
   data_flow_uplane_uplink_prach_spy*              df_prach;
   ecpri_packet_decoder_spy*                       ecpri_decoder;
   vlan_frame_decoder_spy*                         vlan_decoder;
+  bool                                            check_seq_id;
   message_receiver_impl                           ul_handler;
 
 public:
-  ofh_message_receiver_fixture() :
+  explicit ofh_message_receiver_fixture(bool check_seq_id_ = false) :
     executor(20),
     closed_window_handler({},
                           {&ocudulog::fetch_basic_logger("TEST"),
@@ -170,10 +178,24 @@ public:
                            std::make_shared<prach_context_repository>(20),
                            std::make_shared<uplink_context_repository>(20),
                            std::make_shared<dummy_uplane_rx_symbol_notifier>()}),
-    window_checker(false, {}),
+    window_checker(true, {}),
+    check_seq_id(check_seq_id_),
     ul_handler(generate_config(), generate_dependencies())
   {
     window_checker.on_new_symbol({{{1, 0}, 0, 14}, {}});
+  }
+
+  /// Collects and resets the message receiver metrics.
+  message_decoding_performance_metrics collect_metrics()
+  {
+    message_decoding_performance_metrics metrics   = {};
+    message_receiver_metrics_collector*  collector = ul_handler.get_metrics_collector();
+    EXPECT_NE(collector, nullptr) << "Metrics are not enabled in the message receiver";
+    if (collector != nullptr) {
+      collector->collect_metrics(metrics);
+    }
+
+    return metrics;
   }
 
   message_receiver_config generate_config()
@@ -185,6 +207,7 @@ public:
     config.ul_eaxc                       = ul_eaxc;
     config.prach_eaxc                    = ul_prach_eaxc;
     config.enable_log_warnings_for_lates = true;
+    config.are_metrics_enabled           = true;
 
     return config;
   }
@@ -222,8 +245,11 @@ public:
       ecpri_decoder              = temp.get();
       dependencies.ecpri_decoder = std::move(temp);
     }
-    dependencies.eth_receiver   = std::make_unique<dummy_eth_receiver>();
-    dependencies.seq_id_checker = std::make_unique<sequence_id_checker_dummy_impl>();
+    dependencies.eth_receiver = std::make_unique<dummy_eth_receiver>();
+    dependencies.seq_id_checker =
+        check_seq_id
+            ? static_cast<std::unique_ptr<sequence_id_checker>>(std::make_unique<sequence_id_checker_impl>())
+            : static_cast<std::unique_ptr<sequence_id_checker>>(std::make_unique<sequence_id_checker_dummy_impl>());
 
     return dependencies;
   }
@@ -368,4 +394,290 @@ TEST_F(ofh_message_receiver_fixture, valid_short_prach_message_gets_processed_by
   ASSERT_TRUE(ecpri_decoder->has_decode_function_been_called());
   ASSERT_FALSE(df_uplink->has_decode_function_been_called());
   ASSERT_TRUE(df_prach->has_decode_function_been_called());
+}
+
+/// Message receiver fixture that checks the eCPRI sequence identifier of the received messages.
+class ofh_message_receiver_seq_id_fixture : public ofh_message_receiver_fixture
+{
+protected:
+  ofh_message_receiver_seq_id_fixture() : ofh_message_receiver_fixture(true) {}
+
+  /// Frame number that places a message before the reception window, as the OTA frame number is 0.
+  static constexpr uint8_t EARLY_FRAME = 1;
+  /// Frame number that places a message after the reception window, as the OTA frame number is 0.
+  static constexpr uint8_t LATE_FRAME = 255;
+
+  /// Sends an uplink User-Plane message with the given sequence identifier, frame and eAxC.
+  void send_uplink_message(uint8_t seq_id, uint8_t frame = 0, unsigned eaxc = 1)
+  {
+    ecpri::packet_parameters params                                = ecpri_params;
+    std::get<ecpri::iq_data_parameters>(params.type_params).seq_id = static_cast<uint16_t>(seq_id) << 8;
+    std::get<ecpri::iq_data_parameters>(params.type_params).pc_id  = eaxc;
+    ecpri_decoder->set_ecpri_params(params);
+
+    df_uplink->clear();
+    ul_handler.on_new_frame(ether::unique_rx_buffer(dummy_eth_rx_buffer(std::vector<uint8_t>{0, frame, 0, 0})));
+  }
+
+  /// Sends a PRACH User-Plane message with the given sequence identifier.
+  void send_prach_message(uint8_t seq_id)
+  {
+    ecpri::packet_parameters params                                = ecpri_params;
+    std::get<ecpri::iq_data_parameters>(params.type_params).seq_id = static_cast<uint16_t>(seq_id) << 8;
+    std::get<ecpri::iq_data_parameters>(params.type_params).pc_id  = 0;
+    ecpri_decoder->set_ecpri_params(params);
+
+    df_prach->clear();
+    ul_handler.on_new_frame(ether::unique_rx_buffer(dummy_eth_rx_buffer(std::vector<uint8_t>{1, 0, 0, 0})));
+  }
+};
+
+TEST_F(ofh_message_receiver_seq_id_fixture, out_of_order_message_gets_processed_by_data_flow)
+{
+  send_uplink_message(0);
+  ASSERT_TRUE(df_uplink->has_decode_function_been_called());
+
+  // The message with sequence identifier 1 is delivered after the one with sequence identifier 2.
+  send_uplink_message(2);
+  ASSERT_TRUE(df_uplink->has_decode_function_been_called());
+
+  send_uplink_message(1);
+  ASSERT_TRUE(df_uplink->has_decode_function_been_called())
+      << "An out of order message within the reordering window must be processed";
+}
+
+TEST_F(ofh_message_receiver_seq_id_fixture, duplicated_message_does_not_reach_the_data_flow)
+{
+  send_uplink_message(0);
+  ASSERT_TRUE(df_uplink->has_decode_function_been_called());
+
+  send_uplink_message(1);
+  ASSERT_TRUE(df_uplink->has_decode_function_been_called());
+
+  send_uplink_message(1);
+  ASSERT_FALSE(df_uplink->has_decode_function_been_called());
+}
+
+TEST_F(ofh_message_receiver_seq_id_fixture, message_older_than_the_reordering_window_does_not_reach_the_data_flow)
+{
+  send_uplink_message(20);
+  ASSERT_TRUE(df_uplink->has_decode_function_been_called());
+
+  send_uplink_message(40);
+  ASSERT_TRUE(df_uplink->has_decode_function_been_called());
+
+  // The sequence identifier 20 already left the reordering window.
+  send_uplink_message(20);
+  ASSERT_FALSE(df_uplink->has_decode_function_been_called());
+}
+
+TEST_F(ofh_message_receiver_seq_id_fixture, message_preceding_the_first_one_gets_processed_by_data_flow)
+{
+  // The first message of the eAxC to be delivered is the one with sequence identifier 11.
+  send_uplink_message(11);
+  ASSERT_TRUE(df_uplink->has_decode_function_been_called());
+
+  send_uplink_message(10);
+  ASSERT_TRUE(df_uplink->has_decode_function_been_called())
+      << "A message that precedes the first one observed must be processed";
+
+  auto metrics = collect_metrics();
+  ASSERT_EQ(1, metrics.nof_reordered_messages);
+  ASSERT_EQ(0, metrics.nof_dropped_messages);
+  ASSERT_EQ(0, metrics.nof_lost_messages);
+  ASSERT_EQ(0, metrics.nof_seq_id_err_messages);
+}
+
+TEST_F(ofh_message_receiver_seq_id_fixture, reordered_message_is_not_counted_as_a_sequence_identifier_error)
+{
+  send_uplink_message(0);
+  send_uplink_message(2);
+  send_uplink_message(1);
+
+  auto metrics = collect_metrics();
+  ASSERT_EQ(1, metrics.nof_reordered_messages);
+  ASSERT_EQ(0, metrics.nof_dropped_messages);
+  ASSERT_EQ(0, metrics.nof_lost_messages);
+  ASSERT_EQ(0, metrics.nof_seq_id_err_messages);
+}
+
+TEST_F(ofh_message_receiver_seq_id_fixture, reordering_windows_are_independent_for_each_eaxc)
+{
+  send_uplink_message(10, 0, 4);
+  send_uplink_message(200, 0, 5);
+
+  send_uplink_message(12, 0, 4);
+  send_uplink_message(11, 0, 4);
+  send_uplink_message(201, 0, 5);
+
+  auto metrics = collect_metrics();
+  ASSERT_EQ(1, metrics.nof_reordered_messages);
+  ASSERT_EQ(0, metrics.nof_dropped_messages);
+  ASSERT_EQ(0, metrics.nof_lost_messages);
+  ASSERT_EQ(0, metrics.nof_seq_id_err_messages);
+}
+
+TEST_F(ofh_message_receiver_seq_id_fixture, out_of_order_prach_message_gets_processed_by_data_flow)
+{
+  send_prach_message(0);
+  ASSERT_TRUE(df_prach->has_decode_function_been_called());
+
+  send_prach_message(2);
+  ASSERT_TRUE(df_prach->has_decode_function_been_called());
+
+  send_prach_message(1);
+  ASSERT_TRUE(df_prach->has_decode_function_been_called());
+
+  auto metrics = collect_metrics();
+  ASSERT_EQ(1, metrics.nof_reordered_messages);
+  ASSERT_EQ(0, metrics.nof_dropped_messages);
+  ASSERT_EQ(0, metrics.nof_lost_messages);
+  ASSERT_EQ(0, metrics.nof_seq_id_err_messages);
+}
+
+TEST_F(ofh_message_receiver_seq_id_fixture, lost_messages_are_reported_when_they_leave_the_reordering_window)
+{
+  send_uplink_message(0);
+
+  // The messages with sequence identifiers 1 to 4 are never delivered, but they remain within the reordering window.
+  send_uplink_message(5);
+
+  auto metrics = collect_metrics();
+  ASSERT_EQ(0, metrics.nof_lost_messages) << "Missing messages reported before leaving the reordering window";
+  ASSERT_EQ(0, metrics.nof_seq_id_err_messages);
+
+  // The sequence identifiers 1 to 4 leave the reordering window.
+  send_uplink_message(21);
+
+  metrics = collect_metrics();
+  ASSERT_EQ(4, metrics.nof_lost_messages);
+  ASSERT_EQ(1, metrics.nof_seq_id_err_messages) << "The message that confirms the loss is counted once";
+  ASSERT_EQ(0, metrics.nof_dropped_messages);
+  ASSERT_EQ(0, metrics.nof_reordered_messages);
+}
+
+TEST_F(ofh_message_receiver_seq_id_fixture, duplicated_message_is_counted_as_dropped_and_as_a_sequence_identifier_error)
+{
+  send_uplink_message(0);
+  send_uplink_message(1);
+  ASSERT_EQ(0, collect_metrics().nof_dropped_messages);
+
+  send_uplink_message(1);
+
+  auto metrics = collect_metrics();
+  ASSERT_EQ(1, metrics.nof_dropped_messages);
+  ASSERT_EQ(1, metrics.nof_seq_id_err_messages);
+  ASSERT_EQ(0, metrics.nof_lost_messages);
+  ASSERT_EQ(0, metrics.nof_reordered_messages);
+}
+
+TEST_F(ofh_message_receiver_seq_id_fixture, too_old_message_is_counted_as_dropped_and_as_a_sequence_identifier_error)
+{
+  // Advance the reordering window one sequence identifier at a time, so that no message is reported as lost.
+  for (uint8_t seq_id = 0; seq_id != 20; ++seq_id) {
+    send_uplink_message(seq_id);
+  }
+  ASSERT_EQ(0, collect_metrics().nof_lost_messages);
+
+  // The sequence identifier 0 already left the reordering window.
+  send_uplink_message(0);
+
+  auto metrics = collect_metrics();
+  ASSERT_EQ(1, metrics.nof_dropped_messages);
+  ASSERT_EQ(1, metrics.nof_seq_id_err_messages);
+  ASSERT_EQ(0, metrics.nof_lost_messages);
+  ASSERT_EQ(0, metrics.nof_reordered_messages);
+}
+
+TEST_F(ofh_message_receiver_seq_id_fixture, late_message_does_not_contribute_to_the_sequence_identifier_error_counter)
+{
+  send_uplink_message(0);
+  send_uplink_message(1);
+  collect_metrics();
+
+  // The duplicated message is delivered after the reception window closed.
+  send_uplink_message(1, LATE_FRAME);
+
+  auto metrics = collect_metrics();
+  ASSERT_EQ(1, metrics.nof_dropped_messages);
+  ASSERT_EQ(0, metrics.nof_seq_id_err_messages)
+      << "The RX_SEQID_ERR counter only accounts for the messages received on time";
+  ASSERT_EQ(1, window_checker.nof_late_messages());
+}
+
+TEST_F(ofh_message_receiver_seq_id_fixture, early_message_does_not_contribute_to_the_sequence_identifier_error_counter)
+{
+  send_uplink_message(0);
+  send_uplink_message(1);
+  collect_metrics();
+
+  // The duplicated message is delivered before the reception window opened.
+  send_uplink_message(1, EARLY_FRAME);
+
+  auto metrics = collect_metrics();
+  ASSERT_EQ(1, metrics.nof_dropped_messages);
+  ASSERT_EQ(0, metrics.nof_seq_id_err_messages)
+      << "The RX_SEQID_ERR counter only accounts for the messages received on time";
+  ASSERT_EQ(1, window_checker.nof_early_messages());
+}
+
+TEST_F(ofh_message_receiver_seq_id_fixture, message_with_invalid_contents_still_consumes_its_sequence_identifier)
+{
+  ecpri::packet_parameters params                                = ecpri_params;
+  std::get<ecpri::iq_data_parameters>(params.type_params).seq_id = 0;
+  ecpri_decoder->set_ecpri_params(params);
+
+  // The first message is too short to expose its slot, but its valid eCPRI header still consumes sequence identifier 0.
+  ul_handler.on_new_frame(ether::unique_rx_buffer(dummy_eth_rx_buffer(std::vector<uint8_t>{0, 0, 0})));
+  ASSERT_FALSE(df_uplink->has_decode_function_been_called());
+
+  send_uplink_message(1);
+  ASSERT_TRUE(df_uplink->has_decode_function_been_called());
+
+  auto metrics = collect_metrics();
+  ASSERT_EQ(1, metrics.nof_dropped_messages);
+  ASSERT_EQ(0, metrics.nof_lost_messages);
+  ASSERT_EQ(0, metrics.nof_seq_id_err_messages);
+
+  // Identifier 0 was consumed by the malformed message, so receiving it again is a duplicate rather than a reorder.
+  send_uplink_message(0);
+  ASSERT_FALSE(df_uplink->has_decode_function_been_called());
+
+  metrics = collect_metrics();
+  ASSERT_EQ(1, metrics.nof_dropped_messages);
+  ASSERT_EQ(1, metrics.nof_seq_id_err_messages);
+  ASSERT_EQ(0, metrics.nof_reordered_messages);
+}
+
+TEST_F(ofh_message_receiver_seq_id_fixture, collecting_metrics_resets_all_sequence_identifier_counters)
+{
+  send_uplink_message(0);
+  send_uplink_message(2);
+  send_uplink_message(1);
+
+  // Duplicate identifier 1 produces a dropped message and one sequence identifier error.
+  send_uplink_message(1);
+
+  // Advancing from 2 to 20 confirms identifiers 3 and 4 as missing.
+  send_uplink_message(20);
+
+  auto metrics = collect_metrics();
+  ASSERT_EQ(1, metrics.nof_reordered_messages);
+  ASSERT_EQ(1, metrics.nof_dropped_messages);
+  ASSERT_EQ(2, metrics.nof_lost_messages);
+  ASSERT_EQ(2, metrics.nof_seq_id_err_messages);
+
+  metrics = collect_metrics();
+  ASSERT_EQ(0, metrics.nof_reordered_messages);
+  ASSERT_EQ(0, metrics.nof_dropped_messages);
+  ASSERT_EQ(0, metrics.nof_lost_messages);
+  ASSERT_EQ(0, metrics.nof_seq_id_err_messages);
+}
+
+TEST_F(ofh_message_receiver_fixture, message_whose_slot_cannot_be_peeked_is_counted_as_dropped)
+{
+  ul_handler.on_new_frame(ether::unique_rx_buffer(dummy_eth_rx_buffer(std::vector<uint8_t>{1, 0, 0})));
+
+  ASSERT_FALSE(df_uplink->has_decode_function_been_called());
+  ASSERT_EQ(1, collect_metrics().nof_dropped_messages);
 }

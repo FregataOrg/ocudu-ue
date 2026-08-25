@@ -6,7 +6,11 @@
 
 set(SOURCES
         crc.cu
-        nr_constants.cu)
+        ldpc_encoder_flexible.cu
+        modulation.cu
+        nr_constants.cu
+        rate_matching.cu
+        scrambling.cu)
 
 add_library(ocudu_cuda_pdsch ${SOURCES})
 

@@ -7,7 +7,8 @@ set(SOURCES
         gnb_appconfig_cli11_schema.cpp
         gnb_appconfig_validators.cpp
         gnb_appconfig_translators.cpp
-        gnb_appconfig_yaml_writer.cpp)
+        gnb_appconfig_yaml_writer.cpp
+        gnb_application.cpp)
 
 add_library(gnb_base STATIC ${SOURCES})
 target_include_directories(gnb_base PRIVATE ${CMAKE_SOURCE_DIR})

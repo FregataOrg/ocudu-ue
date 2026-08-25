@@ -21,15 +21,15 @@ static void configure_cli11_log_args(CLI::App& app, logger_appconfig& log_params
     return {};
   };
 
-  add_option(app, "--filename", log_params.filename, "Log file output path")->capture_default_str();
+  app.add_option("--filename", log_params.filename, "Log file output path")->capture_default_str();
 
   app_helpers::add_log_option(
       app, log_params.all_level, "--all_level", "Default log level for PHY, MAC, RLC, PDCP, RRC, SDAP, NGAP and GTPU");
   app_helpers::add_log_option(app, log_params.lib_level, "--lib_level", "Generic log level");
   app_helpers::add_log_option(app, log_params.e2ap_level, " --e2ap_level", "E2AP log level");
 
-  add_option_function<std::string>(
-      app, " --config_level", app_helpers::capture_log_level_function(log_params.config_level), "Config log level")
+  app.add_option_function<std::string>(
+         " --config_level", app_helpers::capture_log_level_function(log_params.config_level), "Config log level")
       ->default_str(ocudulog::basic_level_to_string(log_params.config_level))
       ->check(config_level_check);
   add_option(app,
@@ -38,10 +38,9 @@ static void configure_cli11_log_args(CLI::App& app, logger_appconfig& log_params
              "Maximum number of bytes to print in hex (zero for no hex dumps, -1 for unlimited bytes)")
       ->capture_default_str()
       ->range(-1, 1024);
-  add_option(app,
-             "--flush_app_banner",
-             log_params.flush_app_banner,
-             "Flush the logger when writing the application start and stop banners (not applicable to du_low)")
+  app.add_option("--flush_app_banner",
+                 log_params.flush_app_banner,
+                 "Flush the logger when writing the application start and stop banners (not applicable to du_low)")
       ->capture_default_str();
   // Post-parsing callback. This allows us to set the log level to "all" level, if no level is provided.
   app.callback([&]() {

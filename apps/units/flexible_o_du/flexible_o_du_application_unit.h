@@ -6,11 +6,9 @@
 
 #include "apps/units/application_unit.h"
 #include "apps/units/flexible_o_du/o_du_unit.h"
-#include <yaml-cpp/node/node.h>
 
 namespace ocudu {
 struct o_du_high_unit_config;
-struct worker_manager_config;
 
 /// Flexible DU application unit interface.
 class flexible_o_du_application_unit : public application_unit

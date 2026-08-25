@@ -13,29 +13,27 @@ using namespace ocudu;
 
 static void configure_cli11_main_pool_threads_args(CLI::App& app, main_thread_pool_appconfig& config)
 {
-  add_option(app, "--nof_threads", config.nof_threads, "Number of threads for processing upper PHY and upper layers.")
+  app.add_option("--nof_threads", config.nof_threads, "Number of threads for processing upper PHY and upper layers.")
       ->capture_default_str()
       ->check(CLI::Number);
-  add_option(app, "--task_queue_size", config.task_queue_size, "Main thread pool task queue size.")
+  app.add_option("--task_queue_size", config.task_queue_size, "Main thread pool task queue size.")
       ->capture_default_str()
       ->check(CLI::Number);
-  add_option(app, "--backoff_period", config.backoff_period, "Main thread pool back-off period, in microseconds.")
+  app.add_option("--backoff_period", config.backoff_period, "Main thread pool back-off period, in microseconds.")
       ->capture_default_str()
       ->check(CLI::Number);
 }
 
 static void configure_cli11_cpu_affinities_args(CLI::App& app, cpu_affinities_appconfig& config)
 {
-  add_option_function<std::string>(
-      app,
+  app.add_option_function<std::string>(
       "--main_pool_cpus",
       [&config](const std::string& value) {
         parse_affinity_mask(config.main_pool_cpu_cfg.mask, value, "main_pool_cpus");
       },
       "CPU cores assigned to main thread pool");
 
-  add_option_function<std::string>(
-      app,
+  app.add_option_function<std::string>(
       "--main_pool_pinning",
       [&config](const std::string& value) {
         config.main_pool_cpu_cfg.pinning_policy = to_affinity_mask_policy(value);

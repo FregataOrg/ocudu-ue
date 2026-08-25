@@ -77,9 +77,13 @@ void message_receiver_impl::process_new_frame(ether::unique_rx_buffer buffer)
   sequence_id_checker::result      seq_id_result =
       seq_id_checker->update_and_compare_seq_id(eaxc, (ecpri_iq_params.seq_id >> 8));
 
+  // A message carries a sequence identifier error when it confirms that the RU did not deliver one or more messages, or
+  // when it is discarded because its own sequence identifier is not usable.
+  bool has_seq_id_error = (seq_id_result.nof_missing_seq_id != 0);
+
   // Report the sequence identifiers that this message confirmed as missing.
-  if (OCUDU_UNLIKELY(seq_id_result.nof_missing_seq_id != 0)) {
-    metrics_collector.update_skipped_messages(seq_id_result.nof_missing_seq_id);
+  if (OCUDU_UNLIKELY(has_seq_id_error)) {
+    metrics_collector.update_lost_messages(seq_id_result.nof_missing_seq_id);
 
     log_conditional_warning(logger,
                             enable_log_warnings_for_lates,
@@ -90,6 +94,10 @@ void message_receiver_impl::process_new_frame(ether::unique_rx_buffer buffer)
 
   std::optional<slot_symbol_point> slot_point = uplane_peeker::peek_slot_symbol_point(ofh_pdu, nof_symbols, scs);
   if (OCUDU_UNLIKELY(!slot_point)) {
+    // The message is discarded without being qualified against the reception window, so it does not contribute to the
+    // sequence identifier error counter.
+    metrics_collector.increase_dropped_messages();
+
     logger.info("Sector#{}: dropped received Open Fronthaul User-Plane packet as the slot could not be peeked",
                 sector_id);
     return;
@@ -97,25 +105,31 @@ void message_receiver_impl::process_new_frame(ether::unique_rx_buffer buffer)
 
   // Fill the reception window statistics. Messages carrying a sequence identifier error are also accounted for, as
   // they arrived within, before or after the reception window regardless of whether they are processed or discarded.
-  window_checker.update_rx_window_statistics(*slot_point);
+  // Their reception timing is what qualifies them for the sequence identifier error counter below.
+  rx_window_checker::rx_timing rx_time = window_checker.update_rx_window_statistics(*slot_point);
 
+  bool discard_message = false;
   switch (seq_id_result.status) {
     case sequence_id_checker::message_status::duplicate:
       metrics_collector.increase_dropped_messages();
+      has_seq_id_error = true;
+      discard_message  = true;
 
       logger.info("Sector#{}: dropped received Open Fronthaul User-Plane packet for eAxC value '{}' as its sequence "
                   "identifier was already received",
                   sector_id,
                   eaxc);
-      return;
+      break;
     case sequence_id_checker::message_status::too_old:
       metrics_collector.increase_dropped_messages();
+      has_seq_id_error = true;
+      discard_message  = true;
 
       logger.info("Sector#{}: dropped received Open Fronthaul User-Plane packet for eAxC value '{}' as its sequence "
                   "identifier is older than the reordering window",
                   sector_id,
                   eaxc);
-      return;
+      break;
     case sequence_id_checker::message_status::reordered:
       metrics_collector.increase_reordered_messages();
 
@@ -128,9 +142,20 @@ void message_receiver_impl::process_new_frame(ether::unique_rx_buffer buffer)
       break;
   }
 
+  // The RX_SEQID_ERR counter defined in O-RAN WG4 CUS clause 9.1 only accounts for the messages received on time.
+  if (OCUDU_UNLIKELY(has_seq_id_error && (rx_time == rx_window_checker::rx_timing::on_time))) {
+    metrics_collector.increase_seq_id_err_messages();
+  }
+
+  if (OCUDU_UNLIKELY(discard_message)) {
+    return;
+  }
+
   // Peek the filter index and check that it is valid.
   std::optional<filter_index_type> filter_type = uplane_peeker::peek_filter_index(ofh_pdu);
   if (OCUDU_UNLIKELY(!filter_type)) {
+    metrics_collector.increase_dropped_messages();
+
     logger.info("Sector#{}: dropped received Open Fronthaul User-Plane message as the filter index could not be peeked",
                 sector_id);
     return;

@@ -61,6 +61,16 @@ class rx_window_checker : public ota_symbol_boundary_notifier
   std::atomic<uint32_t>             slot_raw_value;
 
 public:
+  /// Reception timing of a message with respect to the reception window.
+  enum class rx_timing {
+    /// The message was received within the reception window.
+    on_time,
+    /// The message was received before the reception window opened.
+    early,
+    /// The message was received after the reception window closed.
+    late
+  };
+
   rx_window_checker(bool is_enabled, const rx_window_timing_parameters& params);
 
   // See interface for documentation.
@@ -72,8 +82,11 @@ public:
   /// Returns true if the Rx window checker is disabled, otherwise returns false.
   bool disabled() const { return is_disabled; }
 
-  /// Updates the Rx window statistics.
-  void update_rx_window_statistics(slot_symbol_point symbol_point);
+  /// \brief Updates the Rx window statistics with the given message reception time.
+  ///
+  /// \return The reception timing of the message. When the Rx window checker is disabled the messages cannot be
+  /// qualified, and therefore they are all reported as received on time.
+  rx_timing update_rx_window_statistics(slot_symbol_point symbol_point);
 
   /// Getters to the number of messages.
   uint64_t nof_on_time_messages() const { return statistics.nof_on_time_messages(); }

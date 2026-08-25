@@ -61,10 +61,10 @@ void rx_window_checker::on_new_symbol(const slot_symbol_point_context& symbol_po
   slot_raw_value.store(ota_symbol_point.to_uint(), std::memory_order_relaxed);
 }
 
-void rx_window_checker::update_rx_window_statistics(slot_symbol_point symbol_point)
+rx_window_checker::rx_timing rx_window_checker::update_rx_window_statistics(slot_symbol_point symbol_point)
 {
   if (is_disabled) {
-    return;
+    return rx_timing::on_time;
   }
 
   // Store the ota symbol point to use the same value for the early and late points.
@@ -80,18 +80,20 @@ void rx_window_checker::update_rx_window_statistics(slot_symbol_point symbol_poi
   if (int symb_end = timing_parameters.sym_end; diff > symb_end) {
     statistics.increment_late_counter();
 
-    return;
+    return rx_timing::late;
   }
 
   // Early detected.
   if (int symb_start = timing_parameters.sym_start; diff < symb_start) {
     statistics.increment_early_counter();
 
-    return;
+    return rx_timing::early;
   }
 
   // On time detected.
   statistics.increment_on_time_counter();
+
+  return rx_timing::on_time;
 }
 
 void rx_window_checker::collect_metrics(received_messages_metrics& metrics)

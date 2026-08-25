@@ -68,10 +68,11 @@ static void log_ru_ofh_performance_metrics_verbose(fmt::basic_memory_buffer<char
   // Message decoder.
   const auto& decoder_metrics = cell_metrics.rx_metrics.rx_decoding_perf_metrics;
   fmt::format_to(std::back_inserter(buffer),
-                 "{} nof_past_seqid_msg={} nof_future_seqid_msg={} nof_reordered_msg={}; ",
+                 "{} nof_seqid_err_msg={} nof_lost_msg={} nof_dropped_msg={} nof_reordered_msg={}; ",
                  "ecpri:",
+                 decoder_metrics.nof_seq_id_err_messages,
+                 decoder_metrics.nof_lost_messages,
                  decoder_metrics.nof_dropped_messages,
-                 decoder_metrics.nof_skipped_messages,
                  decoder_metrics.nof_reordered_messages);
 
   const auto& ul_prach_df_metrics = decoder_metrics.prach_processing_metrics;

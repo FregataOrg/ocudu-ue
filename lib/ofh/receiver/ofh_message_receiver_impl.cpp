@@ -70,20 +70,11 @@ void message_receiver_impl::process_new_frame(ether::unique_rx_buffer buffer)
     warn_unreceived_frames_on_first_rx_message = false;
   }
 
-  // Verify the sequence identifier.
+  // Verify the sequence identifier. It is verified before decoding the message contents so that a message that cannot
+  // be decoded still consumes its sequence identifier.
   const ecpri::iq_data_parameters& ecpri_iq_params = std::get<ecpri::iq_data_parameters>(ecpri_params.type_params);
   unsigned                         eaxc            = ecpri_iq_params.pc_id;
   int nof_skipped_seq_id = seq_id_checker->update_and_compare_seq_id(eaxc, (ecpri_iq_params.seq_id >> 8));
-  // Drop the message when it is from the past.
-  if (OCUDU_UNLIKELY(nof_skipped_seq_id < 0)) {
-    metrics_collector.increase_dropped_messages();
-
-    logger.info("Sector#{}: dropped received Open Fronthaul User-Plane packet for eAxC value '{}' as sequence "
-                "identifier field is from the past",
-                sector_id,
-                eaxc);
-    return;
-  }
   if (OCUDU_UNLIKELY(nof_skipped_seq_id > 0)) {
     metrics_collector.update_skipped_messages(nof_skipped_seq_id);
 
@@ -101,8 +92,20 @@ void message_receiver_impl::process_new_frame(ether::unique_rx_buffer buffer)
     return;
   }
 
-  // Fill the reception window statistics.
+  // Fill the reception window statistics. Messages carrying a sequence identifier error are also accounted for, as
+  // they arrived within, before or after the reception window regardless of whether they are processed or discarded.
   window_checker.update_rx_window_statistics(*slot_point);
+
+  // Drop the message when it is from the past.
+  if (OCUDU_UNLIKELY(nof_skipped_seq_id < 0)) {
+    metrics_collector.increase_dropped_messages();
+
+    logger.info("Sector#{}: dropped received Open Fronthaul User-Plane packet for eAxC value '{}' as sequence "
+                "identifier field is from the past",
+                sector_id,
+                eaxc);
+    return;
+  }
 
   // Peek the filter index and check that it is valid.
   std::optional<filter_index_type> filter_type = uplane_peeker::peek_filter_index(ofh_pdu);

@@ -681,3 +681,27 @@ TEST_F(ofh_message_receiver_fixture, message_whose_slot_cannot_be_peeked_is_coun
   ASSERT_FALSE(df_uplink->has_decode_function_been_called());
   ASSERT_EQ(1, collect_metrics().nof_dropped_messages);
 }
+
+TEST(ofh_message_receiver_metrics_collector, disabled_collector_does_not_modify_the_output_metrics)
+{
+  data_flow_message_decoding_metrics_collector uplink_collector(false);
+  data_flow_message_decoding_metrics_collector prach_collector(false);
+  message_receiver_metrics_collector           collector(false, uplink_collector, prach_collector);
+
+  collector.increase_seq_id_err_messages();
+  collector.update_lost_messages(2);
+  collector.increase_dropped_messages();
+  collector.increase_reordered_messages();
+
+  message_decoding_performance_metrics metrics = {};
+  metrics.nof_seq_id_err_messages              = 11;
+  metrics.nof_lost_messages                    = 12;
+  metrics.nof_dropped_messages                 = 13;
+  metrics.nof_reordered_messages               = 14;
+  collector.collect_metrics(metrics);
+
+  ASSERT_EQ(11, metrics.nof_seq_id_err_messages);
+  ASSERT_EQ(12, metrics.nof_lost_messages);
+  ASSERT_EQ(13, metrics.nof_dropped_messages);
+  ASSERT_EQ(14, metrics.nof_reordered_messages);
+}

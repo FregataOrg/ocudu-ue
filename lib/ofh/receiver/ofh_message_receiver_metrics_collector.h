@@ -54,6 +54,7 @@ public:
   void collect_metrics(message_decoding_performance_metrics& metrics)
   {
     if (!enabled()) {
+      return;
     }
 
     df_uplink_metrics_collector.collect_metrics(metrics.data_processing_metrics);

@@ -36,38 +36,43 @@ public:
 
   void update_statistics(unsigned eaxc, uint8_t seq_id, ofh::slot_symbol_point symbol_point)
   {
-    int nof_skipped_seq_id = seq_id_checker->update_and_compare_seq_id(eaxc, seq_id);
+    ofh::sequence_id_checker::result result = seq_id_checker->update_and_compare_seq_id(eaxc, seq_id);
 
     auto& counter = counters[eaxc];
 
-    // The message is from the past.
-    if (nof_skipped_seq_id < 0) {
-      logger.warning("Dropped received Open Fronthaul User-Plane packet for {} eAxC value '{}' in slot '{}' symbol "
-                     "'{}' as sequence identifier field is from the past. Last valid slot was '{}', symbol '{}'",
-                     port_type,
-                     eaxc,
-                     symbol_point.get_slot(),
-                     symbol_point.get_symbol_index(),
-                     last_valid_symbol_point.get_slot(),
-                     last_valid_symbol_point.get_symbol_index());
-      return counter.increment();
-    }
-
-    if (nof_skipped_seq_id > 0) {
-      logger.warning("Slot '{}', symbol '{}': potentially lost '{}' messages sent by the DU on {} eAxC '{}'. Last "
+    if (result.nof_missing_seq_id != 0) {
+      logger.warning("Slot '{}', symbol '{}': lost '{}' messages sent by the DU on {} eAxC '{}'. Last "
                      "valid slot was '{}', symbol '{}'",
                      symbol_point.get_slot(),
                      symbol_point.get_symbol_index(),
-                     nof_skipped_seq_id,
+                     result.nof_missing_seq_id,
                      port_type,
                      eaxc,
+                     last_valid_symbol_point.get_slot(),
+                     last_valid_symbol_point.get_symbol_index());
+      counter.increment();
+    }
+
+    // The message is not usable.
+    if (result.status == ofh::sequence_id_checker::message_status::duplicate ||
+        result.status == ofh::sequence_id_checker::message_status::too_old) {
+      logger.warning("Dropped received Open Fronthaul User-Plane packet for {} eAxC value '{}' in slot '{}' symbol "
+                     "'{}' as its sequence identifier is a duplicate or older than the reordering window. Last valid "
+                     "slot was '{}', symbol '{}'",
+                     port_type,
+                     eaxc,
+                     symbol_point.get_slot(),
+                     symbol_point.get_symbol_index(),
                      last_valid_symbol_point.get_slot(),
                      last_valid_symbol_point.get_symbol_index());
       return counter.increment();
     }
 
-    // The message sequence identifier matches the expected one.
-    last_valid_symbol_point = symbol_point;
+    // Only messages that advance the reordering window advance the last valid symbol point, as a reordered message
+    // carries an older one.
+    if (result.status == ofh::sequence_id_checker::message_status::advances_window) {
+      last_valid_symbol_point = symbol_point;
+    }
   }
 
   /// Calculates number of sequence identifier errors accumulated since last call to this function.

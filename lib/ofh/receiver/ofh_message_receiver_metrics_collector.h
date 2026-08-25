@@ -44,6 +44,9 @@ public:
   /// Increases dropped messages by one.
   void increase_dropped_messages() { nof_dropped_messages.fetch_add(1, std::memory_order_relaxed); }
 
+  /// Increases reordered messages by one.
+  void increase_reordered_messages() { nof_reordered_messages.fetch_add(1, std::memory_order_relaxed); }
+
   /// Collects message receiver performance metrics.
   void collect_metrics(message_decoding_performance_metrics& metrics)
   {
@@ -52,8 +55,9 @@ public:
 
     df_uplink_metrics_collector.collect_metrics(metrics.data_processing_metrics);
     df_prach_metrics_collector.collect_metrics(metrics.prach_processing_metrics);
-    metrics.nof_dropped_messages = nof_dropped_messages.exchange(0, std::memory_order_relaxed);
-    metrics.nof_skipped_messages = nof_skipped_messages.exchange(0, std::memory_order_relaxed);
+    metrics.nof_dropped_messages   = nof_dropped_messages.exchange(0, std::memory_order_relaxed);
+    metrics.nof_skipped_messages   = nof_skipped_messages.exchange(0, std::memory_order_relaxed);
+    metrics.nof_reordered_messages = nof_reordered_messages.exchange(0, std::memory_order_relaxed);
   }
 
 private:
@@ -70,6 +74,11 @@ private:
   /// A message is dropped when the expected sequence id does not match the message sequence id and the message sequence
   /// id value is smaller than expected..
   std::atomic<unsigned> nof_dropped_messages = {0};
+  /// \brief Number of OFH messages received out of order.
+  ///
+  /// A message is considered reordered when its sequence id is smaller than expected but still within the reordering
+  /// window, and therefore it is processed instead of being dropped.
+  std::atomic<unsigned> nof_reordered_messages = {0};
 };
 
 } // namespace ofh

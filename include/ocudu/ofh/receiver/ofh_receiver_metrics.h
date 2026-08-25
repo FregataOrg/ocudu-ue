@@ -37,6 +37,7 @@ struct message_decoding_performance_metrics {
   rx_data_flow_perf_metrics prach_processing_metrics;
   unsigned                  nof_dropped_messages;
   unsigned                  nof_skipped_messages;
+  unsigned                  nof_reordered_messages;
 };
 
 /// Open Fronthaul receiver metrics.

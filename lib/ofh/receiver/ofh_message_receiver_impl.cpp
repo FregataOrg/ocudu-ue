@@ -74,15 +74,18 @@ void message_receiver_impl::process_new_frame(ether::unique_rx_buffer buffer)
   // be decoded still consumes its sequence identifier.
   const ecpri::iq_data_parameters& ecpri_iq_params = std::get<ecpri::iq_data_parameters>(ecpri_params.type_params);
   unsigned                         eaxc            = ecpri_iq_params.pc_id;
-  int nof_skipped_seq_id = seq_id_checker->update_and_compare_seq_id(eaxc, (ecpri_iq_params.seq_id >> 8));
-  if (OCUDU_UNLIKELY(nof_skipped_seq_id > 0)) {
-    metrics_collector.update_skipped_messages(nof_skipped_seq_id);
+  sequence_id_checker::result      seq_id_result =
+      seq_id_checker->update_and_compare_seq_id(eaxc, (ecpri_iq_params.seq_id >> 8));
+
+  // Report the sequence identifiers that this message confirmed as missing.
+  if (OCUDU_UNLIKELY(seq_id_result.nof_missing_seq_id != 0)) {
+    metrics_collector.update_skipped_messages(seq_id_result.nof_missing_seq_id);
 
     log_conditional_warning(logger,
                             enable_log_warnings_for_lates,
-                            "Sector#{}: potentially lost '{}' messages sent by the RU",
+                            "Sector#{}: lost '{}' messages sent by the RU",
                             sector_id,
-                            nof_skipped_seq_id);
+                            seq_id_result.nof_missing_seq_id);
   }
 
   std::optional<slot_symbol_point> slot_point = uplane_peeker::peek_slot_symbol_point(ofh_pdu, nof_symbols, scs);
@@ -96,15 +99,33 @@ void message_receiver_impl::process_new_frame(ether::unique_rx_buffer buffer)
   // they arrived within, before or after the reception window regardless of whether they are processed or discarded.
   window_checker.update_rx_window_statistics(*slot_point);
 
-  // Drop the message when it is from the past.
-  if (OCUDU_UNLIKELY(nof_skipped_seq_id < 0)) {
-    metrics_collector.increase_dropped_messages();
+  switch (seq_id_result.status) {
+    case sequence_id_checker::message_status::duplicate:
+      metrics_collector.increase_dropped_messages();
 
-    logger.info("Sector#{}: dropped received Open Fronthaul User-Plane packet for eAxC value '{}' as sequence "
-                "identifier field is from the past",
-                sector_id,
-                eaxc);
-    return;
+      logger.info("Sector#{}: dropped received Open Fronthaul User-Plane packet for eAxC value '{}' as its sequence "
+                  "identifier was already received",
+                  sector_id,
+                  eaxc);
+      return;
+    case sequence_id_checker::message_status::too_old:
+      metrics_collector.increase_dropped_messages();
+
+      logger.info("Sector#{}: dropped received Open Fronthaul User-Plane packet for eAxC value '{}' as its sequence "
+                  "identifier is older than the reordering window",
+                  sector_id,
+                  eaxc);
+      return;
+    case sequence_id_checker::message_status::reordered:
+      metrics_collector.increase_reordered_messages();
+
+      // Reordering is an expected event on a fronthaul that delivers the messages out of order, so it is not logged as
+      // a warning.
+      logger.debug(
+          "Sector#{}: received out of order Open Fronthaul User-Plane packet for eAxC value '{}'", sector_id, eaxc);
+      break;
+    case sequence_id_checker::message_status::advances_window:
+      break;
   }
 
   // Peek the filter index and check that it is valid.

@@ -267,6 +267,8 @@ private:
   upper_phy_rx_results_notifier& notifier;
   /// Counts the number of processed symbols. It is used to avoid skipping symbols.
   unsigned nof_processed_symbols;
+  /// Flag to determine if the current slot has been discarded.
+  bool is_slot_discarded;
   /// Optional physical layer tap plugin.
   std::unique_ptr<phy_tap> ul_tap;
   /// Internal alternative instance to avoid exposing \c handle_rx_symbol() and \c discard_slot() in slots that do not

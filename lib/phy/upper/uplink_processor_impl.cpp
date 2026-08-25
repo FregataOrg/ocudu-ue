@@ -105,6 +105,7 @@ unique_uplink_pdu_slot_repository uplink_processor_impl::get_pdu_slot_repository
   current_slot = slot;
   count_pusch_adaptors.store(0, std::memory_order_release);
   nof_processed_symbols = 0;
+  is_slot_discarded     = false;
   rx_payload_pool.reset();
   pdu_repository.clear_queues();
 
@@ -125,6 +126,11 @@ void uplink_processor_impl::handle_rx_symbol(unsigned end_symbol_index, bool is_
 
   // Unlock the slot processor when returning from this method.
   auto execute_on_exit = make_scope_exit([this]() { state_machine.finish_handle_rx_symbol(); });
+
+  // If the slot has been discarded, there is nothing to process.
+  if (is_slot_discarded) {
+    return;
+  }
 
   // Verify that the symbol index is in increasing order.
   if (end_symbol_index < nof_processed_symbols) {
@@ -150,32 +156,34 @@ void uplink_processor_impl::handle_rx_symbol(unsigned end_symbol_index, bool is_
     // Iterate all symbols that have not been processed yet. As the processor might be executing asynchronous all
     // discarded PDUs must call state_machine.on_create_pdu_task and state_machine.on_finish_processing_pdu for managing
     // the state machine correctly.
-    for (unsigned i_symbol = nof_processed_symbols; i_symbol != MAX_NSYMB_PER_SLOT; ++i_symbol) {
-      for (const auto& pdu : pdu_repository.get_pucch_pdus(i_symbol)) {
+    for (; nof_processed_symbols != MAX_NSYMB_PER_SLOT; ++nof_processed_symbols) {
+      for (const auto& pdu : pdu_repository.get_pucch_pdus(nof_processed_symbols)) {
         if (state_machine.on_create_pdu_task()) {
           notify_discard_pucch(pdu);
         }
       }
 
-      for (const auto& collection : pdu_repository.get_pucch_f1_repository(i_symbol)) {
+      for (const auto& collection : pdu_repository.get_pucch_f1_repository(nof_processed_symbols)) {
         if (state_machine.on_create_pdu_task()) {
           notify_discard_pucch(collection);
         }
       }
 
-      for (const auto& pdu : pdu_repository.get_pusch_pdus(i_symbol)) {
+      for (const auto& pdu : pdu_repository.get_pusch_pdus(nof_processed_symbols)) {
         if (state_machine.on_create_pdu_task()) {
           notify_discard_pusch(pdu);
         }
       }
 
-      for ([[maybe_unused]] const auto& pdu : pdu_repository.get_srs_pdus(i_symbol)) {
+      for ([[maybe_unused]] const auto& pdu : pdu_repository.get_srs_pdus(nof_processed_symbols)) {
         if (state_machine.on_create_pdu_task()) {
           state_machine.on_finish_processing_pdu();
         }
       }
     }
 
+    // Flag the current slot as discarded - this skips processing further symbols in the slot.
+    is_slot_discarded = true;
     return;
   }
 
@@ -541,23 +549,26 @@ void uplink_processor_impl::discard_slot()
   alternative_processor.deactivate_slot();
 
   // Iterate all symbols that have not been processed yet.
-  for (unsigned i_symbol = nof_processed_symbols; i_symbol != MAX_NSYMB_PER_SLOT; ++i_symbol) {
-    for (const auto& pdu : pdu_repository.get_pucch_pdus(i_symbol)) {
+  for (; nof_processed_symbols != MAX_NSYMB_PER_SLOT; ++nof_processed_symbols) {
+    for (const auto& pdu : pdu_repository.get_pucch_pdus(nof_processed_symbols)) {
       notify_discard_pucch(pdu);
     }
 
-    for (const auto& collection : pdu_repository.get_pucch_f1_repository(i_symbol)) {
+    for (const auto& collection : pdu_repository.get_pucch_f1_repository(nof_processed_symbols)) {
       notify_discard_pucch(collection);
     }
 
-    for (const auto& pdu : pdu_repository.get_pusch_pdus(i_symbol)) {
+    for (const auto& pdu : pdu_repository.get_pusch_pdus(nof_processed_symbols)) {
       notify_discard_pusch(pdu);
     }
 
-    for ([[maybe_unused]] const auto& pdu : pdu_repository.get_srs_pdus(i_symbol)) {
+    for ([[maybe_unused]] const auto& pdu : pdu_repository.get_srs_pdus(nof_processed_symbols)) {
       state_machine.on_finish_processing_pdu();
     }
   }
+
+  // Flag the current slot as discarded - this skips processing further symbols in the slot.
+  is_slot_discarded = true;
 
   // Notify the end of discarding slot. The processor becomes idle.
   state_machine.finish_discard_slot();

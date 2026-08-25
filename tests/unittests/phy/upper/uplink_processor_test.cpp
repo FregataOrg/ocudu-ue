@@ -496,6 +496,42 @@ TEST_F(UplinkProcessorFixture, pusch_discard_invalid_symbol)
   ASSERT_EQ(tap_spy->get_handle_quiet_grid_count(), 0);
 }
 
+TEST_F(UplinkProcessorFixture, pusch_discard_invalid_symbol_twice)
+{
+  // The PUCCH PDU ends at the first symbol of the slot and the PUSCH PDU ends later. Two invalid OFDM symbols must fit
+  // in between.
+  static constexpr unsigned pucch_end_symbol_index = 0;
+  const unsigned            pusch_end_symbol_index = pusch_pdu.pdu.start_symbol_index + pusch_pdu.pdu.nof_symbols - 1;
+  ASSERT_GT(pusch_end_symbol_index, pucch_end_symbol_index + 2);
+
+  // Get PDU repository, add PDUs and release repository. Keep the grid alive until the end of the test.
+  unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
+  repository->add_pucch_pdu(pucch_pdu);
+  repository->add_pusch_pdu(pusch_pdu);
+  repository->add_pusch_pdu(pusch_pdu);
+  shared_resource_grid grid = repository.release();
+
+  // Notify the PUCCH last OFDM symbol as valid. It enqueues the PUCCH processing task.
+  ul_processor->get_slot_processor(slot).handle_rx_symbol(pucch_end_symbol_index, true);
+
+  // The PUCCH task is left enqueued: the PUCCH PDU remains in execution and keeps the processor out of idle.
+  ASSERT_TRUE(pucch_executor.has_pending_tasks());
+  ASSERT_FALSE(results_notifier.has_pucch_result_been_notified());
+
+  // Notify an invalid OFDM symbol. It discards the PUSCH PDU, which has not been processed yet.
+  ul_processor->get_slot_processor(slot).handle_rx_symbol(pucch_end_symbol_index + 1, false);
+  EXPECT_EQ(results_notifier.get_nof_pusch_data_results(), 2);
+
+  // Notify a second invalid OFDM symbol for the same slot. The PUSCH PDU has already been discarded, so it must not be
+  // discarded again.
+  ul_processor->get_slot_processor(slot).handle_rx_symbol(pucch_end_symbol_index + 2, false);
+  EXPECT_EQ(results_notifier.get_nof_pusch_data_results(), 2);
+
+  // Run the pending PUCCH in the queue.
+  ASSERT_TRUE(pucch_executor.run_pending_tasks());
+  ASSERT_TRUE(results_notifier.has_pucch_result_been_notified());
+}
+
 TEST_F(UplinkProcessorFixture, pusch_execute_after_stop)
 {
   // Get PDU repository, add PDU, release repository and ignore the grid.

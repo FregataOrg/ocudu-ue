@@ -813,7 +813,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "ecpri_nof_future_seqid_messages"
+              "options": "ecpri_nof_seqid_err_messages"
             },
             "properties": [
               {
@@ -825,7 +825,31 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "ecpri_nof_past_seqid_messages"
+              "options": "ecpri_nof_lost_messages"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ecpri_nof_dropped_messages"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ecpri_nof_reordered_messages"
             },
             "properties": [
               {
@@ -865,7 +889,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT ul_message_decoder_data_average_latency_us AS data_avg_latency_us, ul_message_decoder_data_max_latency_us AS data_max_latency_us, ul_message_decoder_prach_average_latency_us AS prach_avg_latency_us, ul_message_decoder_prach_max_latency_us AS prach_max_latency_us, ul_message_decoder_data_cpu_usage_percent AS data_cpu_usage_percent, ul_message_decoder_prach_cpu_usage_percent AS prach_cpu_usage_percent, ul_message_decoder_data_nof_dropped_messages AS data_nof_dropped_messages, ul_message_decoder_prach_nof_dropped_messages AS prach_nof_dropped_messages, ul_message_decoder_ecpri_nof_future_seqid_messages AS ecpri_nof_future_seqid_messages, ul_message_decoder_ecpri_nof_past_seqid_messages AS ecpri_nof_past_seqid_messages, \"time\" FROM ofh WHERE pci == $pci AND \"time\" >= $__timeFrom AND \"time\" <= $__timeTo AND \"gnb_id\" = '$gnb_id' ORDER BY \"time\"",
+          "rawSql": "SELECT ul_message_decoder_data_average_latency_us AS data_avg_latency_us, ul_message_decoder_data_max_latency_us AS data_max_latency_us, ul_message_decoder_prach_average_latency_us AS prach_avg_latency_us, ul_message_decoder_prach_max_latency_us AS prach_max_latency_us, ul_message_decoder_data_cpu_usage_percent AS data_cpu_usage_percent, ul_message_decoder_prach_cpu_usage_percent AS prach_cpu_usage_percent, ul_message_decoder_data_nof_dropped_messages AS data_nof_dropped_messages, ul_message_decoder_prach_nof_dropped_messages AS prach_nof_dropped_messages, ul_message_decoder_ecpri_nof_seqid_err_messages AS ecpri_nof_seqid_err_messages, ul_message_decoder_ecpri_nof_lost_messages AS ecpri_nof_lost_messages, ul_message_decoder_ecpri_nof_dropped_messages AS ecpri_nof_dropped_messages, ul_message_decoder_ecpri_nof_reordered_messages AS ecpri_nof_reordered_messages, \"time\" FROM ofh WHERE pci == $pci AND \"time\" >= $__timeFrom AND \"time\" <= $__timeTo AND \"gnb_id\" = '$gnb_id' ORDER BY \"time\"",
           "refId": "A",
           "sql": {
             "columns": [

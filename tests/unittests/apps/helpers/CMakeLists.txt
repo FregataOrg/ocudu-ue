@@ -14,4 +14,13 @@ target_link_libraries(f1_gateway_helpers_test PRIVATE
         GTest::gtest_main)
 gtest_discover_tests(f1_gateway_helpers_test)
 
+add_executable(ofh_metrics_json_generator_test ofh_metrics_json_generator_test.cpp)
+target_include_directories(ofh_metrics_json_generator_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(ofh_metrics_json_generator_test PRIVATE
+        ocudu_ru_metrics_json_generators_helpers
+        ocudu_support
+        GTest::gtest
+        GTest::gtest_main)
+gtest_discover_tests(ofh_metrics_json_generator_test)
+
 add_subdirectory(config)

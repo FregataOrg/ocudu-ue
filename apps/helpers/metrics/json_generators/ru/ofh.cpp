@@ -78,9 +78,11 @@ static nlohmann::json generate_message_decoder(const ofh::message_decoding_perfo
   json["prach"] = generate_message_decoder_item(metrics.prach_processing_metrics, metrics_period_ms);
   json["data"]  = generate_message_decoder_item(metrics.data_processing_metrics, metrics_period_ms);
 
-  auto& ecpri_json                        = json["ecpri"];
-  ecpri_json["nof_future_seqid_messages"] = metrics.nof_lost_messages;
-  ecpri_json["nof_past_seqid_messages"]   = metrics.nof_dropped_messages;
+  auto& ecpri_json                     = json["ecpri"];
+  ecpri_json["nof_seqid_err_messages"] = metrics.nof_seq_id_err_messages;
+  ecpri_json["nof_lost_messages"]      = metrics.nof_lost_messages;
+  ecpri_json["nof_dropped_messages"]   = metrics.nof_dropped_messages;
+  ecpri_json["nof_reordered_messages"] = metrics.nof_reordered_messages;
 
   return json;
 }

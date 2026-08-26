@@ -29,7 +29,8 @@ cell_scheduler::cell_scheduler(const scheduler_expert_config&                  s
   prach_sch(cell_cfg),
   // The SRS allocator is only used if srs_prohibit_time is set.
   srs_alloc(cell_cfg, sched_cfg.ue.srs_prohibit_time),
-  pg_sch(cell_cfg, pdcch_sch)
+  pg_sch(cell_cfg, pdcch_sch),
+  ev_mng(cell_cfg, si_sch, pg_sch, ra_sch, logger)
 {
   // Register new cell in the UE scheduler.
   ue_sched = ue_sched_.add_cell(ue_cell_scheduler_creation_request{msg.cell_index,
@@ -47,12 +48,12 @@ cell_scheduler::cell_scheduler(const scheduler_expert_config&                  s
 
 void cell_scheduler::handle_pws_si_update_request(const pws_si_scheduling_update_request& msg)
 {
-  si_sch.handle_pws_si_update_request(msg);
+  ev_mng.handle_pws_si_update_request(msg);
 }
 
 void cell_scheduler::handle_si_update_request(const si_scheduling_update_request& msg)
 {
-  si_sch.handle_si_update_request(msg);
+  ev_mng.handle_si_update_request(msg);
 }
 
 void cell_scheduler::handle_slice_reconfiguration_request(const du_cell_slice_reconfig_request& slice_reconf_req)
@@ -63,7 +64,7 @@ void cell_scheduler::handle_slice_reconfiguration_request(const du_cell_slice_re
 void cell_scheduler::handle_crc_indication(const ul_crc_indication& crc_ind)
 {
   // Forward CRCs to RA scheduler. RA scheduler will auto-select the ones associated with the RA procedure.
-  ra_sch.handle_crc_indication(crc_ind);
+  ev_mng.handle_crc_indication(crc_ind);
   // Forward CRCs to UE scheduler.
   ue_sched->get_feedback_handler().handle_crc_indication(crc_ind);
 }
@@ -77,8 +78,12 @@ void cell_scheduler::run_slot(slot_point_extended sl_tx_ext)
   // If there are skipped slots, handle them. Otherwise, the cell grid and cached results are not correctly cleared.
   if (OCUDU_LIKELY(res_grid.slot_tx().valid())) {
     while (OCUDU_UNLIKELY(res_grid.slot_tx() + 1 != sl_tx)) {
-      slot_point skipped_slot = res_grid.slot_tx() + 1;
+      const slot_point skipped_slot = res_grid.slot_tx() + 1;
       logger.info("cell={}: Detected skipped slot={}.", cell_cfg.cell_index, skipped_slot);
+
+      // Account for the skipped slot in the metrics.
+      metrics.handle_skipped_slot(sl_tx_ext - static_cast<uint32_t>(sl_tx - skipped_slot));
+
       reset_resource_grid(skipped_slot);
     }
   } else {
@@ -90,6 +95,9 @@ void cell_scheduler::run_slot(slot_point_extended sl_tx_ext)
 
   // > Start with clearing old allocations from the grid.
   reset_resource_grid(sl_tx);
+
+  // > Process the events pending for this cell.
+  ev_mng.run_slot();
 
   // > SSB scheduling.
   ssb_sch.run_slot(res_grid, sl_tx);
@@ -158,6 +166,7 @@ void cell_scheduler::start()
   active = true;
   logger.info("cell={}: Cell scheduling was activated.", cell_cfg.cell_index);
 
+  ev_mng.start();
   ue_sched->start();
 }
 
@@ -171,6 +180,9 @@ void cell_scheduler::stop()
   }
   active = false;
   logger.info("cell={}: Cell scheduling was deactivated.", cell_cfg.cell_index);
+
+  // Halt any pending events associated with this cell.
+  ev_mng.stop();
 
   // Stop sub-schedulers.
   ssb_sch.stop();

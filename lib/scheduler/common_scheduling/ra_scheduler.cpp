@@ -54,11 +54,8 @@ static uint8_t backoff_ms_to_indicator(std::chrono::milliseconds backoff_duratio
   return static_cast<uint8_t>(std::distance(table.begin(), it));
 }
 
-// (Implementation-defined) limit for maximum number of pending RACH indications.
-static constexpr size_t RACH_IND_QUEUE_SIZE = MAX_PRACH_OCCASIONS_PER_SLOT * 2;
-
-// (Implementation-defined) limit for maximum number of pending CRC indications.
-static constexpr size_t CRC_IND_QUEUE_SIZE = MAX_PUCCH_PDUS_PER_SLOT * 2;
+// (Implementation-defined) limit for maximum number of MsgA PRACH occasions pending to be allocated.
+static constexpr size_t MAX_PENDING_MSGA_OCCASIONS = MAX_PRACH_OCCASIONS_PER_SLOT * 2;
 
 /// \brief Compute the PRACH occasion duration in slots from cell configuration.
 ///
@@ -165,6 +162,8 @@ ra_scheduler::ra_scheduler(const cell_configuration& cellcfg_,
   pdcch_sch(pdcch_sch_),
   pucch_alloc(pucch_alloc_),
   uci_alloc(uci_alloc_),
+  ra_ue_repo(ra_ue_repo_),
+  ue_cell_db(ue_cell_db_),
   ev_logger(ev_logger_),
   metrics_hdlr(metrics_hdlr_),
   ra_win_nof_slots(cell_cfg.params.ul_cfg_common.init_ul_bwp.rach_cfg_common->rach_cfg_generic.ra_resp_window),
@@ -176,16 +175,10 @@ ra_scheduler::ra_scheduler(const cell_configuration& cellcfg_,
   pucch_crbs(compute_pucch_crbs(cell_cfg.params.ul_cfg_common.init_ul_bwp.generic_params.crbs,
                                 cell_cfg.params.ul_cfg_common.init_ul_bwp.pucch_cfg_common->pucch_resource_common,
                                 cell_cfg.bwp_res[to_bwp_id(0)].ul().pucch.dedicated)),
-  cached_init_bwp_info(std::make_unique<cached_bwp_info>(cell_cfg)),
-  pending_rachs(RACH_IND_QUEUE_SIZE),
-  pending_crcs(CRC_IND_QUEUE_SIZE),
-  ra_ue_repo(ra_ue_repo_),
-  ue_cell_db(ue_cell_db_),
-  pending_cfra_ues(
-      ra_helper::get_msg1_cfra_preambles_per_ssb(*cell_cfg.params.ul_cfg_common.init_ul_bwp.rach_cfg_common) > 0
-          ? MAX_NOF_DU_UES
-          : 0)
+  cached_init_bwp_info(std::make_unique<cached_bwp_info>(cell_cfg))
 {
+  pending_msgas.reserve(MAX_PENDING_MSGA_OCCASIONS);
+
   // The maximum number of pending RARs is given by the maximum number of PRACH occasions that can accumulate from a
   // given UL slot (at which the PRACH is received) until the expiration of the RAR window. The worst case is when:
   // (i) the PRACH is received instantaneously by the scheduler, and the PRACH slot is the farthest possible from the
@@ -200,10 +193,6 @@ ra_scheduler::ra_scheduler(const cell_configuration& cellcfg_,
   pending_rars.reserve(MAX_PRACH_OCCASIONS_PER_SLOT * MAX_PENDING_RARS_SLOTS);
   // MsgB window can be up to 320 slots (msgB-ResponseWindow-r16), so use the same bound.
   pending_msgbs.reserve(MAX_PRACH_OCCASIONS_PER_SLOT * MAX_PENDING_RARS_SLOTS);
-
-  for (auto& cfra_ue : pending_cfra_ues) {
-    cfra_ue.store(rnti_t::INVALID_RNTI, std::memory_order_relaxed);
-  }
 
   // Precompute RAR PDSCH and DCI PDUs.
   precompute_rar_fields();
@@ -311,15 +300,6 @@ void ra_scheduler::precompute_msg3_pdus()
 
 void ra_scheduler::handle_rach_indication(const rach_indication_message& msg)
 {
-  // Buffer detected RACHs to be handled in next slot.
-  if (not pending_rachs.try_push(msg)) {
-    logger.warning(
-        "pci={}: Discarding RACH indication for slot={}. Cause: Event queue is full", cell_cfg.params.pci, msg.slot_rx);
-  }
-}
-
-void ra_scheduler::handle_rach_indication_impl(const rach_indication_message& msg, cell_resource_allocator& res_alloc)
-{
   const rach_config_common& rach_cfg = *cell_cfg.params.ul_cfg_common.init_ul_bwp.rach_cfg_common;
 
   for (const auto& prach_occ : msg.occasions) {
@@ -354,12 +334,12 @@ void ra_scheduler::handle_rach_indication_impl(const rach_indication_message& ms
       handle_msg1_occasion(prach_occ, msg1_preambles, msg.slot_rx);
     }
     if (not msga_preambles.empty()) {
-      handle_msga_occasion(prach_occ, msga_preambles, msg.slot_rx, res_alloc);
+      handle_msga_occasion(prach_occ, msga_preambles, msg.slot_rx);
     }
   }
 
   // Forward RACH indication to metrics handler.
-  metrics_hdlr.handle_rach_indication(msg, res_alloc.slot_tx());
+  metrics_hdlr.handle_rach_indication(msg);
 }
 
 void ra_scheduler::handle_msg1_occasion(const rach_indication_message::occasion&      occ,
@@ -458,7 +438,19 @@ void ra_scheduler::handle_msg1_occasion(const rach_indication_message::occasion&
 
     if (not keep_preamble[idx]) {
       // Preamble excluded due to congestion control. The UE will get no RAPID match in the RAR and will retry.
+      logger.debug("pci={} ra-rnti={}: Discarding PRACH preamble. Cause: Congestion control excluded the preamble",
+                   cell_cfg.params.pci,
+                   ra_rnti);
       continue;
+    }
+
+    // Note: Checked before the RA UE context is created, so that no context is left without a RAR to be listed in.
+    if (rar_req->tc_rntis.full()) {
+      logger.warning("pci={} ra-rnti={}: Discarding PRACH preamble. Cause: The RAR already carries the maximum number "
+                     "of TC-RNTIs",
+                     cell_cfg.params.pci,
+                     ra_rnti);
+      break;
     }
 
     // Create a new UE RA context.
@@ -477,25 +469,51 @@ void ra_scheduler::handle_msg1_occasion(const rach_indication_message::occasion&
 
 void ra_scheduler::handle_msga_occasion(const rach_indication_message::occasion&      occ,
                                         span<const rach_indication_message::preamble> preambles,
-                                        slot_point                                    prach_slot_rx,
-                                        cell_resource_allocator&                      res_alloc)
+                                        slot_point                                    prach_slot_rx)
 {
   const rach_config_common& rach_cfg = *cell_cfg.params.ul_cfg_common.init_ul_bwp.rach_cfg_common;
   ocudu_sanity_check(rach_cfg.two_step_rach_cfg.has_value(), "MsgA received but 2-step RACH is not configured");
   const rach_config_common_two_step&                    two_step_cfg   = *rach_cfg.two_step_rach_cfg;
-  const bwp_uplink_common&                              ul_bwp         = cell_cfg.params.ul_cfg_common.init_ul_bwp;
   const rach_config_common_two_step::msgA_pusch_config& msga_pusch_cfg = two_step_cfg.pusch;
 
   // Derive MsgB-RNTI.
   const rnti_t msgb_rnti = ra_helper::get_msgb_rnti(occ.slot_index, occ.start_symbol, occ.frequency_index);
   const rnti_t ra_rnti   = ra_helper::get_ra_rnti(occ.slot_index, occ.start_symbol, occ.frequency_index);
 
+  // Determine the MsgA PUSCH slot and whether its OFDM symbols fall in valid UL symbols.
+  // Note: k2 from the TD allocation is ignored; the actual PUSCH slot offset is given by td_offset as per
+  // TS 38.331 "msgA-PUSCH-TimeDomainAllocation".
+  const slot_point                             pusch_slot = prach_slot_rx + msga_pusch_cfg.td_offset;
+  const pusch_time_domain_resource_allocation& td_alloc =
+      get_pusch_td_list(cell_cfg)[msga_pusch_cfg.pusch_td_res_index];
+  const unsigned start_ul_symbols = NOF_OFDM_SYM_PER_SLOT_NORMAL_CP - cell_cfg.get_nof_ul_symbol_per_slot(pusch_slot);
+  if (not cell_cfg.is_ul_enabled(pusch_slot) or td_alloc.symbols.start() < start_ul_symbols) {
+    logger.warning("pci={} msgb-rnti={}: Discarding MsgA PUSCH. Cause: PUSCH would fall in an invalid slot={}",
+                   cell_cfg.params.pci,
+                   msgb_rnti,
+                   pusch_slot);
+    return;
+  }
+
+  // One pending entry per MsgB suffices, as the preambles of every occasion sharing it are registered in it. Checked
+  // before any preamble is registered: a registration that no pending entry covers would leave the MsgB responding
+  // to a preamble whose MsgA PUSCH was never allocated.
+  const bool already_pending =
+      std::any_of(pending_msgas.begin(), pending_msgas.end(), [&](const pending_msga_occasion& pending) {
+        return pending.msgb_rnti == msgb_rnti and pending.prach_slot_rx == prach_slot_rx;
+      });
+  if (not already_pending and pending_msgas.size() == pending_msgas.capacity()) {
+    logger.warning("pci={} msgb-rnti={}: Discarding MsgA occasion. Cause: Too many occasions pending to be scheduled",
+                   cell_cfg.params.pci,
+                   msgb_rnti);
+    return;
+  }
+
   // Search for a pending MsgB entry matching in MsgB-RNTI and PRACH slot.
   auto msgb_it = std::find_if(pending_msgbs.begin(), pending_msgbs.end(), [&](const pending_msgb_alloc& msgb) {
     return msgb.msgb_rnti == msgb_rnti and msgb.prach_slot_rx == prach_slot_rx;
   });
-  pending_msgb_alloc* msgb_req = msgb_it != pending_msgbs.end() ? &*msgb_it : nullptr;
-  if (msgb_req == nullptr) {
+  if (msgb_it == pending_msgbs.end()) {
     // No MsgB with matching MsgB-RNTI and PRACH slot exists. Create one.
     if (pending_msgbs.capacity() == pending_msgbs.size()) {
       logger.warning("pci={} msgb-rnti={}: Discarding MsgA occasion. Cause: Pending MsgBs queue is full",
@@ -503,11 +521,11 @@ void ra_scheduler::handle_msga_occasion(const rach_indication_message::occasion&
                      msgb_rnti);
       return;
     }
-    msgb_req                = &pending_msgbs.emplace_back();
-    msgb_it                 = pending_msgbs.end() - 1;
-    msgb_req->msgb_rnti     = msgb_rnti;
-    msgb_req->ra_rnti       = ra_rnti;
-    msgb_req->prach_slot_rx = prach_slot_rx;
+    pending_msgb_alloc& new_msgb = pending_msgbs.emplace_back();
+    msgb_it                      = pending_msgbs.end() - 1;
+    new_msgb.msgb_rnti           = msgb_rnti;
+    new_msgb.ra_rnti             = ra_rnti;
+    new_msgb.prach_slot_rx       = prach_slot_rx;
 
     // Set MsgB response window. First slot after PRACH with active DL slot is the window start.
     if (cell_cfg.is_tdd()) {
@@ -515,16 +533,75 @@ void ra_scheduler::handle_msga_occasion(const rach_indication_message::occasion&
       for (unsigned sl_idx = 0; sl_idx < period; ++sl_idx) {
         const slot_point sl_start = prach_slot_rx + prach_occasion_duration_slots + sl_idx;
         if (cell_cfg.is_dl_enabled(sl_start)) {
-          msgb_req->msgb_window = {sl_start, sl_start + two_step_cfg.msgB_response_window_slots};
+          new_msgb.msgb_window = {sl_start, sl_start + two_step_cfg.msgB_response_window_slots};
           break;
         }
       }
-      ocudu_sanity_check(msgb_req->msgb_window.length() != 0, "Invalid TDD configuration for MsgB window");
+      ocudu_sanity_check(new_msgb.msgb_window.length() != 0, "Invalid TDD configuration for MsgB window");
     } else {
-      msgb_req->msgb_window = {prach_slot_rx + prach_occasion_duration_slots,
-                               prach_slot_rx + prach_occasion_duration_slots + two_step_cfg.msgB_response_window_slots};
+      new_msgb.msgb_window = {prach_slot_rx + prach_occasion_duration_slots,
+                              prach_slot_rx + prach_occasion_duration_slots + two_step_cfg.msgB_response_window_slots};
     }
   }
+
+  // Register the detected preambles in the MsgB.
+  pending_msgb_alloc& msgb_req = *msgb_it;
+  for (const auto& preamble : preambles) {
+    ocudu_sanity_check(ra_helper::is_msga_cb_preamble(rach_cfg, preamble.preamble_id),
+                       "Handling preamble that is not for MsgA. Are preamble IDs sorted in the RACH indication?");
+    ev_logger.enqueue(scheduler_event_logger::prach_event{
+        prach_slot_rx,
+        cell_cfg.cell_index,
+        preamble.preamble_id,
+        msgb_rnti,
+        preamble.tc_rnti,
+        preamble.time_advance.to_Ta(cell_cfg.params.ul_cfg_common.init_ul_bwp.generic_params.scs),
+        true});
+
+    if (msgb_req.preambles.full()) {
+      logger.warning("pci={} msgb-rnti={}: Discarding MsgA preamble id={}. Cause: MsgB preamble list is full",
+                     cell_cfg.params.pci,
+                     msgb_rnti,
+                     preamble.preamble_id);
+      continue;
+    }
+    msgb_req.preambles.emplace_back(preamble);
+  }
+
+  // The MsgA PUSCHs can only be allocated once their resources have been reserved in the grid, which happens in
+  // run_slot.
+  if (not already_pending) {
+    pending_msgas.push_back(pending_msga_occasion{msgb_rnti, prach_slot_rx});
+  }
+}
+
+void ra_scheduler::schedule_pending_msgas(cell_resource_allocator& res_alloc)
+{
+  for (const pending_msga_occasion& pending : pending_msgas) {
+    schedule_msga_puschs(pending.msgb_rnti, pending.prach_slot_rx, res_alloc);
+  }
+  pending_msgas.clear();
+}
+
+void ra_scheduler::schedule_msga_puschs(rnti_t msgb_rnti, slot_point prach_slot_rx, cell_resource_allocator& res_alloc)
+{
+  const rach_config_common&                             rach_cfg       = *cell_cfg.init_bwp.ul.rach_common();
+  const rach_config_common_two_step&                    two_step_cfg   = *rach_cfg.two_step_rach_cfg;
+  const bwp_uplink_common&                              ul_bwp         = cell_cfg.params.ul_cfg_common.init_ul_bwp;
+  const rach_config_common_two_step::msgA_pusch_config& msga_pusch_cfg = two_step_cfg.pusch;
+
+  // The MsgB entry, and the preambles registered in it, were set up when the occasion was handled.
+  auto msgb_it = std::find_if(pending_msgbs.begin(), pending_msgbs.end(), [&](const pending_msgb_alloc& msgb) {
+    return msgb.msgb_rnti == msgb_rnti and msgb.prach_slot_rx == prach_slot_rx;
+  });
+  if (msgb_it == pending_msgbs.end()) {
+    logger.warning("pci={} msgb-rnti={}: Discarding MsgA PUSCHs. Cause: The pending MsgB no longer exists",
+                   cell_cfg.params.pci,
+                   msgb_rnti);
+    return;
+  }
+  pending_msgb_alloc& msgb_req = *msgb_it;
+  const rnti_t        ra_rnti  = msgb_req.ra_rnti;
 
   // If by the end of this function, no MsgA PUSCHs were allocated, we remove the respective MsgB entry.
   auto erase_msgb_if_empty = make_scope_exit([this, &msgb_it]() {
@@ -534,32 +611,24 @@ void ra_scheduler::handle_msga_occasion(const rach_indication_message::occasion&
     }
   });
 
-  // Determine MsgA PUSCH slot.
   const slot_point pusch_slot = prach_slot_rx + msga_pusch_cfg.td_offset;
   if (pusch_slot < res_alloc.slot_tx()) {
     logger.warning("pci={} msgb-rnti={}: Discarding MsgA PUSCH. Cause: The PUSCH slot={} has already passed",
                    cell_cfg.params.pci,
                    msgb_rnti,
                    pusch_slot);
+    // Drop only the preambles that never got a PUSCH. The ones already allocated one keep the MsgB alive.
+    msgb_req.preambles.erase(std::remove_if(msgb_req.preambles.begin(),
+                                            msgb_req.preambles.end(),
+                                            [](const auto& p) { return not p.msga_pusch_scheduled; }),
+                             msgb_req.preambles.end());
     return;
   }
   cell_slot_resource_allocator& pusch_alloc = res_alloc[pusch_slot];
 
   // Look up the PUSCH time-domain allocation to derive symbol range and mapping type for DMRS computation.
-  // Note: k2 from the TD allocation is ignored; the actual PUSCH slot offset is given by td_offset as per
-  // TS 38.331 "msgA-PUSCH-TimeDomainAllocation".
   const pusch_time_domain_resource_allocation& td_alloc =
       get_pusch_td_list(cell_cfg)[msga_pusch_cfg.pusch_td_res_index];
-
-  // Determine whether MsgA PUSCH OFDM symbols fall in valid UL symbols.
-  const unsigned start_ul_symbols = NOF_OFDM_SYM_PER_SLOT_NORMAL_CP - cell_cfg.get_nof_ul_symbol_per_slot(pusch_slot);
-  if (not cell_cfg.is_ul_enabled(pusch_slot) or td_alloc.symbols.start() < start_ul_symbols) {
-    logger.warning("pci={} msgb-rnti={}: Discarding MsgA PUSCH. Cause: PUSCH would fall in an invalid slot={}",
-                   cell_cfg.params.pci,
-                   msgb_rnti,
-                   pusch_slot);
-    return;
-  }
 
   // Compute DMRS and TBS — shared by all preambles since nof_prbs_per_msgA_po is constant across FDM occasions.
   const dmrs_information    dmrs = make_dmrs_info_common(td_alloc, cell_cfg.params.pci, cell_cfg.params.dmrs_typeA_pos);
@@ -582,24 +651,13 @@ void ra_scheduler::handle_msga_occasion(const rach_indication_message::occasion&
   const unsigned preambles_per_ssb = rach_cfg.total_nof_ra_preambles / nof_ssbs_per_ro;
   const unsigned preambles_per_po  = two_step_cfg.cb_preambles_per_ssb_per_shared_ro / msga_pusch_cfg.po_fdm;
 
-  for (const auto& preamble : preambles) {
-    ocudu_sanity_check(ra_helper::is_msga_cb_preamble(rach_cfg, preamble.preamble_id),
-                       "Handling preamble that is not for MsgA. Are preamble IDs sorted in the RACH indication?");
-    ev_logger.enqueue(scheduler_event_logger::prach_event{
-        prach_slot_rx,
-        cell_cfg.cell_index,
-        preamble.preamble_id,
-        msgb_rnti,
-        preamble.tc_rnti,
-        preamble.time_advance.to_Ta(cell_cfg.params.ul_cfg_common.init_ul_bwp.generic_params.scs),
-        true});
-    if (msgb_req->preambles.full()) {
-      logger.warning("pci={} msgb-rnti={}: Discarding MsgA preamble id={}. Cause: MsgB preamble list is full",
-                     cell_cfg.params.pci,
-                     msgb_rnti,
-                     preamble.preamble_id);
+  for (auto it = msgb_req.preambles.begin(); it != msgb_req.preambles.end();) {
+    if (it->msga_pusch_scheduled) {
+      // The MsgA PUSCH of this preamble was already allocated in a previous slot indication.
+      ++it;
       continue;
     }
+    const rach_indication_message::preamble& preamble = it->info;
 
     // Determine this preamble's PUSCH occasion index and its CRB allocation.
     const unsigned msga_local_id = (preamble.preamble_id % preambles_per_ssb) - rach_cfg.nof_cb_preambles_per_ssb;
@@ -620,6 +678,7 @@ void ra_scheduler::handle_msga_occasion(const rach_indication_message::occasion&
           msgb_rnti,
           preamble.tc_rnti,
           pusch_slot);
+      it = msgb_req.preambles.erase(it);
       continue;
     }
 
@@ -656,46 +715,75 @@ void ra_scheduler::handle_msga_occasion(const rach_indication_message::occasion&
     pusch.ul_freq_shift_7p5khz = false;
     pusch.dmrs_hopping_mode    = pusch_information::dmrs_hopping_mode::no_hopping;
 
-    // MsgA PUSCH successfully allocated. We will register it in the pending MsgB.
-    msgb_req->preambles.emplace_back(preamble);
+    it->msga_pusch_scheduled = true;
+    ++it;
   }
 }
 
 void ra_scheduler::handle_crc_indication(const ul_crc_indication& crc_ind)
 {
-  // Filter out CRCs that are not associated with the CBRA or CFRA.
-  // Note: Only HARQ-ID=0 is relevant for the RA procedure.
-  // Note: UEs on CBRA have no ue_index assigned, but CFRA UEs do. We determine that a CRC is for a CFRA by checking
-  // if its RNTI is in the pending_cfra_ues map.
+  // Filter out the CRCs that do not belong to the RA procedure, so that only the relevant ones are buffered.
+  // Note: Only HARQ-ID=0 is relevant for the RA procedure, as per TS 38.321, 5.4.2.1.
+  // Note: A UE on CBRA has no ue_index yet, so a CRC that carries one only belongs to the RA procedure while the UE is
+  // still undergoing a CFRA. Otherwise, a UE that already completed RA could free the Msg3 HARQ that its
+  // TC-RNTI-turned-C-RNTI still matches in ra_ue_repo.
   auto is_ra_crc = [this](const ul_crc_pdu_indication& pdu) {
-    return pdu.harq_id == to_harq_id(0) and
-           (pdu.ue_index == INVALID_DU_UE_INDEX or
-            (not pending_cfra_ues.empty() and
-             pending_cfra_ues[pdu.ue_index].load(std::memory_order_acquire) == pdu.rnti));
+    return pdu.harq_id == to_harq_id(0) and (pdu.ue_index == INVALID_DU_UE_INDEX or find_cfra_ue(pdu.rnti) != nullptr);
   };
-  ul_crc_indication ra_crc_ind;
-  for (auto& crc : crc_ind.crcs) {
+  for (const ul_crc_pdu_indication& crc : crc_ind.crcs) {
     if (is_ra_crc(crc)) {
-      ra_crc_ind.crcs.push_back(crc);
+      handle_ra_crc(crc, crc_ind.sl_rx);
     }
-  }
-  if (ra_crc_ind.crcs.empty()) {
-    // Early exit: No RA CRCs found.
-    return;
-  }
-  ra_crc_ind.sl_rx      = crc_ind.sl_rx;
-  ra_crc_ind.cell_index = crc_ind.cell_index;
-
-  if (not pending_crcs.try_push(ra_crc_ind)) {
-    logger.warning(
-        "pci={}: CRC indication for slot={} discarded. Cause: Event queue is full", cell_cfg.params.pci, crc_ind.sl_rx);
   }
 }
 
-void ra_scheduler::handle_cfra_mapping_update(du_ue_index_t ue_index, rnti_t crnti)
+void ra_scheduler::handle_ra_crc(const ul_crc_pdu_indication& crc, slot_point sl_rx)
 {
-  ocudu_assert(not pending_cfra_ues.empty(), "RACH config does not support CFRA UEs");
-  pending_cfra_ues[ue_index].store(crnti, std::memory_order_relaxed);
+  auto crc_it = ra_ue_repo.find(crc.rnti);
+  if (crc_it == ra_ue_repo.end()) {
+    // RNTI of the CRC is not associated with any existing TC-RNTI.
+    if (not crc.rapid.has_value()) {
+      // It is a UE which has finished RA. Ignore it.
+      return;
+    }
+
+    // It is a 2-step RA UE. Handle its MsgA PUSCH CRC.
+    handle_msga_crc(crc.rnti, *crc.rapid, crc.tb_crc_success);
+    return;
+  }
+  // It is a 4-step RA.
+  auto& pending_msg3 = *crc_it;
+
+  // See TS 38.321, 5.4.2.1 - "For UL transmission with UL grant in RA Response, HARQ process identifier 0 is used."
+  harq_id_t                             h_id = to_harq_id(0);
+  std::optional<ul_harq_process_handle> h_ul = pending_msg3.harq_ent.ul_harq(h_id, sl_rx);
+  if (not h_ul.has_value() or crc.harq_id != h_id) {
+    logger.warning("pci={} tc-rnti={}: Invalid UL CRC for HARQ h_id={}. Cause: HARQ-Id 0 must be used in Msg3",
+                   cell_cfg.params.pci,
+                   crc.rnti,
+                   crc.harq_id);
+    return;
+  }
+
+  // Handle CRC info.
+  // Note: The ra_ue_repository entry is intentionally left in place once its Msg3 HARQ empties (slot_indication's
+  // ConRes-timer sweep reclaims the ring slot in due course): the async UE-creation event still needs to read
+  // prach_slot_rx from it (see ue_cell_event_manager::handle_ue_creation).
+  h_ul->ul_crc_info(crc.tb_crc_success);
+
+  // Forward MSG3 CRC indication to metrics handler.
+  metrics_hdlr.handle_msg3_crc_indication(crc);
+}
+
+const ue_cell* ra_scheduler::find_cfra_ue(rnti_t crnti) const
+{
+  // For CFRA the RA scheduler is given the UE's real C-RNTI, so the UE cell lookup is keyed by it.
+  const ue_cell* ue_cc = ue_cell_db.find_by_rnti(crnti);
+  if (ue_cc == nullptr or not ue_cc->is_pcell() or
+      ue_cc->get_pcell_state().conres_st != ue_conres_state::pending_cfra) {
+    return nullptr;
+  }
+  return ue_cc;
 }
 
 bool ra_scheduler::can_allocate_rar_ul_grant(rnti_t crnti, const cell_slot_resource_allocator& slot_alloc) const
@@ -731,8 +819,7 @@ const ue_cell_configuration* ra_scheduler::find_uci_on_msg3_ue_cfg(rnti_t crnti)
   if (not sched_cfg.multiplex_uci_on_cf_rar_ul_grant) {
     return nullptr;
   }
-  // For CFRA the RA scheduler is given the UE's real C-RNTI, so the UE cell lookup is keyed by it.
-  const ue_cell* ue_cc = ue_cell_db.find_by_rnti(crnti);
+  const ue_cell* ue_cc = find_cfra_ue(crnti);
   if (ue_cc == nullptr) {
     return nullptr;
   }
@@ -794,55 +881,8 @@ bool ra_scheduler::handle_msga_crc(rnti_t ra_rnti, uint8_t rapid, bool success)
   return false;
 }
 
-void ra_scheduler::handle_pending_crc_indications_impl(cell_resource_allocator& res_alloc)
+void ra_scheduler::schedule_pending_msg3_retxs(cell_resource_allocator& res_alloc)
 {
-  // Pop pending CRCs and process them.
-  ul_crc_indication crc_ind;
-  while (pending_crcs.try_pop(crc_ind)) {
-    for (const ul_crc_pdu_indication& crc : crc_ind.crcs) {
-      auto crc_it = ra_ue_repo.find(crc.rnti);
-      if (crc_it == ra_ue_repo.end()) {
-        // RNTI of the CRC is not associated with any existing TC-RNTI.
-        if (not crc.rapid.has_value()) {
-          // It is a UE which has finished RA. Ignore it.
-          continue;
-        }
-
-        // It is a 2-step RA UE. Handle its MsgA PUSCH CRC.
-        handle_msga_crc(crc.rnti, *crc.rapid, crc.tb_crc_success);
-        continue;
-      }
-      // It is a 4-step RA.
-      auto& pending_msg3 = *crc_it;
-
-      // See TS 38.321, 5.4.2.1 - "For UL transmission with UL grant in RA Response, HARQ process identifier 0 is used."
-      harq_id_t                             h_id = to_harq_id(0);
-      std::optional<ul_harq_process_handle> h_ul = pending_msg3.harq_ent.ul_harq(h_id, crc_ind.sl_rx);
-      if (not h_ul.has_value() or crc.harq_id != h_id) {
-        logger.warning("pci={} tc-rnti={}: Invalid UL CRC for HARQ h_id={}. Cause: HARQ-Id 0 must be used in Msg3",
-                       cell_cfg.params.pci,
-                       crc.rnti,
-                       fmt::underlying(crc.harq_id));
-        continue;
-      }
-
-      // Handle CRC info.
-      h_ul->ul_crc_info(crc.tb_crc_success);
-      if (h_ul->empty()) {
-        // Note: The ra_ue_repository entry is intentionally left in place here (its Msg3 HARQ is already empty, so
-        // slot_indication's ConRes-timer sweep will reclaim its ring slot in due course): the async UE-creation
-        // event still needs to read prach_slot_rx from it (see ue_cell_event_manager::handle_ue_creation).
-        // In case of CFRA, update cfra mapping.
-        if (crc.ue_index != INVALID_DU_UE_INDEX) {
-          pending_cfra_ues[crc.ue_index].store(rnti_t::INVALID_RNTI, std::memory_order_release);
-        }
-      }
-
-      // Forward MSG3 CRC indication to metrics handler.
-      metrics_hdlr.handle_msg3_crc_indication(crc);
-    }
-  }
-
   // Allocate pending Msg3 retransmissions.
   // Note: pending_ul_retxs size will change in this iteration, so we prefetch the next iterator.
   auto pending_ul_retxs = ra_ue_repo.harqs().pending_ul_retxs();
@@ -863,14 +903,11 @@ void ra_scheduler::run_slot(cell_resource_allocator& res_alloc)
   // Update Msg3 HARQ state and erase RA UE entries whose ra-ContentionResolutionTimer has expired.
   ra_ue_repo.slot_indication(res_alloc.slot_tx());
 
-  // Handle pending CRCs, which may lead to Msg3 reTxs.
-  handle_pending_crc_indications_impl(res_alloc);
+  // Allocate the Msg3 reTxs that the CRCs handled so far left pending.
+  schedule_pending_msg3_retxs(res_alloc);
 
-  // Pop pending RACHs and process them.
-  rach_indication_message rach;
-  while (pending_rachs.try_pop(rach)) {
-    handle_rach_indication_impl(rach, res_alloc);
-  }
+  // Allocate the MsgA PUSCHs of the PRACH occasions handled so far.
+  schedule_pending_msgas(res_alloc);
 
   // Schedule pending RARs.
   schedule_pending_rars(res_alloc);
@@ -881,12 +918,7 @@ void ra_scheduler::run_slot(cell_resource_allocator& res_alloc)
 
 void ra_scheduler::stop()
 {
-  rach_indication_message rach;
-  while (pending_rachs.try_pop(rach)) {
-  }
-  ul_crc_indication crc;
-  while (pending_crcs.try_pop(crc)) {
-  }
+  pending_msgas.clear();
   pending_rars.clear();
   ra_ue_repo.clear();
   pending_msgbs.clear();

@@ -4,6 +4,7 @@
 /cu_up/
 /cuda/pdsch/
 /cuda/prach/
+/cuda/uci/
 /du/
 /du_high/
 /du_high_cu/

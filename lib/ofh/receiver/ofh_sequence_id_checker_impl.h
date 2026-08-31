@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include "ocudu/adt/bounded_bitset.h"
 #include "ocudu/adt/circular_map.h"
 #include "ocudu/ofh/ofh_constants.h"
 #include "ocudu/ofh/receiver/ofh_sequence_id_checker.h"
@@ -45,12 +44,11 @@ class sequence_id_checker_impl : public sequence_id_checker
     uint16_t preceding_mask = 0;
   };
 
-  bounded_bitset<MAX_SUPPORTED_EAXC_ID_VALUE>                       initialized;
   static_circular_map<uint8_t, window, MAX_SUPPORTED_EAXC_ID_VALUE> windows;
 
 public:
   /// Default constructor.
-  sequence_id_checker_impl() : initialized(MAX_SUPPORTED_EAXC_ID_VALUE)
+  sequence_id_checker_impl()
   {
     for (unsigned K = 0; K != MAX_SUPPORTED_EAXC_ID_VALUE; ++K) {
       windows.emplace(K, window());
@@ -69,8 +67,9 @@ public:
 
     // First message is always valid and opens the window. The sequence identifiers preceding it are marked as such, so
     // that they are not reported as missing when they leave the window while they can still be delivered out of order.
-    if (!initialized.test(eaxc)) {
-      initialized.set(eaxc);
+    // An empty received mask identifies an eAxC that has not been observed yet, as the mask always flags the highest
+    // sequence identifier once the window is open.
+    if (w.received_mask == 0) {
       w.highest_seq_id = seq_id;
       w.received_mask  = 1U;
       w.preceding_mask = PRECEDING_FIRST_SEQ_ID_MASK;

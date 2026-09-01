@@ -3,53 +3,24 @@
 
 #pragma once
 
-#include "radio_zmq_rx_channel_fsm.h"
-#include "ocudu/adt/blocking_queue.h"
 #include "ocudu/adt/complex.h"
+#include "ocudu/adt/span.h"
 #include "ocudu/ocudulog/ocudulog.h"
+#include "ocudu/radio/radio_configuration.h"
 #include "ocudu/radio/radio_event_notifier.h"
 #include "ocudu/support/executors/task_executor.h"
-#include "ocudu/support/synchronization/stop_event.h"
-#include <atomic>
-#include <zmq.h>
+#include <memory>
 
 namespace ocudu {
 
 /// \brief Radio receive channel over ZeroMQ socket.
 ///
-/// The samples arrive from the socket in the over-the-wire format. The channel converts them into the native 16-bit
-/// complex integer format and applies the amplitude gain before handing them over.
+/// The samples arrive from the socket in the configured over-the-wire format. The channel converts them into the
+/// native 16-bit complex integer format and applies the amplitude gain before handing them over.
 class radio_zmq_rx_channel
 {
-  /// Indicates the stream identifier. Used for notifying events.
-  unsigned stream_id;
-  /// Channel identifier. Used for notifying events.
-  unsigned channel_id;
-  /// Indicates the current state of the stream.
-  radio_zmq_rx_channel_fsm state_fsm;
-  /// Stop control.
-  rt_stop_event_source stop_control;
-  /// ZMQ socket.
-  void* sock = nullptr;
-  /// ZMQ socket type.
-  int socket_type;
-  /// Logger.
-  ocudulog::basic_logger& logger;
-  /// Stores transmit buffer.
-  blocking_queue<cf_t> circular_buffer;
-  /// Transmission buffer.
-  std::vector<cf_t> buffer;
-  /// Holds the received samples in the over-the-wire format.
-  std::vector<cf_t> wire_scratch;
-  /// Linear amplitude gain. Atomic for lock-free concurrent set/read.
-  std::atomic<float> channel_gain = {1.0F};
-  /// Notification handler.
-  radio_event_notifier& notification_handler;
-  /// Asynchronous task executor.
-  task_executor& async_executor;
-
 public:
-  /// Describes the necessary parameters to create a ZMQ Tx channel.
+  /// Describes the necessary parameters to create a ZMQ Rx channel.
   struct channel_description {
     /// Indicates the socket type.
     int socket_type;
@@ -69,35 +40,32 @@ public:
     unsigned linger_timeout_ms;
     /// Buffer size.
     unsigned buffer_size;
+    /// Format in which the baseband samples are transported over the socket.
+    radio_configuration::over_the_wire_format otw_format;
   };
 
-  radio_zmq_rx_channel(void*                      zmq_context,
-                       const channel_description& config,
-                       radio_event_notifier&      notification_handler,
-                       task_executor&             async_executor_);
+  virtual ~radio_zmq_rx_channel() = default;
 
-  ~radio_zmq_rx_channel();
+  /// Indicates whether the channel was initialized successfully.
+  virtual bool is_successful() const = 0;
 
-  bool is_successful() const { return state_fsm.is_running(); }
+  virtual void start() = 0;
 
-  void start();
-
-  void stop();
+  virtual void stop() = 0;
 
   /// Sets the linear amplitude gain applied to the received samples.
-  void set_gain(float gain_linear) { channel_gain.store(gain_linear, std::memory_order_relaxed); }
+  virtual void set_gain(float gain_linear) = 0;
 
-  void receive(span<ci16_t> data);
-
-private:
-  /// Pops received samples in the over-the-wire format, zeroing the output if the channel stops meanwhile.
-  void receive_wire_format(span<cf_t> data);
-
-  void send_request();
-
-  void receive_response();
-
-  void run_async();
+  virtual void receive(span<ci16_t> data) = 0;
 };
+
+/// \brief Creates a ZMQ receive channel using the over-the-wire format selected in \c config.
+///
+/// \return A valid channel. Use radio_zmq_rx_channel::is_successful() to verify that it initialized correctly.
+std::unique_ptr<radio_zmq_rx_channel>
+create_radio_zmq_rx_channel(void*                                            zmq_context,
+                            const radio_zmq_rx_channel::channel_description& config,
+                            radio_event_notifier&                            notification_handler,
+                            task_executor&                                   async_executor);
 
 } // namespace ocudu

@@ -112,8 +112,12 @@ static bool validate_sampling_rate(double sampling_rate)
 
 static bool validate_otw_format(radio_configuration::over_the_wire_format otw_format)
 {
-  if (otw_format != radio_configuration::over_the_wire_format::DEFAULT) {
-    fmt::print("Only default OTW format is currently supported.\n");
+  // The default format transports the baseband as complex float, which is the representation understood by the GNU
+  // Radio ZMQ blocks. The sc16 format transports the native 16-bit samples, halving the socket payload and skipping
+  // the conversions at both ends.
+  if ((otw_format != radio_configuration::over_the_wire_format::DEFAULT) &&
+      (otw_format != radio_configuration::over_the_wire_format::SC16)) {
+    fmt::print("Only default and sc16 OTW formats are supported.\n");
     return false;
   }
 

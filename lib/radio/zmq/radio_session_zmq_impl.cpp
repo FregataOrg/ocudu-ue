@@ -64,7 +64,8 @@ radio_session_zmq_impl::radio_session_zmq_impl(const radio_configuration::radio&
         .log_level         = log_level,
         .trx_timeout_ms    = DEFAULT_TRX_TIMEOUT_MS,
         .linger_timeout_ms = DEFAULT_LINGER_TIMEOUT_MS,
-        .buffer_size       = DEFAULT_STREAM_BUFFER_SIZE};
+        .buffer_size       = DEFAULT_STREAM_BUFFER_SIZE,
+        .otw_format        = config.otw_format};
 
     const radio_configuration::stream& rx_radio_stream_config = config.rx_streams[stream_id];
 
@@ -85,7 +86,8 @@ radio_session_zmq_impl::radio_session_zmq_impl(const radio_configuration::radio&
         .log_level         = log_level,
         .trx_timeout_ms    = DEFAULT_TRX_TIMEOUT_MS,
         .linger_timeout_ms = DEFAULT_LINGER_TIMEOUT_MS,
-        .buffer_size       = DEFAULT_STREAM_BUFFER_SIZE};
+        .buffer_size       = DEFAULT_STREAM_BUFFER_SIZE,
+        .otw_format        = config.otw_format};
 
     // Create baseband gateway.
     auto& gateway = bb_gateways.emplace_back(std::make_unique<radio_zmq_baseband_gateway>(

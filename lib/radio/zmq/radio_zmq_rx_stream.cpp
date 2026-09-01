@@ -29,11 +29,12 @@ radio_zmq_rx_stream::radio_zmq_rx_stream(void*                         zmq_conte
                                                                      .log_level         = config.log_level,
                                                                      .trx_timeout_ms    = config.trx_timeout_ms,
                                                                      .linger_timeout_ms = config.linger_timeout_ms,
-                                                                     .buffer_size       = config.buffer_size};
+                                                                     .buffer_size       = config.buffer_size,
+                                                                     .otw_format        = config.otw_format};
 
     // Create channel.
-    auto& channel = channels.emplace_back(std::make_unique<radio_zmq_rx_channel>(
-        zmq_context, channel_description, notification_handler, async_executor_));
+    auto& channel = channels.emplace_back(
+        create_radio_zmq_rx_channel(zmq_context, channel_description, notification_handler, async_executor_));
 
     // Check if the channel construction was successful.
     if (!channel->is_successful()) {

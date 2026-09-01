@@ -3,59 +3,23 @@
 
 #pragma once
 
-#include "radio_zmq_tx_channel_fsm.h"
-#include "ocudu/adt/blocking_queue.h"
 #include "ocudu/adt/complex.h"
+#include "ocudu/adt/span.h"
 #include "ocudu/ocudulog/ocudulog.h"
+#include "ocudu/radio/radio_configuration.h"
 #include "ocudu/radio/radio_event_notifier.h"
 #include "ocudu/support/executors/task_executor.h"
-#include "ocudu/support/synchronization/stop_event.h"
-#include <atomic>
-#include <zmq.h>
+#include <chrono>
+#include <memory>
 
 namespace ocudu {
 
 /// \brief Radio transmit channel over ZeroMQ socket.
 ///
 /// The samples are handed over in the native 16-bit complex integer format. The channel applies the amplitude gain and
-/// converts them into the over-the-wire format before they reach the socket.
+/// converts them into the configured over-the-wire format before they reach the socket.
 class radio_zmq_tx_channel
 {
-  /// Indicates the stream identifier.
-  unsigned stream_id;
-  /// Channel identifier.
-  unsigned channel_id;
-  /// Indicates the stream identifier string.
-  std::string channel_id_str;
-  /// Indicates the current state of the stream.
-  radio_zmq_tx_channel_fsm state_fsm;
-  /// ZMQ socket.
-  void* sock = nullptr;
-  /// ZMQ socket type.
-  int socket_type;
-  /// Logger.
-  ocudulog::basic_logger& logger;
-  /// Stores transmit buffer.
-  blocking_queue<cf_t> circular_buffer;
-  /// Transmission buffer.
-  std::vector<cf_t> buffer;
-  /// Holds the samples converted to the over-the-wire format.
-  std::vector<cf_t> wire_scratch;
-  /// Linear amplitude gain. Atomic for lock-free concurrent set/read.
-  std::atomic<float> channel_gain = {1.0F};
-  /// Notification handler.
-  radio_event_notifier& notification_handler;
-  /// Asynchronous task executor.
-  task_executor& async_executor;
-  /// Indicates the number of transmitted samples. Protected for concurrent read-write.
-  std::atomic<uint64_t> sample_count = {0};
-  /// Protects concurrent transmit alignment operations from the receiver thread.
-  std::mutex              transmit_alignment_mutex;
-  std::condition_variable transmit_alignment_cvar;
-  /// Stop control.
-  rt_stop_event_source stop_control;
-  std::atomic<bool>    is_tx_enabled = {false};
-
 public:
   /// Describes the necessary parameters to create a ZMQ Tx channel.
   struct channel_description {
@@ -77,41 +41,34 @@ public:
     unsigned linger_timeout_ms;
     /// Buffer size.
     unsigned buffer_size;
+    /// Format in which the baseband samples are transported over the socket.
+    radio_configuration::over_the_wire_format otw_format;
   };
 
-  radio_zmq_tx_channel(void*                      zmq_context,
-                       const channel_description& config,
-                       radio_event_notifier&      notification_handler,
-                       task_executor&             async_executor_);
+  virtual ~radio_zmq_tx_channel() = default;
 
-  ~radio_zmq_tx_channel();
+  /// Indicates whether the channel was initialized successfully.
+  virtual bool is_successful() const = 0;
 
-  bool is_successful() const { return state_fsm.is_initiated(); }
+  virtual void start(uint64_t init_time) = 0;
 
-  void start(uint64_t init_time);
+  virtual void stop() = 0;
 
-  void stop();
-
-  bool align(uint64_t timestamp, std::chrono::milliseconds timeout);
+  virtual bool align(uint64_t timestamp, std::chrono::milliseconds timeout) = 0;
 
   /// Sets the linear amplitude gain applied to the transmitted samples.
-  void set_gain(float gain_linear) { channel_gain.store(gain_linear, std::memory_order_relaxed); }
+  virtual void set_gain(float gain_linear) = 0;
 
-  void transmit(span<const ci16_t> data);
-
-private:
-  /// \brief Applies the channel gain and converts the samples into the over-the-wire format.
-  ///
-  /// \return A view of the samples ready to be queued.
-  span<const cf_t> to_wire_format(span<const ci16_t> data);
-
-  void receive_request();
-
-  void send_response();
-
-  void run_async();
-
-  void transmit_samples(span<const cf_t> data);
+  virtual void transmit(span<const ci16_t> data) = 0;
 };
+
+/// \brief Creates a ZMQ transmit channel using the over-the-wire format selected in \c config.
+///
+/// \return A valid channel. Use radio_zmq_tx_channel::is_successful() to verify that it initialized correctly.
+std::unique_ptr<radio_zmq_tx_channel>
+create_radio_zmq_tx_channel(void*                                            zmq_context,
+                            const radio_zmq_tx_channel::channel_description& config,
+                            radio_event_notifier&                            notification_handler,
+                            task_executor&                                   async_executor);
 
 } // namespace ocudu

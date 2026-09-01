@@ -95,6 +95,12 @@ const std::vector<test_case_t> radio_zmq_validator_test_data = {
      ""},
     {[] {
        radio_configuration::radio config = radio_base_config;
+       config.otw_format                 = radio_configuration::over_the_wire_format::SC16;
+       return config;
+     },
+     ""},
+    {[] {
+       radio_configuration::radio config = radio_base_config;
        config.clock.clock                = radio_configuration::clock_sources::source::INTERNAL;
        return config;
      },
@@ -225,7 +231,7 @@ const std::vector<test_case_t> radio_zmq_validator_test_data = {
        config.otw_format                 = radio_configuration::over_the_wire_format::SC12;
        return config;
      },
-     "Only default OTW format is currently supported.\n"},
+     "Only default and sc16 OTW formats are supported.\n"},
     {[] {
        radio_configuration::radio config = radio_base_config;
        config.tx_mode                    = radio_configuration::transmission_mode::discontinuous;

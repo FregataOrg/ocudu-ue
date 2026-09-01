@@ -19,9 +19,11 @@ using namespace ocudu;
 // - Number of channels;
 // - Transmit block size;
 // - Receive block size;
-// - Number of samples to transmit/receive; and
-// - Throttle TX.
-using radio_zmq_e2e_test_parameters = std::tuple<unsigned, unsigned, unsigned, unsigned, unsigned, bool>;
+// - Number of samples to transmit/receive;
+// - Throttle TX; and
+// - Over-the-wire format.
+using radio_zmq_e2e_test_parameters =
+    std::tuple<unsigned, unsigned, unsigned, unsigned, unsigned, bool, radio_configuration::over_the_wire_format>;
 
 /// Indicates the test logging level.
 static const ocudulog::basic_levels log_level = ocudulog::basic_levels::warning;
@@ -63,6 +65,8 @@ protected:
   unsigned nof_samples;
   /// Set to true for throttling the transmitter.
   bool throttle_tx;
+  /// Format in which the baseband samples are transported over the sockets.
+  radio_configuration::over_the_wire_format otw_format;
 
   static std::unique_ptr<radio_factory> factory;
   static std::unique_ptr<task_worker>   async_task_worker;
@@ -119,6 +123,7 @@ protected:
     rx_block_size = std::get<3>(GetParam());
     nof_samples   = std::get<4>(GetParam());
     throttle_tx   = std::get<5>(GetParam());
+    otw_format    = std::get<6>(GetParam());
 
     // Derived parameters.
     unsigned nof_ports = nof_streams * nof_channels;
@@ -182,6 +187,7 @@ TEST_P(RadioZmqE2EFixture, RadioZmqE2EFlow)
   }
   radio_config.log_level        = log_level;
   radio_config.sampling_rate_Hz = sampling_rate_Hz;
+  radio_config.otw_format       = otw_format;
   radio_config.tx_mode          = radio_configuration::transmission_mode::continuous;
 
   // Notifier.
@@ -295,7 +301,9 @@ INSTANTIATE_TEST_SUITE_P(RadioZmqE2ETest,
                                             ::testing::Values(39, 123),
                                             ::testing::Values(39, 123),
                                             ::testing::Values(61440),
-                                            ::testing::Values(false, true)));
+                                            ::testing::Values(false, true),
+                                            ::testing::Values(radio_configuration::over_the_wire_format::DEFAULT,
+                                                              radio_configuration::over_the_wire_format::SC16)));
 
 TEST(RadioZmqGainTest, ValidateSetGainReturns)
 {
@@ -320,6 +328,7 @@ TEST(RadioZmqGainTest, ValidateSetGainReturns)
   radio_config.rx_streams.push_back(stream_config);
   radio_config.log_level        = log_level;
   radio_config.sampling_rate_Hz = 3.84e6;
+  radio_config.otw_format       = radio_configuration::over_the_wire_format::DEFAULT;
   radio_config.tx_mode          = radio_configuration::transmission_mode::continuous;
 
   radio_notifier_spy             notifier;

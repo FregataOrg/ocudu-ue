@@ -7,6 +7,7 @@
 #include "radio_zmq_tx_channel.h"
 #include "ocudu/gateways/baseband/baseband_gateway_timestamp.h"
 #include "ocudu/gateways/baseband/baseband_gateway_transmitter.h"
+#include "ocudu/radio/radio_configuration.h"
 #include <memory>
 
 namespace ocudu {
@@ -40,6 +41,8 @@ public:
     unsigned linger_timeout_ms;
     /// Indicates the channel buffer size.
     unsigned buffer_size;
+    /// Format in which the baseband samples are transported over the sockets.
+    radio_configuration::over_the_wire_format otw_format;
   };
 
   radio_zmq_tx_stream(void*                     zmq_context,

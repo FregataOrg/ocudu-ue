@@ -10,11 +10,15 @@
 #include "ocudu/radio/radio_event_notifier.h"
 #include "ocudu/support/executors/task_executor.h"
 #include "ocudu/support/synchronization/stop_event.h"
+#include <atomic>
 #include <zmq.h>
 
 namespace ocudu {
 
-/// Radio receive channel over ZeroMQ socket.
+/// \brief Radio receive channel over ZeroMQ socket.
+///
+/// The samples arrive from the socket in the over-the-wire format. The channel converts them into the native 16-bit
+/// complex integer format and applies the amplitude gain before handing them over.
 class radio_zmq_rx_channel
 {
   /// Indicates the stream identifier. Used for notifying events.
@@ -35,6 +39,10 @@ class radio_zmq_rx_channel
   blocking_queue<cf_t> circular_buffer;
   /// Transmission buffer.
   std::vector<cf_t> buffer;
+  /// Holds the received samples in the over-the-wire format.
+  std::vector<cf_t> wire_scratch;
+  /// Linear amplitude gain. Atomic for lock-free concurrent set/read.
+  std::atomic<float> channel_gain = {1.0F};
   /// Notification handler.
   radio_event_notifier& notification_handler;
   /// Asynchronous task executor.
@@ -76,9 +84,15 @@ public:
 
   void stop();
 
-  void receive(span<cf_t> buffer);
+  /// Sets the linear amplitude gain applied to the received samples.
+  void set_gain(float gain_linear) { channel_gain.store(gain_linear, std::memory_order_relaxed); }
+
+  void receive(span<ci16_t> data);
 
 private:
+  /// Pops received samples in the over-the-wire format, zeroing the output if the channel stops meanwhile.
+  void receive_wire_format(span<cf_t> data);
+
   void send_request();
 
   void receive_response();

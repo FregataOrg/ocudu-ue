@@ -3,8 +3,6 @@
 
 #include "radio_zmq_rx_stream.h"
 #include "ocudu/gateways/baseband/buffer/baseband_gateway_buffer_writer.h"
-#include "ocudu/ocuduvec/conversion.h"
-#include "ocudu/ocuduvec/sc_prod.h"
 
 using namespace ocudu;
 
@@ -16,7 +14,7 @@ radio_zmq_rx_stream::radio_zmq_rx_stream(void*                         zmq_conte
                                          task_executor&                async_executor_,
                                          radio_zmq_tx_align_interface& tx_align_,
                                          radio_event_notifier&         notification_handler) :
-  tx_align(tx_align_), cf_buffer(config.buffer_size)
+  tx_align(tx_align_)
 {
   channels.reserve(config.address.size());
   // For each channel...
@@ -78,15 +76,9 @@ baseband_gateway_receiver::metadata radio_zmq_rx_stream::receive(baseband_gatewa
   // Align all transmit timestamps.
   tx_align.align(passed_timestamp, RECEIVE_TS_ALIGN_TIMEOUT);
 
-  // Receive samples for each channel.
+  // Receive samples for each channel. The channels apply the gain and the over-the-wire format conversion.
   for (unsigned channel_id = 0, channel_id_end = channels.size(); channel_id != channel_id_end; ++channel_id) {
-    span<cf_t> view = span<cf_t>(cf_buffer).first(data.get_channel_buffer(channel_id).size());
-    channels[channel_id]->receive(view);
-    float gain = channel_gains[channel_id].load(std::memory_order_relaxed);
-    if (gain != 1.0f) {
-      ocuduvec::sc_prod(view, view, gain);
-    }
-    ocuduvec::convert(data.get_channel_buffer(channel_id), view, ocuduvec::scaling_factor_cf_to_ci16);
+    channels[channel_id]->receive(data.get_channel_buffer(channel_id));
   }
 
   // Increment the number of samples.
@@ -101,5 +93,5 @@ void radio_zmq_rx_stream::set_channel_gain(unsigned channel_id, float gain_linea
                "Channel identifier (i.e., {}) exceeds the number of channels (i.e., {}).",
                channel_id,
                channels.size());
-  channel_gains[channel_id].store(gain_linear, std::memory_order_relaxed);
+  channels[channel_id]->set_gain(gain_linear);
 }

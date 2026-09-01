@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
 #include "radio_zmq_rx_channel.h"
+#include "ocudu/ocuduvec/conversion.h"
 #include "ocudu/ocuduvec/zero.h"
 #include "ocudu/support/synchronization/sync_event.h"
 #include <set>
@@ -24,7 +25,8 @@ radio_zmq_rx_channel::radio_zmq_rx_channel(void*                      zmq_contex
   socket_type(config.socket_type),
   logger(ocudulog::fetch_basic_logger(config.channel_id_str, false)),
   circular_buffer(config.buffer_size),
-  buffer(config.buffer_size * sizeof(cf_t)),
+  buffer(config.buffer_size),
+  wire_scratch(config.buffer_size),
   notification_handler(notification_handler_),
   async_executor(async_executor_)
 {
@@ -226,7 +228,7 @@ void radio_zmq_rx_channel::run_async()
   }
 }
 
-void radio_zmq_rx_channel::receive(span<cf_t> data)
+void radio_zmq_rx_channel::receive(span<ci16_t> data)
 {
   auto token = stop_control.get_token();
   if (OCUDU_UNLIKELY(token.is_stop_requested())) {
@@ -236,6 +238,17 @@ void radio_zmq_rx_channel::receive(span<cf_t> data)
 
   logger.debug("Requested to receive {} samples.", data.size());
 
+  float gain = channel_gain.load(std::memory_order_relaxed);
+
+  span<cf_t> view = span<cf_t>(wire_scratch).first(data.size());
+  receive_wire_format(view);
+
+  // convert() multiplies the samples by the scale, so scaling it by the gain applies both in a single pass.
+  ocuduvec::convert(data, view, ocuduvec::scaling_factor_cf_to_ci16 * gain);
+}
+
+void radio_zmq_rx_channel::receive_wire_format(span<cf_t> data)
+{
   // Create and start a timer to inform about deadlocks.
   radio_zmq_timer timer(true);
 

@@ -15,7 +15,10 @@
 
 namespace ocudu {
 
-/// Radio transmit channel over ZeroMQ socket.
+/// \brief Radio transmit channel over ZeroMQ socket.
+///
+/// The samples are handed over in the native 16-bit complex integer format. The channel applies the amplitude gain and
+/// converts them into the over-the-wire format before they reach the socket.
 class radio_zmq_tx_channel
 {
   /// Indicates the stream identifier.
@@ -36,6 +39,10 @@ class radio_zmq_tx_channel
   blocking_queue<cf_t> circular_buffer;
   /// Transmission buffer.
   std::vector<cf_t> buffer;
+  /// Holds the samples converted to the over-the-wire format.
+  std::vector<cf_t> wire_scratch;
+  /// Linear amplitude gain. Atomic for lock-free concurrent set/read.
+  std::atomic<float> channel_gain = {1.0F};
   /// Notification handler.
   radio_event_notifier& notification_handler;
   /// Asynchronous task executor.
@@ -87,9 +94,17 @@ public:
 
   bool align(uint64_t timestamp, std::chrono::milliseconds timeout);
 
-  void transmit(span<const cf_t> buffer);
+  /// Sets the linear amplitude gain applied to the transmitted samples.
+  void set_gain(float gain_linear) { channel_gain.store(gain_linear, std::memory_order_relaxed); }
+
+  void transmit(span<const ci16_t> data);
 
 private:
+  /// \brief Applies the channel gain and converts the samples into the over-the-wire format.
+  ///
+  /// \return A view of the samples ready to be queued.
+  span<const cf_t> to_wire_format(span<const ci16_t> data);
+
   void receive_request();
 
   void send_response();

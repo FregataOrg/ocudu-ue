@@ -3,8 +3,6 @@
 
 #include "radio_zmq_tx_stream.h"
 #include "ocudu/gateways/baseband/buffer/baseband_gateway_buffer_reader.h"
-#include "ocudu/ocuduvec/conversion.h"
-#include "ocudu/ocuduvec/sc_prod.h"
 
 using namespace ocudu;
 
@@ -15,7 +13,7 @@ radio_zmq_tx_stream::radio_zmq_tx_stream(void*                     zmq_context,
                                          const stream_description& config,
                                          task_executor&            async_executor_,
                                          radio_event_notifier&     notification_handler_) :
-  notification_handler(notification_handler_), cf_buffer(config.buffer_size)
+  notification_handler(notification_handler_)
 {
   channels.reserve(config.address.size());
   // For each channel...
@@ -92,13 +90,8 @@ void radio_zmq_tx_stream::transmit(const baseband_gateway_buffer_reader&        
   }
 
   for (unsigned channel_id = 0, channel_id_end = channels.size(); channel_id != channel_id_end; ++channel_id) {
-    span<cf_t> view = span<cf_t>(cf_buffer).first(data.get_channel_buffer(channel_id).size());
-    ocuduvec::convert(view, data.get_channel_buffer(channel_id), ocuduvec::scaling_factor_ci16_to_cf);
-    float gain = channel_gains[channel_id].load(std::memory_order_relaxed);
-    if (gain != 1.0f) {
-      ocuduvec::sc_prod(view, view, gain);
-    }
-    channels[channel_id]->transmit(view);
+    // The channels apply the gain and the over-the-wire format conversion.
+    channels[channel_id]->transmit(data.get_channel_buffer(channel_id));
   }
 }
 
@@ -108,5 +101,5 @@ void radio_zmq_tx_stream::set_channel_gain(unsigned channel_id, float gain_linea
                "Channel identifier (i.e., {}) exceeds the number of channels (i.e., {}).",
                channel_id,
                channels.size());
-  channel_gains[channel_id].store(gain_linear, std::memory_order_relaxed);
+  channels[channel_id]->set_gain(gain_linear);
 }

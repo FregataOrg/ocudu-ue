@@ -7,7 +7,6 @@
 #include "ocudu/gtpu/gtpu_demux.h"
 #include "ocudu/gtpu/gtpu_teid_pool.h"
 #include "ocudu/pcap/dlt_pcap.h"
-#include "ocudu/support/executors/task_executor.h"
 #include "ocudu/support/rate_limiting/lockfree_token_bucket.h"
 #include <memory>
 

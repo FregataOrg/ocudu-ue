@@ -12,16 +12,16 @@ using namespace app_services;
 
 static void configure_cli11_buffer_pool_args(CLI::App& app, buffer_pool_appconfig& config)
 {
-  add_option(app, "--nof_segments", config.nof_segments, "Number of segments allocated by the buffer pool")
+  app.add_option("--nof_segments", config.nof_segments, "Number of segments allocated by the buffer pool")
       ->capture_default_str();
-  add_option(app, "--segment_size", config.segment_size, "Size of each buffer pool segment in bytes")
+  app.add_option("--segment_size", config.segment_size, "Size of each buffer pool segment in bytes")
       ->capture_default_str();
 }
 
 static void configure_cli11_metrics_args(CLI::App& app, bool& enable_metrics)
 {
   auto* layers_subcmd = add_subcommand(app, "layers", "Layer basis metrics configuration")->configurable();
-  add_option(*layers_subcmd, "--enable_app_usage", enable_metrics, "Enable application usage metrics")
+  layers_subcmd->add_option("--enable_app_usage", enable_metrics, "Enable application usage metrics")
       ->capture_default_str();
 }
 

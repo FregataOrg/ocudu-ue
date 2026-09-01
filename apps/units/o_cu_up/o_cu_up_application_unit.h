@@ -6,7 +6,6 @@
 
 #include "apps/units/application_unit.h"
 #include "apps/units/o_cu_up/o_cu_up_builder.h"
-#include <yaml-cpp/node/node.h>
 
 namespace ocudu {
 

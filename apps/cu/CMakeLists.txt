@@ -8,6 +8,7 @@ add_executable(ocu
         cu_appconfig_cli11_schema.cpp
         cu_appconfig_validator.cpp
         cu_appconfig_yaml_writer.cpp
+        cu_application.cpp
 )
 
 install(TARGETS ocu

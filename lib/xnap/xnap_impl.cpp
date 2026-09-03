@@ -370,42 +370,71 @@ void xnap_impl::handle_handover_cancel(const asn1::xnap::ho_cancel_s& msg)
   // This is sent from the source to the target, so the source XNAP UE ID is the peer UE ID.
   const peer_xnap_ue_id_t peer_xnap_ue_id = uint_to_peer_xnap_ue_id(msg->source_ng_ra_nnode_ue_xn_ap_id);
 
-  // Releases one prepared candidate: the CU-CP drops its UE, then the local XNAP UE context goes.
-  auto release = [this](xnap_ue_context& ue_ctxt) {
-    const cu_cp_ue_index_t ue_index = ue_ctxt.ue_ids.ue_index;
+  // Releases one prepared candidate: the CU-CP drops the UE holding the resources reserved in that cell, and the
+  // XNAP context follows once its last candidate is gone.
+  auto release_candidate = [this](cu_cp_ue_index_t ue_index) {
     cu_cp_notifier.on_handover_cancel_received(ue_index);
     ue_ctxt_list.remove_ue_context(ue_index);
   };
 
+  // Releases every candidate the peer prepared on this UE-associated signalling connection.
+  auto release_all_candidates = [&release_candidate](xnap_ue_context& ue_ctxt) {
+    std::vector<cu_cp_ue_index_t> ue_indexes;
+    ue_indexes.reserve(ue_ctxt.prepared_candidates.size());
+    for (const auto& [cell, candidate_ue_index] : ue_ctxt.prepared_candidates) {
+      ue_indexes.push_back(candidate_ue_index);
+    }
+    if (ue_indexes.empty()) {
+      // No candidate recorded: this node holds the context as the handover source towards the peer, so its own UE is
+      // what the cancellation addresses.
+      ue_indexes.push_back(ue_ctxt.ue_ids.ue_index);
+    }
+    for (cu_cp_ue_index_t candidate_ue_index : ue_indexes) {
+      release_candidate(candidate_ue_index);
+    }
+  };
+
   if (msg->target_ng_ra_nnode_ue_xn_ap_id_present) {
     xnap_ue_context* ue_ctxt = ue_ctxt_list.find(uint_to_local_xnap_ue_id(msg->target_ng_ra_nnode_ue_xn_ap_id));
+    if (ue_ctxt == nullptr) {
+      logger.info("Received HandoverCancel for unknown UE. peer_xnap_ue_id={}", msg->source_ng_ra_nnode_ue_xn_ap_id);
+      return;
+    }
     // Both IDs name the same signalling connection, so a context whose source ID differs is not the addressed one.
-    if (ue_ctxt != nullptr and ue_ctxt->ue_ids.peer_xnap_ue_id != peer_xnap_ue_id) {
+    if (ue_ctxt->ue_ids.peer_xnap_ue_id != peer_xnap_ue_id) {
       logger.info("Discarding HandoverCancel: peer_xnap_ue_id={} does not match local_xnap_ue_id={}",
                   msg->source_ng_ra_nnode_ue_xn_ap_id,
                   msg->target_ng_ra_nnode_ue_xn_ap_id);
       return;
     }
-    if (ue_ctxt == nullptr) {
-      logger.info("Received HandoverCancel for unknown UE. peer_xnap_ue_id={}", msg->source_ng_ra_nnode_ue_xn_ap_id);
-      return;
-    }
-    // Section 8.2.3.2 scopes the cancellation to the listed cells as well as to the connection the IDs name, so a
-    // list that does not mention this context's cell is not cancelling it.
-    if (msg->target_cells_to_cancel.size() != 0 and ue_ctxt->ho_target_cell.has_value()) {
-      const bool names_this_cell = std::any_of(msg->target_cells_to_cancel.begin(),
-                                               msg->target_cells_to_cancel.end(),
-                                               [&ue_ctxt](const asn1::xnap::target_cell_list_item_s& item) {
-                                                 return item.target_cell.type() == target_cgi_c::types_opts::nr and
-                                                        asn1_to_cgi(item.target_cell.nr()) == *ue_ctxt->ho_target_cell;
-                                               });
-      if (not names_this_cell) {
-        logger.info("Discarding HandoverCancel: the candidate cell list does not name local_xnap_ue_id={}'s cell",
+    // Section 8.2.3.2 scopes the cancellation to the listed cells as well as to the connection the IDs name, so only
+    // the candidates the list mentions go; the rest stay prepared on the same context. Section 8.2.3.4 has the list
+    // ignored altogether when the handover it addresses is not a conditional one.
+    if (msg->target_cells_to_cancel.size() != 0 && ue_ctxt->is_cho_target) {
+      // Resolve every named cell before releasing any: releasing the last candidate destroys the context, and
+      // Section 8.2.3.4 expects a list that also names cells prepared over other signalling connections.
+      std::vector<cu_cp_ue_index_t> ue_indexes;
+      for (const auto& item : msg->target_cells_to_cancel) {
+        if (item.target_cell.type() != target_cgi_c::types_opts::nr) {
+          continue;
+        }
+        const cu_cp_ue_index_t candidate_ue_index =
+            ue_ctxt->find_prepared_candidate(asn1_to_cgi(item.target_cell.nr()));
+        if (candidate_ue_index != cu_cp_ue_index_t::invalid) {
+          ue_indexes.push_back(candidate_ue_index);
+        }
+      }
+      if (ue_indexes.empty()) {
+        logger.info("Discarding HandoverCancel: the candidate cell list names no cell prepared for local_xnap_ue_id={}",
                     msg->target_ng_ra_nnode_ue_xn_ap_id);
         return;
       }
+      for (cu_cp_ue_index_t candidate_ue_index : ue_indexes) {
+        release_candidate(candidate_ue_index);
+      }
+      return;
     }
-    release(*ue_ctxt);
+    release_all_candidates(*ue_ctxt);
     return;
   }
 
@@ -417,14 +446,14 @@ void xnap_impl::handle_handover_cancel(const asn1::xnap::ho_cancel_s& msg)
       continue;
     }
     named_a_cell = true;
-    xnap_ue_context* cell_ctxt =
-        ue_ctxt_list.find_by_peer_and_cell(peer_xnap_ue_id, asn1_to_cgi(item.target_cell.nr()));
-    if (cell_ctxt == nullptr) {
+    const cu_cp_ue_index_t candidate_ue_index =
+        ue_ctxt_list.find_prepared_candidate(peer_xnap_ue_id, asn1_to_cgi(item.target_cell.nr()));
+    if (candidate_ue_index == cu_cp_ue_index_t::invalid) {
       logger.info("HandoverCancel names a cell with no prepared UE. peer_xnap_ue_id={}",
                   msg->source_ng_ra_nnode_ue_xn_ap_id);
       continue;
     }
-    release(*cell_ctxt);
+    release_candidate(candidate_ue_index);
   }
   if (named_a_cell) {
     return;
@@ -436,7 +465,7 @@ void xnap_impl::handle_handover_cancel(const asn1::xnap::ho_cancel_s& msg)
     logger.info("Received HandoverCancel for unknown UE. peer_xnap_ue_id={}", msg->source_ng_ra_nnode_ue_xn_ap_id);
     return;
   }
-  release(*ue_ctxt);
+  release_all_candidates(*ue_ctxt);
 }
 
 void xnap_impl::handle_sn_status_transfer(const asn1::xnap::sn_status_transfer_s& msg)
@@ -581,9 +610,23 @@ void xnap_impl::handle_handover_success_required(cu_cp_ue_index_t ue_index, cons
   ho_success->target_ng_ra_nnode_ue_xn_ap_id           = to_underlying(ue_ctxt.ue_ids.local_xnap_ue_id);
   ho_success->requested_target_cell_global_id.set_nr() = cgi_to_asn1(cgi);
 
-  if (!tx_notifier.on_new_message(xnap_msg)) {
+  const bool sent = tx_notifier.on_new_message(xnap_msg);
+  if (!sent) {
     ue_ctxt.logger.log_warning("XN-C association is not set. Cannot send HandoverSuccess");
-    return;
+  }
+
+  // TS 38.423 Section 8.2.8.2: the source now considers every other CHO preparation on this signalling connection
+  // cancelled, so nothing will come to release them. Drop the resources reserved for the cells the UE did not access.
+  // This runs even when the message could not be sent: the UE has arrived either way and the siblings are stale.
+  std::vector<cu_cp_ue_index_t> superseded;
+  for (const auto& [candidate_cell, candidate_ue_index] : ue_ctxt.prepared_candidates) {
+    if (candidate_ue_index != ue_index) {
+      superseded.push_back(candidate_ue_index);
+    }
+  }
+  for (cu_cp_ue_index_t candidate_ue_index : superseded) {
+    cu_cp_notifier.on_handover_cancel_received(candidate_ue_index);
+    ue_ctxt_list.remove_ue_context(candidate_ue_index);
   }
 }
 

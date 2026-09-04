@@ -485,6 +485,8 @@ void cell_event_manager::handle_ue_crc(slot_point sl_rx, const ul_crc_pdu_indica
     return;
   }
 
+  ue_ev_handler.handle_cg_activation_indication(crc.ue_index);
+
   // Process Timing Advance Offset.
   if (crc.tb_crc_success and crc.time_advance_offset.has_value() and crc.ul_sinr_dB.has_value()) {
     ue_ev_handler.handle_ul_n_ta_update(

@@ -18,79 +18,47 @@ namespace ocudu {
 class ue_conf_grant_state_manager
 {
 public:
-  /// Updates CG configuration.
-  void reconfigure(const cg_configuration* cg_cfg_)
-  {
-    cg_cfg = cg_cfg_;
-
-    if (cg_cfg == nullptr) {
-      return;
-    }
-
-    period_slots = static_cast<unsigned>(cg_cfg->periodicity);
-
-    // Reset CG state.
-    update_state(units::bytes{0U}, {0U, 0U}, 0U, 0U, std::variant<unsigned, slot_point>{slot_point{}});
-  }
+  explicit ue_conf_grant_state_manager() = default;
 
   /// Test whether this is a slot with CG opportunity.
   bool is_cg_slot(slot_point slot) const
   {
-    if (cg_cfg == nullptr) {
+    if (not time_offset.has_value()) {
       return false;
     }
 
-    if (std::holds_alternative<unsigned>(activation_slot)) {
-      ocudu_assert(cg_cfg->rrc_configured_ul_grant_cfg.has_value(), "Incomplete configuration for CG type1 ");
-      if (slot.count() % static_cast<unsigned>(cg_cfg->periodicity) ==
-          cg_cfg->rrc_configured_ul_grant_cfg.value().time_domain_offset) {
-        return true;
-      }
-    } else {
-      if (not std::get<slot_point>(activation_slot).valid()) {
-        return false;
-      }
-      if ((slot - std::get<slot_point>(activation_slot)) % static_cast<unsigned>(cg_cfg->periodicity) == 0) {
-        return true;
-      }
-    }
-
-    return false;
+    return slot.count() % periodicity_slots == time_offset.value();
   }
 
   /// Update CG state variables.
-  void update_state(units::bytes                       tbs_,
-                    vrb_interval                       vrbs_,
-                    uint8_t                            mcs_,
-                    uint8_t                            td_alloc,
-                    std::variant<unsigned, slot_point> activation_slot_)
+  void update_state(unsigned                period_slots,
+                    units::bytes            tbs_,
+                    vrb_interval            vrbs_,
+                    uint8_t                 mcs_,
+                    uint8_t                 td_alloc,
+                    std::optional<unsigned> t_offset)
   {
+    periodicity_slots      = period_slots;
     tbs                    = tbs_;
     vrbs                   = vrbs_;
     time_domain_allocation = td_alloc;
     mcs                    = mcs_;
-    activation_slot        = activation_slot_;
+    time_offset            = t_offset;
   }
 
   /// Getters for state variables.
-  units::bytes                       get_tbs() const { return cg_cfg != nullptr ? tbs : units::bytes{0U}; }
-  uint8_t                            get_mcs() const { return cg_cfg != nullptr ? mcs : uint8_t{0U}; }
-  std::variant<unsigned, slot_point> get_activation_slot() const { return activation_slot; }
-  unsigned                           get_period_slots() const { return cg_cfg != nullptr ? period_slots : 0U; }
-  vrb_interval                       get_vrbs() const { return cg_cfg != nullptr ? vrbs : vrb_interval{0U, 0U}; }
+  units::bytes get_tbs() const { return time_offset.has_value() ? tbs : units::bytes{0U}; }
+  uint8_t      get_mcs() const { return time_offset.has_value() ? mcs : uint8_t{0U}; }
+  vrb_interval get_vrbs() const { return time_offset.has_value() ? vrbs : vrb_interval{0U, 0U}; }
 
 private:
-  const cg_configuration* cg_cfg;
-
-  // Values that only depend on the CG configuration only.
-  unsigned period_slots;
-
   // Values that are subject to change during scheduling life.
-  units::bytes                       tbs;
-  std::variant<unsigned, slot_point> activation_slot;
-  uint8_t                            mcs;
-  vrb_interval                       vrbs;
-  uint8_t                            time_domain_allocation;
+  unsigned                periodicity_slots{0U};
+  units::bytes            tbs{0U};
+  std::optional<unsigned> time_offset;
+  uint8_t                 mcs                    = 0U;
+  vrb_interval            vrbs                   = {0U, 0U};
+  uint8_t                 time_domain_allocation = 0U;
 };
 
 } // namespace ocudu

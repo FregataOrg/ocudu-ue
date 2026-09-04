@@ -83,7 +83,6 @@ void ue_cell::handle_reconfiguration_request(const ue_cell_configuration& ue_cel
                     nof_cg_reserved_harq);
 
   get_pusch_power_controller().reconfigure(ue_cell_cfg);
-  get_conf_grant_state_manager().reconfigure(ue_cell_cfg.init_bwp().ul.cg_cfg());
 }
 
 std::optional<dl_harq_process_handle> ue_cell::handle_dl_ack_info(slot_point                 uci_slot,

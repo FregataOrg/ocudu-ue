@@ -83,6 +83,8 @@ public:
                                      time_alignment_group::id_t tag_id,
                                      phy_time_unit              n_ta_diff,
                                      float                      ul_sinr) = 0;
+
+  virtual void handle_cg_activation_indication(du_ue_index_t ue_index) = 0;
 };
 
 /// Interface that a cell uses to hand over to its cell group the events that the cell group has to handle.

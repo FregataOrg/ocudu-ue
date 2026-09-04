@@ -176,6 +176,7 @@ bool cell_group_event_handler_impl::handle_ue_config_applied(du_ue_index_t ue_id
   // Notify slice scheduler only when the UE fully exits fallback (conres also done).
   if (not ue_db[ue_idx].get_pcell().is_in_fallback_mode()) {
     slice_sched.config_applied(ue_idx);
+    // PLACEHOLDER FOR cg_sched
   }
 
   return true;
@@ -377,6 +378,14 @@ bool cell_group_event_handler_impl::handle_dl_buffer_state_indication(const dl_b
 void cell_group_event_handler_impl::handle_slice_reconfiguration(const du_cell_slice_reconfig_request& req)
 {
   slice_sched.handle_slice_reconfiguration_request(req);
+}
+
+void cell_group_event_handler_impl::handle_cg_activation_indication(du_ue_index_t ue_index)
+{
+  if (cg_sched == nullptr) {
+    return;
+  }
+  // PLACEHOLDER for cg_sched function.
 }
 
 void cell_group_event_handler_impl::log_invalid_ue_index(du_ue_index_t ue_index,

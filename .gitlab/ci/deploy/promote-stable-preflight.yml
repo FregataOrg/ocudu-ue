@@ -222,9 +222,9 @@ promote-stable:ubuntu:ru-emulator:
       fi
       DATE=$(date -u -d "${CI_PIPELINE_CREATED_AT}" +%Y%m%d)
       if [ -n "${PROMOTE_IMAGE_TAG:-}" ]; then
-        VERSION="${PROMOTE_IMAGE_TAG}-ubi9-9.6${TAG_DRIVER}-${SIMD}"
+        VERSION="${PROMOTE_IMAGE_TAG}-ubi10${TAG_DRIVER}-${SIMD}"
       else
-        VERSION="ubi9-9.6${TAG_DRIVER}-${SIMD}-${DATE}_${CI_COMMIT_SHORT_SHA}"
+        VERSION="ubi10${TAG_DRIVER}-${SIMD}-${DATE}_${CI_COMMIT_SHORT_SHA}"
       fi
       IMAGE_REF="${RH_DOCKERHUB_REGISTRY_URI}/${IMAGE_COMPONENT}:${VERSION}"
       export SOURCE_IMAGE="${IMAGE_REF}"
@@ -304,9 +304,9 @@ promote-stable:rh:ru-emulator:
       fi
       DATE=$(date -u -d "${CI_PIPELINE_CREATED_AT}" +%Y%m%d)
       if [ -n "${PROMOTE_IMAGE_TAG:-}" ]; then
-        VERSION="${PROMOTE_IMAGE_TAG}-ubi9-9.6${TAG_DRIVER}-${SIMD}"
+        VERSION="${PROMOTE_IMAGE_TAG}-ubi10${TAG_DRIVER}-${SIMD}"
       else
-        VERSION="ubi9-9.6${TAG_DRIVER}-${SIMD}-${DATE}_${CI_COMMIT_SHORT_SHA}"
+        VERSION="ubi10${TAG_DRIVER}-${SIMD}-${DATE}_${CI_COMMIT_SHORT_SHA}"
       fi
       export IMAGE_REF="${RH_DOCKERHUB_REGISTRY_URI}/${IMAGE_COMPONENT}:${VERSION}"
     - |

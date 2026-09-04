@@ -10,7 +10,6 @@
 #include "../support/repetition_helpers.h"
 #include "../support/sch_pdu_builder.h"
 #include "../uci_scheduling/uci_allocator_impl.h"
-#include "ocudu/ran/csi_report/csi_report_config_helpers.h"
 #include "ocudu/ran/direct_current_offset.h"
 #include <optional>
 
@@ -116,9 +115,12 @@ void configured_grant_scheduler_impl::add_ue_to_wheel(const ue_cell_configuratio
   // Register the UE TBS in the TBS table.
   pusch_config_params pusch_params = build_cg_pusch_cfg_params(ue_cfg);
   const auto          cg_vrbs      = compute_cg_vrbs(ul_grant);
-  const units::bytes  tbs          = compute_ul_tbs_unsafe(pusch_params, sch_mcs_index{ul_grant.mcs}, cg_vrbs.length());
-  ocudu_assert(not ue_tbs_values.contains(u->ue_index), "UE={} already present in the TBS table", u->ue_index);
-  ue_tbs_values.emplace(u->ue_index, tbs);
+  u->get_pcell().get_conf_grant_state_manager().update_state(
+      compute_ul_tbs_unsafe(pusch_params, sch_mcs_index{ul_grant.mcs}, cg_vrbs.length()),
+      cg_vrbs,
+      ul_grant.mcs,
+      ul_grant.time_domain_allocation,
+      ul_grant.time_domain_offset);
 }
 
 void configured_grant_scheduler_impl::rem_ue(const ue_cell_configuration& ue_cfg)
@@ -156,10 +158,6 @@ void configured_grant_scheduler_impl::rem_ue(const ue_cell_configuration& ue_cfg
     std::swap(*it, slot_wheel.back());
     slot_wheel.pop_back();
   }
-
-  // Remove UE TBS from TBS table.
-  ocudu_assert(ue_tbs_values.contains(u->ue_index), "UE={} not found in the TBS table", u->ue_index);
-  ue_tbs_values.erase(u->ue_index);
 }
 
 void configured_grant_scheduler_impl::add_reconf_ue(const ue_cell_configuration& new_ue_cfg,
@@ -271,7 +269,6 @@ void configured_grant_scheduler_impl::stop()
   for (auto& sl : periodic_pusch_slot_wheel) {
     sl.clear();
   }
-  ue_tbs_values.clear();
 }
 
 pusch_config_params
@@ -397,10 +394,8 @@ bool configured_grant_scheduler_impl::allocate_cg_opportunity(cell_slot_resource
   // after the UE was added; hence, no collision check nor grid fill is needed here.
 
   // Compute TBS from the configured MCS and VRB count.
-  const sch_mcs_index mcs_idx{ul_grant.mcs};
-  // NOTE: the TBS should have been computed to be valid when the UE config was built.
-  ocudu_assert(ue_tbs_values.contains(u->ue_index), "UE={} not found in the TBS table", u->ue_index);
-  const units::bytes tbs = ue_tbs_values[u->ue_index];
+  const sch_mcs_index mcs_idx{u->get_pcell().get_conf_grant_state_manager().get_mcs()};
+  const units::bytes  tbs = u->get_pcell().get_conf_grant_state_manager().get_tbs();
 
   // Fill UL scheduling result.
   ul_sched_info& sched_info = slot_alloc.result.ul.puschs.emplace_back();

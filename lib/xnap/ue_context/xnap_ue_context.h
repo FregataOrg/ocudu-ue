@@ -553,39 +553,19 @@ public:
   /// \brief Get the next available LOCAL_XNAP_UE_ID.
   local_xnap_ue_id_t allocate_local_xnap_ue_id()
   {
-    // Return invalid when no LOCAL_XNAP_UE_ID is available.
-    if (ue_index_to_local_xnap_ue_id.size() == MAX_NOF_XNAP_UES) {
+    // ues is keyed by LOCAL_XNAP_UE_ID, so its size is the number of IDs in use.
+    if (ues.size() >= MAX_NOF_XNAP_UES) {
       return local_xnap_ue_id_t::invalid;
     }
 
-    // Check if the next_local_xnap_ue_id is available.
-    if (ues.find(next_local_xnap_ue_id) == ues.end()) {
-      local_xnap_ue_id_t ret = next_local_xnap_ue_id;
-      // Increase the next LOCAL_XNAP_UE_ID.
-      increase_next_local_xnap_ue_id();
-      return ret;
-    }
-
-    // Iterate over all ids starting with the next_local_xnap_ue_id to find the available id.
-    while (true) {
-      // Iterate over ue_index_to_local_xnap_ue_id.
-      auto it = std::find_if(ue_index_to_local_xnap_ue_id.begin(), ue_index_to_local_xnap_ue_id.end(), [this](auto& u) {
-        return u.second == next_local_xnap_ue_id;
-      });
-
-      // Return the ID if it is not already used.
-      if (it == ue_index_to_local_xnap_ue_id.end()) {
-        local_xnap_ue_id_t ret = next_local_xnap_ue_id;
-        // Increase the next LOCAL_XNAP_UE_ID.
-        increase_next_local_xnap_ue_id();
-        return ret;
-      }
-
-      // Increase the next LOCAL_XNAP_UE_ID and try again.
+    // The counter wraps, and the check above leaves at least one ID free, so this terminates.
+    while (ues.find(next_local_xnap_ue_id) != ues.end()) {
       increase_next_local_xnap_ue_id();
     }
 
-    return local_xnap_ue_id_t::invalid;
+    local_xnap_ue_id_t ret = next_local_xnap_ue_id;
+    increase_next_local_xnap_ue_id();
+    return ret;
   }
 
 protected:

@@ -52,12 +52,20 @@ struct xnap_ue_context {
   /// \brief CHO candidates prepared at this peer: target cell -> Target NG-RAN node UE XnAP ID.
   std::map<nr_cell_global_id_t, peer_xnap_ue_id_t> cho_prepared;
 
-  /// \brief Cell this context was prepared for while acting as the handover target, if any.
+  /// \brief Cells this context was prepared for while acting as the handover target: target cell -> the CU-CP UE
+  /// that holds the resources reserved in it.
   ///
-  /// Parallel CHO preparations from one source share the Source NG-RAN node UE XnAP ID, which therefore does not
-  /// identify a single context here. Messages that omit the Target NG-RAN node UE XnAP ID but name a candidate cell
-  /// (e.g. a HANDOVER CANCEL, TS 38.423 Section 8.2.3.2) are resolved with this.
-  std::optional<nr_cell_global_id_t> ho_target_cell;
+  /// Every Handover Preparation the peer completes over this connection leaves an entry, and only a conditional one
+  /// can leave more than one: TS 38.423 Section 8.2.1.1 allows parallel transactions for CHO, told apart by target
+  /// cell when the source UE XnAP IDs are the same. Each entry needs its own CU-CP UE, since the resources it
+  /// reserved live in a different cell.
+  std::map<nr_cell_global_id_t, cu_cp_ue_index_t> prepared_candidates;
+
+  /// \brief Set while this context serves a conditional handover as the target.
+  ///
+  /// TS 38.423 Section 8.2.3.4: a Candidate Cells To Be Cancelled List that arrives for a handover which is not a
+  /// conditional one has to be ignored, so the two cases cannot be told apart by the presence of candidates alone.
+  bool is_cho_target = false;
 
   xnap_ue_context(cu_cp_ue_index_t        ue_index_,
                   local_xnap_ue_id_t      local_xnap_ue_id_,
@@ -178,6 +186,26 @@ struct xnap_ue_context {
     peer_xnap_ue_id_t peer_xnap_ue_id = it->second;
     cho_prepared.erase(it);
     return peer_xnap_ue_id;
+  }
+
+  /// \brief Records a candidate cell this node prepared, and the CU-CP UE holding its resources.
+  ///
+  /// TS 38.423 Section 8.2.1.2 lets the peer prepare a candidate cell again; the earlier preparation is then replaced
+  /// and the resources it holds are no longer addressable. A caller that has to act on what it replaces must look the
+  /// cell up with find_prepared_candidate() beforehand, since by here the decision has already been taken.
+  void add_prepared_candidate(const nr_cell_global_id_t& cell, cu_cp_ue_index_t ue_index)
+  {
+    prepared_candidates.insert_or_assign(cell, ue_index);
+  }
+
+  /// \brief Drops a prepared candidate cell without touching the CU-CP UE that held it.
+  void discard_prepared_candidate(const nr_cell_global_id_t& cell) { prepared_candidates.erase(cell); }
+
+  /// \brief Returns the CU-CP UE prepared for a candidate cell, or invalid if this context has no such candidate.
+  cu_cp_ue_index_t find_prepared_candidate(const nr_cell_global_id_t& cell) const
+  {
+    auto it = prepared_candidates.find(cell);
+    return it != prepared_candidates.end() ? it->second : cu_cp_ue_index_t::invalid;
   }
 
   /// \brief Checks whether this UE has no CHO preparation in flight and no prepared CHO candidate left.
@@ -318,6 +346,22 @@ public:
     return ues.at(xnap_ue_id);
   }
 
+  /// \brief Registers another CU-CP UE on a context that already exists.
+  ///
+  /// A target prepares one CU-CP UE per candidate cell, but every candidate of one UE reaches it over the same
+  /// UE-associated signalling connection, so they all share this context and the Target NG-RAN node UE XnAP ID it
+  /// answers with (TS 38.423 Section 8.2.1.1).
+  void add_ue_to_context(cu_cp_ue_index_t ue_index, local_xnap_ue_id_t xnap_ue_id)
+  {
+    ocudu_assert(ue_index != cu_cp_ue_index_t::invalid, "Invalid ue_index={}", fmt::underlying(ue_index));
+    ocudu_assert(
+        ues.find(xnap_ue_id) != ues.end(), "local_xnap_ue={}: XNAP UE context not found", fmt::underlying(xnap_ue_id));
+
+    logger.debug(
+        "ue={} xnap_ue={}: Added to the XNAP UE context", fmt::underlying(ue_index), fmt::underlying(xnap_ue_id));
+    ue_index_to_local_xnap_ue_id.emplace(ue_index, xnap_ue_id);
+  }
+
   /// \brief Returns the LOCAL XNAP UE ID this UE uses towards this peer, allocating a UE context if needed.
   ///
   /// All CHO candidate cells served by this peer share one LOCAL XNAP UE ID (TS 38.423 Section 8.2.1.1).
@@ -393,19 +437,14 @@ public:
     return peer_xnap_ue_id;
   }
 
-  /// \brief Finds the UE context this node prepared for \c cell towards the peer identified by \c peer_xnap_ue_id.
+  /// \brief Returns the CU-CP UE the peer's UE has prepared in \c cell, or invalid if it prepared no such candidate.
   ///
-  /// Parallel CHO preparations from one source share the Source NG-RAN node UE XnAP ID, so it alone does not identify
-  /// a context; the candidate cell tells them apart (TS 38.423 Section 8.2.1.1).
-  xnap_ue_context* find_by_peer_and_cell(peer_xnap_ue_id_t peer_xnap_ue_id, const nr_cell_global_id_t& cell)
+  /// Every candidate of one UE shares the peer's Source NG-RAN node UE XnAP ID and hence this context; the target
+  /// cell is what tells them apart (TS 38.423 Section 8.2.1.1).
+  cu_cp_ue_index_t find_prepared_candidate(peer_xnap_ue_id_t peer_xnap_ue_id, const nr_cell_global_id_t& cell)
   {
-    for (auto& ue : ues) {
-      if (ue.second.ue_ids.peer_xnap_ue_id == peer_xnap_ue_id and ue.second.ho_target_cell.has_value() and
-          *ue.second.ho_target_cell == cell) {
-        return &ue.second;
-      }
-    }
-    return nullptr;
+    const xnap_ue_context* ue_ctxt = find(peer_xnap_ue_id);
+    return ue_ctxt != nullptr ? ue_ctxt->find_prepared_candidate(cell) : cu_cp_ue_index_t::invalid;
   }
 
   void update_peer_xnap_ue_id(local_xnap_ue_id_t local_xnap_ue_id, peer_xnap_ue_id_t peer_xnap_ue_id)
@@ -443,32 +482,6 @@ public:
     ue.logger.set_prefix({ue.ue_ids.ue_index, local_xnap_ue_id, peer_xnap_ue_id});
   }
 
-  void update_ue_index(cu_cp_ue_index_t new_ue_index, cu_cp_ue_index_t old_ue_index)
-  {
-    ocudu_assert(new_ue_index != cu_cp_ue_index_t::invalid, "Invalid new_ue_index={}", new_ue_index);
-    ocudu_assert(old_ue_index != cu_cp_ue_index_t::invalid, "Invalid old_ue_index={}", old_ue_index);
-    ocudu_assert(ue_index_to_local_xnap_ue_id.find(old_ue_index) != ue_index_to_local_xnap_ue_id.end(),
-                 "ue={}: XNAP-UE-ID not found",
-                 old_ue_index);
-
-    local_xnap_ue_id_t local_xnap_ue_id = ue_index_to_local_xnap_ue_id.at(old_ue_index);
-
-    ocudu_assert(ues.find(local_xnap_ue_id) != ues.end(),
-                 "local_xnap_ue={}: XNAP UE context not found",
-                 fmt::underlying(local_xnap_ue_id));
-
-    // Update UE context.
-    ues.at(local_xnap_ue_id).ue_ids.ue_index = new_ue_index;
-
-    // Update lookups.
-    ue_index_to_local_xnap_ue_id.emplace(new_ue_index, local_xnap_ue_id);
-    ue_index_to_local_xnap_ue_id.erase(old_ue_index);
-
-    ues.at(local_xnap_ue_id).logger.set_prefix({ues.at(local_xnap_ue_id).ue_ids.ue_index, local_xnap_ue_id});
-
-    ues.at(local_xnap_ue_id).logger.log_debug("Updated UE index from ue_index={}", old_ue_index);
-  }
-
   void remove_ue_context(cu_cp_ue_index_t ue_index)
   {
     ocudu_assert(ue_index != cu_cp_ue_index_t::invalid, "Invalid ue_index={}", ue_index);
@@ -487,15 +500,40 @@ public:
       return;
     }
 
-    ues.at(local_xnap_ue_id).logger.log_debug("Removing XNAP UE context");
+    xnap_ue_context& ue_ctxt = ues.at(local_xnap_ue_id);
+
+    // Drop the candidate cell this CU-CP UE was prepared in. The context survives it for as long as the peer still
+    // holds other cells prepared over the same signalling connection.
+    for (auto it = ue_ctxt.prepared_candidates.begin(); it != ue_ctxt.prepared_candidates.end(); ++it) {
+      if (it->second == ue_index) {
+        ue_ctxt.prepared_candidates.erase(it);
+        break;
+      }
+    }
+
+    // Keep the context while any other CU-CP UE still resolves to it.
+    auto on_this_context = [local_xnap_ue_id](const auto& entry) { return entry.second == local_xnap_ue_id; };
+    auto surviving =
+        std::find_if(ue_index_to_local_xnap_ue_id.begin(), ue_index_to_local_xnap_ue_id.end(), on_this_context);
+    if (surviving != ue_index_to_local_xnap_ue_id.end()) {
+      ue_ctxt.logger.log_debug("Removed the prepared candidate of ue={}", ue_index);
+      if (ue_ctxt.ue_ids.ue_index == ue_index) {
+        // The context was addressed by the UE that just went; point it at one that remains.
+        ue_ctxt.ue_ids.ue_index = surviving->first;
+        ue_ctxt.logger.set_prefix({ue_ctxt.ue_ids.ue_index, local_xnap_ue_id, ue_ctxt.ue_ids.peer_xnap_ue_id});
+      }
+      return;
+    }
+
+    ue_ctxt.logger.log_debug("Removing XNAP UE context");
 
     // Parallel CHO candidates of one source share its Source NG-RAN node UE XnAP ID, so the lookup entry for a peer ID
     // may well belong to a sibling context. Only drop the entries that point back at the context being removed.
-    if (ues.at(local_xnap_ue_id).ue_ids.peer_xnap_ue_id != peer_xnap_ue_id_t::invalid) {
-      erase_peer_xnap_ue_id_lookup(ues.at(local_xnap_ue_id).ue_ids.peer_xnap_ue_id, local_xnap_ue_id);
+    if (ue_ctxt.ue_ids.peer_xnap_ue_id != peer_xnap_ue_id_t::invalid) {
+      erase_peer_xnap_ue_id_lookup(ue_ctxt.ue_ids.peer_xnap_ue_id, local_xnap_ue_id);
     }
 
-    for (const auto& [cell, peer_xnap_ue_id] : ues.at(local_xnap_ue_id).cho_prepared) {
+    for (const auto& [cell, peer_xnap_ue_id] : ue_ctxt.cho_prepared) {
       erase_peer_xnap_ue_id_lookup(peer_xnap_ue_id, local_xnap_ue_id);
     }
 
@@ -515,39 +553,19 @@ public:
   /// \brief Get the next available LOCAL_XNAP_UE_ID.
   local_xnap_ue_id_t allocate_local_xnap_ue_id()
   {
-    // Return invalid when no LOCAL_XNAP_UE_ID is available.
-    if (ue_index_to_local_xnap_ue_id.size() == MAX_NOF_XNAP_UES) {
+    // ues is keyed by LOCAL_XNAP_UE_ID, so its size is the number of IDs in use.
+    if (ues.size() >= MAX_NOF_XNAP_UES) {
       return local_xnap_ue_id_t::invalid;
     }
 
-    // Check if the next_local_xnap_ue_id is available.
-    if (ues.find(next_local_xnap_ue_id) == ues.end()) {
-      local_xnap_ue_id_t ret = next_local_xnap_ue_id;
-      // Increase the next LOCAL_XNAP_UE_ID.
-      increase_next_local_xnap_ue_id();
-      return ret;
-    }
-
-    // Iterate over all ids starting with the next_local_xnap_ue_id to find the available id.
-    while (true) {
-      // Iterate over ue_index_to_local_xnap_ue_id.
-      auto it = std::find_if(ue_index_to_local_xnap_ue_id.begin(), ue_index_to_local_xnap_ue_id.end(), [this](auto& u) {
-        return u.second == next_local_xnap_ue_id;
-      });
-
-      // Return the ID if it is not already used.
-      if (it == ue_index_to_local_xnap_ue_id.end()) {
-        local_xnap_ue_id_t ret = next_local_xnap_ue_id;
-        // Increase the next LOCAL_XNAP_UE_ID.
-        increase_next_local_xnap_ue_id();
-        return ret;
-      }
-
-      // Increase the next LOCAL_XNAP_UE_ID and try again.
+    // The counter wraps, and the check above leaves at least one ID free, so this terminates.
+    while (ues.find(next_local_xnap_ue_id) != ues.end()) {
       increase_next_local_xnap_ue_id();
     }
 
-    return local_xnap_ue_id_t::invalid;
+    local_xnap_ue_id_t ret = next_local_xnap_ue_id;
+    increase_next_local_xnap_ue_id();
+    return ret;
   }
 
 protected:

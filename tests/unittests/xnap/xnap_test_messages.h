@@ -11,6 +11,7 @@
 #include "ocudu/xnap/xnap_configuration.h"
 #include "ocudu/xnap/xnap_message.h"
 #include "ocudu/xnap/xnap_types.h"
+#include <optional>
 #include <vector>
 
 namespace ocudu::ocucp {
@@ -30,9 +31,15 @@ xnap_message generate_xn_setup_response_with_served_cell(const xnap_configuratio
 /// numbering (TS 38.423 Section 9.2.1.17). Pass false to simulate a source that didn't signal it.
 /// \c include_as_config_drb_mapping reports the same mapping through AS-Config in the RRC container instead
 /// (TS 38.331 Section 11.2.3), as this node does; use it to simulate a source that only signals it that way.
-xnap_message generate_handover_request(local_xnap_ue_id_t local_xnap_ue_id,
-                                       bool               include_drb_to_qos_flow_mapping = true,
-                                       bool               include_as_config_drb_mapping   = false);
+/// \c target_cell overrides the Target Cell Global ID, so that several candidate cells can be prepared for one UE.
+xnap_message generate_handover_request(local_xnap_ue_id_t                        local_xnap_ue_id,
+                                       bool                                      include_drb_to_qos_flow_mapping = true,
+                                       bool                                      include_as_config_drb_mapping = false,
+                                       const std::optional<nr_cell_global_id_t>& target_cell = std::nullopt);
+
+/// \brief Generate a Handover Request that prepares a conditional handover candidate, i.e. one carrying the
+/// Conditional Handover Information Request IE with CHO Trigger set to "CHO-initiation".
+xnap_message generate_cho_handover_request(local_xnap_ue_id_t local_xnap_ue_id, const nr_cell_global_id_t& target_cell);
 
 /// \brief Generate a dummy Handover Preparation Failure message.
 xnap_message generate_handover_preparation_failure(peer_xnap_ue_id_t peer_xnap_ue_id);
@@ -55,6 +62,10 @@ xnap_message generate_cho_handover_preparation_failure(local_xnap_ue_id_t       
 xnap_message generate_handover_cancel(local_xnap_ue_id_t         local_xnap_ue_id,
                                       peer_xnap_ue_id_t          peer_xnap_ue_id,
                                       const nr_cell_global_id_t& cell);
+
+/// \brief Generate a Handover Cancel scoped to the whole UE-associated signalling connection: it carries neither the
+/// optional Target NG-RAN node UE XnAP ID nor a Candidate Cells To Be Cancelled List (TS 38.423 Section 8.2.3.2).
+xnap_message generate_unscoped_handover_cancel(local_xnap_ue_id_t local_xnap_ue_id);
 
 /// \brief Generate a dummy SN RAN Status Transfer message. \c extra_drb_ids adds further DRBs to the DRBs Subject to
 /// Status Transfer List IE, e.g. to simulate a source DRB that was not admitted at the target.

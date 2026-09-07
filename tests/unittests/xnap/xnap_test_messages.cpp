@@ -89,7 +89,8 @@ xnap_message ocudu::ocucp::generate_xn_setup_response_with_served_cell(const xna
 
 xnap_message ocudu::ocucp::generate_handover_request(local_xnap_ue_id_t local_xnap_ue_id,
                                                      bool               include_drb_to_qos_flow_mapping,
-                                                     bool               include_as_config_drb_mapping)
+                                                     bool               include_as_config_drb_mapping,
+                                                     const std::optional<nr_cell_global_id_t>& target_cell)
 {
   xnap_message xnap_msg;
 
@@ -101,9 +102,9 @@ xnap_message ocudu::ocucp::generate_handover_request(local_xnap_ue_id_t local_xn
   ho_request->source_ng_ra_nnode_ue_xn_ap_id = to_underlying(local_xnap_ue_id);
   ho_request->cause.set_radio_network() =
       asn1::xnap::cause_radio_network_layer_opts::options::ho_desirable_for_radio_reasons;
-  ho_request->target_cell_global_id.set_nr() =
-      cgi_to_asn1(nr_cell_global_id_t{plmn_identity::test_value(), nr_cell_identity::create({411, 22}, 0).value()});
-  ho_request->guami = guami_to_asn1(
+  ho_request->target_cell_global_id.set_nr() = cgi_to_asn1(target_cell.value_or(
+      nr_cell_global_id_t{plmn_identity::test_value(), nr_cell_identity::create({411, 22}, 0).value()}));
+  ho_request->guami                          = guami_to_asn1(
       guami_t{.plmn = plmn_identity::test_value(), .amf_set_id = 1, .amf_pointer = 1, .amf_region_id = 1});
   ho_request->ue_context_info_ho_request.ng_c_ue_ref = 1;
 
@@ -166,6 +167,19 @@ xnap_message ocudu::ocucp::generate_handover_request(local_xnap_ue_id_t local_xn
   asn1::xnap::last_visited_cell_item_c last_visited_cell;
   last_visited_cell.set_ng_ran_cell() = make_byte_buffer("0000f11000066c0000800000").value();
   ho_request->ue_history_info.push_back(last_visited_cell);
+
+  return xnap_msg;
+}
+
+xnap_message ocudu::ocucp::generate_cho_handover_request(local_xnap_ue_id_t         local_xnap_ue_id,
+                                                         const nr_cell_global_id_t& target_cell)
+{
+  xnap_message xnap_msg = generate_handover_request(local_xnap_ue_id, true, false, target_cell);
+
+  auto& ho_request = xnap_msg.pdu.init_msg().value.ho_request();
+
+  ho_request->ch_oinfo_req_present           = true;
+  ho_request->ch_oinfo_req.cho_trigger.value = ch_otrigger_opts::cho_initiation;
 
   return xnap_msg;
 }
@@ -251,6 +265,21 @@ xnap_message ocudu::ocucp::generate_cho_handover_preparation_failure(local_xnap_
   ho_prep_fail->cause.set_radio_network()                = asn1::xnap::cause_radio_network_layer_opts::unspecified;
   ho_prep_fail->requested_target_cell_global_id_present  = true;
   ho_prep_fail->requested_target_cell_global_id.set_nr() = cgi_to_asn1(cell);
+
+  return xnap_msg;
+}
+
+xnap_message ocudu::ocucp::generate_unscoped_handover_cancel(local_xnap_ue_id_t local_xnap_ue_id)
+{
+  xnap_message xnap_msg;
+
+  xnap_msg.pdu.set_init_msg();
+  xnap_msg.pdu.init_msg().load_info_obj(ASN1_XNAP_ID_HO_CANCEL);
+
+  auto& ho_cancel = xnap_msg.pdu.init_msg().value.ho_cancel();
+
+  ho_cancel->source_ng_ra_nnode_ue_xn_ap_id = to_underlying(local_xnap_ue_id);
+  ho_cancel->cause.set_radio_network()      = cause_radio_network_layer_opts::proc_cancelled;
 
   return xnap_msg;
 }

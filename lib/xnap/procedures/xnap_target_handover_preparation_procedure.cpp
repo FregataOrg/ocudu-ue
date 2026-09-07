@@ -50,11 +50,13 @@ void xnap_target_handover_preparation_procedure::operator()(coro_context<async_t
 
   const auto& ho_ack = std::get<cu_cp_handover_request_ack>(response);
 
-  // Create XNAP UE.
-  if (!create_xnap_ue(ho_ack.ue_index)) {
+  // Attach the new CU-CP UE to the signalling connection, creating the XNAP UE context if this is its first
+  // candidate.
+  if (!find_or_create_xnap_ue(ho_ack.ue_index)) {
     send_handover_preparation_failure(
         cu_cp_handover_request_failure{.ue_index = request.ue_index, .cause = xnap_cause_misc_t::unspecified});
     logger.debug("ue={}: \"{}\" failed. Cause: Failed to create XNAP UE", request.ue_index, name());
+    discard_preparation(ho_ack.ue_index);
     CORO_EARLY_RETURN();
   }
 
@@ -62,12 +64,29 @@ void xnap_target_handover_preparation_procedure::operator()(coro_context<async_t
   xnap_ue_context& ue_ctxt = ue_ctxt_list[ho_ack.ue_index];
   ue_ctxt_list.update_peer_xnap_ue_id(ue_ctxt.ue_ids.local_xnap_ue_id, target_xnap_ue_id);
 
-  // Remember the cell this context was prepared for. Parallel CHO preparations from one source share the Source NG-RAN
-  // node UE XnAP ID, so a message that omits our Target NG-RAN node UE XnAP ID can only be routed by target cell.
-  ue_ctxt.ho_target_cell = request.nr_cgi;
+  // TS 38.423 Section 8.2.1.1 allows parallel preparations for *different* candidate cells of one UE. Preparing a
+  // cell that is already prepared is a replacement, which Section 8.2.1.2 requires the peer to signal; without that
+  // signal there is no way to tell it from a stray retransmission, so reject rather than tear down what was admitted.
+  if (ue_ctxt.find_prepared_candidate(request.nr_cgi) != cu_cp_ue_index_t::invalid) {
+    send_handover_preparation_failure(
+        cu_cp_handover_request_failure{.ue_index = request.ue_index, .cause = xnap_cause_radio_network_t::unspecified});
+    logger.info("ue={}: \"{}\" failed. Cause: cell 0x{:x} is already prepared on this signalling connection",
+                request.ue_index,
+                name(),
+                request.nr_cgi.nci);
+    discard_preparation(ho_ack.ue_index);
+    CORO_EARLY_RETURN();
+  }
 
-  if (!send_handover_request_ack(ue_ctxt.ue_ids.ue_index, ue_ctxt.ue_ids.local_xnap_ue_id, ho_ack)) {
+  // Record the candidate. Every cell the peer prepares for this UE shares the signalling connection and hence this
+  // context, so the target cell is what identifies a single preparation within it (TS 38.423 Section 8.2.1.1).
+  ue_ctxt.add_prepared_candidate(request.nr_cgi, ho_ack.ue_index);
+  ue_ctxt.is_cho_target = ue_ctxt.is_cho_target || request.is_conditional_handover;
+
+  if (!send_handover_request_ack(ue_ctxt.ue_ids.local_xnap_ue_id, ho_ack)) {
     logger.debug("ue={}: \"{}\" failed. Cause: Failed to send Handover Request Ack", ho_ack.ue_index, name());
+    ue_ctxt.discard_prepared_candidate(request.nr_cgi);
+    discard_preparation(ho_ack.ue_index);
     CORO_EARLY_RETURN();
   }
 
@@ -75,6 +94,8 @@ void xnap_target_handover_preparation_procedure::operator()(coro_context<async_t
     send_handover_preparation_failure(
         cu_cp_handover_request_failure{.ue_index = request.ue_index, .cause = xnap_cause_misc_t::unspecified});
     logger.debug("ue={}: \"{}\" failed. Cause: Failed to prepare execution context", request.ue_index, name());
+    ue_ctxt.discard_prepared_candidate(request.nr_cgi);
+    discard_preparation(ho_ack.ue_index);
     CORO_EARLY_RETURN();
   }
 
@@ -88,9 +109,17 @@ void xnap_target_handover_preparation_procedure::operator()(coro_context<async_t
   CORO_RETURN();
 }
 
-bool xnap_target_handover_preparation_procedure::create_xnap_ue(cu_cp_ue_index_t ue_index)
+bool xnap_target_handover_preparation_procedure::find_or_create_xnap_ue(cu_cp_ue_index_t ue_index)
 {
-  // Create XNAP UE.
+  // TS 38.423 Section 8.2.1.1: the peer prepares each candidate cell with its own Handover Request but over one
+  // UE-associated signalling connection, so a context already exists once the first candidate was admitted. Reusing
+  // it keeps every acknowledgement carrying the same Target NG-RAN node UE XnAP ID, which is what makes a cancel
+  // scoped by that ID plus a cell list address the right candidate.
+  if (const xnap_ue_context* ue_ctxt = ue_ctxt_list.find(target_xnap_ue_id); ue_ctxt != nullptr) {
+    ue_ctxt_list.add_ue_to_context(ue_index, ue_ctxt->ue_ids.local_xnap_ue_id);
+    return true;
+  }
+
   // Allocate local XNAP UE ID.
   local_xnap_ue_id_t local_xnap_ue_id = ue_ctxt_list.allocate_local_xnap_ue_id();
   if (local_xnap_ue_id == local_xnap_ue_id_t::invalid) {
@@ -106,8 +135,7 @@ bool xnap_target_handover_preparation_procedure::create_xnap_ue(cu_cp_ue_index_t
   return true;
 }
 
-bool xnap_target_handover_preparation_procedure::send_handover_request_ack(cu_cp_ue_index_t   ue_index,
-                                                                           local_xnap_ue_id_t local_xnap_ue_id,
+bool xnap_target_handover_preparation_procedure::send_handover_request_ack(local_xnap_ue_id_t local_xnap_ue_id,
                                                                            const cu_cp_handover_request_ack& ho_ack)
 {
   xnap_message xnap_msg;
@@ -138,6 +166,17 @@ bool xnap_target_handover_preparation_procedure::send_handover_request_ack(cu_cp
   }
 
   return true;
+}
+
+void xnap_target_handover_preparation_procedure::discard_preparation(cu_cp_ue_index_t ue_index)
+{
+  // The CU-CP admitted this UE before the preparation was turned down, so its DU and CU-UP resources are reserved and
+  // nothing else will reclaim them: no execution context was handed over, hence no guard timer is armed either.
+  cu_cp_notifier.on_handover_cancel_received(ue_index);
+  // A preparation turned down before its context could be created has nothing to drop here.
+  if (ue_ctxt_list.contains(ue_index)) {
+    ue_ctxt_list.remove_ue_context(ue_index);
+  }
 }
 
 void xnap_target_handover_preparation_procedure::send_handover_preparation_failure(

@@ -62,28 +62,38 @@ public:
 
   void set_handover_procedure_outcome(bool outcome) { cu_cp_notifier.set_xnap_handover_request_outcome(outcome); }
 
-  /// \brief Prepares two CHO candidates at this node under one Source NG-RAN node UE XnAP ID, and returns the Target
-  /// NG-RAN node UE XnAP ID each of them was given, in preparation order.
-  std::vector<uint64_t> prepare_two_target_candidates(local_xnap_ue_id_t source_ue_id)
+  /// \brief Prepares two candidate cells of one peer UE and returns the Target NG-RAN node UE XnAP ID they share.
+  ///
+  /// TS 38.423 Section 8.2.1.1: both preparations arrive on one UE-associated signalling connection, so this node
+  /// answers both with the same Target ID and tells the candidates apart by target cell.
+  uint64_t prepare_two_target_candidates(local_xnap_ue_id_t source_ue_id)
   {
     run_xn_setup(xnap_peer_cfg);
     set_handover_procedure_outcome(true);
     pop_sent_messages();
 
-    xnap->handle_message(::generate_handover_request(source_ue_id));
-    xnap->handle_message(::generate_handover_request(source_ue_id));
+    xnap->handle_message(::generate_cho_handover_request(source_ue_id, candidate_cell_a));
+    xnap->handle_message(::generate_cho_handover_request(source_ue_id, candidate_cell_b));
 
     std::vector<uint64_t>     local_ids;
     std::vector<xnap_message> acks = pop_sent_messages();
     EXPECT_EQ(acks.size(), 2);
+    if (acks.size() != 2) {
+      return to_underlying(local_xnap_ue_id_t::invalid);
+    }
     for (const xnap_message& ack : acks) {
       const auto& ho_ack = ack.pdu.successful_outcome().value.ho_request_ack();
       EXPECT_EQ(ho_ack->source_ng_ra_nnode_ue_xn_ap_id, to_underlying(source_ue_id));
       local_ids.push_back(ho_ack->target_ng_ra_nnode_ue_xn_ap_id);
     }
-    EXPECT_NE(local_ids[0], local_ids[1]) << "each candidate must get its own Target NG-RAN node UE XnAP ID";
-    return local_ids;
+    EXPECT_EQ(local_ids[0], local_ids[1]) << "candidates of one UE must share one Target NG-RAN node UE XnAP ID";
+    return local_ids[0];
   }
+
+  const nr_cell_global_id_t candidate_cell_a{plmn_identity::test_value(),
+                                             nr_cell_identity::create({411, 22}, 0).value()};
+  const nr_cell_global_id_t candidate_cell_b{plmn_identity::test_value(),
+                                             nr_cell_identity::create({411, 22}, 1).value()};
 };
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -379,53 +389,104 @@ TEST_F(xnap_handover_preparation_procedure_test, when_ue_procedure_is_in_flight_
   ASSERT_TRUE(stop_task.ready());
 }
 
-/// TS 38.423 Section 9.1.1.4: the SN STATUS TRANSFER is addressed by the Target NG-RAN node UE XnAP ID, which this node
-/// allocated. Parallel CHO preparations from one source share the Source NG-RAN node UE XnAP ID, so routing on that ID
-/// alone hands one candidate's status to another and leaves the addressed candidate waiting for a message it received.
-TEST_F(xnap_handover_preparation_procedure_test,
-       when_two_target_contexts_share_a_source_ue_id_then_sn_status_transfer_reaches_the_addressed_one)
+/// TS 38.423 Section 8.2.1.1: several candidate cells of one UE are prepared over a single UE-associated signalling
+/// connection, so this node answers every Handover Request with the same Target NG-RAN node UE XnAP ID and keeps one
+/// context, with a CU-CP UE per candidate cell underneath it.
+TEST_F(xnap_handover_preparation_procedure_test, when_two_candidate_cells_are_prepared_then_one_context_holds_both)
 {
-  const local_xnap_ue_id_t    source_ue_id = local_xnap_ue_id_t::min;
-  const std::vector<uint64_t> local_ids    = prepare_two_target_candidates(source_ue_id);
-  ASSERT_EQ(local_ids.size(), 2);
+  const local_xnap_ue_id_t source_ue_id = local_xnap_ue_id_t::min;
+  prepare_two_target_candidates(source_ue_id);
 
+  const cu_cp_ue_index_t ue_index_a = cu_cp_ue_index_t::min;
   const cu_cp_ue_index_t ue_index_b = uint_to_ue_index(to_underlying(cu_cp_ue_index_t::min) + 1);
-  ASSERT_TRUE(xnap->has_ue_context(cu_cp_ue_index_t::min));
-  ASSERT_TRUE(xnap->has_ue_context(ue_index_b));
-
-  async_task<expected<cu_cp_status_transfer>>         t_b = xnap->handle_sn_status_transfer_expected(ue_index_b);
-  lazy_task_launcher<expected<cu_cp_status_transfer>> launcher_b(t_b);
-  ASSERT_FALSE(t_b.ready());
-
-  // The UE accessed the second candidate, so the source addresses that context.
-  xnap->handle_message(::generate_sn_status_transfer(source_ue_id, uint_to_peer_xnap_ue_id(local_ids[1])));
-
-  ASSERT_TRUE(t_b.ready()) << "SN Status Transfer was routed to another candidate's context";
-  ASSERT_TRUE(t_b.get().has_value());
+  ASSERT_TRUE(xnap->has_ue_context(ue_index_a)) << "the first candidate cell was not prepared";
+  ASSERT_TRUE(xnap->has_ue_context(ue_index_b)) << "the second candidate cell was not prepared";
 }
 
-/// TS 38.423 Section 8.2.3.2: a HANDOVER CANCEL cancels the handover on the signalling connection identified by the
-/// Source NG-RAN node UE XnAP ID and, if included, the Target NG-RAN node UE XnAP ID. Parallel CHO preparations share
-/// the source ID, so only the target ID picks out one of them; cancelling one must leave its sibling prepared.
+/// TS 38.423 Section 8.2.3.2: a HANDOVER CANCEL is scoped both to the signalling connection the UE XnAP IDs name and
+/// to the cells of the Candidate Cells To Be Cancelled List. Cancelling one candidate must leave its siblings on the
+/// same connection prepared.
 TEST_F(xnap_handover_preparation_procedure_test,
-       when_two_target_contexts_share_a_source_ue_id_then_handover_cancel_releases_only_the_named_one)
+       when_a_handover_cancel_names_one_candidate_cell_then_only_that_one_is_released)
 {
-  const local_xnap_ue_id_t    source_ue_id = local_xnap_ue_id_t::min;
-  const std::vector<uint64_t> local_ids    = prepare_two_target_candidates(source_ue_id);
-  ASSERT_EQ(local_ids.size(), 2);
+  const local_xnap_ue_id_t source_ue_id = local_xnap_ue_id_t::min;
+  const uint64_t           target_ue_id = prepare_two_target_candidates(source_ue_id);
 
   const cu_cp_ue_index_t ue_index_a = cu_cp_ue_index_t::min;
   const cu_cp_ue_index_t ue_index_b = uint_to_ue_index(to_underlying(cu_cp_ue_index_t::min) + 1);
   ASSERT_TRUE(xnap->has_ue_context(ue_index_a));
   ASSERT_TRUE(xnap->has_ue_context(ue_index_b));
 
-  // The source cancels the second candidate only. Both candidates were prepared for the cell that
-  // generate_handover_request() names, so the Target NG-RAN node UE XnAP ID is what tells them apart.
-  const nr_cell_global_id_t prepared_cell{plmn_identity::test_value(), nr_cell_identity::create({411, 22}, 0).value()};
-  xnap->handle_message(::generate_handover_cancel(source_ue_id, uint_to_peer_xnap_ue_id(local_ids[1]), prepared_cell));
+  // The source cancels the second candidate cell only. Both share the Target NG-RAN node UE XnAP ID, so the cell list
+  // is what picks one out.
+  xnap->handle_message(
+      ::generate_handover_cancel(source_ue_id, uint_to_peer_xnap_ue_id(target_ue_id), candidate_cell_b));
 
   ASSERT_TRUE(xnap->has_ue_context(ue_index_a)) << "the sibling candidate was released by another candidate's cancel";
   ASSERT_FALSE(xnap->has_ue_context(ue_index_b)) << "the named candidate was not released";
+}
+
+/// TS 38.423 Section 8.2.8.2: once the UE has accessed one candidate, the source considers every other preparation on
+/// the same signalling connection cancelled and sends nothing more for them. The resources they hold at this node are
+/// therefore ours to release.
+TEST_F(xnap_handover_preparation_procedure_test,
+       when_the_ue_accesses_one_candidate_then_the_siblings_of_its_connection_are_released)
+{
+  const local_xnap_ue_id_t source_ue_id = local_xnap_ue_id_t::min;
+  prepare_two_target_candidates(source_ue_id);
+
+  const cu_cp_ue_index_t ue_index_a = cu_cp_ue_index_t::min;
+  const cu_cp_ue_index_t ue_index_b = uint_to_ue_index(to_underlying(cu_cp_ue_index_t::min) + 1);
+  ASSERT_TRUE(xnap->has_ue_context(ue_index_a));
+  ASSERT_TRUE(xnap->has_ue_context(ue_index_b));
+
+  // The UE accessed the first candidate cell.
+  xnap->handle_handover_success_required(ue_index_a, candidate_cell_a);
+
+  ASSERT_TRUE(xnap->has_ue_context(ue_index_a)) << "the accessed candidate was released";
+  ASSERT_FALSE(xnap->has_ue_context(ue_index_b)) << "a superseded candidate was left holding resources";
+}
+
+/// TS 38.423 Section 8.2.3.2: with neither the Target NG-RAN node UE XnAP ID nor a Candidate Cells To Be Cancelled
+/// List, the whole UE-associated signalling connection is cancelled, so every candidate prepared on it goes.
+TEST_F(xnap_handover_preparation_procedure_test,
+       when_handover_cancel_scopes_nothing_then_every_candidate_of_the_connection_is_released)
+{
+  const local_xnap_ue_id_t source_ue_id = local_xnap_ue_id_t::min;
+  prepare_two_target_candidates(source_ue_id);
+
+  const cu_cp_ue_index_t ue_index_a = cu_cp_ue_index_t::min;
+  const cu_cp_ue_index_t ue_index_b = uint_to_ue_index(to_underlying(cu_cp_ue_index_t::min) + 1);
+  ASSERT_TRUE(xnap->has_ue_context(ue_index_a));
+  ASSERT_TRUE(xnap->has_ue_context(ue_index_b));
+
+  xnap->handle_message(::generate_unscoped_handover_cancel(source_ue_id));
+
+  ASSERT_FALSE(xnap->has_ue_context(ue_index_a)) << "a candidate of the cancelled connection was left prepared";
+  ASSERT_FALSE(xnap->has_ue_context(ue_index_b)) << "a candidate of the cancelled connection was left prepared";
+}
+
+/// TS 38.423 Section 9.1.1.4: the SN STATUS TRANSFER is addressed by the Target NG-RAN node UE XnAP ID this node
+/// allocated, together with the Source one. A pair that names a context other than the addressed one is dropped.
+TEST_F(xnap_handover_preparation_procedure_test,
+       when_the_sn_status_transfer_ids_name_different_contexts_then_it_is_dropped)
+{
+  const local_xnap_ue_id_t source_ue_id = local_xnap_ue_id_t::min;
+  const uint64_t           target_ue_id = prepare_two_target_candidates(source_ue_id);
+
+  async_task<expected<cu_cp_status_transfer>> t = xnap->handle_sn_status_transfer_expected(cu_cp_ue_index_t::min);
+  lazy_task_launcher<expected<cu_cp_status_transfer>> launcher(t);
+  ASSERT_FALSE(t.ready());
+
+  // Right Target ID, but a Source ID that belongs to no preparation of this connection.
+  const local_xnap_ue_id_t wrong_source_ue_id = uint_to_local_xnap_ue_id(to_underlying(source_ue_id) + 7);
+  xnap->handle_message(::generate_sn_status_transfer(wrong_source_ue_id, uint_to_peer_xnap_ue_id(target_ue_id)));
+  ASSERT_FALSE(t.ready()) << "a mismatched ID pair resolved a context it does not name";
+
+  // The matching pair reaches it.
+  xnap->handle_message(::generate_sn_status_transfer(source_ue_id, uint_to_peer_xnap_ue_id(target_ue_id)));
+  ASSERT_TRUE(t.ready());
+  ASSERT_TRUE(t.get().has_value());
 }
 
 ///////////////////////////////////////////////////////////////////////////////

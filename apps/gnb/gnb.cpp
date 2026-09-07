@@ -5,6 +5,7 @@
 #include "apps/helpers/config/config_yaml_schema.h"
 #include "apps/helpers/e2/e2_config_translators.h"
 #include "apps/helpers/metrics/metrics_helpers.h"
+#include "apps/helpers/metrics/schema/schema_registry.h"
 #include "apps/helpers/network/sctp_config_translators.h"
 #include "apps/services/app_execution_metrics/executor_metrics_manager.h"
 #include "apps/services/app_resource_usage/app_resource_usage.h"
@@ -74,6 +75,26 @@ using namespace ocudu;
 
 static std::string config_file;
 
+/// Name of the flag requesting the metrics schema.
+static constexpr std::string_view dump_metrics_schema_flag = "--dump-metrics-schema";
+
+/// Whether the application should print its metrics schema and exit.
+static bool dump_metrics_schema = false;
+
+/// \brief Returns true if the application was invoked to print its metrics schema.
+///
+/// The schema is printed to STDOUT for other tools to consume, so it is scanned for before the
+/// application banner is announced rather than after the arguments are parsed.
+static bool wants_metrics_schema(int argc, char** argv)
+{
+  for (int i = 1; i != argc; ++i) {
+    if (std::string_view(argv[i]) == dump_metrics_schema_flag) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /// Flag that indicates if the application is running or being shutdown.
 static std::atomic<bool> is_app_running = {true};
 /// Maximum number of configuration files allowed to be concatenated in the command line.
@@ -85,6 +106,9 @@ static void populate_cli11_generic_args(CLI::App& app)
   format_to(std::back_inserter(buffer), "OCUDU 5G gNB version {} ({})", get_version(), get_build_hash());
   app.set_version_flag("-v,--version", ocudu::to_c_str(buffer));
   app.set_config("-c,", config_file, "Read config from file", false)->expected(1, MAX_CONFIG_FILES);
+  app.add_flag(std::string(dump_metrics_schema_flag),
+               dump_metrics_schema,
+               "Print the schema of the metrics this application reports and exit");
 }
 
 /// Function to call when the application is interrupted.
@@ -213,7 +237,9 @@ int main(int argc, char** argv)
   set_error_handler(app_error_report_handler);
 
   static constexpr std::string_view app_name = "gNB";
-  app_services::application_message_banners::announce_app_and_version(app_name);
+  if (!wants_metrics_schema(argc, argv)) {
+    app_services::application_message_banners::announce_app_and_version(app_name);
+  }
 
   // Set interrupt and cleanup signal handlers.
   register_interrupt_signal_handler(interrupt_signal_handler);
@@ -276,6 +302,11 @@ int main(int argc, char** argv)
 
   // Parse arguments.
   CLI11_PARSE(app, argc, argv);
+
+  if (dump_metrics_schema) {
+    fmt::print("{}", app_helpers::metrics_schema::dump_schema_yaml(app_helpers::metrics_schema::get_schema_roots()));
+    return 0;
+  }
 
   // Dry run mode, exit.
   if (gnb_cfg.enable_dryrun) {

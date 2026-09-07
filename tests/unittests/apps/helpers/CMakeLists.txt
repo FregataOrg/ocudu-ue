@@ -15,3 +15,4 @@ target_link_libraries(f1_gateway_helpers_test PRIVATE
 gtest_discover_tests(f1_gateway_helpers_test)
 
 add_subdirectory(config)
+add_subdirectory(metrics/schema)

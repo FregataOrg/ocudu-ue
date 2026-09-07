@@ -1,0 +1,1 @@
+Conformance pci=1 metrics: counter=4200 offset=-17 ratio_1=1.2 ratio_2=1.25 ratio_3=1.250 bitrate_bps=14.6Mbps identifier=0x4601 slot=1.14 state=active active=true occupancy_percent=42.50 present_value=3.50 absent_omitted=n/a absent_zeroed=n/a absent_sentinel=n/a histogram=[1, 2, 3, 4] single_record=[index=7 label=only] records=[{index=0 label=first}, {index=1 label=second}]

@@ -3,6 +3,7 @@
 REUSE\.toml$
 \.md$
 \.mdx$
+^tests/unittests/apps/helpers/metrics/schema/artifacts/
 ^build/
 ^docs/doxygen/
 ^external/

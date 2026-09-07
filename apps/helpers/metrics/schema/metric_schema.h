@@ -21,7 +21,7 @@ namespace metrics_schema {
 enum class metric_unit { none, bps, usec, nsec, msec, seconds, db, dbm, percent, slots, prbs, bytes };
 
 /// Rendering of a metric value in the log.
-enum class display_format { integer, fixed1, fixed2, fixed3, eng_si, hex, slot, enumeration, boolean };
+enum class display_format { integer, fixed, eng_si, hex, slot, enumeration, boolean };
 
 /// Value emitted in JSON when a metric has no value for a report period. The log always renders "n/a".
 enum class absent_policy { never, omit, zero, sentinel };
@@ -32,8 +32,11 @@ enum class value_kind { unsigned_integer, signed_integer, floating_point, boolea
 /// Number of instances a node has within its parent.
 enum class cardinality { single, array };
 
-/// How a node reaches the log.
-enum class log_emit { line, inlined, omitted };
+/// \brief How a node reaches the log.
+///
+/// A flattened node writes its metrics straight into the log line of its parent, without a key of its
+/// own. It still nests under its key in JSON.
+enum class log_emit { line, inlined, flattened, omitted };
 
 /// Reason a node may be missing from the output.
 enum class presence_kind { always, config, runtime, variant };
@@ -131,7 +134,7 @@ constexpr display_format default_display()
   } else if constexpr (std::is_same_v<T, std::string_view>) {
     return display_format::enumeration;
   } else if constexpr (std::is_floating_point_v<T>) {
-    return display_format::fixed2;
+    return display_format::fixed;
   } else {
     return display_format::integer;
   }
@@ -156,6 +159,9 @@ struct function_traits<Result (*)(const Class&)> {
 };
 
 } // namespace detail
+
+/// Decimals a fixed point metric is rendered with unless it asks for another number.
+constexpr unsigned default_precision = 2;
 
 /// Description of a single metric.
 class field_descriptor
@@ -187,10 +193,12 @@ public:
   constexpr metric_unit      get_unit() const { return unit; }
   constexpr value_kind       get_kind() const { return kind; }
   constexpr display_format   get_display() const { return display; }
-  constexpr absent_policy    get_absent_policy() const { return absent; }
-  constexpr int64_t          get_sentinel() const { return sentinel; }
-  constexpr bool             belongs_to_log_prefix() const { return is_key; }
-  constexpr bool             holds_array() const { return extract_array != nullptr; }
+  /// Number of decimals a fixed point metric is rendered with. Meaningless for any other rendering.
+  constexpr unsigned      get_precision() const { return precision; }
+  constexpr absent_policy get_absent_policy() const { return absent; }
+  constexpr int64_t       get_sentinel() const { return sentinel; }
+  constexpr bool          belongs_to_log_prefix() const { return is_key; }
+  constexpr bool          holds_array() const { return extract_array != nullptr; }
 
   /// Marks this metric as part of its node's log line prefix.
   constexpr field_descriptor as_key() const
@@ -199,10 +207,11 @@ public:
     copy.is_key           = true;
     return copy;
   }
-  constexpr field_descriptor with_display(display_format d) const
+  constexpr field_descriptor with_display(display_format d, unsigned precision_ = default_precision) const
   {
     field_descriptor copy = *this;
     copy.display          = d;
+    copy.precision        = static_cast<uint8_t>(precision_);
     return copy;
   }
   constexpr field_descriptor with_source(std::string_view s) const
@@ -232,9 +241,10 @@ private:
   metric_unit      unit;
   value_kind       kind;
   display_format   display;
-  absent_policy    absent   = absent_policy::never;
-  int64_t          sentinel = 0;
-  bool             is_key   = false;
+  uint8_t          precision = default_precision;
+  absent_policy    absent    = absent_policy::never;
+  int64_t          sentinel  = 0;
+  bool             is_key    = false;
   scalar_extractor extract;
   array_extractor  extract_array;
 };
@@ -331,6 +341,20 @@ public:
   /// Iterates the child object(s) held by \c parent, invoking \c visit for each.
   void for_each_child(const void* parent, void* ctx, child_visitor visit) const { for_each(parent, ctx, visit); }
 
+  /// Returns whether \c parent reports this child at all.
+  bool is_reported_by(const void* parent) const { return is_present == nullptr || is_present(parent); }
+
+  /// Reports this child only while \c Fn holds for the parent.
+  template <auto Fn>
+  constexpr schema_child present_when() const
+  {
+    using class_type = typename detail::function_traits<decltype(Fn)>::class_type;
+
+    schema_child copy = *this;
+    copy.is_present   = [](const void* parent) { return Fn(*static_cast<const class_type*>(parent)); };
+    return copy;
+  }
+
   constexpr schema_child gated_by_config(std::string_view option) const
   {
     schema_child copy = *this;
@@ -353,11 +377,12 @@ public:
   }
 
 private:
-  std::string_view   name;
-  cardinality        card;
-  presence_kind      presence     = presence_kind::always;
-  std::string_view   presence_arg = {};
-  child_iterator     for_each;
+  std::string_view name;
+  cardinality      card;
+  presence_kind    presence     = presence_kind::always;
+  std::string_view presence_arg = {};
+  child_iterator   for_each;
+  bool (*is_present)(const void* parent) = nullptr;
   const schema_node* node;
 };
 
@@ -387,11 +412,18 @@ public:
     copy.log_prefix  = prefix;
     return copy;
   }
-  /// Renders this node inside the log line of its parent.
+  /// Renders this node inside the log line of its parent, keyed by its name.
   constexpr schema_node logged_inline() const
   {
     schema_node copy = *this;
     copy.emit        = log_emit::inlined;
+    return copy;
+  }
+  /// Renders the metrics of this node directly into the log line of its parent.
+  constexpr schema_node logged_flattened() const
+  {
+    schema_node copy = *this;
+    copy.emit        = log_emit::flattened;
     return copy;
   }
   constexpr schema_node not_logged() const
@@ -449,6 +481,15 @@ constexpr schema_child single_child(std::string_view name, const schema_node& no
         visit(ctx, &(static_cast<const class_type*>(parent)->*MemberPtr));
       },
       &node);
+}
+
+/// \brief Creates a child edge to a node describing the parent object itself.
+///
+/// Lets one struct be reported as several nested objects, each with its own metrics.
+constexpr schema_child self_child(std::string_view name, const schema_node& node)
+{
+  return schema_child(
+      name, cardinality::single, [](const void* parent, void* ctx, child_visitor visit) { visit(ctx, parent); }, &node);
 }
 
 /// Creates a child edge to a node holding a sequence of objects.

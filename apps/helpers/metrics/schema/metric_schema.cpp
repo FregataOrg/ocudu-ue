@@ -69,12 +69,8 @@ std::string_view metrics_schema::to_string(metric_unit unit)
 std::string_view metrics_schema::to_string(display_format fmt)
 {
   switch (fmt) {
-    case display_format::fixed1:
-      return "fixed1";
-    case display_format::fixed2:
-      return "fixed2";
-    case display_format::fixed3:
-      return "fixed3";
+    case display_format::fixed:
+      return "fixed";
     case display_format::eng_si:
       return "eng_si";
     case display_format::hex:

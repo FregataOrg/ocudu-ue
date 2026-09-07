@@ -4,6 +4,7 @@
 
 set(SOURCES
         du_high/mac_schema.cpp
+        du_high/scheduler_schema.cpp
         json_renderer.cpp
         log_renderer.cpp
         metric_schema.cpp

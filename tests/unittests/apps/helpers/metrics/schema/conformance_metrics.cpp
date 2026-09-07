@@ -21,11 +21,11 @@ constexpr auto conformance_fields = to_array<field_descriptor>(
      metric<&conformance_metrics::counter>("counter", "Unsigned integer rendered verbatim."),
      metric<&conformance_metrics::offset>("offset", "Signed integer rendered verbatim."),
      metric<&conformance_metrics::ratio_1>("ratio_1", "Value rendered with one decimal.")
-         .with_display(display_format::fixed1),
+         .with_display(display_format::fixed, 1),
      metric<&conformance_metrics::ratio_2>("ratio_2", "Value rendered with two decimals.")
-         .with_display(display_format::fixed2),
+         .with_display(display_format::fixed, 2),
      metric<&conformance_metrics::ratio_3>("ratio_3", "Value rendered with three decimals.")
-         .with_display(display_format::fixed3),
+         .with_display(display_format::fixed, 3),
      metric<&conformance_metrics::bitrate_bps>("bitrate_bps",
                                                "Value rendered in engineering notation.",
                                                metric_unit::bps)

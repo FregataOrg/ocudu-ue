@@ -1,5 +1,5 @@
 schema_major: 1
-schema_hash: a0dbce979fae
+schema_hash: f999be20bd0c
 nodes:
   conformance:
     struct: ocudu::app_helpers::metrics_schema::conformance_metrics
@@ -36,21 +36,24 @@ nodes:
         source: ratio_1
         type: double
         unit: null
-        display: fixed1
+        display: fixed
+        precision: 1
         absent: never
         description: Value rendered with one decimal.
       ratio_2:
         source: ratio_2
         type: double
         unit: null
-        display: fixed2
+        display: fixed
+        precision: 2
         absent: never
         description: Value rendered with two decimals.
       ratio_3:
         source: ratio_3
         type: double
         unit: null
-        display: fixed3
+        display: fixed
+        precision: 3
         absent: never
         description: Value rendered with three decimals.
       bitrate_bps:
@@ -92,28 +95,32 @@ nodes:
         source: occupancy_percent
         type: double
         unit: percent
-        display: fixed2
+        display: fixed
+        precision: 2
         absent: never
         description: Value carrying a percent unit.
       present_value:
         source: present_value
         type: double
         unit: null
-        display: fixed2
+        display: fixed
+        precision: 2
         absent: never
         description: Optional value that has a value.
       absent_omitted:
         source: absent_omitted
         type: double
         unit: null
-        display: fixed2
+        display: fixed
+        precision: 2
         absent: omit
         description: Optional value dropped from JSON when absent.
       absent_zeroed:
         source: absent_zeroed
         type: double
         unit: null
-        display: fixed2
+        display: fixed
+        precision: 2
         absent: zero
         description: Optional value zeroed in JSON when absent.
       absent_sentinel:

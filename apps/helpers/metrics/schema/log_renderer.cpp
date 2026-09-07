@@ -43,14 +43,8 @@ static void write_value(fmt::memory_buffer& buffer, const metric_value& value, c
   }
 
   switch (field.get_display()) {
-    case display_format::fixed1:
-      fmt::format_to(std::back_inserter(buffer), "{:.1f}", as_double(value));
-      return;
-    case display_format::fixed2:
-      fmt::format_to(std::back_inserter(buffer), "{:.2f}", as_double(value));
-      return;
-    case display_format::fixed3:
-      fmt::format_to(std::back_inserter(buffer), "{:.3f}", as_double(value));
+    case display_format::fixed:
+      fmt::format_to(std::back_inserter(buffer), "{:.{}f}", as_double(value), field.get_precision());
       return;
     case display_format::eng_si:
       fmt::format_to(std::back_inserter(buffer),
@@ -154,24 +148,19 @@ static void write_inline_child(log_context& ctx, const schema_child& child, cons
   fmt::format_to(std::back_inserter(ctx.buffer), "]");
 }
 
-/// Writes one log line for a single object described by \c node.
-static void write_line(log_context& ctx, const schema_node& node, const void* obj)
+/// Resolves the single object a flattened child describes.
+static const void* resolve_flattened(const schema_child& child, const void* parent)
 {
-  ctx.buffer.clear();
-  fmt::format_to(std::back_inserter(ctx.buffer), "{}", node.get_log_prefix());
+  const void* resolved = nullptr;
+  child.for_each_child(parent, &resolved, [](void* ctx, const void* elem) { *static_cast<const void**>(ctx) = elem; });
+  return resolved;
+}
 
+/// Writes the metrics of \c node and of its flattened children, keys first or last as \c keys asks.
+static void write_fields(log_context& ctx, const schema_node& node, const void* obj, bool keys)
+{
   for (const auto& field : node.get_fields()) {
-    if (!field.belongs_to_log_prefix()) {
-      continue;
-    }
-    fmt::format_to(std::back_inserter(ctx.buffer), " ");
-    write_field(ctx.buffer, field, obj);
-  }
-
-  fmt::format_to(std::back_inserter(ctx.buffer), " metrics:");
-
-  for (const auto& field : node.get_fields()) {
-    if (field.belongs_to_log_prefix()) {
+    if (field.belongs_to_log_prefix() != keys) {
       continue;
     }
     fmt::format_to(std::back_inserter(ctx.buffer), " ");
@@ -179,7 +168,27 @@ static void write_line(log_context& ctx, const schema_node& node, const void* ob
   }
 
   for (const auto& child : node.get_children()) {
-    if (child.get_node()->get_log_emit() == log_emit::inlined) {
+    if (child.get_node()->get_log_emit() != log_emit::flattened || !child.is_reported_by(obj)) {
+      continue;
+    }
+    if (const void* resolved = resolve_flattened(child, obj); resolved != nullptr) {
+      write_fields(ctx, *child.get_node(), resolved, keys);
+    }
+  }
+}
+
+/// Writes one log line for a single object described by \c node.
+static void write_line(log_context& ctx, const schema_node& node, const void* obj)
+{
+  ctx.buffer.clear();
+  fmt::format_to(std::back_inserter(ctx.buffer), "{}", node.get_log_prefix());
+
+  write_fields(ctx, node, obj, true);
+  fmt::format_to(std::back_inserter(ctx.buffer), " metrics:");
+  write_fields(ctx, node, obj, false);
+
+  for (const auto& child : node.get_children()) {
+    if (child.get_node()->get_log_emit() == log_emit::inlined && child.is_reported_by(obj)) {
       write_inline_child(ctx, child, obj);
     }
   }
@@ -193,7 +202,7 @@ static void write_line(log_context& ctx, const schema_node& node, const void* ob
 static void write_line_children(log_context& ctx, const schema_node& node, const void* obj)
 {
   for (const auto& child : node.get_children()) {
-    if (child.get_node()->get_log_emit() != log_emit::line) {
+    if (child.get_node()->get_log_emit() != log_emit::line || !child.is_reported_by(obj)) {
       continue;
     }
     struct child_context {

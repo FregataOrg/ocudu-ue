@@ -4,6 +4,7 @@
 
 #include "schema_registry.h"
 #include "du_high/mac_schema.h"
+#include "du_high/scheduler_schema.h"
 #include "fmt/format.h"
 #include <vector>
 
@@ -80,6 +81,11 @@ std::string metrics_schema::compute_schema_hash(span<const schema_root> roots)
       hash_append(hash, to_string(field.get_kind()));
       hash_append(hash, to_string(field.get_unit()));
       hash_append(hash, to_string(field.get_display()));
+      // A change of precision changes the rendered value, so it has to reach the fingerprint. Only
+      // fixed point metrics carry a meaningful one.
+      if (field.get_display() == display_format::fixed) {
+        hash_append(hash, fmt::format("{}", field.get_precision()));
+      }
       hash_append(hash, to_string(field.get_absent_policy()));
     }
   }
@@ -149,6 +155,9 @@ static void dump_node(fmt::memory_buffer& buffer, const located_node& located)
     }
     fmt::format_to(std::back_inserter(buffer), "        unit: {}\n", to_string(field.get_unit()));
     fmt::format_to(std::back_inserter(buffer), "        display: {}\n", to_string(field.get_display()));
+    if (field.get_display() == display_format::fixed) {
+      fmt::format_to(std::back_inserter(buffer), "        precision: {}\n", field.get_precision());
+    }
     fmt::format_to(std::back_inserter(buffer), "        absent: {}\n", to_string(field.get_absent_policy()));
     if (field.get_absent_policy() == absent_policy::sentinel) {
       fmt::format_to(std::back_inserter(buffer), "        sentinel: {}\n", field.get_sentinel());
@@ -174,7 +183,9 @@ std::string metrics_schema::dump_schema_yaml(span<const schema_root> roots)
 
 span<const schema_root> metrics_schema::get_schema_roots()
 {
-  static const std::array<schema_root, 1> roots = {
-      schema_root{"du.du_high.mac", &mac_dl_schema(), presence_kind::config, "metrics.layers.enable_mac"}};
+  static const std::array<schema_root, 2> roots = {
+      schema_root{"du.du_high.mac", &mac_dl_schema(), presence_kind::config, "metrics.layers.enable_mac"},
+      schema_root{
+          "du.du_high.mac.sched", &scheduler_schema(), presence_kind::config, "metrics.layers.enable_scheduler"}};
   return roots;
 }

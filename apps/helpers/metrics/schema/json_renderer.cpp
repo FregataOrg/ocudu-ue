@@ -56,10 +56,15 @@ static bool write_absent(nlohmann::json& json, const field_descriptor& field)
 static void write_field(nlohmann::json& json, const field_descriptor& field, const void* obj)
 {
   if (field.holds_array()) {
-    auto& array_json = json[std::string(field.get_name())] = nlohmann::json::array();
+    nlohmann::json array_json = nlohmann::json::array();
     field.read_array(obj, &array_json, [](void* raw_ctx, const metric_value& elem) {
       static_cast<nlohmann::json*>(raw_ctx)->push_back(to_json_value(elem));
     });
+    // An empty sequence counts as having no value, so the field policy decides whether to report it.
+    if (array_json.empty() && field.get_absent_policy() == absent_policy::omit) {
+      return;
+    }
+    json[std::string(field.get_name())] = std::move(array_json);
     return;
   }
 
@@ -81,25 +86,34 @@ static nlohmann::json render_object(const schema_node& node, const void* obj)
   }
 
   for (const auto& child : node.get_children()) {
-    nlohmann::json& child_json = json[std::string(child.get_name())];
-    if (child.get_cardinality() == cardinality::array) {
-      child_json = nlohmann::json::array();
+    if (!child.is_reported_by(obj)) {
+      continue;
     }
+
+    const bool     is_array   = child.get_cardinality() == cardinality::array;
+    nlohmann::json child_json = is_array ? nlohmann::json::array() : nlohmann::json::object();
 
     struct child_context {
       nlohmann::json*    json;
       const schema_node* node;
-      cardinality        card;
-    } ctx{&child_json, child.get_node(), child.get_cardinality()};
+      bool               is_array;
+    } ctx{&child_json, child.get_node(), is_array};
 
     child.for_each_child(obj, &ctx, [](void* raw_ctx, const void* elem) {
       auto& cc = *static_cast<child_context*>(raw_ctx);
-      if (cc.card == cardinality::array) {
+      if (cc.is_array) {
         cc.json->push_back(render_object(*cc.node, elem));
         return;
       }
       *cc.json = render_object(*cc.node, elem);
     });
+
+    // An empty sequence counts as having no value, so a child that may be absent at runtime is dropped.
+    if (is_array && child_json.empty() && child.get_presence() == presence_kind::runtime) {
+      continue;
+    }
+
+    json[std::string(child.get_name())] = std::move(child_json);
   }
 
   return json;

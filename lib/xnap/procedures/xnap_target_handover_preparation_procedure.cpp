@@ -56,6 +56,7 @@ void xnap_target_handover_preparation_procedure::operator()(coro_context<async_t
     send_handover_preparation_failure(
         cu_cp_handover_request_failure{.ue_index = request.ue_index, .cause = xnap_cause_misc_t::unspecified});
     logger.debug("ue={}: \"{}\" failed. Cause: Failed to create XNAP UE", request.ue_index, name());
+    discard_preparation(ho_ack.ue_index);
     CORO_EARLY_RETURN();
   }
 
@@ -73,6 +74,7 @@ void xnap_target_handover_preparation_procedure::operator()(coro_context<async_t
                 request.ue_index,
                 name(),
                 request.nr_cgi.nci);
+    discard_preparation(ho_ack.ue_index);
     CORO_EARLY_RETURN();
   }
 
@@ -84,6 +86,7 @@ void xnap_target_handover_preparation_procedure::operator()(coro_context<async_t
   if (!send_handover_request_ack(ue_ctxt.ue_ids.local_xnap_ue_id, ho_ack)) {
     logger.debug("ue={}: \"{}\" failed. Cause: Failed to send Handover Request Ack", ho_ack.ue_index, name());
     ue_ctxt.discard_prepared_candidate(request.nr_cgi);
+    discard_preparation(ho_ack.ue_index);
     CORO_EARLY_RETURN();
   }
 
@@ -92,6 +95,7 @@ void xnap_target_handover_preparation_procedure::operator()(coro_context<async_t
         cu_cp_handover_request_failure{.ue_index = request.ue_index, .cause = xnap_cause_misc_t::unspecified});
     logger.debug("ue={}: \"{}\" failed. Cause: Failed to prepare execution context", request.ue_index, name());
     ue_ctxt.discard_prepared_candidate(request.nr_cgi);
+    discard_preparation(ho_ack.ue_index);
     CORO_EARLY_RETURN();
   }
 
@@ -162,6 +166,17 @@ bool xnap_target_handover_preparation_procedure::send_handover_request_ack(local
   }
 
   return true;
+}
+
+void xnap_target_handover_preparation_procedure::discard_preparation(cu_cp_ue_index_t ue_index)
+{
+  // The CU-CP admitted this UE before the preparation was turned down, so its DU and CU-UP resources are reserved and
+  // nothing else will reclaim them: no execution context was handed over, hence no guard timer is armed either.
+  cu_cp_notifier.on_handover_cancel_received(ue_index);
+  // A preparation turned down before its context could be created has nothing to drop here.
+  if (ue_ctxt_list.contains(ue_index)) {
+    ue_ctxt_list.remove_ue_context(ue_index);
+  }
 }
 
 void xnap_target_handover_preparation_procedure::send_handover_preparation_failure(

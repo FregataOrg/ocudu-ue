@@ -33,6 +33,10 @@ private:
   /// creating the context when this is the first preparation the peer sends over it.
   bool find_or_create_xnap_ue(cu_cp_ue_index_t ue_index);
 
+  /// \brief Hands back the resources the CU-CP reserved for a preparation that was not admitted after all, and drops
+  /// the UE from the XNAP UE context it was registered on.
+  void discard_preparation(cu_cp_ue_index_t ue_index);
+
   // Result senders.
   bool send_handover_request_ack(local_xnap_ue_id_t local_xnap_ue_id, const cu_cp_handover_request_ack& ho_ack);
   void send_handover_preparation_failure(const cu_cp_handover_request_failure& ho_failure);

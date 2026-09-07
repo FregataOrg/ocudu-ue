@@ -14,7 +14,7 @@ namespace ocudu::ocucp {
 /// \remark See TS 38.423 Section 9.2.3.16: NG-RAN node UE XnAP ID valid values: (0..2^32-1)
 constexpr uint64_t MAX_NOF_XNAP_UES = ((uint64_t)1 << 32);
 
-enum class local_xnap_ue_id_t : uint64_t { min = 0, max = MAX_NOF_XNAP_UES - 1, invalid = 0x1fffffff };
+enum class local_xnap_ue_id_t : uint64_t { min = 0, max = MAX_NOF_XNAP_UES - 1, invalid = 0x1ffffffff };
 
 /// Convert integer to LOCAL_XNAP_UE_ID type.
 constexpr local_xnap_ue_id_t uint_to_local_xnap_ue_id(std::underlying_type_t<local_xnap_ue_id_t> id)
@@ -22,7 +22,7 @@ constexpr local_xnap_ue_id_t uint_to_local_xnap_ue_id(std::underlying_type_t<loc
   return static_cast<local_xnap_ue_id_t>(id);
 }
 
-enum class peer_xnap_ue_id_t : uint64_t { min = 0, max = MAX_NOF_XNAP_UES - 1, invalid = 0x1fffffff };
+enum class peer_xnap_ue_id_t : uint64_t { min = 0, max = MAX_NOF_XNAP_UES - 1, invalid = 0x1ffffffff };
 
 /// Convert integer to PEER_XNAP_UE_ID type.
 constexpr peer_xnap_ue_id_t uint_to_peer_xnap_ue_id(std::underlying_type_t<peer_xnap_ue_id_t> id)

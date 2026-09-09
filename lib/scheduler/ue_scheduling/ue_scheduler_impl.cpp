@@ -5,7 +5,6 @@
 #include "ue_scheduler_impl.h"
 #include "../configured_grant/configured_grant_scheduler_impl.h"
 #include "../logging/cell_metrics_handler.h"
-#include "../srs/srs_scheduler.h"
 
 using namespace ocudu;
 
@@ -23,19 +22,14 @@ ue_cell_scheduler* ue_scheduler_impl::do_add_cell(const ue_cell_scheduler_creati
   auto& cell = cells[params.cell_index];
 
   // Create a cell-specific UE event manager.
-  cell.ev_mng = event_mng.add_cell(cell_creation_event{*params.cell_res_alloc,
-                                                       cell.ue_cell_db,
-                                                       cell.fallback_sched,
-                                                       *params.uci_sched,
-                                                       cell.slice_sched,
-                                                       *params.srs_sched,
-                                                       cell.cg_sched.get(),
-                                                       *params.cell_metrics,
-                                                       *params.ev_logger,
-                                                       *params.ra_ue_repo});
-
-  // Relay the notifications of the cell to the created event manager.
-  params.ue_ev_relay->connect(*cell.ev_mng);
+  cell.ev_handler = event_mng.add_cell(cell_creation_event{*params.cell_res_alloc,
+                                                           cell.ue_cell_db,
+                                                           cell.fallback_sched,
+                                                           *params.uci_sched,
+                                                           cell.slice_sched,
+                                                           *params.srs_sched,
+                                                           cell.cg_sched.get(),
+                                                           *params.ra_ue_repo});
 
   return &cell;
 }
@@ -43,18 +37,12 @@ ue_cell_scheduler* ue_scheduler_impl::do_add_cell(const ue_cell_scheduler_creati
 void ue_scheduler_impl::do_start_cell(du_cell_index_t cell_index)
 {
   ocudu_assert(cells.contains(cell_index), "Cell reference not found in the scheduler");
-
-  // Signal event manager that new events can be processed for this cell.
-  cells[cell_index].ev_mng->start();
 }
 
 void ue_scheduler_impl::do_stop_cell(du_cell_index_t cell_index)
 {
   ocudu_assert(cells.contains(cell_index), "Cell reference not found in the scheduler");
   auto& c = cells[cell_index];
-
-  // Halt any pending events associated with this cell.
-  cells[cell_index].ev_mng->stop();
 
   // Stop sub-schedulers.
   c.fallback_sched.stop();
@@ -136,20 +124,11 @@ void ue_scheduler_impl::run_slot_impl(slot_point sl_tx)
   }
   last_sl_ind = sl_tx;
 
+  // Update the state of every UE of the cell group. It also updates the state of the UEs of each of its cells.
+  ue_db.slot_indication(sl_tx);
+
   for (auto& group_cell : cells) {
     du_cell_index_t cell_index = group_cell.cell_res_alloc->cfg.cell_index;
-
-    // Process any pending events that are directed at UEs.
-    group_cell.ev_mng->run_slot(sl_tx);
-
-    // Update all UEs state.
-    ue_db.slot_indication(sl_tx);
-
-    // Schedule periodic UCI (SR and CSI) before any UL grants.
-    group_cell.uci_sched.run_slot(*group_cell.cell_res_alloc);
-
-    // Schedule periodic SRS before any UE grants.
-    group_cell.srs_sched.run_slot(*group_cell.cell_res_alloc);
 
     // Schedule configured grant PUSCH opportunities.
     if (group_cell.cg_sched != nullptr) {
@@ -187,8 +166,6 @@ ue_scheduler_impl::cell_context::cell_context(ue_scheduler_impl&                
   parent(parent_),
   cell_res_alloc(params.cell_res_alloc),
   ue_cell_db(*params.ue_cell_db),
-  uci_sched(*params.uci_sched),
-  srs_sched(*params.srs_sched),
   fallback_sched(parent.expert_cfg,
                  params.cell_res_alloc->cfg,
                  *params.pdcch_sched,

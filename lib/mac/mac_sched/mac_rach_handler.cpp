@@ -12,19 +12,14 @@
 
 using namespace ocudu;
 
-static unsigned get_nof_ssbs_per_ro(const rach_config_common& rach_cfg)
-{
-  return rach_cfg.total_nof_ra_preambles / ra_helper::get_preambles_per_ssb(rach_cfg);
-}
-
 static unsigned get_total_msga_cb_preambles(const rach_config_common& rach_cfg)
 {
-  return ra_helper::get_msga_cb_preambles_per_ssb(rach_cfg) * get_nof_ssbs_per_ro(rach_cfg);
+  return ra_helper::get_msga_cb_preambles_per_ssb(rach_cfg) * get_nof_ssb_per_ro(rach_cfg.nof_ssb_per_ro);
 }
 
 static unsigned get_total_msg1_cfra_preambles(const rach_config_common& rach_cfg)
 {
-  return ra_helper::get_msg1_cfra_preambles_per_ssb(rach_cfg) * get_nof_ssbs_per_ro(rach_cfg);
+  return ra_helper::get_msg1_cfra_preambles_per_ssb(rach_cfg) * get_nof_ssb_per_ro(rach_cfg.nof_ssb_per_ro);
 }
 
 mac_cell_rach_handler_impl::mac_cell_rach_handler_impl(mac_rach_handler&                               parent_,
@@ -180,7 +175,7 @@ std::optional<rnti_t> mac_cell_rach_handler_impl::handle_msga_ccch_sdu(rnti_t   
 /// owning TC-RNTI, used as a collision-detection tag on resolution.
 static uint64_t pack_con_res_id(rnti_t tc_rnti, const ue_con_res_id_t& con_res_id)
 {
-  uint64_t word = static_cast<uint64_t>(to_value(tc_rnti)) << 48U;
+  uint64_t word = static_cast<uint64_t>(to_underlying(tc_rnti)) << 48U;
   for (unsigned i = 0; i != UE_CON_RES_ID_LEN; ++i) {
     word |= static_cast<uint64_t>(con_res_id[i]) << (8U * i);
   }
@@ -204,7 +199,7 @@ static ue_con_res_id_t unpack_con_res_id(uint64_t word)
 unsigned mac_cell_rach_handler_impl::get_con_res_id_index(rnti_t tc_rnti) const
 {
   ocudu_assert(is_crnti(tc_rnti), "Invalid TC-RNTI={}", tc_rnti);
-  return to_value(tc_rnti) % msga_con_res_ids.size();
+  return to_underlying(tc_rnti) % msga_con_res_ids.size();
 }
 
 void mac_cell_rach_handler_impl::add_msga_con_res_id(rnti_t tc_rnti, const ue_con_res_id_t& con_res_id)

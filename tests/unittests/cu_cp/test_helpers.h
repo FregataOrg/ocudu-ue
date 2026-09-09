@@ -17,6 +17,7 @@
 #include "ocudu/support/async/async_task.h"
 #include "ocudu/support/async/fifo_async_task_scheduler.h"
 #include <list>
+#include <set>
 #include <variant>
 
 namespace ocudu::ocucp {
@@ -51,6 +52,18 @@ public:
     logger.info("Received a cell config update request for nci={}", nci);
 
     return true;
+  }
+
+  std::vector<nr_cell_identity> on_du_cells_reported(cu_cp_du_index_t             du_index,
+                                                     span<const du_reported_cell> cells) override
+  {
+    // Accept and activate every reported cell, preserving the pre-logical-cell behaviour of these tests.
+    std::vector<nr_cell_identity> activate;
+    activate.reserve(cells.size());
+    for (const du_reported_cell& cell : cells) {
+      activate.push_back(cell.cgi.nci);
+    }
+    return activate;
   }
 
   void on_rrc_ue_created(cu_cp_ue_index_t ue_index, rrc_ue_interface& rrc_ue) override
@@ -322,7 +335,7 @@ public:
 
         // Add a QoS flow.
         e1ap_qos_flow_item qos_item;
-        qos_item.qos_flow_id = uint_to_qos_flow_id(drb_id_to_uint(drb_id)); // QoS flow has same ID like DRB
+        qos_item.qos_flow_id = uint_to_qos_flow_id(to_underlying(drb_id)); // QoS flow has same ID like DRB
         drb_item.flow_setup_list.emplace(qos_item.qos_flow_id, qos_item);
 
         // Add one UP transport item.
@@ -960,8 +973,8 @@ public:
     logger.info("ue={}: Received a handover cancel message", ue_index);
   }
 
-  void handle_xnap_handover_success_received(cu_cp_ue_index_t  source_ue_index,
-                                             peer_xnap_ue_id_t winner_peer_xnap_ue_id) override
+  void handle_xnap_handover_success_received(cu_cp_ue_index_t           source_ue_index,
+                                             const nr_cell_global_id_t& winner_cgi) override
   {
     logger.info("ue={}: Received a HandoverSuccess message", source_ue_index);
   }

@@ -13,6 +13,7 @@
 #include "ocudu/rrc/rrc_du_factory.h"
 #include "ocudu/support/async/coroutine.h"
 #include "ocudu/support/cpu_architecture_info.h"
+#include <algorithm>
 
 using namespace ocudu;
 using namespace ocucp;
@@ -178,7 +179,34 @@ du_setup_result du_processor_impl::handle_du_setup_request(const du_setup_reques
   // Store cell info in RRC DU.
   rrc->store_cell_info_db(cell_info_db);
 
-  // Notify the CU-CP that the cells served by this DU changed.
+  // Realize the reported cells as CU-CP logical cells and let the CU-CP decide, per cell, whether it may be
+  // activated (admin-locked cells stay dormant).
+  std::vector<du_reported_cell> reported_cells;
+  reported_cells.reserve(request.gnb_du_served_cells_list.size());
+  for (const auto& served_cell : request.gnb_du_served_cells_list) {
+    reported_cells.push_back({served_cell.served_cell_info.nr_cgi, served_cell.served_cell_info.nr_pci});
+  }
+  std::vector<nr_cell_identity> cells_to_activate = cu_cp_notifier.on_du_cells_reported(cfg.du_index, reported_cells);
+
+  // Record the dormant (admin-locked) cells as deactivated in the DU configuration records, reusing the
+  // same bookkeeping as a command deactivation, so lifecycle lookups treat them exactly like
+  // command-deactivated cells (e.g. the unlock command finds them via the any-state lookup). No F1AP
+  // message is sent here: the update struct is only the vehicle for the configuration handler's records.
+  {
+    f1ap_gnb_cu_configuration_update dormant_cells_update;
+    for (const du_reported_cell& reported : reported_cells) {
+      if (std::find(cells_to_activate.begin(), cells_to_activate.end(), reported.cgi.nci) == cells_to_activate.end()) {
+        dormant_cells_update.cells_to_be_deactivated_list.push_back({reported.cgi});
+      }
+    }
+    if (!dormant_cells_update.cells_to_be_deactivated_list.empty()) {
+      du_cfg_hdlr->handle_gnb_cu_configuration_update(dormant_cells_update);
+    }
+  }
+
+  // Notify the CU-CP that the cells served by this DU changed, only now that the DU configuration records
+  // reflect the dormant cells: the Xn served-cells snapshot may be taken inline within this notification,
+  // and must not include cells the CU-CP keeps deactivated.
   cu_cp_notifier.on_served_cells_updated();
 
   // Prepare DU response with accepted setup.
@@ -186,11 +214,18 @@ du_setup_result du_processor_impl::handle_du_setup_request(const du_setup_reques
   accepted.gnb_cu_name        = cfg.ran_node_name;
   accepted.gnb_cu_rrc_version = cfg.rrc_version;
 
-  // Accept all cells.
-  accepted.cells_to_be_activ_list.resize(request.gnb_du_served_cells_list.size());
-  for (unsigned i = 0; i != accepted.cells_to_be_activ_list.size(); ++i) {
-    accepted.cells_to_be_activ_list[i].nr_cgi = request.gnb_du_served_cells_list[i].served_cell_info.nr_cgi;
-    accepted.cells_to_be_activ_list[i].nr_pci = request.gnb_du_served_cells_list[i].served_cell_info.nr_pci;
+  // Accept all cells; activate the ones not administratively locked. Cells omitted from the Cells to be
+  // Activated List remain configured-but-dormant at the DU, and can be activated later via the gNB-CU
+  // Configuration Update procedure (unlock command).
+  accepted.cells_to_be_activ_list.reserve(request.gnb_du_served_cells_list.size());
+  for (const auto& served_cell : request.gnb_du_served_cells_list) {
+    if (std::find(cells_to_activate.begin(), cells_to_activate.end(), served_cell.served_cell_info.nr_cgi.nci) ==
+        cells_to_activate.end()) {
+      continue;
+    }
+    auto& activ_item  = accepted.cells_to_be_activ_list.emplace_back();
+    activ_item.nr_cgi = served_cell.served_cell_info.nr_cgi;
+    activ_item.nr_pci = served_cell.served_cell_info.nr_pci;
   }
 
   return res;
@@ -496,6 +531,11 @@ bool du_processor_impl::has_cell(nr_cell_global_id_t cgi)
 bool du_processor_impl::has_cell_any_state(nr_cell_global_id_t cgi)
 {
   return du_cfg_hdlr->get_context().find_cell_any_state(cgi) != nullptr;
+}
+
+bool du_processor_impl::has_cell_any_state(pci_t pci)
+{
+  return du_cfg_hdlr->get_context().find_cell_any_state(pci) != nullptr;
 }
 
 async_task<f1ap_gnb_cu_configuration_update_response>

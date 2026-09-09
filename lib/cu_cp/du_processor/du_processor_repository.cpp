@@ -99,6 +99,10 @@ async_task<void> du_processor_repository::remove_du(cu_cp_du_index_t du_index)
     // Stop DU activity, eliminating pending transactions for the DU and respective UEs.
     CORO_AWAIT(du_db.find(du_index)->second.processor->get_f1ap_handler().stop());
 
+    // De-realize the DU's logical cells, keeping their operator intent (admin lock/barring) so it can be
+    // re-applied when the DU reconnects.
+    cu_cp_du_handler.handle_du_removed(du_index);
+
     // Remove DU
     du_db.erase(du_index);
     logger.info("Removed DU {}", du_index);
@@ -150,6 +154,16 @@ cu_cp_du_index_t du_processor_repository::find_du_any_state(const nr_cell_global
 {
   for (const auto& du : du_db) {
     if (du.second.processor->has_cell_any_state(cgi)) {
+      return du.first;
+    }
+  }
+  return cu_cp_du_index_t::invalid;
+}
+
+cu_cp_du_index_t du_processor_repository::find_du_any_state(pci_t pci)
+{
+  for (const auto& du : du_db) {
+    if (du.second.processor->has_cell_any_state(pci)) {
       return du.first;
     }
   }

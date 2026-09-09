@@ -6,7 +6,6 @@
 
 #include "cell/resource_grid.h"
 #include "cell_event_manager.h"
-#include "cell_ue_event_notifier.h"
 #include "common_scheduling/csi_rs_scheduler.h"
 #include "common_scheduling/paging_scheduler.h"
 #include "common_scheduling/prach_scheduler.h"
@@ -91,13 +90,10 @@ public:
 
   void handle_paging_information(const sched_paging_information& pi) { ev_mng.handle_paging_information(pi); }
 
-  ue_feedback_handler&                          get_feedback_handler() { return ue_sched->get_feedback_handler(); }
+  ue_feedback_handler&                          get_feedback_handler() { return ev_mng; }
   scheduler_cell_positioning_handler&           get_positioning_handler() { return ev_mng; }
-  scheduler_dl_buffer_state_indication_handler& get_dl_buffer_state_indication_handler()
-  {
-    return ue_sched->get_dl_buffer_state_indication_handler();
-  }
-  sched_ue_configuration_handler& get_ue_configurator() { return ue_sched->get_ue_configurator(); }
+  scheduler_dl_buffer_state_indication_handler& get_dl_buffer_state_indication_handler() { return ev_mng; }
+  sched_ue_configuration_handler&               get_ue_configurator() { return ev_mng; }
 
   const cell_configuration& cell_cfg;
 
@@ -129,6 +125,8 @@ private:
   ra_scheduler       ra_sch;
   prach_scheduler    prach_sch;
   srs_allocator_impl srs_alloc;
+
+  /// Scheduler of the periodic SRS of the UEs of this cell.
   srs_scheduler_impl srs_sch;
 
   /// Scheduler of the periodic UCI of the UEs of this cell.
@@ -141,14 +139,11 @@ private:
   uci_indication_selector uci_sel;
   paging_scheduler        pg_sch;
 
-  /// Relay of the notifications of this cell to the UE scheduler.
-  cell_ue_event_relay ue_ev_relay;
-
-  /// Handler of the events of this cell that require no access to the UE repository.
-  cell_event_manager ev_mng;
-
   /// Reference to UE scheduler whose DU cell group contains this cell.
   ue_scheduler::unique_cell_ptr ue_sched;
+
+  /// Handler of the events of this cell.
+  cell_event_manager ev_mng;
 
   /// Current state of the cell.
   bool active = false;

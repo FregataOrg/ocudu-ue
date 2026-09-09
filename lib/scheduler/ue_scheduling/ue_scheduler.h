@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "../cell_ue_event_notifier.h"
+#include "../cell_group_event_handler.h"
 #include "../pucch_scheduling/pucch_allocator.h"
 #include "../srs/srs_allocator.h"
 #include "../uci_scheduling/uci_allocator.h"
@@ -17,7 +17,6 @@ namespace ocudu {
 
 class pdcch_resource_allocator;
 struct cell_resource_allocator;
-class sched_ue_configuration_handler;
 class scheduler_event_logger;
 class cell_metrics_handler;
 class ra_ue_repository;
@@ -50,8 +49,6 @@ struct ue_cell_scheduler_creation_request {
   ra_ue_repository* ra_ue_repo;
   /// Repository of the UEs configured in the cell.
   ue_cell_repository* ue_cell_db;
-  /// Relay of the notifications of the cell, to be connected to the created cell.
-  cell_ue_event_relay* ue_ev_relay;
 };
 
 /// Handler of UE grant scheduling for a given cell.
@@ -60,20 +57,11 @@ class ue_cell_scheduler
 public:
   virtual ~ue_cell_scheduler() = default;
 
+  /// Retrieve the handler of the events that this cell dispatches to its cell group.
+  virtual cell_group_event_handler& get_event_handler() = 0;
+
   /// Schedule UE DL and UL grants for a given {slot, cell}.
   virtual void run_slot(slot_point sl_tx) = 0;
-
-  /// Handle slice reconfiguration request for a given cell.
-  virtual void handle_slice_reconfiguration_request(const du_cell_slice_reconfig_request& slice_reconf_req) = 0;
-
-  /// Retrieves handler of UE feedback for a given cell.
-  virtual ue_feedback_handler& get_feedback_handler() = 0;
-
-  /// Retrieves handler of DL buffer state updates for a given cell.
-  virtual scheduler_dl_buffer_state_indication_handler& get_dl_buffer_state_indication_handler() = 0;
-
-  /// Return UE configurator.
-  virtual sched_ue_configuration_handler& get_ue_configurator() = 0;
 
   /// Called when cell is activated.
   virtual void start() = 0;

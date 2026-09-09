@@ -32,6 +32,18 @@
 
 using namespace ocudu;
 
+/// Builds the association between SS/PBCH block indexes and PRACH occasions of the cell.
+static prach_helper::ssb_to_ro_mapping make_ssb_to_ro_mapping(const cell_configuration& cell_cfg)
+{
+  const auto& ul_bwp = cell_cfg.params.ul_cfg_common.init_ul_bwp;
+  return prach_helper::ssb_to_ro_mapping{prach_helper::prach_occasion_mapping_config{cell_cfg.params.dl_carrier.band,
+                                                                                     ul_bwp.generic_params.scs,
+                                                                                     ul_bwp.generic_params.cp,
+                                                                                     *ul_bwp.rach_cfg_common,
+                                                                                     cell_cfg.params.ssb_cfg,
+                                                                                     cell_cfg.params.tdd_cfg}};
+}
+
 /// Convert CRBs to VRBs.
 static vrb_interval ul_crb_to_vrb(const cell_configuration& cell_cfg, crb_interval grant_crbs)
 {
@@ -109,10 +121,8 @@ static unsigned get_min_srs_symbol(const cell_slot_resource_allocator& ul_alloc)
 class ra_scheduler::cached_bwp_info
 {
 public:
-  cached_bwp_info(const cell_configuration& cfg) :
-    preamble_td_mapper(cfg.band(),
-                       cfg.init_bwp.ul.cfg().scs,
-                       cfg.init_bwp.ul.rach_common()->rach_cfg_generic.prach_config_index)
+  cached_bwp_info(const cell_configuration& cfg, const prach_helper::preamble_slot_mapping& preamble_td_mapper_) :
+    preamble_td_mapper(preamble_td_mapper_)
   {
     fill_msga_pusch_info(cfg);
   }
@@ -125,8 +135,8 @@ public:
   grant_info reserved_msga_pusch_space;
 
 private:
-  prach_helper::preamble_slot_mapping preamble_td_mapper;
-  unsigned                            msga_td_offset = 0;
+  const prach_helper::preamble_slot_mapping& preamble_td_mapper;
+  unsigned                                   msga_td_offset = 0;
 
   void fill_msga_pusch_info(const cell_configuration& cfg)
   {
@@ -175,7 +185,8 @@ ra_scheduler::ra_scheduler(const cell_configuration& cellcfg_,
   pucch_crbs(compute_pucch_crbs(cell_cfg.params.ul_cfg_common.init_ul_bwp.generic_params.crbs,
                                 cell_cfg.params.ul_cfg_common.init_ul_bwp.pucch_cfg_common->pucch_resource_common,
                                 cell_cfg.bwp_res[to_bwp_id(0)].ul().pucch.dedicated)),
-  cached_init_bwp_info(std::make_unique<cached_bwp_info>(cell_cfg))
+  ssb_ro_map(make_ssb_to_ro_mapping(cell_cfg)),
+  cached_init_bwp_info(std::make_unique<cached_bwp_info>(cell_cfg, ssb_ro_map.occasions().td_slot_mapping()))
 {
   pending_msgas.reserve(MAX_PENDING_MSGA_OCCASIONS);
 
@@ -342,6 +353,14 @@ void ra_scheduler::handle_rach_indication(const rach_indication_message& msg)
   metrics_hdlr.handle_rach_indication(msg);
 }
 
+std::optional<ssb_id_t>
+ra_scheduler::get_preamble_ssb_index(slot_point prach_slot_rx, unsigned fd_occasion_idx, unsigned preamble_id) const
+{
+  // The lower layers do not report the time-domain occasion index, so only the first occasion of the PRACH slot is
+  // resolved. The configuration validator rejects time multiplexed occasions when more than one SSB beam is active.
+  return ssb_ro_map.get_ssb_index(prach_slot_rx, 0, fd_occasion_idx, preamble_id);
+}
+
 void ra_scheduler::handle_msg1_occasion(const rach_indication_message::occasion&      occ,
                                         span<const rach_indication_message::preamble> preambles,
                                         slot_point                                    prach_slot_rx)
@@ -426,6 +445,16 @@ void ra_scheduler::handle_msg1_occasion(const rach_indication_message::occasion&
   for (unsigned idx = 0; idx != preambles.size(); ++idx) {
     const auto& preamble = preambles[idx];
 
+    const std::optional<ssb_id_t> ssb_index =
+        get_preamble_ssb_index(prach_slot_rx, occ.frequency_index, preamble.preamble_id);
+    if (not ssb_index.has_value()) {
+      logger.info("pci={} ra-rnti={}: Discarding PRACH preamble. Cause: Its PRACH occasion is associated with no "
+                  "SS/PBCH block",
+                  cell_cfg.params.pci,
+                  ra_rnti);
+      continue;
+    }
+
     // Log event.
     ev_logger.enqueue(scheduler_event_logger::prach_event{
         prach_slot_rx,
@@ -433,6 +462,7 @@ void ra_scheduler::handle_msg1_occasion(const rach_indication_message::occasion&
         preamble.preamble_id,
         ra_rnti,
         preamble.tc_rnti,
+        *ssb_index,
         preamble.time_advance.to_Ta(cell_cfg.params.ul_cfg_common.init_ul_bwp.generic_params.scs),
         false});
 
@@ -454,7 +484,7 @@ void ra_scheduler::handle_msg1_occasion(const rach_indication_message::occasion&
     }
 
     // Create a new UE RA context.
-    ra_ue_context* msg3_entry = ra_ue_repo.add(preamble, prach_slot_rx);
+    ra_ue_context* msg3_entry = ra_ue_repo.add(preamble, prach_slot_rx, *ssb_index);
     if (msg3_entry == nullptr) {
       logger.warning("pci={}: PRACH ignored, as the allocated TC-RNTI={} is already under use",
                      cell_cfg.params.pci,
@@ -526,6 +556,7 @@ void ra_scheduler::handle_msga_occasion(const rach_indication_message::occasion&
     new_msgb.msgb_rnti           = msgb_rnti;
     new_msgb.ra_rnti             = ra_rnti;
     new_msgb.prach_slot_rx       = prach_slot_rx;
+    new_msgb.frequency_index     = occ.frequency_index;
 
     // Set MsgB response window. First slot after PRACH with active DL slot is the window start.
     if (cell_cfg.is_tdd()) {
@@ -549,12 +580,23 @@ void ra_scheduler::handle_msga_occasion(const rach_indication_message::occasion&
   for (const auto& preamble : preambles) {
     ocudu_sanity_check(ra_helper::is_msga_cb_preamble(rach_cfg, preamble.preamble_id),
                        "Handling preamble that is not for MsgA. Are preamble IDs sorted in the RACH indication?");
+    const std::optional<ssb_id_t> ssb_index =
+        get_preamble_ssb_index(prach_slot_rx, occ.frequency_index, preamble.preamble_id);
+    if (not ssb_index.has_value()) {
+      logger.info("pci={} msgb-rnti={}: Discarding MsgA preamble. Cause: Its PRACH occasion is associated with no "
+                  "SS/PBCH block",
+                  cell_cfg.params.pci,
+                  msgb_rnti);
+      continue;
+    }
+
     ev_logger.enqueue(scheduler_event_logger::prach_event{
         prach_slot_rx,
         cell_cfg.cell_index,
         preamble.preamble_id,
         msgb_rnti,
         preamble.tc_rnti,
+        *ssb_index,
         preamble.time_advance.to_Ta(cell_cfg.params.ul_cfg_common.init_ul_bwp.generic_params.scs),
         true});
 
@@ -645,10 +687,7 @@ void ra_scheduler::schedule_msga_puschs(rnti_t msgb_rnti, slot_point prach_slot_
 
   // Precompute the preamble-to-PUSCH-occasion index mapping. When po_fdm > 1, the CB preambles are divided evenly
   // across po_fdm FDM occasions. Preamble i (within the MsgA range) maps to occasion floor(i / preambles_per_po).
-  const auto     ssb_per_ro_idx    = static_cast<unsigned>(rach_cfg.nof_ssb_per_ro);
-  const auto     one_idx           = static_cast<unsigned>(ssb_per_rach_occasions::one);
-  const unsigned nof_ssbs_per_ro   = ssb_per_ro_idx >= one_idx ? (1U << (ssb_per_ro_idx - one_idx)) : 1U;
-  const unsigned preambles_per_ssb = rach_cfg.total_nof_ra_preambles / nof_ssbs_per_ro;
+  const unsigned preambles_per_ssb = ra_helper::get_preambles_per_ssb(rach_cfg);
   const unsigned preambles_per_po  = two_step_cfg.cb_preambles_per_ssb_per_shared_ro / msga_pusch_cfg.po_fdm;
 
   for (auto it = msgb_req.preambles.begin(); it != msgb_req.preambles.end();) {
@@ -768,7 +807,7 @@ void ra_scheduler::handle_ra_crc(const ul_crc_pdu_indication& crc, slot_point sl
   // Handle CRC info.
   // Note: The ra_ue_repository entry is intentionally left in place once its Msg3 HARQ empties (slot_indication's
   // ConRes-timer sweep reclaims the ring slot in due course): the async UE-creation event still needs to read
-  // prach_slot_rx from it (see ue_cell_event_manager::handle_ue_creation).
+  // prach_slot_rx from it.
   h_ul->ul_crc_info(crc.tb_crc_success);
 
   // Forward MSG3 CRC indication to metrics handler.
@@ -863,8 +902,14 @@ bool ra_scheduler::handle_msga_crc(rnti_t ra_rnti, uint8_t rapid, bool success)
 
       // Track the outcome now: schedule_pending_msgbs can commit the grant several slots later, and the fallback
       // gate needs an entry to check against before then.
-      ra_ue_context* ctx = success ? ra_ue_repo.add_msgb_pending(p.info, msgb.prach_slot_rx)
-                                   : ra_ue_repo.add(p.info, msgb.prach_slot_rx);
+      // The association is immutable, so the SS/PBCH block resolved when the preamble was detected is recovered
+      // here rather than carried on every pending preamble.
+      const std::optional<ssb_id_t> ssb_index =
+          get_preamble_ssb_index(msgb.prach_slot_rx, msgb.frequency_index, p.info.preamble_id);
+      ocudu_sanity_check(ssb_index.has_value(), "MsgA preamble accepted in an occasion with no SS/PBCH block");
+
+      ra_ue_context* ctx = success ? ra_ue_repo.add_msgb_pending(p.info, msgb.prach_slot_rx, *ssb_index)
+                                   : ra_ue_repo.add(p.info, msgb.prach_slot_rx, *ssb_index);
       if (ctx != nullptr) {
         return true;
       }

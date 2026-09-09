@@ -5,6 +5,7 @@
 #include "du_high_config_validator.h"
 #include "ocudu/adt/format.h"
 #include "ocudu/ran/duplex_mode.h"
+#include "ocudu/ran/frame_types.h"
 #include "ocudu/ran/nr_cell_identity.h"
 #include "ocudu/ran/pdcch/pdcch_type0_css_coreset_config.h"
 #include "ocudu/ran/pdsch/pdsch_constants.h"
@@ -687,11 +688,6 @@ static bool validate_ntn_config(const du_high_unit_cell_ntn_config& ntn_cfg, nr_
     }
     if (sw.promote_neighbors && !sw.promote_to_serving) {
       fmt::print("sat_switch_with_resync: promote_neighbors has no effect unless promote_to_serving is enabled.\n");
-      valid = false;
-    }
-    if (sw.ssb_time_offset_sf && *sw.ssb_time_offset_sf % 5 != 0) {
-      fmt::print("sat_switch_with_resync: ssb_time_offset_sf must be 0 or a multiple of 5 subframes, got {}.\n",
-                 *sw.ssb_time_offset_sf);
       valid = false;
     }
     if (sw.sat_ref.satellite_idx) {
@@ -1426,19 +1422,44 @@ static bool validate_cell_sib_config(const du_high_unit_base_cell_config& cell_c
 
   const du_high_unit_sib_config& sib_cfg = cell_cfg.sib_cfg;
 
+  // A warning SIB has parameters of its own, in the etws and cmas configuration blocks.
+  for (const auto& si_msg : sib_cfg.si_sched_info) {
+    for (uint8_t sib_it : si_msg.sib_mapping_info) {
+      if (sib_it == 6 || sib_it == 7 || sib_it == 8) {
+        fmt::print("SIB{} cannot be mapped to an SI message of the si_sched_info list. Configure the {} block "
+                   "instead.\n",
+                   sib_it,
+                   sib_it == 8 ? "cmas" : "etws");
+        return false;
+      }
+    }
+  }
+
+  // A cell only broadcasts a warning while it is on air, but its SI window must be reserved from the start, so that
+  // the SI messages of the normal operation keep their own as warnings come and go. ETWS takes one SI message for its
+  // primary notification and another for its secondary one, CMAS takes one.
+  const unsigned nof_pws_si_msgs = (sib_cfg.etws_cfg.has_value() ? 2 : 0) + (sib_cfg.cmas_cfg.has_value() ? 1 : 0);
+
   // Compute how many slots it takes to transmit all SI messages in sequence.
-  const unsigned all_si_msg_slots = sib_cfg.si_sched_info.size() * sib_cfg.si_window_len_slots;
+  const unsigned all_si_msg_slots = (sib_cfg.si_sched_info.size() + nof_pws_si_msgs) * sib_cfg.si_window_len_slots;
 
   // If the SI period of any SI message is shorter than the number of slots required to transmit the SI messages, the
   // configuration is invalid.
-  for (const auto& si_msg : sib_cfg.si_sched_info) {
+  auto si_period_fits_every_window = [&](unsigned si_period_rf) {
     const unsigned si_period_slots =
-        si_msg.si_period_rf * get_nof_slots_per_subframe(cell_cfg.common_scs) * NOF_SUBFRAMES_PER_FRAME;
+        si_period_rf * get_nof_slots_per_subframe(cell_cfg.common_scs) * NOF_SUBFRAMES_PER_FRAME;
     if (all_si_msg_slots > si_period_slots) {
       fmt::print("The SI message period (i.e., {} frames) is too small given the SI window length (i.e., {} slots). "
                  "Increase the SI period or decrease the SI window length.\n",
-                 si_msg.si_period_rf,
+                 si_period_rf,
                  sib_cfg.si_window_len_slots);
+      return false;
+    }
+    return true;
+  };
+
+  for (const auto& si_msg : sib_cfg.si_sched_info) {
+    if (not si_period_fits_every_window(si_msg.si_period_rf)) {
       return false;
     }
 
@@ -1450,15 +1471,12 @@ static bool validate_cell_sib_config(const du_high_unit_base_cell_config& cell_c
       fmt::print("SIB19 cannot be included in the SI messages together with other SIBs.\n");
       return false;
     }
-
-    // Check if SIB6/7/8 (PWS) are included together with any other SIB, which is not allowed.
-    const bool any_pws_sib = std::any_of(si_msg.sib_mapping_info.begin(), si_msg.sib_mapping_info.end(), [](uint8_t t) {
-      return t == 6 || t == 7 || t == 8;
-    });
-    if (any_pws_sib && si_msg.sib_mapping_info.size() > 1) {
-      fmt::print("SIB6/7/8 cannot be included in the SI messages together with other SIBs.\n");
-      return false;
-    }
+  }
+  if (sib_cfg.etws_cfg.has_value() and not si_period_fits_every_window(sib_cfg.etws_cfg->si_period_rf)) {
+    return false;
+  }
+  if (sib_cfg.cmas_cfg.has_value() and not si_period_fits_every_window(sib_cfg.cmas_cfg->si_period_rf)) {
+    return false;
   }
 
   std::vector<uint8_t>  sibs_included;
@@ -1634,20 +1652,6 @@ static bool validate_cell_cg_config(const du_high_configured_grants& cg_cfg, uns
   return true;
 }
 
-// Validates that a dBm power-control value is a multiple of 2 within [min_value, max_value].
-static bool validate_power_ctrl_value(const char* name, int value, int min_value, int max_value)
-{
-  if (value < min_value || value > max_value || (value % 2) != 0) {
-    fmt::print("Invalid {} value {}. Valid values must be a multiple of 2 within the [{}, {}] interval.\n",
-               name,
-               value,
-               min_value,
-               max_value);
-    return false;
-  }
-  return true;
-}
-
 /// Validates the additional TACs broadcast by a cell in trackingAreaList, TS 38.331.
 static bool validate_additional_tacs(const du_high_unit_base_cell_config& config, bool is_ntn_band)
 {
@@ -1710,15 +1714,6 @@ static bool validate_base_cell_unit_config(const du_high_unit_base_cell_config& 
     fmt::print("Invalid TAC value {}. Valid TAC values are in [1, 16777215] excluding the reserved value 16777214 "
                "(0xfffffe).\n",
                config.tac);
-    return false;
-  }
-
-  if (!validate_power_ctrl_value("p0_nominal_with_grant", config.pusch_cfg.p0_nominal_with_grant, -202, 24) ||
-      !validate_power_ctrl_value("p0_nominal_without_grant", config.pusch_cfg.p0_nominal_without_grant, -202, 24) ||
-      !validate_power_ctrl_value("msg3_delta_power", config.pusch_cfg.msg3_delta_power, -6, 8) ||
-      !validate_power_ctrl_value("p0_nominal", config.pucch_cfg.p0_nominal, -202, 24) ||
-      !validate_power_ctrl_value("p0", config.srs_cfg.p0, -202, 24) ||
-      !validate_power_ctrl_value("preamble_rx_target_pw", config.prach_cfg.preamble_rx_target_pw, -202, -60)) {
     return false;
   }
 

@@ -328,36 +328,90 @@ void xnap_impl::handle_handover_request(const asn1::xnap::ho_request_s& msg)
 
 void xnap_impl::handle_handover_cancel(const asn1::xnap::ho_cancel_s& msg)
 {
+  // TS 38.423 Section 8.2.3.2: the cancelled handover is the one on the signalling connection identified by the Source
+  // NG-RAN node UE XnAP ID and, if included, also by the Target NG-RAN node UE XnAP ID, restricted to the candidate
+  // cells of the Candidate Cells To Be Cancelled List when that IE is present. Parallel CHO preparations from one
+  // source share the source ID, so it alone does not identify a context here.
   // This is sent from the source to the target, so the source XNAP UE ID is the peer UE ID.
-  peer_xnap_ue_id_t peer_xnap_ue_id = uint_to_peer_xnap_ue_id(msg->source_ng_ra_nnode_ue_xn_ap_id);
-  if (!ue_ctxt_list.contains(peer_xnap_ue_id)) {
-    logger.info("Received HandoverCancel for unknown UE. peer_xnap_ue_id={}", msg->source_ng_ra_nnode_ue_xn_ap_id);
+  const peer_xnap_ue_id_t peer_xnap_ue_id = uint_to_peer_xnap_ue_id(msg->source_ng_ra_nnode_ue_xn_ap_id);
+
+  // Releases one prepared candidate: the CU-CP drops its UE, then the local XNAP UE context goes.
+  auto release = [this](xnap_ue_context& ue_ctxt) {
+    const cu_cp_ue_index_t ue_index = ue_ctxt.ue_ids.ue_index;
+    cu_cp_notifier.on_handover_cancel_received(ue_index);
+    ue_ctxt_list.remove_ue_context(ue_index);
+  };
+
+  if (msg->target_ng_ra_nnode_ue_xn_ap_id_present) {
+    xnap_ue_context* ue_ctxt = ue_ctxt_list.find(uint_to_local_xnap_ue_id(msg->target_ng_ra_nnode_ue_xn_ap_id));
+    // Both IDs name the same signalling connection, so a context whose source ID differs is not the addressed one.
+    if (ue_ctxt != nullptr and ue_ctxt->ue_ids.peer_xnap_ue_id != peer_xnap_ue_id) {
+      logger.info("Discarding HandoverCancel: peer_xnap_ue_id={} does not match local_xnap_ue_id={}",
+                  msg->source_ng_ra_nnode_ue_xn_ap_id,
+                  msg->target_ng_ra_nnode_ue_xn_ap_id);
+      return;
+    }
+    if (ue_ctxt == nullptr) {
+      logger.info("Received HandoverCancel for unknown UE. peer_xnap_ue_id={}", msg->source_ng_ra_nnode_ue_xn_ap_id);
+      return;
+    }
+    release(*ue_ctxt);
     return;
   }
 
-  cu_cp_ue_index_t ue_index = ue_ctxt_list[peer_xnap_ue_id].ue_ids.ue_index;
+  // Without the target ID the named candidate cells are what tell parallel CHO preparations apart. Every named cell
+  // is cancelled, and only those: Section 8.2.3.2 scopes the procedure to the cells the list identifies.
+  bool named_a_cell = false;
+  for (const auto& item : msg->target_cells_to_cancel) {
+    if (item.target_cell.type() != target_cgi_c::types_opts::nr) {
+      continue;
+    }
+    named_a_cell = true;
+    xnap_ue_context* cell_ctxt =
+        ue_ctxt_list.find_by_peer_and_cell(peer_xnap_ue_id, asn1_to_cgi(item.target_cell.nr()));
+    if (cell_ctxt == nullptr) {
+      logger.info("HandoverCancel names a cell with no prepared UE. peer_xnap_ue_id={}",
+                  msg->source_ng_ra_nnode_ue_xn_ap_id);
+      continue;
+    }
+    release(*cell_ctxt);
+  }
+  if (named_a_cell) {
+    return;
+  }
 
-  // Request CU-CP to release the UE context.
-  cu_cp_notifier.on_handover_cancel_received(ue_index);
-
-  // Remove local UE context.
-  ue_ctxt_list.remove_ue_context(ue_index);
+  // Neither the target ID nor a candidate cell: the whole UE-associated signalling connection is cancelled.
+  xnap_ue_context* ue_ctxt = ue_ctxt_list.find(peer_xnap_ue_id);
+  if (ue_ctxt == nullptr) {
+    logger.info("Received HandoverCancel for unknown UE. peer_xnap_ue_id={}", msg->source_ng_ra_nnode_ue_xn_ap_id);
+    return;
+  }
+  release(*ue_ctxt);
 }
 
 void xnap_impl::handle_sn_status_transfer(const asn1::xnap::sn_status_transfer_s& msg)
 {
-  // This is sent from the source to the target, so the source XNAP UE ID is the peer UE ID and the target XNAP UE ID is
-  // the local UE ID.
-  peer_xnap_ue_id_t peer_xnap_ue_id = uint_to_peer_xnap_ue_id(msg->source_ng_ra_nnode_ue_xn_ap_id);
+  // This is sent from the source to the target, so the target XNAP UE ID is the local UE ID. Address the context by it:
+  // parallel CHO preparations from one source share the Source NG-RAN node UE XnAP ID, so it does not identify a single
+  // context here (TS 38.423 Section 9.1.1.4, the Target NG-RAN node UE XnAP ID is mandatory and allocated by us).
+  const local_xnap_ue_id_t local_xnap_ue_id = uint_to_local_xnap_ue_id(msg->target_ng_ra_nnode_ue_xn_ap_id);
 
-  if (!ue_ctxt_list.contains(peer_xnap_ue_id)) {
+  if (!ue_ctxt_list.contains(local_xnap_ue_id)) {
     logger.warning("peer_xnap_ue={} local_xnap_ue={}: Dropping SNStatusTransfer. UE context does not exist",
                    msg->source_ng_ra_nnode_ue_xn_ap_id,
                    msg->target_ng_ra_nnode_ue_xn_ap_id);
     return;
   }
 
-  xnap_ue_context& ue_ctxt = ue_ctxt_list[peer_xnap_ue_id];
+  xnap_ue_context& ue_ctxt = ue_ctxt_list[local_xnap_ue_id];
+
+  // Both IDs name the same signalling connection, so a context whose source ID differs is not the addressed one.
+  if (ue_ctxt.ue_ids.peer_xnap_ue_id != uint_to_peer_xnap_ue_id(msg->source_ng_ra_nnode_ue_xn_ap_id)) {
+    logger.warning("peer_xnap_ue={} local_xnap_ue={}: Dropping SNStatusTransfer. The IDs name different contexts",
+                   msg->source_ng_ra_nnode_ue_xn_ap_id,
+                   msg->target_ng_ra_nnode_ue_xn_ap_id);
+    return;
+  }
 
   ue_ctxt.sn_status_transfer_outcome.set(msg);
 }
@@ -424,11 +478,11 @@ void xnap_impl::handle_cho_cancel_required(cu_cp_ue_index_t ue_index, const nr_c
     msg.pdu.set_init_msg();
     msg.pdu.init_msg().load_info_obj(ASN1_XNAP_ID_HO_CANCEL);
     ho_cancel_s& ho_cancel                    = msg.pdu.init_msg().value.ho_cancel();
-    ho_cancel->source_ng_ra_nnode_ue_xn_ap_id = local_xnap_ue_id_to_uint(ue_ctxt.ue_ids.local_xnap_ue_id);
+    ho_cancel->source_ng_ra_nnode_ue_xn_ap_id = to_underlying(ue_ctxt.ue_ids.local_xnap_ue_id);
     ho_cancel->cause.set_radio_network()      = cause_radio_network_layer_opts::proc_cancelled;
     if (ue_ctxt.ue_ids.peer_xnap_ue_id != peer_xnap_ue_id_t::invalid) {
       ho_cancel->target_ng_ra_nnode_ue_xn_ap_id_present = true;
-      ho_cancel->target_ng_ra_nnode_ue_xn_ap_id         = peer_xnap_ue_id_to_uint(ue_ctxt.ue_ids.peer_xnap_ue_id);
+      ho_cancel->target_ng_ra_nnode_ue_xn_ap_id         = to_underlying(ue_ctxt.ue_ids.peer_xnap_ue_id);
     }
     ho_cancel->target_cells_to_cancel_present = true;
     asn1::xnap::target_cell_list_item_s cell_item;
@@ -461,8 +515,8 @@ void xnap_impl::handle_handover_success_required(cu_cp_ue_index_t ue_index, cons
 
   ho_success_s& ho_success = xnap_msg.pdu.init_msg().value.ho_success();
   // HandoverSuccess: target -> source. source_id is the peer (source) XNAP UE ID; target_id is the local XNAP UE ID.
-  ho_success->source_ng_ra_nnode_ue_xn_ap_id           = peer_xnap_ue_id_to_uint(ue_ctxt.ue_ids.peer_xnap_ue_id);
-  ho_success->target_ng_ra_nnode_ue_xn_ap_id           = local_xnap_ue_id_to_uint(ue_ctxt.ue_ids.local_xnap_ue_id);
+  ho_success->source_ng_ra_nnode_ue_xn_ap_id           = to_underlying(ue_ctxt.ue_ids.peer_xnap_ue_id);
+  ho_success->target_ng_ra_nnode_ue_xn_ap_id           = to_underlying(ue_ctxt.ue_ids.local_xnap_ue_id);
   ho_success->requested_target_cell_global_id.set_nr() = cgi_to_asn1(cgi);
 
   if (!tx_notifier.on_new_message(xnap_msg)) {
@@ -488,8 +542,8 @@ void xnap_impl::handle_sn_status_transfer_required(const cu_cp_status_transfer& 
   sn_status_transfer_s& asn1_sn_status = xnap_msg.pdu.init_msg().value.sn_status_transfer();
   // This is sent from the source to the target, so the source XNAP UE ID is the local UE ID and the target XNAP UE ID
   // is the peer UE ID.
-  asn1_sn_status->source_ng_ra_nnode_ue_xn_ap_id = local_xnap_ue_id_to_uint(ue_ctxt.ue_ids.local_xnap_ue_id);
-  asn1_sn_status->target_ng_ra_nnode_ue_xn_ap_id = peer_xnap_ue_id_to_uint(ue_ctxt.ue_ids.peer_xnap_ue_id);
+  asn1_sn_status->source_ng_ra_nnode_ue_xn_ap_id = to_underlying(ue_ctxt.ue_ids.local_xnap_ue_id);
+  asn1_sn_status->target_ng_ra_nnode_ue_xn_ap_id = to_underlying(ue_ctxt.ue_ids.peer_xnap_ue_id);
 
   sn_status_transfer_to_asn1(asn1_sn_status, sn_status_transfer.drbs_subject_to_status_transfer_list);
 
@@ -523,13 +577,24 @@ void xnap_impl::handle_handover_success(const asn1::xnap::ho_success_s& msg)
     return;
   }
 
-  cu_cp_ue_index_t ue_index = ue_ctxt_list[local_xnap_ue_id].ue_ids.ue_index;
+  xnap_ue_context& ue_ctxt_ref = ue_ctxt_list[local_xnap_ue_id];
 
-  // Target NG-RAN node UE XnAP ID is the target's local XNAP UE ID, stored at the source as peer_xnap_ue_id.
-  peer_xnap_ue_id_t winner_peer_id = uint_to_peer_xnap_ue_id(msg->target_ng_ra_nnode_ue_xn_ap_id);
+  // TS 38.423 Section 8.2.8: the Requested Target Cell Global ID names the cell the UE accessed. It is what
+  // identifies the winning candidate, since XNAP UE IDs are only unique per Xn interface.
+  if (msg->requested_target_cell_global_id.type() != target_cgi_c::types_opts::nr) {
+    ue_ctxt_ref.logger.log_warning("Discarding HandoverSuccess: Requested Target Cell Global ID is not an NR cell");
+    return;
+  }
+  const nr_cell_global_id_t winner_cgi = asn1_to_cgi(msg->requested_target_cell_global_id.nr());
+
+  // The Target NG-RAN node UE XnAP ID is the winning target's own local ID, so adopt it: the SN Status Transfer that
+  // follows addresses the UE by it, and the other candidates' IDs are of no further use.
+  ue_ctxt_list.update_peer_xnap_ue_id(local_xnap_ue_id, uint_to_peer_xnap_ue_id(msg->target_ng_ra_nnode_ue_xn_ap_id));
+
+  ue_ctxt_ref.logger.log_debug("CHO winner is {}", winner_cgi);
 
   // Notify CU-CP: source must now send SN Status Transfer and release UE context.
-  cu_cp_notifier.on_handover_success_received(ue_index, winner_peer_id);
+  cu_cp_notifier.on_handover_success_received(ue_ctxt_ref.ue_ids.ue_index, winner_cgi);
 }
 
 void xnap_impl::handle_conditional_ho_cancel(const asn1::xnap::conditional_ho_cancel_s& msg)
@@ -567,8 +632,8 @@ bool xnap_impl::handle_ue_context_release_required(cu_cp_ue_index_t ue_index)
   ue_context_release_s& ue_ctxt_release = xnap_msg.pdu.init_msg().value.ue_context_release();
   // This is sent from the target to the source, so the local XNAP UE ID is the target and the peer XNAP UE ID is the
   // source.
-  ue_ctxt_release->source_ng_ra_nnode_ue_xn_ap_id = peer_xnap_ue_id_to_uint(ue_ctxt.ue_ids.peer_xnap_ue_id);
-  ue_ctxt_release->target_ng_ra_nnode_ue_xn_ap_id = local_xnap_ue_id_to_uint(ue_ctxt.ue_ids.local_xnap_ue_id);
+  ue_ctxt_release->source_ng_ra_nnode_ue_xn_ap_id = to_underlying(ue_ctxt.ue_ids.peer_xnap_ue_id);
+  ue_ctxt_release->target_ng_ra_nnode_ue_xn_ap_id = to_underlying(ue_ctxt.ue_ids.local_xnap_ue_id);
 
   // Forward message to XN-C peer CU-CP.
   if (!tx_notifier.on_new_message(xnap_msg)) {
@@ -627,7 +692,7 @@ void xnap_impl::handle_retrieve_ue_context_request(const asn1::xnap::retrieve_ue
     xnap_msg.pdu.set_unsuccessful_outcome();
     xnap_msg.pdu.unsuccessful_outcome().load_info_obj(ASN1_XNAP_ID_RETRIEVE_UE_CONTEXT);
     auto& asn1_failure                        = xnap_msg.pdu.unsuccessful_outcome().value.retrieve_ue_context_fail();
-    asn1_failure->new_ng_ra_nnode_ue_xn_ap_id = peer_xnap_ue_id_to_uint(peer_xnap_ue_id);
+    asn1_failure->new_ng_ra_nnode_ue_xn_ap_id = to_underlying(peer_xnap_ue_id);
     asn1_failure->cause                       = cause_to_asn1(cause);
 
     if (!tx_notifier.on_new_message(xnap_msg)) {

@@ -73,6 +73,8 @@ private:
 
     sctp_associaton_context(int assoc_id, int fd_, sctp_network_server_impl& parent_);
     void                      receive();
+    void                      receive_plain();
+    void                      receive_dtls();
     sctp_network_server_impl& parent;
   };
 
@@ -104,6 +106,8 @@ private:
 
   /// Remove association from the map, triggering recv notifier destruction.
   void remove_association(int assoc_id);
+
+  void mark_connection_as_complete(const transport_layer_address& addr);
 
   struct pending_connect {
     std::vector<transport_layer_address> dest_addrs;

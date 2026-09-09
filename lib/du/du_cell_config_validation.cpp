@@ -13,6 +13,8 @@
 #include "ocudu/ran/prach/prach_configuration.h"
 #include "ocudu/ran/prach/prach_frequency_mapping.h"
 #include "ocudu/ran/prach/prach_preamble_information.h"
+#include "ocudu/ran/prs/prs.h"
+#include "ocudu/ran/prs/prs_constants.h"
 #include "ocudu/ran/srs/srs_bandwidth_configuration.h"
 #include "ocudu/ran/ssb/ssb_mapping.h"
 #include "ocudu/scheduler/config/pucch_guardbands.h"
@@ -352,6 +354,26 @@ static check_outcome check_ssb_configuration(const du_cell_config& cell_cfg)
   // TODO: remove this when multiple beams are supported.
   CHECK_TRUE(ssb_cfg.ssb_bitmap.test(0) and ssb_cfg.ssb_bitmap.none(1U, ssb_cfg.ssb_bitmap.get_L_max()),
              "Multiple beams not supported for SSB.");
+
+  if (ssb_cfg.ssb_bitmap.count() > 1) {
+    // The SS/PBCH block associated with a detected preamble is derived from the position of its PRACH occasion in the
+    // occasion ordering of TS 38.213, Section 8.1, which requires the occasion to be identified unambiguously. The
+    // lower layers report neither the frequency-domain occasion index nor the time-domain one.
+    const rach_config_common& rach_cfg = *cell_cfg.ran.ul_cfg_common.init_ul_bwp.rach_cfg_common;
+    const prach_configuration prach_cfg =
+        prach_configuration_get(band_helper::get_freq_range(cell_cfg.ran.dl_carrier.band),
+                                band_helper::get_duplex_mode(cell_cfg.ran.dl_carrier.band),
+                                rach_cfg.rach_cfg_generic.prach_config_index);
+    CHECK_EQ(rach_cfg.rach_cfg_generic.msg1_fdm,
+             1,
+             "Frequency multiplexed PRACH occasions are not supported with multiple SSB beams.");
+    CHECK_EQ_OR_BELOW(prach_cfg.nof_occasions_within_slot,
+                      1,
+                      "Time multiplexed PRACH occasions are not supported with multiple SSB beams.");
+    CHECK_EQ(fmt::underlying(rach_cfg.nof_ssb_per_ro),
+             fmt::underlying(ssb_per_rach_occasions::one),
+             "Only one SSB per RACH occasion is supported with multiple SSB beams.");
+  }
 
   // Checks that SSB does not get located outside the band.
   if (scs_common == subcarrier_spacing::kHz15) {
@@ -802,13 +824,10 @@ static check_outcome check_si_sched_config(const du_cell_config& cell_cfg)
   }
 
   for (const si_message_sched_info& si_msg : cell_cfg.si.si_config->si_sched_info) {
-    // A PWS SI-message is only broadcast while a warning is active, and si-BroadcastStatus applies to the whole SI
-    // message. Appending a non-PWS SIB to it would take that SIB off the air while no warning is on-going.
-    const bool has_pws     = std::any_of(si_msg.sib_mapping_info.begin(), si_msg.sib_mapping_info.end(), is_pws_sib);
-    const bool has_non_pws = std::any_of(si_msg.sib_mapping_info.begin(),
-                                         si_msg.sib_mapping_info.end(),
-                                         [](sib_type sib) { return not is_pws_sib(sib); });
-    CHECK_TRUE(not(has_pws and has_non_pws), "SIB6/7/8 cannot share an SI message with other SIBs");
+    // An SI message carrying a warning has parameters of its own, and takes a position in the schedulingInfoList only
+    // while the warning is on air, so it is no part of the SI scheduling info.
+    const bool has_pws = std::any_of(si_msg.sib_mapping_info.begin(), si_msg.sib_mapping_info.end(), is_pws_sib);
+    CHECK_TRUE(not has_pws, "SIB6/7/8 cannot be mapped to an SI message of the SI scheduling info");
   }
 
   return {};
@@ -880,6 +899,190 @@ static check_outcome check_tac_list(const du_cell_config& cell_cfg)
   return {};
 }
 
+/// Determines whether the given value belongs to a list of valid values.
+template <typename T, size_t N>
+static bool is_one_of(unsigned value, const std::array<T, N>& valid_values)
+{
+  return std::find(valid_values.begin(), valid_values.end(), value) != valid_values.end();
+}
+
+static check_outcome check_prs_resource_set(const prs_resource_set&                       res_set,
+                                            unsigned                                      set_id,
+                                            const scs_specific_carrier&                   dl_carrier,
+                                            const std::optional<tdd_ul_dl_config_common>& tdd_cfg)
+{
+  const unsigned comb_size         = static_cast<unsigned>(res_set.comb_size);
+  const unsigned nof_symbols       = static_cast<unsigned>(res_set.nof_symbols);
+  const unsigned repetition_factor = static_cast<unsigned>(res_set.repetition_factor);
+  const unsigned time_gap          = static_cast<unsigned>(res_set.time_gap);
+
+  CHECK_TRUE(is_one_of(comb_size, prs_constants::VALID_COMB_SIZES),
+             "Invalid comb size ({}) of PRS resource set {}",
+             comb_size,
+             set_id);
+  CHECK_TRUE(is_one_of(nof_symbols, prs_constants::VALID_NOF_SYMBOLS),
+             "Invalid number of symbols ({}) of PRS resource set {}",
+             nof_symbols,
+             set_id);
+  CHECK_TRUE(is_one_of(repetition_factor, prs_constants::VALID_REPETITION_FACTORS),
+             "Invalid repetition factor ({}) of PRS resource set {}",
+             repetition_factor,
+             set_id);
+  CHECK_TRUE(is_one_of(time_gap, prs_constants::VALID_TIME_GAPS),
+             "Invalid time gap ({} slots) of PRS resource set {}",
+             time_gap,
+             set_id);
+  CHECK_TRUE(is_one_of(res_set.periodicity_slots, prs_constants::VALID_PERIODICITIES),
+             "Invalid periodicity ({} slots) of PRS resource set {}",
+             res_set.periodicity_slots,
+             set_id);
+
+  // The valid combinations are given in TS 38.211, Section 7.4.1.7.3.
+  CHECK_TRUE(prs_valid_num_symbols_and_comb_size(res_set.nof_symbols, res_set.comb_size),
+             "Invalid number of symbols ({}) and comb size ({}) combination of PRS resource set {}. See TS 38.211, "
+             "Section 7.4.1.7.3",
+             nof_symbols,
+             comb_size,
+             set_id);
+
+  CHECK_TRUE(res_set.bandwidth_prbs % prs_constants::PRB_GRANULARITY == 0,
+             "Invalid bandwidth ({} PRBs) of PRS resource set {}. It must be a multiple of {}",
+             res_set.bandwidth_prbs,
+             set_id,
+             prs_constants::PRB_GRANULARITY);
+  CHECK_EQ_OR_ABOVE(
+      res_set.bandwidth_prbs, prs_constants::MIN_PRBS, "bandwidth, in PRBs, of PRS resource set {}", set_id);
+  CHECK_EQ_OR_BELOW(
+      res_set.bandwidth_prbs, prs_constants::MAX_PRBS, "bandwidth, in PRBs, of PRS resource set {}", set_id);
+  CHECK_EQ_OR_ABOVE(res_set.power_offset_db,
+                    prs_constants::MIN_POWER_OFFSET_DB,
+                    "power offset, in dB, of PRS resource set {}",
+                    set_id);
+  CHECK_EQ_OR_BELOW(res_set.power_offset_db,
+                    prs_constants::MAX_POWER_OFFSET_DB,
+                    "power offset, in dB, of PRS resource set {}",
+                    set_id);
+
+  // The start PRB of the resource set is relative to Point A, as is the offset of the DL carrier.
+  CHECK_EQ_OR_BELOW(res_set.start_prb, prs_constants::MAX_START_PRB, "start PRB of PRS resource set {}", set_id);
+  CHECK_EQ_OR_ABOVE(res_set.start_prb, dl_carrier.offset_to_carrier, "start PRB of PRS resource set {}", set_id);
+  CHECK_EQ_OR_BELOW(res_set.start_prb + res_set.bandwidth_prbs,
+                    dl_carrier.offset_to_carrier + dl_carrier.carrier_bandwidth,
+                    "last PRB of PRS resource set {}",
+                    set_id);
+
+  CHECK_BELOW(res_set.slot_offset, res_set.periodicity_slots, "slot offset of PRS resource set {}", set_id);
+
+  // As per TS 38.214, Section 5.1.6.5, all the repetitions of a PRS resource must fit within one period.
+  CHECK_EQ_OR_BELOW(repetition_factor * time_gap,
+                    res_set.periodicity_slots,
+                    "product of the repetition factor and the time gap, in slots, of PRS resource set {}",
+                    set_id);
+
+  // [Implementation-defined] Only PRS periodicities that are a multiple of the TDD period are supported, so that the
+  // PRS occasions always fall in the same slots of the TDD pattern.
+  if (tdd_cfg.has_value()) {
+    const unsigned tdd_period_slots = nof_slots_per_tdd_period(tdd_cfg.value());
+    CHECK_TRUE(res_set.periodicity_slots % tdd_period_slots == 0,
+               "Invalid periodicity ({} slots) of PRS resource set {}. In TDD mode, it must be a multiple of the TDD "
+               "period ({} slots)",
+               res_set.periodicity_slots,
+               set_id,
+               tdd_period_slots);
+  }
+
+  CHECK_TRUE(not res_set.resources.empty(), "No PRS resource configured in PRS resource set {}", set_id);
+  CHECK_EQ_OR_BELOW(res_set.resources.size(),
+                    prs_constants::MAX_NOF_RESOURCES_PER_SET,
+                    "number of PRS resources of PRS resource set {}",
+                    set_id);
+
+  for (unsigned res_id = 0, nof_res = res_set.resources.size(); res_id != nof_res; ++res_id) {
+    const prs_resource& res = res_set.resources[res_id];
+
+    CHECK_EQ_OR_BELOW(res.sequence_id,
+                      prs_constants::MAX_SEQUENCE_ID,
+                      "sequence ID of PRS resource {} of resource set {}",
+                      res_id,
+                      set_id);
+    CHECK_BELOW(res.re_offset, comb_size, "RE offset of PRS resource {} of resource set {}", res_id, set_id);
+    CHECK_EQ_OR_BELOW(res.slot_offset,
+                      prs_constants::MAX_RES_SLOT_OFFSET,
+                      "slot offset of PRS resource {} of resource set {}",
+                      res_id,
+                      set_id);
+    CHECK_EQ_OR_BELOW(res.symbol_offset + nof_symbols,
+                      get_nsymb_per_slot(cyclic_prefix::NORMAL),
+                      "last symbol of PRS resource {} of resource set {}",
+                      res_id,
+                      set_id);
+
+    // Slot offset of the last repetition of the resource, relative to the beginning of the period.
+    const unsigned last_rep_slot_offset = res_set.slot_offset + res.slot_offset + (repetition_factor - 1) * time_gap;
+    CHECK_BELOW(last_rep_slot_offset,
+                res_set.periodicity_slots,
+                "slot offset of the last repetition of PRS resource {} of resource set {}",
+                res_id,
+                set_id);
+
+    if (not tdd_cfg.has_value()) {
+      continue;
+    }
+
+    // In TDD, all the repetitions of the resource must fall in slots with enough DL symbols.
+    for (unsigned rep = 0; rep != repetition_factor; ++rep) {
+      const unsigned slot_offset = res_set.slot_offset + res.slot_offset + rep * time_gap;
+      const unsigned nof_dl_symbols =
+          get_active_tdd_dl_symbols(tdd_cfg.value(), slot_offset, cyclic_prefix::NORMAL).length();
+      CHECK_TRUE(res.symbol_offset + nof_symbols <= nof_dl_symbols,
+                 "PRS resource {} of resource set {} does not fit in the DL symbols of slot {} of the TDD pattern",
+                 res_id,
+                 set_id,
+                 slot_offset % nof_slots_per_tdd_period(tdd_cfg.value()));
+    }
+  }
+
+  // Two resources of the same set that share the slot offset, the symbol offset and the comb offset are mapped onto
+  // exactly the same REs, as all the resources of a set have the same comb size and number of symbols.
+  //
+  // Note that resources with different symbol offsets are not necessarily in conflict, even if their symbols overlap:
+  // the comb offset hops with the symbol index within the resource, as per TS 38.211, Table 7.4.1.7.3-1.
+  CHECK_TRUE(has_unique_ids(res_set.resources,
+                            [](const prs_resource& res) {
+                              return std::make_tuple(res.slot_offset, res.symbol_offset, res.re_offset);
+                            }),
+             "Two PRS resources of resource set {} share the slot offset, the symbol offset and the RE offset, so they "
+             "are mapped onto the same REs",
+             set_id);
+
+  return {};
+}
+
+static check_outcome check_prs_config(const du_cell_config& cell_cfg)
+{
+  const prs_config& prs_cfg = cell_cfg.prs_cfg;
+
+  // DL-PRS is disabled when no resource set is configured.
+  if (prs_cfg.resource_sets.empty()) {
+    return {};
+  }
+
+  CHECK_EQ_OR_BELOW(prs_cfg.resource_sets.size(), prs_constants::MAX_NOF_RESOURCE_SETS, "number of PRS resource sets");
+
+  // DL-PRS is transmitted in the DL carrier of the cell, with the SCS common.
+  const subcarrier_spacing scs        = cell_cfg.ran.dl_cfg_common.init_dl_bwp.generic_params.scs;
+  const auto&              carriers   = cell_cfg.ran.dl_cfg_common.freq_info_dl.scs_carrier_list;
+  const auto               dl_carrier = std::find_if(
+      carriers.begin(), carriers.end(), [scs](const scs_specific_carrier& carrier) { return carrier.scs == scs; });
+  CHECK_TRUE(dl_carrier != carriers.end(), "No DL carrier configured for the SCS common, required to transmit DL-PRS");
+
+  for (unsigned set_id = 0, nof_sets = prs_cfg.resource_sets.size(); set_id != nof_sets; ++set_id) {
+    HANDLE_ERROR(check_prs_resource_set(prs_cfg.resource_sets[set_id], set_id, *dl_carrier, cell_cfg.ran.tdd_cfg));
+  }
+
+  return {};
+}
+
 check_outcome odu::is_du_cell_config_valid(const du_cell_config& cell_cfg)
 {
   CHECK_EQ_OR_BELOW(cell_cfg.ran.pci, MAX_PCI, "cell PCI");
@@ -903,6 +1106,7 @@ check_outcome odu::is_du_cell_config_valid(const du_cell_config& cell_cfg)
   HANDLE_ERROR(check_si_sched_config(cell_cfg));
   HANDLE_ERROR(check_ntn_config(cell_cfg));
   HANDLE_ERROR(check_tac_list(cell_cfg));
+  HANDLE_ERROR(check_prs_config(cell_cfg));
   // TODO: Remaining.
   return {};
 }

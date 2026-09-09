@@ -700,7 +700,7 @@ TEST_P(fallback_scheduler_tester, when_msgb_ack_not_yet_sent_ue_doesnt_get_alloc
   // Simulate the RA scheduler having committed the MsgB PDSCH a few slots ahead.
   rach_indication_message::preamble preamble{};
   preamble.tc_rnti = tc_rnti;
-  ASSERT_NE(bench->ra_ue_repo.add_msgb_pending(preamble, prach_slot), nullptr);
+  ASSERT_NE(bench->ra_ue_repo.add_msgb_pending(preamble, prach_slot, ssb_id_t{0}), nullptr);
   ASSERT_TRUE(bench->ra_ue_repo.set_msgb_scheduled(tc_rnti, msgb_slot_tx, msgb_ack_slot_tx));
 
   // UE created right after the successRAR was scheduled, before its PDSCH is transmitted.
@@ -1038,7 +1038,7 @@ TEST_P(fallback_scheduler_head_scheduling, test_ahead_scheduling_for_srb_allocat
 
       // Mark resource grid as occupied.
       fill_resource_grid(current_slot,
-                         check_alloc_slot.to_uint() - current_slot.to_uint(),
+                         check_alloc_slot.count() - current_slot.count(),
                          bench->cell_cfg.params.dl_cfg_common.init_dl_bwp.generic_params.crbs);
     }
 

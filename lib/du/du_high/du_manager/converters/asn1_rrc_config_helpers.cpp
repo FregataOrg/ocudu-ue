@@ -47,7 +47,7 @@ static rlc_bearer_cfg_s make_asn1_rrc_rlc_bearer(const rlc_bearer_config& cfg)
   if (is_srb(cfg.lcid)) {
     out.served_radio_bearer.set_srb_id() = srb_id_to_uint(to_srb_id(cfg.lcid));
   } else {
-    out.served_radio_bearer.set_drb_id() = drb_id_to_uint(*cfg.drb_id);
+    out.served_radio_bearer.set_drb_id() = to_underlying(*cfg.drb_id);
   }
 
   out.rlc_cfg_present = true;
@@ -415,7 +415,7 @@ static asn1::rrc_nr::dl_cfg_common_s make_asn1_rrc_dl_cfg_common(const du_cell_c
   // > frequencyInfoDL   FrequencyInfoDL   OPTIONAL   -- Cond InterFreqHOAndServCellAdd
   out.freq_info_dl_present = true;
   for (const auto& dl_band : cfg.ran.dl_cfg_common.freq_info_dl.freq_band_list) {
-    out.freq_info_dl.freq_band_list.push_back(nr_band_to_uint(dl_band.band));
+    out.freq_info_dl.freq_band_list.push_back(to_underlying(dl_band.band));
   }
   out.freq_info_dl.absolute_freq_ssb_present = true;
   // TODO: Check how to derive this value.
@@ -911,7 +911,7 @@ static asn1::rrc_nr::ul_cfg_common_s make_asn1_rrc_ul_cfg_common(const ul_config
   // > frequencyInfoUL FrequencyInfoUL OPTIONAL, -- Cond InterFreqHOAndServCellAdd
   out.freq_info_ul_present = true;
   for (const auto& ul_band : cfg.freq_info_ul.freq_band_list) {
-    out.freq_info_ul.freq_band_list.push_back(nr_band_to_uint(ul_band.band));
+    out.freq_info_ul.freq_band_list.push_back(to_underlying(ul_band.band));
   }
   out.freq_info_ul.absolute_freq_point_a_present = true;
   out.freq_info_ul.absolute_freq_point_a         = cfg.freq_info_ul.absolute_freq_point_a.value();
@@ -3766,7 +3766,7 @@ void ocudu::odu::calculate_cell_group_config_diff(asn1::rrc_nr::cell_group_cfg_s
   if (dest.cell_group.pcg_cfg.cs_rnti.has_value() or src.cell_group.pcg_cfg.cs_rnti.has_value()) {
     out.phys_cell_group_cfg.cs_rnti_present = true;
     if (dest.cell_group.pcg_cfg.cs_rnti.has_value()) {
-      out.phys_cell_group_cfg.cs_rnti.set_setup() = to_value(dest.cell_group.pcg_cfg.cs_rnti.value());
+      out.phys_cell_group_cfg.cs_rnti.set_setup() = to_underlying(dest.cell_group.pcg_cfg.cs_rnti.value());
     } else {
       out.phys_cell_group_cfg.cs_rnti.set_release();
     }
@@ -3874,7 +3874,7 @@ bool ocudu::odu::calculate_reconfig_with_sync_diff(asn1::rrc_nr::recfg_with_sync
 
   out.sp_cell_cfg_common.ssb_periodicity_serving_cell_present = true;
   asn1::number_to_enum(out.sp_cell_cfg_common.ssb_periodicity_serving_cell,
-                       to_value(du_cell_cfg.ran.ssb_cfg.ssb_period));
+                       to_underlying(du_cell_cfg.ran.ssb_cfg.ssb_period));
 
   out.sp_cell_cfg_common.dmrs_type_a_position.value = du_cell_cfg.ran.dmrs_typeA_pos == dmrs_typeA_position::pos2
                                                           ? serving_cell_cfg_common_s::dmrs_type_a_position_opts::pos2
@@ -3893,7 +3893,7 @@ bool ocudu::odu::calculate_reconfig_with_sync_diff(asn1::rrc_nr::recfg_with_sync
   // ss-PBCH-BlockPower INTEGER (-60..50)
   out.sp_cell_cfg_common.ss_pbch_block_pwr = du_cell_cfg.ran.ssb_cfg.ssb_block_power;
 
-  out.new_ue_id = to_value(rnti);
+  out.new_ue_id = to_underlying(rnti);
 
   asn1::number_to_enum(out.t304, du_cell_cfg.si.ue_timers_and_constants.t304.count());
 

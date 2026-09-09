@@ -30,39 +30,59 @@ class ocudu::cell_event_dispatcher
   static constexpr size_t PAGING_POOL_SIZE = 128;
   // [Implementation defined] System information updates are rare, so only a few can be in flight at any moment.
   static constexpr size_t SI_POOL_SIZE = 4;
-  // [Implementation defined] Lower layers report at most one RACH and one CRC indication per slot, so the pools only
-  // need to cover the slots that can elapse before the events are dispatched.
-  static constexpr size_t PHY_IND_POOL_SIZE = 8;
+  // [Implementation defined] Lower layers report at most one RACH indication per slot, so the pool only needs to
+  // cover the slots that can elapse before the events are dispatched.
+  static constexpr size_t RACH_POOL_SIZE = 8;
+  // [Implementation defined] Lower layers report one CRC indication per PUSCH PDU, so the pool has to cover a full
+  // slot of PUSCH PDUs times the slots that can elapse before the events are dispatched.
+  static constexpr size_t CRC_POOL_SIZE = MAX_PUSCH_PDUS_PER_SLOT * 4;
   // [Implementation defined] Positioning measurements are rare, so only a few can be in flight at any moment.
   static constexpr size_t POSITIONING_POOL_SIZE = 4;
   // [Implementation defined] Number of UCI PDUs that can be in flight at any moment.
   static constexpr size_t UCI_POOL_SIZE = MAX_PUCCH_PDUS_PER_SLOT * 4;
   // [Implementation defined] Number of SRS PDUs that can be in flight at any moment.
   static constexpr size_t SRS_POOL_SIZE = MAX_SRS_PDUS_PER_SLOT * 4;
+  // [Implementation defined] The UE lifecycle events carry their payload in the callback, so they have no pool of
+  // their own. They are dispatched by the UE PCell, so one event per UE of the cell can be in flight at any moment.
+  static constexpr size_t UE_CONFIG_EVENT_SIZE = MAX_NOF_DU_UES_PER_CELL;
+  // [Implementation defined] BSR, PHR and TA reports are reported in the same quantity as CRC indications, but they
+  // follow a slower path to reach the scheduler: a thread hop to a per-UE MAC UL PDU executor, plus the MAC PDU
+  // decoding, so more of them accumulate in flight.
+  static constexpr size_t MAC_REPORT_POOL_SIZE = MAX_PUSCH_PDUS_PER_SLOT * 8;
+  // [Implementation defined] Slice reconfigurations are rare, so only a few can be in flight at any moment.
+  static constexpr size_t SLICE_RECONF_POOL_SIZE = 4;
 
   /// \brief Capacity of the queue of pending events.
   ///
   /// It holds every payload the pools can hand out, so that an event type is only ever limited by its own pool and
   /// never by another type having filled the queue.
-  static constexpr size_t EVENT_QUEUE_SIZE = PAGING_POOL_SIZE +      // paging
-                                             2 * SI_POOL_SIZE +      // SI and ETWS/CMAS SI updates
-                                             2 * PHY_IND_POOL_SIZE + // RACH and CRC indications
-                                             POSITIONING_POOL_SIZE + // positioning measurement requests
-                                             UCI_POOL_SIZE +         // UCI PDUs
-                                             SRS_POOL_SIZE;          // SRS PDUs
+  static constexpr size_t EVENT_QUEUE_SIZE = PAGING_POOL_SIZE +         // paging
+                                             2 * SI_POOL_SIZE +         // SI and ETWS/CMAS SI updates
+                                             RACH_POOL_SIZE +           // RACH indications
+                                             CRC_POOL_SIZE +            // CRC indications
+                                             POSITIONING_POOL_SIZE +    // positioning measurement requests
+                                             UCI_POOL_SIZE +            // UCI PDUs
+                                             SRS_POOL_SIZE +            // SRS PDUs
+                                             UE_CONFIG_EVENT_SIZE +     // UE creation/reconfiguration/deletion
+                                             3 * MAC_REPORT_POOL_SIZE + // BSR, PHR and TA reports
+                                             SLICE_RECONF_POOL_SIZE;    // slice reconfigurations
 
-  using paging_pool  = bounded_object_pool<sched_paging_information>;
-  using si_pool      = bounded_object_pool<si_scheduling_update_request>;
-  using pws_si_pool  = bounded_object_pool<pws_si_scheduling_update_request>;
-  using rach_pool    = bounded_object_pool<rach_indication_message>;
-  using crc_pool     = bounded_object_pool<ul_crc_indication>;
-  using pos_req_pool = bounded_object_pool<positioning_measurement_request::cell_info>;
-  using srs_pool     = bounded_object_pool<srs_indication::srs_indication_pdu>;
-  using uci_pool     = bounded_object_pool<uci_indication::uci_pdu>;
+  using paging_pool       = bounded_object_pool<sched_paging_information>;
+  using si_pool           = bounded_object_pool<si_scheduling_update_request>;
+  using pws_si_pool       = bounded_object_pool<pws_si_scheduling_update_request>;
+  using rach_pool         = bounded_object_pool<rach_indication_message>;
+  using crc_pool          = bounded_object_pool<ul_crc_indication>;
+  using pos_req_pool      = bounded_object_pool<positioning_measurement_request::cell_info>;
+  using srs_pool          = bounded_object_pool<srs_indication::srs_indication_pdu>;
+  using uci_pool          = bounded_object_pool<uci_indication::uci_pdu>;
+  using bsr_pool          = bounded_object_pool<ul_bsr_indication_message>;
+  using phr_pool          = bounded_object_pool<ul_phr_indication_message>;
+  using ta_report_pool    = bounded_object_pool<ul_ta_report_indication_message>;
+  using slice_reconf_pool = bounded_object_pool<du_cell_slice_reconfig_request>;
 
   /// Event enqueued and dispatched by this class.
   struct event_t {
-    static constexpr size_t callback_capacity = 48;
+    static constexpr size_t callback_capacity = 64;
     using callback_type                       = unique_function<void(), callback_capacity, true>;
 
     callback_type callback;
@@ -84,11 +104,15 @@ public:
     pending_pagings(PAGING_POOL_SIZE),
     pending_si_reqs(SI_POOL_SIZE),
     pending_pws_si_reqs(SI_POOL_SIZE),
-    pending_rachs(PHY_IND_POOL_SIZE),
-    pending_crcs(PHY_IND_POOL_SIZE),
+    pending_rachs(RACH_POOL_SIZE),
+    pending_crcs(CRC_POOL_SIZE),
     pending_pos_reqs(POSITIONING_POOL_SIZE),
     pending_srss(SRS_POOL_SIZE),
     pending_ucis(UCI_POOL_SIZE),
+    pending_bsrs(MAC_REPORT_POOL_SIZE),
+    pending_phrs(MAC_REPORT_POOL_SIZE),
+    pending_ta_reports(MAC_REPORT_POOL_SIZE),
+    pending_slice_reconfs(SLICE_RECONF_POOL_SIZE),
     pending_events(EVENT_QUEUE_SIZE)
   {
   }
@@ -169,6 +193,14 @@ private:
       return "SRS";
     } else if constexpr (std::is_same_v<PDUType, uci_indication::uci_pdu>) {
       return "UCI";
+    } else if constexpr (std::is_same_v<PDUType, ul_bsr_indication_message>) {
+      return "BSR";
+    } else if constexpr (std::is_same_v<PDUType, ul_phr_indication_message>) {
+      return "PHR";
+    } else if constexpr (std::is_same_v<PDUType, ul_ta_report_indication_message>) {
+      return "TA report";
+    } else if constexpr (std::is_same_v<PDUType, du_cell_slice_reconfig_request>) {
+      return "slice reconfiguration";
     } else {
       return "unknown";
     }
@@ -177,29 +209,130 @@ private:
   const cell_configuration& cell_cfg;
   ocudulog::basic_logger&   logger;
 
-  paging_pool  pending_pagings;
-  si_pool      pending_si_reqs;
-  pws_si_pool  pending_pws_si_reqs;
-  rach_pool    pending_rachs;
-  crc_pool     pending_crcs;
-  pos_req_pool pending_pos_reqs;
-  srs_pool     pending_srss;
-  uci_pool     pending_ucis;
+  paging_pool       pending_pagings;
+  si_pool           pending_si_reqs;
+  pws_si_pool       pending_pws_si_reqs;
+  rach_pool         pending_rachs;
+  crc_pool          pending_crcs;
+  pos_req_pool      pending_pos_reqs;
+  srs_pool          pending_srss;
+  uci_pool          pending_ucis;
+  bsr_pool          pending_bsrs;
+  phr_pool          pending_phrs;
+  ta_report_pool    pending_ta_reports;
+  slice_reconf_pool pending_slice_reconfs;
 
-  std::tuple<paging_pool*, si_pool*, pws_si_pool*, rach_pool*, crc_pool*, pos_req_pool*, srs_pool*, uci_pool*> pools{
-      &pending_pagings,
-      &pending_si_reqs,
-      &pending_pws_si_reqs,
-      &pending_rachs,
-      &pending_crcs,
-      &pending_pos_reqs,
-      &pending_srss,
-      &pending_ucis};
+  std::tuple<paging_pool*,
+             si_pool*,
+             pws_si_pool*,
+             rach_pool*,
+             crc_pool*,
+             pos_req_pool*,
+             srs_pool*,
+             uci_pool*,
+             bsr_pool*,
+             phr_pool*,
+             ta_report_pool*,
+             slice_reconf_pool*>
+      pools{&pending_pagings,
+            &pending_si_reqs,
+            &pending_pws_si_reqs,
+            &pending_rachs,
+            &pending_crcs,
+            &pending_pos_reqs,
+            &pending_srss,
+            &pending_ucis,
+            &pending_bsrs,
+            &pending_phrs,
+            &pending_ta_reports,
+            &pending_slice_reconfs};
 
   event_queue pending_events;
 
   // Whether the cell is currently accepting events.
   std::atomic<bool> active{true};
+};
+
+/// \brief More than one DL buffer occupancy update may be received per slot for the same UE and bearer. This class
+/// ensures that the UE DL buffer occupancy is updated only once per bearer per slot for efficiency reasons.
+class cell_event_manager::ue_dl_buffer_occupancy_manager final : public scheduler_dl_buffer_state_indication_handler
+{
+  using bearer_key                        = uint32_t;
+  static constexpr size_t NOF_BEARER_KEYS = MAX_NOF_DU_UES * MAX_NOF_RB_LCIDS;
+
+  static bearer_key    get_bearer_key(du_ue_index_t ue_index, lcid_t lcid) { return lcid * MAX_NOF_DU_UES + ue_index; }
+  static du_ue_index_t get_ue_index(bearer_key key) { return to_du_ue_index(key % MAX_NOF_DU_UES); }
+  static lcid_t        get_lcid(bearer_key key) { return uint_to_lcid(key / MAX_NOF_DU_UES); }
+
+public:
+  ue_dl_buffer_occupancy_manager(cell_event_manager& parent_) : parent(parent_), pending_evs(NOF_BEARER_KEYS)
+  {
+    std::fill(ue_dl_bo_table.begin(), ue_dl_bo_table.end(), std::make_pair(-1, 0));
+  }
+
+  void handle_dl_buffer_state_indication(const dl_buffer_state_indication_message& rlc_dl_bo) override
+  {
+    // Update DL Buffer Occupancy for the given UE and bearer.
+    unsigned key          = get_bearer_key(rlc_dl_bo.ue_index, rlc_dl_bo.lcid);
+    bool     first_rlc_bo = ue_dl_bo_table[key].first.exchange(rlc_dl_bo.bs, std::memory_order_acquire) < 0;
+    ue_dl_bo_table[key].second.store(rlc_dl_bo.hol_toa.valid() ? rlc_dl_bo.hol_toa.count_val : -1,
+                                     std::memory_order_relaxed);
+
+    if (not first_rlc_bo) {
+      // If another DL BO update has been received before for this same bearer, we do not need to enqueue a new event.
+      return;
+    }
+
+    // Signal that this bearer needs its BO state updated.
+    if (not pending_evs.try_push(key)) {
+      parent.logger.warning("ue={} lcid={}: Discarding DL buffer occupancy update. Cause: Event queue is full",
+                            rlc_dl_bo.ue_index,
+                            rlc_dl_bo.lcid);
+    }
+  }
+
+  void slot_indication(slot_point sl)
+  {
+    // Process RLC buffer updates of pending UEs.
+    bearer_key key;
+    while (pending_evs.try_pop(key)) {
+      // Recreate latest DL BO update.
+      dl_buffer_state_indication_message dl_bo;
+      // > Extract UE index and LCID.
+      dl_bo.ue_index = get_ue_index(key);
+      dl_bo.lcid     = get_lcid(key);
+      int hol_toa    = ue_dl_bo_table[key].second.load(std::memory_order_relaxed);
+      if (hol_toa >= 0) {
+        dl_bo.hol_toa = std::min(sl, slot_point{sl.numerology(), static_cast<unsigned>(hol_toa)});
+      }
+      // > Extract last DL BO value for the respective bearer and reset BO table position.
+      dl_bo.bs = ue_dl_bo_table[key].first.exchange(-1, std::memory_order_release);
+      if (dl_bo.bs < 0) {
+        parent.logger.warning(
+            "ue={} lcid={}: Invalid DL buffer occupancy value: {}", dl_bo.ue_index, dl_bo.lcid, dl_bo.bs);
+        continue;
+      }
+
+      // Apply the update to the UE, which the cell group owns.
+      if (parent.ue_ev_handler.handle_dl_buffer_state_indication(dl_bo)) {
+        parent.ev_logger.enqueue(dl_bo);
+        parent.metrics.handle_dl_buffer_state_indication(dl_bo);
+      }
+    }
+  }
+
+private:
+  using bearer_key_queue =
+      concurrent_queue<bearer_key, concurrent_queue_policy::lockfree_mpmc, concurrent_queue_wait_policy::non_blocking>;
+
+  cell_event_manager& parent;
+
+  // Table of pending DL Buffer Occupancy values and HOL TOAs. DL Buffer Occupancy=-1 means that it is not set. HOL
+  // ToA of 0 means it is not set.
+  std::array<std::pair<std::atomic<int>, std::atomic<int>>, NOF_BEARER_KEYS> ue_dl_bo_table;
+
+  // Queue of {UE Id, LCID} pairs with pending DL Buffer Occupancy updates.
+  bearer_key_queue pending_evs;
 };
 
 cell_event_manager::cell_event_manager(const cell_configuration&      cell_cfg_,
@@ -209,7 +342,7 @@ cell_event_manager::cell_event_manager(const cell_configuration&      cell_cfg_,
                                        paging_scheduler&              pg_sch_,
                                        ra_scheduler&                  ra_sch_,
                                        srs_scheduler&                 srs_sch_,
-                                       cell_ue_event_notifier&        ue_ev_notifier_,
+                                       cell_group_event_handler&      ue_ev_handler_,
                                        ra_ue_repository&              ra_ue_repo_,
                                        uci_indication_selector&       uci_sel_,
                                        cell_metrics_handler&          metrics_,
@@ -223,14 +356,15 @@ cell_event_manager::cell_event_manager(const cell_configuration&      cell_cfg_,
   pg_sch(pg_sch_),
   ra_sch(ra_sch_),
   srs_sch(srs_sch_),
-  ue_ev_notifier(ue_ev_notifier_),
+  ue_ev_handler(ue_ev_handler_),
   ra_ue_repo(ra_ue_repo_),
   uci_sel(uci_sel_),
   metrics(metrics_),
   ev_logger(ev_logger_),
   ev_tracer(ev_tracer_),
   logger(logger_),
-  dispatcher(std::make_unique<cell_event_dispatcher>(cell_cfg_, logger_))
+  dispatcher(std::make_unique<cell_event_dispatcher>(cell_cfg_, logger_)),
+  dl_bo_mng(std::make_unique<ue_dl_buffer_occupancy_manager>(*this))
 {
 }
 
@@ -246,9 +380,17 @@ void cell_event_manager::stop()
   dispatcher->stop();
 }
 
-void cell_event_manager::run_slot()
+void cell_event_manager::run_slot(slot_point sl_tx)
 {
   dispatcher->run();
+
+  // Process pending DL buffer occupancy updates.
+  dl_bo_mng->slot_indication(sl_tx);
+}
+
+void cell_event_manager::handle_dl_buffer_state_indication(const dl_buffer_state_indication_message& dl_bo)
+{
+  dl_bo_mng->handle_dl_buffer_state_indication(dl_bo);
 }
 
 void cell_event_manager::handle_paging_information(const sched_paging_information& pi)
@@ -327,7 +469,7 @@ void cell_event_manager::handle_ue_crc(slot_point sl_rx, const ul_crc_pdu_indica
     // The Msg3 HARQ of a contention-free access is owned by the RA scheduler. Completing the contention resolution
     // needs the state shared by the UEs of the cell group, so hand it over to the UE scheduler.
     if (was_pending_cfra and crc.tb_crc_success) {
-      ue_ev_notifier.on_cfra_msg3_acked(crc.ue_index);
+      ue_ev_handler.handle_cfra_msg3_acked(crc.ue_index);
     }
     return;
   }
@@ -347,7 +489,7 @@ void cell_event_manager::handle_ue_crc(slot_point sl_rx, const ul_crc_pdu_indica
 
   // Process Timing Advance Offset.
   if (crc.tb_crc_success and crc.time_advance_offset.has_value() and crc.ul_sinr_dB.has_value()) {
-    ue_ev_notifier.on_ul_n_ta_update(
+    ue_ev_handler.handle_ul_n_ta_update(
         ue_cc->ue_index, ue_cc->cfg().tag_id(), crc.time_advance_offset.value(), crc.ul_sinr_dB.value());
   }
 
@@ -377,6 +519,166 @@ void cell_event_manager::handle_positioning_measurement_request(const positionin
 
   dispatcher->push("positioning request", [this, req_ptr = std::move(req_ptr)]() {
     srs_sch.handle_positioning_measurement_request(*req_ptr);
+  });
+}
+
+void cell_event_manager::handle_ue_creation(ue_config_update_event ev)
+{
+  dispatcher->push("UE creation", [this, ev = std::move(ev)]() mutable {
+    const du_ue_index_t ue_index = ev.get_ue_index();
+    const rnti_t        crnti    = ev.next_config().crnti;
+    const pci_t         pci      = ev.next_config().pcell_common_cfg().params.pci;
+    if (ue_ev_handler.handle_ue_creation(std::move(ev))) {
+      // Trace/log event.
+      ev_logger.enqueue(scheduler_event_logger::ue_creation_event{ue_index, crnti, cell_cfg.cell_index});
+      metrics.handle_ue_creation(ue_index, crnti, pci);
+    }
+  });
+}
+
+void cell_event_manager::handle_ue_reconfiguration(ue_config_update_event ev)
+{
+  dispatcher->push("UE reconfiguration", [this, ev = std::move(ev)]() mutable {
+    const du_ue_index_t ue_index = ev.get_ue_index();
+    const rnti_t        crnti    = ev.next_config().crnti;
+    if (ue_ev_handler.handle_ue_reconfiguration(std::move(ev))) {
+      // Trace/log event.
+      ev_logger.enqueue(scheduler_event_logger::ue_reconf_event{ue_index, crnti});
+      metrics.handle_ue_reconfiguration(ue_index);
+    }
+  });
+}
+
+void cell_event_manager::handle_ue_deletion(ue_config_delete_event ev)
+{
+  dispatcher->push("UE deletion", [this, ev = std::move(ev)]() mutable {
+    const du_ue_index_t ue_index = ev.ue_index();
+    const ue_cell*      ue_cc    = ue_cell_db.find(ue_index);
+    const rnti_t        crnti    = ue_cc != nullptr ? ue_cc->rnti() : rnti_t::INVALID_RNTI;
+    if (ue_ev_handler.handle_ue_deletion(std::move(ev))) {
+      // Trace/log event.
+      // Note: The UE deletion is not yet complete, so we don't update the metrics yet.
+      ev_logger.enqueue(sched_ue_delete_message{ue_index, crnti});
+    }
+  });
+}
+
+void cell_event_manager::handle_ue_config_applied(du_ue_index_t ue_idx)
+{
+  dispatcher->push("UE config applied", [this, ue_idx]() {
+    const ue_cell* ue_cc = ue_cell_db.find(ue_idx);
+    const rnti_t   crnti = ue_cc != nullptr ? ue_cc->rnti() : rnti_t::INVALID_RNTI;
+    if (ue_ev_handler.handle_ue_config_applied(ue_idx)) {
+      ev_logger.enqueue(scheduler_event_logger::ue_cfg_applied_event{ue_idx, crnti});
+    }
+  });
+}
+
+void cell_event_manager::handle_ue_deactivation_request(du_ue_index_t ue_idx)
+{
+  dispatcher->push("UE deactivation", [this, ue_idx]() {
+    const ue_cell* ue_cc = ue_cell_db.find(ue_idx);
+    const rnti_t   crnti = ue_cc != nullptr ? ue_cc->rnti() : rnti_t::INVALID_RNTI;
+    if (ue_ev_handler.handle_ue_deactivation_request(ue_idx)) {
+      ev_logger.enqueue(scheduler_event_logger::ue_deactivation_event{ue_idx, crnti});
+    }
+  });
+}
+
+void cell_event_manager::handle_ul_bsr_indication(const ul_bsr_indication_message& bsr)
+{
+  auto bsr_ptr = dispatcher->create_pdu(bsr);
+  if (bsr_ptr == nullptr) {
+    return;
+  }
+  dispatcher->push("BSR", [this, bsr_ptr = std::move(bsr_ptr)]() {
+    if (ue_ev_handler.handle_ul_bsr_indication(*bsr_ptr)) {
+      ev_logger.enqueue(*bsr_ptr);
+      metrics.handle_ul_bsr_indication(*bsr_ptr);
+    }
+  });
+}
+
+void cell_event_manager::handle_ul_phr_indication(const ul_phr_indication_message& phr)
+{
+  auto phr_ptr = dispatcher->create_pdu(phr);
+  if (phr_ptr == nullptr) {
+    return;
+  }
+  dispatcher->push("PHR", [this, phr_ptr = std::move(phr_ptr)]() {
+    if (ue_ev_handler.handle_ul_phr_indication(*phr_ptr)) {
+      ev_logger.enqueue(*phr_ptr);
+      metrics.handle_ul_phr_indication(*phr_ptr);
+    }
+  });
+}
+
+void cell_event_manager::handle_ul_ta_report_indication(const ul_ta_report_indication_message& ta_report)
+{
+  auto ta_ptr = dispatcher->create_pdu(ta_report);
+  if (ta_ptr == nullptr) {
+    return;
+  }
+  dispatcher->push("TA report", [this, ta_ptr = std::move(ta_ptr)]() {
+    if (not ue_ev_handler.handle_ul_ta_report_indication(*ta_ptr)) {
+      return;
+    }
+
+    // Cross-check of the cell reference-location estimate against the UE's own report. The scheduler maps the
+    // measurement gap onto the uplink grid with the estimate: the gap sits on the downlink frame timing, the UE
+    // transmits T_TA earlier (TS 38.211, Section 4.3.1) and drops whatever lands in it (TS 38.321, Section 5.14). A
+    // mismatch beyond the report's one-slot quantization (TS 38.321, Section 6.1.3.56) - e.g. wrong estimate inputs
+    // or a UE far from the reference location - means the mapping is off and the UE drops the affected grants.
+    constexpr std::chrono::milliseconds            max_ul_ta_deviation{1};
+    const std::optional<std::chrono::microseconds> estimate = cell_cfg.ntn_ref_location_ul_ta;
+    if (estimate.has_value() and std::chrono::abs(ta_ptr->ul_ta - *estimate) > max_ul_ta_deviation) {
+      logger.warning("ue={} rnti={}: Reported T_TA={}us differs from the cell estimate={}us by more than a slot",
+                     ta_ptr->ue_index,
+                     ta_ptr->rnti,
+                     ta_ptr->ul_ta.count(),
+                     estimate->count());
+    } else {
+      logger.debug("ue={} rnti={}: Reported T_TA={}us (cell estimate={}us)",
+                   ta_ptr->ue_index,
+                   ta_ptr->rnti,
+                   ta_ptr->ul_ta.count(),
+                   estimate.has_value() ? estimate->count() : 0);
+    }
+  });
+}
+
+void cell_event_manager::handle_dl_mac_ce_indication(const dl_mac_ce_indication& ce)
+{
+  dispatcher->push("DL MAC CE", [this, ce]() {
+    if (ce.ce_lcid == lcid_dl_sch_t::UE_CON_RES_ID) {
+      const ue_cell* ue_cc = ue_cell_db.find(ce.ue_index);
+      logger.warning("cell={} rnti={} ue={}: Discarding ConRes CE indication. Cause: The scheduler automatically "
+                     "triggers this type of CE",
+                     cell_cfg.cell_index,
+                     ue_cc != nullptr ? ue_cc->rnti() : rnti_t::INVALID_RNTI,
+                     ce.ue_index);
+      return;
+    }
+    if (ue_ev_handler.handle_dl_mac_ce_indication(ce)) {
+      ev_logger.enqueue(ce);
+    }
+  });
+}
+
+void cell_event_manager::handle_crnti_ce_received(du_ue_index_t ue_index)
+{
+  dispatcher->push("C-RNTI CE received", [this, ue_index]() { ue_ev_handler.handle_crnti_ce_received(ue_index); });
+}
+
+void cell_event_manager::handle_slice_reconfiguration_request(const du_cell_slice_reconfig_request& req)
+{
+  auto req_ptr = dispatcher->create_pdu(req);
+  if (req_ptr == nullptr) {
+    return;
+  }
+  dispatcher->push("slice reconfiguration", [this, req_ptr = std::move(req_ptr)]() {
+    ue_ev_handler.handle_slice_reconfiguration(*req_ptr);
+    ev_logger.enqueue(scheduler_event_logger::slice_reconfiguration_event{req_ptr->cell_index});
   });
 }
 
@@ -414,7 +716,7 @@ void cell_event_manager::handle_srs_indication(const srs_indication& srs)
         const float sinr_dB        = convert_power_to_dB(frobenius_norm * frobenius_norm / noise_var);
 
         // Notify UL TA update.
-        ue_ev_notifier.on_ul_n_ta_update(
+        ue_ev_handler.handle_ul_n_ta_update(
             ue_cc->ue_index, ue_cc->cfg().tag_id(), srs_ptr->time_advance_offset.value(), sinr_dB);
 
         // Report the SRS PDU to the metrics handler.
@@ -466,7 +768,7 @@ void cell_event_manager::handle_uci_pdu(slot_point uci_sl, const uci_indication:
   // Process SRs.
   if (action->sr_detected) {
     // Serving the SR needs the logical channels of the UE, so hand it over to the UE scheduler.
-    ue_ev_notifier.on_sr_detected(ue_cc->ue_index, uci_sl);
+    ue_ev_handler.handle_sr_detected(ue_cc->ue_index, uci_sl);
 
     // Log SR event.
     sr_event event{ue_cc->ue_index, ue_cc->rnti()};
@@ -492,7 +794,7 @@ void cell_event_manager::handle_uci_pdu(slot_point uci_sl, const uci_indication:
     }
 
     if (action->time_advance_offset.has_value()) {
-      ue_ev_notifier.on_ul_n_ta_update(
+      ue_ev_handler.handle_ul_n_ta_update(
           ue_cc->ue_index, ue_cc->cfg().tag_id(), *action->time_advance_offset, action->ul_sinr_dB.value());
     }
   }
@@ -549,7 +851,7 @@ void cell_event_manager::handle_harq_ind(ue_cell&                             ue
     if (h_dl->empty() and ue_cc.is_pcell() and
         ue_cc.get_pcell_state().conres_st == ue_conres_state::pending_conres_ce) {
       // Completing the contention resolution needs the state shared by the UEs of the cell group.
-      ue_ev_notifier.on_conres_ce_acked(ue_cc.ue_index);
+      ue_ev_handler.handle_conres_ce_acked(ue_cc.ue_index);
     }
 
     // Notify metrics handler with HARQ outcome.
@@ -588,7 +890,7 @@ void cell_event_manager::handle_uci_indication_timeout(slot_point uci_slot, rnti
 
   // Forward SR indication, if pending.
   if (action.sr_detected) {
-    ue_ev_notifier.on_sr_detected(ue_cc->ue_index, uci_slot);
+    ue_ev_handler.handle_sr_detected(ue_cc->ue_index, uci_slot);
 
     // Log SR event.
     sr_event event{ue_cc->ue_index, ue_cc->rnti()};

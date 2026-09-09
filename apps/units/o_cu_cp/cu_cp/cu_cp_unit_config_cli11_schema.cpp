@@ -14,6 +14,7 @@
 #include "ocudu/support/config_parsers.h"
 #include <algorithm>
 #include <istream>
+#include <map>
 
 using namespace ocudu;
 
@@ -669,6 +670,29 @@ static void configure_cli11_e1ap_args(CLI::App& app, cu_cp_unit_e1ap_config& e1a
       ->capture_default_str();
 }
 
+/// Configures the CLI11 logical cell arguments.
+static void configure_cli11_logical_cell_args(CLI::App& app, cu_cp_unit_logical_cell_config& cell_params)
+{
+  add_option(app,
+             "--sector_id",
+             cell_params.sector_id,
+             "Sector ID (4-14 bits). This value is concatenated with the gNB Id to form the NR Cell Identity "
+             "(NCI) of the logical cell, and must match the sector ID of the corresponding DU cell")
+      ->required()
+      ->check(CLI::Range(0U, (1U << 14) - 1U));
+  add_option(app,
+             "--admin_state",
+             cell_params.admin_state,
+             "Administrative state of the cell: locked cells are not activated by the CU-CP until unlocked by command")
+      ->default_str("unlocked")
+      ->transform(CLI::CheckedTransformer(
+          std::map<std::string, ocucp::cell_admin_state>{{"unlocked", ocucp::cell_admin_state::unlocked},
+                                                         {"locked", ocucp::cell_admin_state::locked}},
+          CLI::ignore_case));
+  add_option(app, "--cell_barred", cell_params.cell_barred, "Intended MIB cellBarred state of the cell")
+      ->capture_default_str();
+}
+
 /// Configues the CLI11 CU-CP arguments.
 static void configure_cli11_cu_cp_args(CLI::App& app, cu_cp_unit_config& cu_cp_params)
 {
@@ -732,6 +756,15 @@ static void configure_cli11_cu_cp_args(CLI::App& app, cu_cp_unit_config& cu_cp_p
              "Timeout for requesting a PDU session after the InitialUeMessage was sent to the core, in "
              "seconds. The timeout must be larger than T310. If the value is reached, the UE will be released.")
       ->capture_default_str();
+
+  // Logical cells: the CU-CP-side declaration of cells (administrative intent), addressed by sector ID.
+  // Distinct from the DU's top-level cells section, which carries the radio configuration.
+  add_option_object_list<cu_cp_unit_logical_cell_config>(
+      app,
+      "--logical_cells",
+      cu_cp_params.cells_cfg,
+      configure_cli11_logical_cell_args,
+      "Sets the list of logical cells declared to the CU-CP (sector_id, admin_state, cell_barred)");
 
   CLI::App* amf_subcmd = add_subcommand(app, "amf", "AMF configuration");
   configure_cli11_amf_args(*amf_subcmd, cu_cp_params.amf_config);
@@ -876,7 +909,7 @@ static void configure_cli11_pdcp_tx_args(CLI::App& app, cu_cp_unit_pdcp_tx_confi
       ->default_str(std::to_string(pdcp_sn_size_to_uint(pdcp_tx_params.sn_field_length)))
       ->check(CLI::IsMember({"12", "18"}));
   add_option(app, "--discard_timer", pdcp_tx_params.discard_timer, "PDCP TX discard timer (ms)")
-      ->default_str(std::to_string(pdcp_discard_timer_to_int(pdcp_tx_params.discard_timer)))
+      ->default_str(std::to_string(to_underlying(pdcp_tx_params.discard_timer)))
       ->check([](const std::string& value) -> std::string {
         int number = 0;
         try {
@@ -901,7 +934,7 @@ static void configure_cli11_pdcp_rx_args(CLI::App& app, cu_cp_unit_pdcp_rx_confi
       ->default_str(std::to_string(pdcp_sn_size_to_uint(pdcp_rx_params.sn_field_length)))
       ->check(CLI::IsMember({"12", "18"}));
   add_option(app, "--t_reordering", pdcp_rx_params.t_reordering, "PDCP RX t-Reordering (ms)")
-      ->default_str(std::to_string(pdcp_t_reordering_to_int(pdcp_rx_params.t_reordering)))
+      ->default_str(std::to_string(to_underlying(pdcp_rx_params.t_reordering)))
       ->check([](const std::string& value) -> std::string {
         int number = 0;
         try {

@@ -15,6 +15,7 @@
 #include "ocudu/ran/du_types.h"
 #include "ocudu/ran/duplex_mode.h"
 #include "ocudu/ran/prach/ra_helper.h"
+#include "ocudu/ran/prs/prs_constants.h"
 #include "ocudu/ran/pucch/pucch_mapping.h"
 #include "ocudu/ran/slot_point_extended.h"
 #include "ocudu/scheduler/config/scheduler_expert_config.h"
@@ -689,6 +690,84 @@ static void configure_cli11_csi_args(CLI::App& app, du_high_unit_csi_config& csi
       ->range(-8, 15);
 }
 
+static void configure_cli11_prs_resource_args(CLI::App& app, du_high_unit_prs_resource_config& prs_res_params)
+{
+  add_option(app, "--sequence_id", prs_res_params.sequence_id, "Sequence ID seeding the PRS sequence generation")
+      ->capture_default_str()
+      ->range(0U, prs_constants::MAX_SEQUENCE_ID);
+  add_option(app, "--re_offset", prs_res_params.re_offset, "RE offset (comb offset) of the PRS resource")
+      ->capture_default_str()
+      ->range(0, 11);
+  add_option(app,
+             "--slot_offset",
+             prs_res_params.slot_offset,
+             "Slot offset of the PRS resource, relative to the slot offset of the PRS resource set")
+      ->capture_default_str()
+      ->range(0U, prs_constants::MAX_RES_SLOT_OFFSET);
+  add_option(
+      app, "--symbol_offset", prs_res_params.symbol_offset, "First OFDM symbol of the PRS resource within the slot")
+      ->capture_default_str()
+      ->range(0, 12);
+}
+
+static void configure_cli11_prs_resource_set_args(CLI::App& app, du_high_unit_prs_resource_set_config& res_set_params)
+{
+  add_option(app, "--comb_size", res_set_params.comb_size, "Comb size of the PRS resource set")
+      ->capture_default_str()
+      ->enum_values(prs_constants::VALID_COMB_SIZES);
+  add_option(app, "--nof_symbols", res_set_params.nof_symbols, "Number of OFDM symbols of each PRS resource")
+      ->capture_default_str()
+      ->enum_values(prs_constants::VALID_NOF_SYMBOLS);
+  add_option(app, "--periodicity_slots", res_set_params.periodicity_slots, "PRS resource set periodicity, in slots")
+      ->capture_default_str()
+      ->enum_values(prs_constants::VALID_PERIODICITIES);
+  add_option(app, "--slot_offset", res_set_params.slot_offset, "Slot offset of the PRS resource set within the period")
+      ->capture_default_str()
+      ->range(0U, prs_constants::MAX_PERIODICITY_SLOTS - 1);
+  add_option(app,
+             "--repetition_factor",
+             res_set_params.repetition_factor,
+             "Number of consecutive repetitions of each PRS resource within a period")
+      ->capture_default_str()
+      ->enum_values(prs_constants::VALID_REPETITION_FACTORS);
+  add_option(app, "--time_gap", res_set_params.time_gap, "Slot gap between repetitions of a PRS resource")
+      ->capture_default_str()
+      ->enum_values(prs_constants::VALID_TIME_GAPS);
+  add_option(app,
+             "--bandwidth_prbs",
+             res_set_params.bandwidth_prbs,
+             "PRS bandwidth, in PRBs. If not set, the cell bandwidth is used")
+      ->capture_default_str()
+      ->range(prs_constants::MIN_PRBS, prs_constants::MAX_PRBS)
+      ->multiple_of(prs_constants::PRB_GRANULARITY);
+  add_option(app, "--start_prb", res_set_params.start_prb, "Start PRB of the PRS resource set, relative to Point A")
+      ->capture_default_str()
+      ->range(0U, prs_constants::MAX_START_PRB);
+  add_option(app,
+             "--power_offset_db",
+             res_set_params.power_offset_db,
+             "Transmission power offset of the PRS resource set, in dB")
+      ->capture_default_str()
+      ->range(prs_constants::MIN_POWER_OFFSET_DB, prs_constants::MAX_POWER_OFFSET_DB);
+
+  // PRS resources of the resource set.
+  add_option_object_list<du_high_unit_prs_resource_config>(app,
+                                                           "--resources",
+                                                           res_set_params.resources,
+                                                           configure_cli11_prs_resource_args,
+                                                           "PRS resources of the PRS resource set");
+}
+
+static void configure_cli11_prs_args(CLI::App& app, du_high_unit_prs_config& prs_params)
+{
+  // PRS resource sets of the cell. DL-PRS is transmitted if, and only if, at least one resource set is configured.
+  add_option_object_list<du_high_unit_prs_resource_set_config>(app,
+                                                               "--resource_sets",
+                                                               prs_params.resource_sets,
+                                                               configure_cli11_prs_resource_set_args,
+                                                               "PRS resource sets of the cell");
+}
+
 static void configure_cli11_qos_aware_policy_args(CLI::App& app, time_qos_scheduler_config& expert_params)
 {
   add_option_function<std::string>(
@@ -984,19 +1063,25 @@ static void configure_cli11_pusch_args(CLI::App& app, du_high_unit_pusch_config&
              pusch_params.p0_nominal_with_grant,
              "P0 value for PUSCH with grant (except msg3). Value in dBm. Valid values must be multiple of 2 and "
              "within the [-202, 24] interval.  Default: -76")
-      ->capture_default_str();
+      ->capture_default_str()
+      ->range(-202, 24)
+      ->multiple_of(2);
   add_option(app,
              "--p0_nominal_without_grant",
              pusch_params.p0_nominal_without_grant,
              "P0 value for PUSCH without grant. Value in dBm. Valid values must be multiple of 2 and "
              "within the [-202, 24] interval.  Default: -76")
-      ->capture_default_str();
+      ->capture_default_str()
+      ->range(-202, 24)
+      ->multiple_of(2);
   add_option(app,
              "--msg3_delta_power",
              pusch_params.msg3_delta_power,
              "Target power level at the network receiver side, in dBm. Valid values must be multiple of 2 and "
              "within the [-6, 8] interval. Default: 8")
-      ->capture_default_str();
+      ->capture_default_str()
+      ->range(-6, 8)
+      ->multiple_of(2);
   add_option(app, "--max_puschs_per_slot", pusch_params.max_puschs_per_slot, "Maximum number of PUSCH grants per slot")
       ->capture_default_str()
       ->range(1U, (unsigned)MAX_PUSCH_PDUS_PER_SLOT);
@@ -1181,7 +1266,9 @@ static void configure_cli11_pucch_args(CLI::App& app, du_high_unit_pucch_config&
              pucch_params.p0_nominal,
              "Power control parameter P0 for PUCCH transmissions. Value in dBm. Valid values must be multiple of 2 and "
              "within the [-202, 24] interval. Default: -90")
-      ->capture_default_str();
+      ->capture_default_str()
+      ->range(-202, 24)
+      ->multiple_of(2);
   add_option(app,
              "--pucch_resource_common",
              pucch_params.pucch_resource_common,
@@ -1446,7 +1533,9 @@ static void configure_cli11_srs_args(CLI::App& app, du_high_unit_srs_config& srs
              srs_params.p0,
              "P0 value for SRS. Value in dBm. Valid values must be multiple of 2 and "
              "within the [-202, 24] interval.  Default: -84")
-      ->capture_default_str();
+      ->capture_default_str()
+      ->range(-202, 24)
+      ->multiple_of(2);
 }
 
 static void configure_cli11_cg_args(CLI::App& app, du_high_configured_grants& cg_params)
@@ -1656,7 +1745,9 @@ static void configure_cli11_prach_args(CLI::App& app, du_high_unit_rach_config& 
              prach_params.preamble_rx_target_pw,
              "Target power level at the network receiver side, in dBm. Valid values must be multiple of 2 and within "
              "the [-202, -60] interval.")
-      ->capture_default_str();
+      ->capture_default_str()
+      ->range(-202, -60)
+      ->multiple_of(2);
   add_option(app,
              "--preamble_trans_max",
              prach_params.preamble_trans_max,
@@ -1733,35 +1824,13 @@ static void configure_cli11_sib2_config_args(CLI::App& app, du_high_unit_sib_con
       ->range(0, 7);
   add_option(app, "--q_rx_lev_min", sib2_cfg.q_rx_lev_min, "Minimum required Rx level in the cell in dBm")
       ->capture_default_str()
-      ->check([](const std::string& value) -> std::string {
-        const auto v = parse_int<int>(value);
-
-        if (!v.has_value()) {
-          return v.error();
-        }
-
-        static constexpr interval<int, true> valid_range(-140, -44);
-        if (not valid_range.contains(*v) || (*v % 2 != 0)) {
-          return fmt::format("Must be an even value within the {} interval", valid_range);
-        }
-        return "";
-      });
+      ->range(-140, -44)
+      ->multiple_of(2);
   add_option(
       app, "--s_intra_search_p", sib2_cfg.s_intra_search_p, "Rx level threshold for intra frequency measurements in dB")
       ->capture_default_str()
-      ->check([](const std::string& value) -> std::string {
-        const auto v = parse_int<int>(value);
-
-        if (!v.has_value()) {
-          return v.error();
-        }
-
-        static constexpr interval<unsigned, true> valid_range(0, 62);
-        if (not valid_range.contains(*v) or (*v % 2 != 0)) {
-          return fmt::format("Must be an even value within the {} interval", valid_range);
-        }
-        return "";
-      });
+      ->range(0, 62)
+      ->multiple_of(2);
   add_option(app, "--t_reselection_nr", sib2_cfg.t_reselection_nr, "Cell reselection timer value in seconds")
       ->capture_default_str()
       ->range(0, 7);
@@ -1821,55 +1890,22 @@ static void configure_cli11_inter_freq_carrier_freq_info_args(
       ->capture_default_str();
   add_option(app, "--q_rx_lev_min", config.q_rx_lev_min, "Minimum required Rx level in the cell in dBm")
       ->capture_default_str()
-      ->check([](const std::string& value) -> std::string {
-        const auto v = parse_int<int>(value);
-
-        if (!v.has_value()) {
-          return v.error();
-        }
-
-        static constexpr interval<int, true> valid_range(-140, -44);
-        if (not valid_range.contains(*v) or (*v % 2 != 0)) {
-          return fmt::format("Must be an even value within the {} interval", valid_range);
-        }
-        return "";
-      });
+      ->range(-140, -44)
+      ->multiple_of(2);
   add_option(app,
              "--thresh_x_high_p",
              config.thresh_x_high_p,
              "Rx level threshold in dB used when reselecting to a higher priority RAT/frequency in dB")
       ->capture_default_str()
-      ->check([](const std::string& value) -> std::string {
-        const auto v = parse_int<int>(value);
-
-        if (!v.has_value()) {
-          return v.error();
-        }
-
-        static constexpr interval<unsigned, true> valid_range(0, 62);
-        if (not valid_range.contains(*v) or (*v % 2 != 0)) {
-          return fmt::format("Must be an even value within the {} interval", valid_range);
-        }
-        return "";
-      });
+      ->range(0, 62)
+      ->multiple_of(2);
   add_option(app,
              "--thresh_x_low_p",
              config.thresh_x_low_p,
              "Rx level threshold in dB used when reselecting to a lower priority RAT/frequency in dB")
       ->capture_default_str()
-      ->check([](const std::string& value) -> std::string {
-        const auto v = parse_int<int>(value);
-
-        if (!v.has_value()) {
-          return v.error();
-        }
-
-        static constexpr interval<unsigned, true> valid_range(0, 62);
-        if (not valid_range.contains(*v) || (*v % 2 != 0)) {
-          return fmt::format("Must be an even value within the {} interval", valid_range);
-        }
-        return "";
-      });
+      ->range(0, 62)
+      ->multiple_of(2);
   add_option(app,
              "--q_offset_freq",
              config.q_offset_freq,
@@ -1912,50 +1948,19 @@ configure_cli11_carrier_freq_eutra_args(CLI::App&                               
              config.thresh_x_high,
              "Rx level threshold in dB used when reselecting to a higher priority RAT/frequency in dB")
       ->capture_default_str()
-      ->check([](const std::string& value) -> std::string {
-        const auto v = parse_int<int>(value);
-
-        if (!v.has_value()) {
-          return v.error();
-        }
-
-        static constexpr interval<unsigned, true> valid_range(0, 62);
-        if (not valid_range.contains(*v) || (*v % 2 != 0)) {
-          return fmt::format("Must be an even value within the {} interval", valid_range);
-        }
-        return "";
-      });
+      ->range(0, 62)
+      ->multiple_of(2);
   add_option(app,
              "--thresh_x_low",
              config.thresh_x_low,
              "Rx level threshold in dB used when reselecting to a lower priority RAT/frequency in dB")
       ->capture_default_str()
-      ->check([](const std::string& value) -> std::string {
-        const auto v = parse_int<int>(value);
-        if (!v.has_value()) {
-          return v.error();
-        }
-        static constexpr interval<unsigned, true> valid_range(0, 62);
-        if (not valid_range.contains(*v) || (*v % 2 != 0)) {
-          return fmt::format("Must be an even value within the {} interval", valid_range);
-        }
-        return "";
-      });
+      ->range(0, 62)
+      ->multiple_of(2);
   add_option(app, "--q_rx_lev_min", config.q_rx_lev_min, "Minimum required Rx level in the cell in dBm")
       ->capture_default_str()
-      ->check([](const std::string& value) -> std::string {
-        const auto v = parse_int<int>(value);
-
-        if (!v.has_value()) {
-          return v.error();
-        }
-
-        static constexpr interval<int, true> valid_range(-140, -44);
-        if (not valid_range.contains(*v) || (*v % 2 != 0)) {
-          return fmt::format("Must be an even value within the {} interval", valid_range);
-        }
-        return "";
-      });
+      ->range(-140, -44)
+      ->multiple_of(2);
   add_option(app, "--q_qual_min", config.q_qual_min, "Minimum required quality level in the cell in dB")
       ->capture_default_str()
       ->range(-34, -3);
@@ -2047,46 +2052,90 @@ static void configure_cli11_sib16_config_args(CLI::App& app, du_high_unit_sib_co
       "Frequency priority slicing list entries");
 }
 
-static void configure_cli11_etws_args(CLI::App& app, du_high_unit_sib_config::etws_config& sib_params)
+static void configure_cli11_etws_test_args(CLI::App& app, du_high_unit_sib_config::etws_config::test_config& params)
 {
-  add_option(app, "--message_id", sib_params.message_id, "ETWS message ID.")->capture_default_str()->range(0, 0xffff);
+  add_option(app, "--message_id", params.message_id, "ETWS message ID.")->capture_default_str()->range(0, 0xffff);
 
-  add_option(app, "--serial_num", sib_params.serial_num, "ETWS message serial number.")
+  add_option(app, "--serial_num", params.serial_num, "ETWS message serial number.")
       ->capture_default_str()
       ->range(0, 0xffff);
 
-  add_option(app, "--warning_type", sib_params.warning_type, "ETWS warning type.")
-      ->capture_default_str()
-      ->range(0, 0xffff);
+  add_option(app, "--warning_type", params.warning_type, "ETWS warning type.")->capture_default_str()->range(0, 0xffff);
 
-  add_option(app, "--data_coding_scheme", sib_params.data_coding_scheme, "ETWS message CBS coding scheme.")
+  add_option(app, "--data_coding_scheme", params.data_coding_scheme, "ETWS message CBS coding scheme.")
       ->capture_default_str()
       ->range(0, 0xff);
 
   add_option(app,
              "--warning_message",
-             sib_params.warning_message,
+             params.warning_message,
              "ETWS warning message. Max. Length and character support depends on the chosen coding scheme.")
+      ->capture_default_str();
+}
+
+static void configure_cli11_etws_args(CLI::App& app, du_high_unit_sib_config::etws_config& sib_params)
+{
+  add_option(app,
+             "--si_period",
+             sib_params.si_period_rf,
+             "Scheduling period, in radio frames, of the SI messages carrying SIB6 and SIB7")
+      ->capture_default_str()
+      ->enum_values({8, 16, 32, 64, 128, 256, 512});
+
+  CLI::App* test_subcmd =
+      add_subcommand(app, "test", "Fixed ETWS content that the cell broadcasts from its start, for testing purposes");
+  auto test_cfg = std::make_shared<du_high_unit_sib_config::etws_config::test_config>();
+  configure_cli11_etws_test_args(*test_subcmd, *test_cfg);
+  test_subcmd->parse_complete_callback([&app, &sib_params, test_cfg]() {
+    CLI::App* sub_cmd = app.get_subcommand("test");
+    if (sub_cmd->count() != 0) {
+      sib_params.test.emplace(*test_cfg);
+    } else {
+      sub_cmd->disabled();
+    }
+  });
+}
+
+static void configure_cli11_cmas_test_args(CLI::App& app, du_high_unit_sib_config::cmas_config::test_config& params)
+{
+  add_option(app, "--message_id", params.message_id, "CMAS message ID.")->capture_default_str()->range(0, 0xffff);
+
+  add_option(app, "--serial_num", params.serial_num, "CMAS message serial number.")
+      ->capture_default_str()
+      ->range(0, 0xffff);
+
+  add_option(app, "--data_coding_scheme", params.data_coding_scheme, "CMAS message CBS coding scheme.")
+      ->capture_default_str()
+      ->range(0, 0xff);
+
+  add_option(app,
+             "--warning_message",
+             params.warning_message,
+             "CMAS warning message. Max. Length and character support depends on the chosen coding scheme.")
       ->capture_default_str();
 }
 
 static void configure_cli11_cmas_args(CLI::App& app, du_high_unit_sib_config::cmas_config& sib_params)
 {
-  add_option(app, "--message_id", sib_params.message_id, "CMAS message ID.")->capture_default_str()->range(0, 0xffff);
-
-  add_option(app, "--serial_num", sib_params.serial_num, "CMAS message serial number.")
-      ->capture_default_str()
-      ->range(0, 0xffff);
-
-  add_option(app, "--data_coding_scheme", sib_params.data_coding_scheme, "CMAS message CBS coding scheme.")
-      ->capture_default_str()
-      ->range(0, 0xff);
-
   add_option(app,
-             "--warning_message",
-             sib_params.warning_message,
-             "CMAS warning message. Max. Length and character support depends on the chosen coding scheme.")
-      ->capture_default_str();
+             "--si_period",
+             sib_params.si_period_rf,
+             "Scheduling period, in radio frames, of the SI message carrying SIB8")
+      ->capture_default_str()
+      ->enum_values({8, 16, 32, 64, 128, 256, 512});
+
+  CLI::App* test_subcmd =
+      add_subcommand(app, "test", "Fixed CMAS content that the cell broadcasts from its start, for testing purposes");
+  auto test_cfg = std::make_shared<du_high_unit_sib_config::cmas_config::test_config>();
+  configure_cli11_cmas_test_args(*test_subcmd, *test_cfg);
+  test_subcmd->parse_complete_callback([&app, &sib_params, test_cfg]() {
+    CLI::App* sub_cmd = app.get_subcommand("test");
+    if (sub_cmd->count() != 0) {
+      sib_params.test.emplace(*test_cfg);
+    } else {
+      sub_cmd->disabled();
+    }
+  });
 }
 
 static void configure_cli11_sib_args(CLI::App& app, du_high_unit_sib_config& sib_params)
@@ -2107,98 +2156,91 @@ static void configure_cli11_sib_args(CLI::App& app, du_high_unit_sib_config& sib
       configure_cli11_si_sched_info,
       "Configures the scheduling for each of the SI-messages broadcast by the gNB");
 
-  CLI::App*                                   sib2_subcmd = add_subcommand(app, "sib2", "SIB2 parameters");
-  static du_high_unit_sib_config::sib2_config sib2_cfg;
-  configure_cli11_sib2_config_args(*sib2_subcmd, sib2_cfg);
-  auto sib2_verify_callback = [&]() {
-    CLI::App* sib2_sub_cmd = app.get_subcommand("sib2");
-    if (sib2_sub_cmd->count() != 0) {
-      sib_params.sib2_cfg.emplace(sib2_cfg);
+  CLI::App* sib2_subcmd = add_subcommand(app, "sib2", "SIB2 parameters");
+  auto      sib2_cfg    = std::make_shared<du_high_unit_sib_config::sib2_config>();
+  configure_cli11_sib2_config_args(*sib2_subcmd, *sib2_cfg);
+  sib2_subcmd->parse_complete_callback([&app, &sib_params, sib2_cfg]() {
+    CLI::App* sub_cmd = app.get_subcommand("sib2");
+    if (sub_cmd->count() != 0) {
+      sib_params.sib2_cfg.emplace(*sib2_cfg);
     } else {
-      sib2_subcmd->disabled();
+      sub_cmd->disabled();
     }
-  };
-  sib2_subcmd->parse_complete_callback(sib2_verify_callback);
+  });
 
-  CLI::App*                                   sib3_subcmd = add_subcommand(app, "sib3", "SIB3 parameters");
-  static du_high_unit_sib_config::sib3_config sib3_cfg;
-  configure_cli11_sib3_config_args(*sib3_subcmd, sib3_cfg);
-  auto sib3_verify_callback = [&]() {
-    CLI::App* sib3_sub_cmd = app.get_subcommand("sib3");
-    if (sib3_sub_cmd->count() != 0) {
-      sib_params.sib3_cfg.emplace(sib3_cfg);
+  CLI::App* sib3_subcmd = add_subcommand(app, "sib3", "SIB3 parameters");
+  auto      sib3_cfg    = std::make_shared<du_high_unit_sib_config::sib3_config>();
+  configure_cli11_sib3_config_args(*sib3_subcmd, *sib3_cfg);
+  sib3_subcmd->parse_complete_callback([&app, &sib_params, sib3_cfg]() {
+    CLI::App* sub_cmd = app.get_subcommand("sib3");
+    if (sub_cmd->count() != 0) {
+      sib_params.sib3_cfg.emplace(*sib3_cfg);
     } else {
-      sib3_subcmd->disabled();
+      sub_cmd->disabled();
     }
-  };
-  sib3_subcmd->parse_complete_callback(sib3_verify_callback);
+  });
 
-  CLI::App*                                   sib4_subcmd = add_subcommand(app, "sib4", "SIB4 parameters");
-  static du_high_unit_sib_config::sib4_config sib4_cfg;
-  configure_cli11_sib4_config_args(*sib4_subcmd, sib4_cfg);
-  auto sib4_verify_callback = [&]() {
-    CLI::App* sib4_sub_cmd = app.get_subcommand("sib4");
-    if (sib4_sub_cmd->count() != 0) {
-      sib_params.sib4_cfg.emplace(sib4_cfg);
+  CLI::App* sib4_subcmd = add_subcommand(app, "sib4", "SIB4 parameters");
+  auto      sib4_cfg    = std::make_shared<du_high_unit_sib_config::sib4_config>();
+  configure_cli11_sib4_config_args(*sib4_subcmd, *sib4_cfg);
+  sib4_subcmd->parse_complete_callback([&app, &sib_params, sib4_cfg]() {
+    CLI::App* sub_cmd = app.get_subcommand("sib4");
+    if (sub_cmd->count() != 0) {
+      sib_params.sib4_cfg.emplace(*sib4_cfg);
     } else {
-      sib4_subcmd->disabled();
+      sub_cmd->disabled();
     }
-  };
-  sib4_subcmd->parse_complete_callback(sib4_verify_callback);
+  });
 
-  CLI::App*                                   sib5_subcmd = add_subcommand(app, "sib5", "SIB5 parameters");
-  static du_high_unit_sib_config::sib5_config sib5_cfg;
-  configure_cli11_sib5_config_args(*sib5_subcmd, sib5_cfg);
-  auto sib5_verify_callback = [&]() {
-    CLI::App* sib5_sub_cmd = app.get_subcommand("sib5");
-    if (sib5_sub_cmd->count() != 0) {
-      sib_params.sib5_cfg.emplace(sib5_cfg);
+  CLI::App* sib5_subcmd = add_subcommand(app, "sib5", "SIB5 parameters");
+  auto      sib5_cfg    = std::make_shared<du_high_unit_sib_config::sib5_config>();
+  configure_cli11_sib5_config_args(*sib5_subcmd, *sib5_cfg);
+  sib5_subcmd->parse_complete_callback([&app, &sib_params, sib5_cfg]() {
+    CLI::App* sub_cmd = app.get_subcommand("sib5");
+    if (sub_cmd->count() != 0) {
+      sib_params.sib5_cfg.emplace(*sib5_cfg);
     } else {
-      sib5_subcmd->disabled();
+      sub_cmd->disabled();
     }
-  };
-  sib5_subcmd->parse_complete_callback(sib5_verify_callback);
+  });
 
-  CLI::App*                                    sib16_subcmd = add_subcommand(app, "sib16", "SIB16 parameters");
-  static du_high_unit_sib_config::sib16_config sib16_cfg;
-  configure_cli11_sib16_config_args(*sib16_subcmd, sib16_cfg);
-  auto sib16_verify_callback = [&]() {
-    CLI::App* sib16_sub_cmd = app.get_subcommand("sib16");
-    if (sib16_sub_cmd->count() != 0) {
-      sib_params.sib16_cfg.emplace(sib16_cfg);
+  CLI::App* sib16_subcmd = add_subcommand(app, "sib16", "SIB16 parameters");
+  auto      sib16_cfg    = std::make_shared<du_high_unit_sib_config::sib16_config>();
+  configure_cli11_sib16_config_args(*sib16_subcmd, *sib16_cfg);
+  sib16_subcmd->parse_complete_callback([&app, &sib_params, sib16_cfg]() {
+    CLI::App* sub_cmd = app.get_subcommand("sib16");
+    if (sub_cmd->count() != 0) {
+      sib_params.sib16_cfg.emplace(*sib16_cfg);
     } else {
-      sib16_subcmd->disabled();
+      sub_cmd->disabled();
     }
-  };
-  sib16_subcmd->parse_complete_callback(sib16_verify_callback);
+  });
 
   CLI::App* etws_subcmd = add_subcommand(
-      app, "etws", "Testing parameters to automatically and permanently broadcast a fixed ETWS message over SIB6/7");
-  static du_high_unit_sib_config::etws_config etws_cfg;
-  configure_cli11_etws_args(*etws_subcmd, etws_cfg);
-  auto etws_verify_callback = [&]() {
-    CLI::App* etws_sub_cmd = app.get_subcommand("etws");
-    if (etws_sub_cmd->count() != 0) {
-      sib_params.etws_cfg.emplace(etws_cfg);
+      app, "etws", "Earthquake and Tsunami Warning System (ETWS) parameters, broadcast over SIB6 and SIB7");
+  auto etws_cfg = std::make_shared<du_high_unit_sib_config::etws_config>();
+  configure_cli11_etws_args(*etws_subcmd, *etws_cfg);
+  etws_subcmd->parse_complete_callback([&app, &sib_params, etws_cfg]() {
+    CLI::App* sub_cmd = app.get_subcommand("etws");
+    if (sub_cmd->count() != 0) {
+      sib_params.etws_cfg.emplace(*etws_cfg);
     } else {
-      etws_sub_cmd->disabled();
+      sub_cmd->disabled();
     }
-  };
-  etws_subcmd->parse_complete_callback(etws_verify_callback);
+  });
 
-  static du_high_unit_sib_config::cmas_config cmas_cfg;
-  CLI::App*                                   cmas_subcmd = add_subcommand(
-      app, "cmas", "Testing parameters to automatically and permanently broadcast a fixed CMAS message over SIB8");
-  configure_cli11_cmas_args(*cmas_subcmd, cmas_cfg);
-  auto cmas_verify_callback = [&]() {
-    CLI::App* cmas_sub_cmd = app.get_subcommand("cmas");
-    if (cmas_sub_cmd->count() != 0) {
-      sib_params.cmas_cfg.emplace(cmas_cfg);
+  CLI::App* cmas_subcmd =
+      add_subcommand(app, "cmas", "Commercial Mobile Alert Service (CMAS) parameters, broadcast over SIB8");
+  auto cmas_cfg = std::make_shared<du_high_unit_sib_config::cmas_config>();
+  configure_cli11_cmas_args(*cmas_subcmd, *cmas_cfg);
+  cmas_subcmd->parse_complete_callback([&app, &sib_params, cmas_cfg]() {
+    CLI::App* sub_cmd = app.get_subcommand("cmas");
+    if (sub_cmd->count() != 0) {
+      sib_params.cmas_cfg.emplace(*cmas_cfg);
     } else {
-      cmas_sub_cmd->disabled();
+      sub_cmd->disabled();
     }
-  };
-  cmas_subcmd->parse_complete_callback(cmas_verify_callback);
+  });
 
   add_option(app,
              "--t300",
@@ -2600,6 +2642,10 @@ static void configure_cli11_common_cell_args(CLI::App& app, du_high_unit_base_ce
   CLI::App* csi_subcmd = add_subcommand(app, "csi", "CSI-Meas parameters");
   configure_cli11_csi_args(*csi_subcmd, cell_params.csi_cfg);
 
+  // PRS configuration.
+  CLI::App* prs_subcmd = add_subcommand(app, "prs", "DL-PRS parameters");
+  configure_cli11_prs_args(*prs_subcmd, cell_params.prs_cfg);
+
   // Scheduler expert configuration.
   CLI::App* sched_cfg_subcmd = add_subcommand(app, "scheduler", "Scheduler parameters");
   configure_cli11_scheduler_args(*sched_cfg_subcmd, cell_params.scheduler_cfg);
@@ -2632,7 +2678,7 @@ static void configure_cli11_test_ue_mode_args(CLI::App& app, du_high_unit_test_m
 {
   add_option(app, "--rnti", test_params.rnti, "C-RNTI (0x0 if not configured)")
       ->capture_default_str()
-      ->range(to_value((rnti_t::INVALID_RNTI)), to_value(rnti_t::MAX_CRNTI));
+      ->range(to_underlying((rnti_t::INVALID_RNTI)), to_underlying(rnti_t::MAX_CRNTI));
   add_option(app, "--nof_ues", test_params.nof_ues, "Number of test UE(s) to create.")
       ->capture_default_str()
       ->range((uint16_t)1, (uint16_t)MAX_NOF_DU_UES);

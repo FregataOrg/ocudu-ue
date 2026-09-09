@@ -586,8 +586,9 @@ void ntn_configuration_manager_impl::periodic_ntn_config_update_task(const nr_ce
     // SFN wrap (+/-5.12 s) regardless of the configured period.
     epoch_slot = sl;
   }
-  const auto       slot_diff  = epoch_slot - sl;
-  const time_point epoch_time = tp + subframe_aligned_epoch_offset(epoch_slot, slot_diff);
+  const auto       slot_diff = epoch_slot - sl;
+  const time_point epoch_time =
+      std::chrono::time_point_cast<time_point::duration>(tp + subframe_aligned_epoch_offset(epoch_slot, slot_diff));
 
   // Propagate each serving cell satellite using its own OCM.
   ntn_orbital_state serving_ntn_info;
@@ -686,8 +687,6 @@ void ntn_configuration_manager_impl::periodic_ntn_config_update_task(const nr_ce
 
     ntn_sib19_update_request ntn_req;
     ntn_req.nr_cgi             = cell_cfg.nr_cgi;
-    ntn_req.si_msg_idx         = cell_cfg.si_sched->si_msg_idx;
-    ntn_req.sib_idx            = 19;
     ntn_req.slot               = next_si_win_start;
     ntn_req.si_slot_period     = cell_cfg.si_sched->si_period_rf * next_si_win_start.nof_slots_per_frame();
     ntn_req.epoch_time         = epoch_time;

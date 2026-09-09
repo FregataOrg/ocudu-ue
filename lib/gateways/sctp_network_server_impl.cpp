@@ -17,13 +17,15 @@ class sctp_network_server_impl::sctp_send_notifier : public sctp_association_sdu
 {
 public:
   sctp_send_notifier(sctp_network_server_impl&                                parent,
-                     const sctp_network_server_impl::sctp_associaton_context& assoc,
+                     const sctp_network_server_impl::sctp_associaton_context& assoc_,
                      ocudulog::basic_logger&                                  logger_) :
     ppid(parent.node_cfg.ppid),
-    fd(assoc.fd),
+    fd(assoc_.fd),
     if_name(parent.node_cfg.if_name),
-    assoc_id(assoc.assoc_id),
+    assoc_id(assoc_.assoc_id),
+    assoc(assoc_),
     client_addr(assoc.addr),
+    ssl_enabled(parent.dtls_cfg.has_value()),
     assoc_shutdown_flag(assoc.association_shutdown_received),
     logger(logger_)
   {
@@ -49,25 +51,26 @@ public:
     span<const uint8_t> pdu_span = to_span(sdu, send_buffer);
 
     transport_layer_address::native_type dest_addr  = client_addr.native();
-    int                                  bytes_sent = ::sctp_sendmsg(fd,
-                                    pdu_span.data(),
-                                    pdu_span.size(),
-                                    const_cast<struct sockaddr*>(dest_addr.addr),
-                                    dest_addr.addrlen,
-                                    htonl(ppid),
-                                    0,
-                                    stream_no,
-                                    0,
-                                    0);
-    if (bytes_sent == -1) {
-      logger.error("{} assoc={}: Closing SCTP association. Cause: Couldn't send {} B of data. errno={}",
-                   if_name,
-                   assoc_id,
-                   pdu_span.size_bytes(),
-                   ::strerror(errno));
+    int                                  bytes_sent = -1;
+    if (not ssl_enabled) {
+      bytes_sent = ::sctp_sendmsg(
+          fd, pdu_span.data(), pdu_span.size(), dest_addr.addr, dest_addr.addrlen, htonl(ppid), 0, stream_no, 0, 0);
+      if (bytes_sent <= 0) {
+        logger.error("{} assoc={}: Closing SCTP association. Cause: Couldn't send {} B of data. errno={}",
+                     if_name,
+                     assoc_id,
+                     pdu_span.size_bytes(),
+                     ::strerror(errno));
+      }
+    } else {
+      bytes_sent = assoc.ssl->write(pdu_span);
+    }
+
+    if (bytes_sent <= 0) {
       close();
       return false;
     }
+
     return true;
   }
 
@@ -126,12 +129,13 @@ private:
     assoc_shutdown_flag->store(true, std::memory_order_relaxed);
   }
 
-  // Note: We copy all the required params by value to avoid race conditions with the server thread.
-  const uint32_t                ppid;
-  const int                     fd;
-  std::string                   if_name;
-  const int                     assoc_id;
-  const transport_layer_address client_addr;
+  const uint32_t                                           ppid;
+  const int                                                fd;
+  std::string                                              if_name;
+  const int                                                assoc_id;
+  const sctp_network_server_impl::sctp_associaton_context& assoc;
+  const transport_layer_address                            client_addr;
+  bool                                                     ssl_enabled;
   // This flag is shared by the server main class and this notifier and is used to signal the association shut down.
   // Note: shared_ptr copy used to avoid the case when the notifier outlives the association.
   std::shared_ptr<std::atomic<bool>> assoc_shutdown_flag;
@@ -149,6 +153,15 @@ sctp_network_server_impl::sctp_associaton_context::sctp_associaton_context(int  
 }
 
 void sctp_network_server_impl::sctp_associaton_context::receive()
+{
+  if (parent.dtls_cfg.has_value()) {
+    receive_dtls();
+  } else {
+    receive_plain();
+  }
+}
+
+void sctp_network_server_impl::sctp_associaton_context::receive_plain()
 {
   struct sctp_sndrcvinfo                            sri       = {};
   int                                               msg_flags = 0;
@@ -187,6 +200,43 @@ void sctp_network_server_impl::sctp_associaton_context::receive()
   /// We pass the actual data and association handling back to the parent, to avoid code duplication.
   auto payload = std::vector<uint8_t>(temp_recv_buffer.begin(), temp_recv_buffer.begin() + rx_bytes);
   parent.receive_impl(std::move(payload), sri, msg_flags, msg_src_addr, msg_src_addrlen);
+}
+
+void sctp_network_server_impl::sctp_associaton_context::receive_dtls()
+{
+  ocudu_assert(parent.dtls_cfg.has_value(), "Receive DTLS called, but no DTLS config provided");
+
+  if (ssl == nullptr) {
+    return;
+  }
+  if (not ssl->is_init_finished()) {
+    if (ssl->handshake()) {
+      while (not parent.app_exec.defer([this, keepalive = parent.keepalive_token]() {
+        if (*keepalive) {
+          parent.mark_connection_as_complete(addr);
+        }
+      })) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      }
+    }
+    return;
+  }
+
+  expected<byte_buffer> plain = ssl->receive();
+  if (not plain.has_value()) {
+    return;
+  }
+
+  auto payload_holder = std::make_shared<byte_buffer>(std::move(*plain));
+  if (plain.has_value()) {
+    while (not parent.app_exec.defer([this, keepalive = parent.keepalive_token, payload_holder]() mutable {
+      if (*keepalive) {
+        sctp_data_recv_notifier->on_new_sdu(std::move(*payload_holder));
+      }
+    })) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+  }
 }
 
 sctp_network_server_impl::sctp_network_server_impl(const ocudu::sctp_network_gateway_config& sctp_cfg_,
@@ -511,28 +561,33 @@ void sctp_network_server_impl::handle_sctp_comm_up(const struct sctp_assoc_chang
     return;
   }
 
-  /// TODO create DTLS SSL association.
   if (dtls_cfg.has_value()) {
     assoc_ctxt.ssl = create_dtls_ssl(dtls_ssl_config{dtls_cfg->mode}, {*dtls_ctxt});
+    if (not assoc_ctxt.ssl->init(assoc_ctxt.fd)) {
+      logger.error("{} assoc={}: Could not initialize DTLS context for new association", node_cfg.if_name, assoc_id);
+      /// Remove association as if it was lost. Do it directly, as we are running in the app executor already.
+      handle_association_shutdown(assoc_id, "DTLS error");
+      remove_association(assoc_id);
+      return;
+    }
   }
 
   logger.info("{} assoc={}: New client SCTP association (client_addr={})", node_cfg.if_name, assoc_id, assoc_ctxt.addr);
 
-  // If this was a pending outgoing connection, defer to enqueue the success signal so that any tasks enqueued by the
-  // assoc_factory.create() callback can run before the awaiting coroutine resumes.
-  // Signaling inline here would resume the coroutine within this task, before the enqueued tasks that connect the
-  // notifiers have a chance to finish.
-  // unique_fd is move-only and defer() consumes the task on failure, so moving the fd into the lambda would close it
-  // on the first failed dispatch and leave later retries subscribing an already closed socket. Hold it behind a
-  // shared_ptr so ownership survives until an attempt is actually enqueued.
+  // If this was a pending outgoing connection, defer to enqueue the success signal so that any tasks enqueued by
+  // the assoc_factory.create() callback can run before the awaiting coroutine resumes. Signaling inline here would
+  // resume the coroutine within this task, before the enqueued tasks that connect the notifiers have a chance to
+  // finish. unique_fd is move-only and defer() consumes the task on failure, so moving the fd into the lambda would
+  // close it on the first failed dispatch and leave later retries subscribing an already closed socket. Hold it
+  // behind a shared_ptr so ownership survives until an attempt is actually enqueued.
   auto fd_holder = std::make_shared<unique_fd>(std::move(assoc_fd));
   while (not app_exec.defer([this, addr = assoc_ctxt.addr, fd_holder, &assoc_ctxt]() mutable {
     auto pending_it = std::find_if(pending_connects.begin(),
                                    pending_connects.end(),
                                    [&addr](const pending_connect& pending) { return pending.contains(addr); });
 
-    /// If DTLS is not configured, mark connection as complete. Otherwise, wait for the DTLS handshake before signaling
-    /// the connection is set up to upper layers.
+    /// If DTLS is not configured, mark connection as complete. Otherwise, wait for the DTLS handshake before
+    /// signaling the connection is set up to upper layers.
     if (pending_it != pending_connects.end() && !dtls_cfg.has_value()) {
       pending_it->event.set(true);
     }
@@ -545,6 +600,19 @@ void sctp_network_server_impl::handle_sctp_comm_up(const struct sctp_assoc_chang
     }
   })) {
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+}
+
+void sctp_network_server_impl::mark_connection_as_complete(const transport_layer_address& addr)
+{
+  auto pending_it = std::find_if(pending_connects.begin(),
+                                 pending_connects.end(),
+                                 [&addr](const pending_connect& pending) { return pending.contains(addr); });
+
+  /// If DTLS is not configured, mark connection as complete. Otherwise, wait for the DTLS handshake before
+  /// signaling the connection is set up to upper layers.
+  if (pending_it != pending_connects.end()) {
+    pending_it->event.set(true);
   }
 }
 

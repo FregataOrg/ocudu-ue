@@ -126,7 +126,7 @@ void uci_scheduler_impl::add_ue_to_grid(const ue_cell_configuration& ue_cfg, boo
   add_resource(ue_cfg.crnti, ue_ul_cfg->pucch.sr_offset, sr_period_slots, true);
 
   if (ue_ul_cfg->periodic_csi_report.has_value()) {
-    const unsigned csi_period_slots = csi_resource_periodicity_to_uint(cell_cfg.params.init_bwp.csi->csi_rs_period);
+    const unsigned csi_period_slots = to_underlying(cell_cfg.params.init_bwp.csi->csi_rs_period);
     add_resource(ue_cfg.crnti, ue_ul_cfg->periodic_csi_report->offset, csi_period_slots, false);
   }
 
@@ -167,7 +167,7 @@ void uci_scheduler_impl::rem_ue(const ue_cell_configuration& ue_cfg)
   rem_resource(ue_cfg.crnti, ue_ul_cfg->pucch.sr_offset, sr_period_slots, true);
 
   if (ue_ul_cfg->periodic_csi_report.has_value()) {
-    const unsigned csi_period_slots = csi_resource_periodicity_to_uint(cell_cfg.params.init_bwp.csi->csi_rs_period);
+    const unsigned csi_period_slots = to_underlying(cell_cfg.params.init_bwp.csi->csi_rs_period);
     rem_resource(ue_cfg.crnti, ue_ul_cfg->periodic_csi_report->offset, csi_period_slots, false);
   }
 }
@@ -180,7 +180,7 @@ const ue_cell* uci_scheduler_impl::get_ue_cell(rnti_t rnti) const
 void uci_scheduler_impl::schedule_slot_ucis(cell_slot_resource_allocator& slot_alloc)
 {
   // For the provided slot, check if there are any pending UCI resources to allocate, and allocate them.
-  auto& slot_ucis = periodic_uci_slot_wheel[slot_alloc.slot.to_uint() % periodic_uci_slot_wheel.size()];
+  auto& slot_ucis = periodic_uci_slot_wheel[slot_alloc.slot.count() % periodic_uci_slot_wheel.size()];
   for (auto* it = slot_ucis.begin(); it != slot_ucis.end();) {
     const periodic_uci_info& uci_info = *it;
     const ue_cell*           ue_cc    = get_ue_cell(uci_info.rnti);

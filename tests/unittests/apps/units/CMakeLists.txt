@@ -3,4 +3,5 @@
 
 
 add_subdirectory(flexible_du)
+add_subdirectory(flexible_o_du)
 add_subdirectory(o_cu_cp)

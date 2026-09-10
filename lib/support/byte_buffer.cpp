@@ -153,13 +153,17 @@ private:
 
 byte_buffer_memory_resource& ocudu::get_default_byte_buffer_segment_pool()
 {
-  static default_segment_pool_memory_resource default_mem_resource{true};
+  // Use singleton that is intentionally never destroyed to prevent use-after-destroy bugs.
+  // In some cases, the byte_buffer_memory_resource singletons were destroyed before other statics like the ocudulog
+  // backend.
+  static default_segment_pool_memory_resource& default_mem_resource = *new default_segment_pool_memory_resource{true};
   return default_mem_resource;
 }
 
 byte_buffer_memory_resource& ocudu::get_default_fallback_byte_buffer_segment_pool()
 {
-  static default_fallback_segment_pool_memory_resource default_fallback_mem_resource;
+  static default_fallback_segment_pool_memory_resource& default_fallback_mem_resource =
+      *new default_fallback_segment_pool_memory_resource();
   return default_fallback_mem_resource;
 }
 

@@ -6,6 +6,7 @@
 #include "ocudu/support/async/async_test_utils.h"
 #include "ocudu/support/executors/inline_task_executor.h"
 #include <arpa/inet.h>
+#include <fstream>
 #include <gtest/gtest.h>
 
 using namespace ocudu;
@@ -69,6 +70,26 @@ protected:
                                    std::string(TEST_CERT_DIR) + "/link31.crt",
                                    std::string(TEST_CERT_DIR) + "/link31.key",
                                    mode_map};
+    }
+  }
+
+  void SetUp() override
+  {
+    if (not test_dtls) {
+      return;
+    }
+    // DTLS over SCTP (RFC 6083) is built on the SCTP-AUTH extension, which the kernel only offers when
+    // net.sctp.auth_enable is set. That sysctl is per network namespace and defaults to 0, so skip
+    // instead of failing when the environment does not provide it.
+    unsigned      auth_enable = 0;
+    std::ifstream auth_file("/proc/sys/net/sctp/auth_enable");
+    if (not(auth_file >> auth_enable) or auth_enable != 1) {
+      GTEST_SKIP() << "SCTP-AUTH is disabled. Set it with 'sysctl -w net.sctp.auth_enable=1', or run the tests "
+                      "through .gitlab/ci/sctp_dtls_env.sh";
+    }
+    // The test certificates are not stored in the repository, they are generated on demand.
+    if (not std::ifstream(std::string(TEST_CERT_DIR) + "/link12.crt").good()) {
+      GTEST_SKIP() << "DTLS test certificates are missing. Run " << TEST_CERT_DIR << "/gen_certificates.sh";
     }
   }
 

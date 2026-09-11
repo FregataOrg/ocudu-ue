@@ -515,6 +515,59 @@ smoke pretty printers clean:
       changes:
         <<: *gdb_printers_changes
 
+# DTLS over SCTP on a shared runner
+#
+# The SCTP tests are excluded from every TEST_MODE except "full" (see CTEST_ARGS in
+# .gitlab/ci-shared/build.yml) and every job that runs them carries the private "sctp"
+# runner tag, so DTLS over SCTP currently gets no coverage in MR pipelines. This job
+# runs them on the default (shared) runner - note the deliberate absence of the "sctp"
+# tag - to establish whether a shared runner can provide the three things they need:
+#
+#   1. OpenSSL built with enable-sctp. Distro packages set OPENSSL_NO_SCTP, which
+#      compiles out the DTLS/SCTP BIO and leaves OPENSSL_HAS_DTLS_SCTP unset. Built
+#      here and kept in the CI cache rather than added to the builder images.
+#   2. The sctp module active on the runner host. A container has no /lib/modules and
+#      no modprobe, so the kernel has to autoload it, which needs CAP_SYS_MODULE.
+#   3. net.sctp.auth_enable=1 in this job's own network namespace. It is per-namespace
+#      and initialised from the kernel default, so the runner host's value is not
+#      inherited; writing it needs a writable /proc/sys.
+#
+# 2 and 3 hold in a privileged container, which GitLab's shared runners are documented
+# to use. sctp_dtls_env.sh reports which one is missing if that turns out not to hold.
+# allow_failure keeps the MR pipeline green either way; once the answer is known, turn
+# this into "when: manual" or move it to the nightly jobs on the "sctp" runner.
+sctp dtls on shared runner:
+  extends: .build_and_unit
+  rules:
+    - if: $ON_MR
+  allow_failure: true
+  variables:
+    OS: ubuntu-24.04
+    COMPILER: gcc
+    TEST_MODE: sctp # -> ctest -L sctp
+    OCUDU_TARGET: "sctp_socket_test sctp_network_gateway_test"
+    OPENSSL_SCTP_VERSION: "3.5.5"
+    OPENSSL_SCTP_DIR: ${CI_PROJECT_DIR}/.openssl-sctp
+    BUILD_ARGS: -DOPENSSL_DIR=${CI_PROJECT_DIR}/.openssl-sctp
+    CTEST_XUNIT_NAME: xunit-sctp-dtls
+  cache:
+    - key: sctp-dtls-openssl-${OPENSSL_SCTP_VERSION}-${OS}
+      paths: [.openssl-sctp]
+      policy: pull-push
+    - key: sctp-dtls-ccache-${OS}-${COMPILER}
+      paths: [ccache]
+      policy: pull-push
+  before_script:
+    - !reference [.build_and_unit_template, before_script]
+    - |
+      # OpenSSL with DTLS/SCTP support. Cached between runs, ~10 min on a cold cache.
+      docker/scripts/build_openssl_sctp.sh "${OPENSSL_SCTP_VERSION}" "${OPENSSL_SCTP_DIR}" "${CPU_JOBS}"
+      export LD_LIBRARY_PATH="${OPENSSL_SCTP_DIR}/lib64:${OPENSSL_SCTP_DIR}/lib:${LD_LIBRARY_PATH}"
+      # The DTLS test certificates are generated on demand, they are not in the repo.
+      (cd tests/unittests/gateways/certs && ./gen_certificates.sh)
+      # Kernel side: sctp module, plus SCTP-AUTH in this network namespace.
+      .gitlab/ci/sctp_dtls_env.sh --prepare
+
 # Intermediate commits
 
 intermediate commits cached:

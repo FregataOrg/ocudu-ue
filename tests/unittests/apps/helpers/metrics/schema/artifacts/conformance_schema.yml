@@ -1,0 +1,183 @@
+schema_major: 1
+schema_hash: f999be20bd0c
+nodes:
+  conformance:
+    struct: ocudu::app_helpers::metrics_schema::conformance_metrics
+    cardinality: single
+    presence: always
+    generated: true
+    log:
+      emit: line
+      prefix: "Conformance"
+      keys: [pci]
+    fields:
+      pci:
+        source: pci
+        type: uint64
+        unit: null
+        display: integer
+        absent: never
+        description: Identifier forming the log line prefix.
+      counter:
+        source: counter
+        type: uint64
+        unit: null
+        display: integer
+        absent: never
+        description: Unsigned integer rendered verbatim.
+      offset:
+        source: offset
+        type: int64
+        unit: null
+        display: integer
+        absent: never
+        description: Signed integer rendered verbatim.
+      ratio_1:
+        source: ratio_1
+        type: double
+        unit: null
+        display: fixed
+        precision: 1
+        absent: never
+        description: Value rendered with one decimal.
+      ratio_2:
+        source: ratio_2
+        type: double
+        unit: null
+        display: fixed
+        precision: 2
+        absent: never
+        description: Value rendered with two decimals.
+      ratio_3:
+        source: ratio_3
+        type: double
+        unit: null
+        display: fixed
+        precision: 3
+        absent: never
+        description: Value rendered with three decimals.
+      bitrate_bps:
+        source: bitrate_bps
+        type: double
+        unit: bps
+        display: eng_si
+        absent: never
+        description: Value rendered in engineering notation.
+      identifier:
+        source: identifier
+        type: uint64
+        unit: null
+        display: hex
+        absent: never
+        description: Value rendered in hexadecimal.
+      slot:
+        source: slot
+        type: slot
+        unit: null
+        display: slot
+        absent: never
+        description: Slot rendered as SFN and slot index.
+      state:
+        source: state
+        type: string
+        unit: null
+        display: enum
+        absent: never
+        description: Enumerated value rendered as its name.
+      active:
+        source: active
+        type: bool
+        unit: null
+        display: bool
+        absent: never
+        description: Boolean value.
+      occupancy_percent:
+        source: occupancy_percent
+        type: double
+        unit: percent
+        display: fixed
+        precision: 2
+        absent: never
+        description: Value carrying a percent unit.
+      present_value:
+        source: present_value
+        type: double
+        unit: null
+        display: fixed
+        precision: 2
+        absent: never
+        description: Optional value that has a value.
+      absent_omitted:
+        source: absent_omitted
+        type: double
+        unit: null
+        display: fixed
+        precision: 2
+        absent: omit
+        description: Optional value dropped from JSON when absent.
+      absent_zeroed:
+        source: absent_zeroed
+        type: double
+        unit: null
+        display: fixed
+        precision: 2
+        absent: zero
+        description: Optional value zeroed in JSON when absent.
+      absent_sentinel:
+        source: absent_sentinel
+        type: int64
+        unit: null
+        display: integer
+        absent: sentinel
+        sentinel: -1
+        description: Optional value replaced by a sentinel in JSON when absent.
+      histogram:
+        source: histogram
+        type: uint64
+        array: true
+        unit: null
+        display: integer
+        absent: never
+        description: Sequence of scalars.
+  conformance.single_record:
+    struct: ocudu::app_helpers::metrics_schema::conformance_record
+    cardinality: single
+    presence: always
+    generated: true
+    log: { emit: inline }
+    fields:
+      index:
+        source: index
+        type: uint64
+        unit: null
+        display: integer
+        absent: never
+        description: Position of the record.
+      label:
+        source: label
+        type: string
+        unit: null
+        display: enum
+        absent: never
+        description: Name of the record.
+  conformance.records:
+    struct: ocudu::app_helpers::metrics_schema::conformance_record
+    cardinality: array
+    presence: runtime
+    generated: true
+    log: { emit: inline }
+    fields:
+      index:
+        source: index
+        type: uint64
+        unit: null
+        display: integer
+        absent: never
+        description: Position of the record.
+      label:
+        source: label
+        type: string
+        unit: null
+        display: enum
+        absent: never
+        description: Name of the record.

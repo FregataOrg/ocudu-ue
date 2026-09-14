@@ -9,3 +9,4 @@ set(SOURCES
 
 add_library(ocudu_du_high_unit_metrics_consumers STATIC ${SOURCES})
 target_include_directories(ocudu_du_high_unit_metrics_consumers PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(ocudu_du_high_unit_metrics_consumers PRIVATE ocudu_metrics_schema)

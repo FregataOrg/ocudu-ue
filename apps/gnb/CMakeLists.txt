@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 # Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
-
 set(SOURCES
         gnb_appconfig_cli11_schema.cpp
         gnb_appconfig_validators.cpp
@@ -43,7 +42,7 @@ add_executable(gnb gnb.cpp)
 add_backward(gnb)
 target_include_directories(gnb PRIVATE ${CMAKE_SOURCE_DIR})
 install(TARGETS gnb RUNTIME)
-target_link_libraries(gnb PRIVATE gnb_base ocudu_flexible_o_du_split_dynamic)
+target_link_libraries(gnb PRIVATE gnb_base ocudu_metrics_schema ocudu_flexible_o_du_split_dynamic)
 notify_binary_target(gnb)
 
 # Add the targets for the rest of the splits.
@@ -54,7 +53,7 @@ foreach (NAME LIB IN ZIP_LISTS EXTENSIONS LIBRARIES)
     add_executable(${NAME} gnb.cpp)
     add_backward(${NAME})
     target_include_directories(${NAME} PRIVATE ${CMAKE_SOURCE_DIR})
-    target_link_libraries(${NAME} PRIVATE gnb_base ${LIB})
+    target_link_libraries(${NAME} PRIVATE gnb_base ocudu_metrics_schema ${LIB})
     set_target_properties(${NAME} PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/../${NAME}"   # Path to the binary.
             RUNTIME_OUTPUT_NAME "gnb"                                           # Binary name.

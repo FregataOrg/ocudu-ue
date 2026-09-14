@@ -2497,6 +2497,60 @@ static bool validate_qos_config(span<const du_high_unit_qos_config> config)
   return true;
 }
 
+/// Collects the UL HARQ modes the configuration asks for, over the SRBs and the 5QIs.
+static void collect_allowed_harq_modes(const du_high_unit_config& config, std::vector<ul_harq_mode>& modes)
+{
+  for (const auto& srb : config.srb_cfg) {
+    if (not srb.mac.allowed_harq_mode.has_value()) {
+      continue;
+    }
+    modes.push_back(*srb.mac.allowed_harq_mode == "mode_a" ? ul_harq_mode::mode_a : ul_harq_mode::mode_b);
+  }
+
+  for (const auto& qos : config.qos_cfg) {
+    if (not qos.mac.allowed_harq_mode.has_value()) {
+      continue;
+    }
+    modes.push_back(*qos.mac.allowed_harq_mode == "mode_a" ? ul_harq_mode::mode_a : ul_harq_mode::mode_b);
+  }
+}
+
+/// Checks that every configured allowed HARQ mode can be met by a HARQ process of every cell. A logical channel
+/// restricted to a mode no process carries would never be multiplexed into a grant.
+static bool validate_allowed_harq_mode_config(const du_high_unit_config& config)
+{
+  std::vector<ul_harq_mode> modes;
+  collect_allowed_harq_modes(config, modes);
+  if (modes.empty()) {
+    return true;
+  }
+
+  for (const auto& cell : config.cells_cfg) {
+    // [Implementation-defined] A configured grant takes the HARQ process its periodicity lands on, so the scheduler
+    // cannot steer it to the mode a restricted logical channel allows.
+    if (cell.cell.cg_cfg.periodicity_slots.has_value()) {
+      fmt::print("allowed_harq_mode is not supported together with configured grants, configured for cell pci={}\n",
+                 cell.cell.pci);
+      return false;
+    }
+
+    const auto& pusch = cell.cell.pusch_cfg;
+    // A bit set in harq_mode_b identifies a process in mode B, the inverse of the uplinkHARQ-mode mask of TS 38.331.
+    const harq_ul_mode_mask mode_mask = ~pusch.harq_mode_b;
+
+    for (ul_harq_mode mode : modes) {
+      if (not is_ul_harq_mode_available(mode_mask, pusch.nof_harqs, mode)) {
+        fmt::print("allowed_harq_mode={} cannot be met: no UL HARQ process of cell pci={} is configured in that mode. "
+                   "Set harq_mode_b so that both modes are available\n",
+                   to_string(mode),
+                   cell.cell.pci);
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 bool ocudu::validate_du_high_config(const du_high_unit_config& config)
 {
   if (!validate_rlc_config(config.rlc_cfg)) {
@@ -2520,6 +2574,10 @@ bool ocudu::validate_du_high_config(const du_high_unit_config& config)
   }
 
   if (!validate_qos_config(config.qos_cfg)) {
+    return false;
+  }
+
+  if (!validate_allowed_harq_mode_config(config)) {
     return false;
   }
 

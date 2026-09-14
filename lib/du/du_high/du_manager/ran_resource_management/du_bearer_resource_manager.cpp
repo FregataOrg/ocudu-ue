@@ -155,6 +155,7 @@ void du_bearer_resource_manager::setup_srbs(du_ue_resource_config&              
       new_srb.rlc_cfg = srb_config_it->second.rlc;
       // Apply the optional proactive UL grant configuration (currently used for SRB1).
       new_srb.mac_cfg.triggered_ul_grant = srb_config_it->second.triggered_ul_grant;
+      new_srb.mac_cfg.allowed_harq_mode  = srb_config_it->second.allowed_harq_mode;
     } else {
       new_srb.rlc_cfg = make_default_srb_rlc_config();
     }
@@ -201,6 +202,7 @@ std::vector<drb_id_t> du_bearer_resource_manager::setup_drbs(du_ue_resource_conf
       new_drb.mac_cfg = make_gbr_drb_mac_lc_config(*drb_to_setup.qos_info.drb_qos.gbr_qos_info);
     }
     new_drb.mac_cfg.triggered_ul_grant = qos.triggered_ul_grant;
+    new_drb.mac_cfg.allowed_harq_mode  = qos.allowed_harq_mode;
 
     // Update pdcp_sn_len in RLC config
     auto& rlc_cfg = new_drb.rlc_cfg;

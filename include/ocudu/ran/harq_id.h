@@ -28,6 +28,28 @@ using harq_dl_feedback_disabled_mask = bounded_bitset<MAX_NOF_HARQS, true>;
 /// Bitset mask for UL HARQ mode configuration.
 using harq_ul_mode_mask = bounded_bitset<MAX_NOF_HARQS, true>;
 
+/// UL HARQ mode of a HARQ process, as per \c uplinkHARQ-mode, TS 38.331, Section 6.3.2.
+enum class ul_harq_mode : uint8_t { mode_a, mode_b };
+
+/// Returns the text representation of the given UL HARQ mode.
+inline const char* to_string(ul_harq_mode mode)
+{
+  return mode == ul_harq_mode::mode_a ? "mode_a" : "mode_b";
+}
+
+/// Returns whether any of the first \c nof_harqs processes of the given mask operates in the given UL HARQ mode.
+inline bool is_ul_harq_mode_available(const harq_ul_mode_mask& mode_mask, unsigned nof_harqs, ul_harq_mode mode)
+{
+  const size_t nof_checked = std::min(static_cast<size_t>(nof_harqs), mode_mask.size());
+  const bool   is_mode_a   = mode == ul_harq_mode::mode_a;
+  for (size_t h_id = 0; h_id != nof_checked; ++h_id) {
+    if (mode_mask.test(h_id) == is_mode_a) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /// Outcomes of a HARQ-ACK report.
 enum class mac_harq_ack_report_status : int8_t { nack = 0, ack, dtx };
 

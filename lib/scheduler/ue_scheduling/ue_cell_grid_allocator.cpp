@@ -976,10 +976,11 @@ ue_cell_grid_allocator::setup_ul_grant_builder(const slice_ue&                  
   if (not is_retx) {
     // It is a new tx.
     // NOTE: in this scheduler, we do not request a specific HARQ-ID process.
+    // The process is picked to match the mode the pending logical channels allow.
     h_ul = ue_cc.harqs.alloc_ul_harq(pusch_alloc.slot,
                                      expert_cfg.max_nof_ul_harq_retxs,
                                      /* cg_params */ std::nullopt,
-                                     user.ran_slice_id() == SRB_RAN_SLICE_ID,
+                                     user.select_normal_ul_harq_mode(),
                                      harq_slot_span);
     if (not h_ul.has_value()) {
       // No free HARQ process is in the requested mode, and the grant was sized for that mode. Skip the UE.

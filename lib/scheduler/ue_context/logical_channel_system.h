@@ -696,6 +696,29 @@ public:
     return lcg_rid.has_value() and parent->lc_mapper.ul_buf_st(*lcg_rid).value() > 0;
   }
 
+  /// Returns the UL HARQ mode a new grant for the given slice must use, if the pending data restricts it.
+  [[nodiscard]] std::optional<ul_harq_mode> required_ul_harq_mode(ran_slice_id_t slice_id) const
+  {
+    std::optional<ul_harq_mode> required;
+    unsigned                    required_bytes = 0;
+    for (const logical_channel_config_ptr& lc_cfg : cfg()) {
+      if (not lc_cfg->allowed_harq_mode.has_value()) {
+        continue;
+      }
+      const std::optional<soa::row_id> lcg_rid = parent->lc_mapper.find_row_id(ue_index, lc_cfg->lc_group);
+      if (not lcg_rid.has_value() or parent->lc_mapper.ul_slice_id(*lcg_rid) != slice_id) {
+        continue;
+      }
+      const unsigned pending_bytes = parent->lc_mapper.ul_buf_st(*lcg_rid).value();
+      if (pending_bytes == 0 or pending_bytes <= required_bytes) {
+        continue;
+      }
+      required       = lc_cfg->allowed_harq_mode;
+      required_bytes = pending_bytes;
+    }
+    return required;
+  }
+
   /// \brief Checks whether a ConRes CE is pending for transmission.
   bool is_con_res_id_pending() const { return get_ue_row().at<ue_context>().pending_con_res_id; }
 

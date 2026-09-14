@@ -12,6 +12,15 @@ namespace ocudu {
 
 class slice_ue_repository;
 
+/// \brief Returns whether a new UL grant must use a HARQ process in normal mode, i.e. mode A.
+///
+/// A logical channel restricted to one UL HARQ mode is only multiplexed by the UE into a grant whose HARQ process
+/// carries that mode, as per \c allowedHARQ-mode, TS 38.331. Without a restriction, the RAN slice decides.
+inline bool select_normal_ul_harq_mode(std::optional<ul_harq_mode> required_mode, ran_slice_id_t slice_id)
+{
+  return required_mode.has_value() ? *required_mode == ul_harq_mode::mode_a : slice_id == SRB_RAN_SLICE_ID;
+}
+
 /// UE that is a candidate for scheduling in a given RAN slice for a given cell.
 class slice_ue
 {
@@ -42,6 +51,20 @@ public:
 
   /// Determines if LCG-ID is part of this slice.
   bool contains(lcg_id_t lcg_id) const { return u.logical_channels().get_slice_id(lcg_id) == slice_id; }
+
+  /// \brief Returns the UL HARQ mode a new grant must use for this slice, if the pending UL data restricts it.
+  ///
+  /// See \c allowedHARQ-mode, TS 38.331.
+  std::optional<ul_harq_mode> required_ul_harq_mode() const
+  {
+    return u.logical_channels().required_ul_harq_mode(slice_id);
+  }
+
+  /// Returns whether a new UL grant for this UE must use a HARQ process in normal mode, i.e. mode A.
+  bool select_normal_ul_harq_mode() const
+  {
+    return ocudu::select_normal_ul_harq_mode(required_ul_harq_mode(), slice_id);
+  }
 
   /// \brief Checks if there are DL pending bytes that are yet to be allocated in a DL HARQ.
   /// This method is faster than computing \c pending_dl_newtx_bytes() > 0.

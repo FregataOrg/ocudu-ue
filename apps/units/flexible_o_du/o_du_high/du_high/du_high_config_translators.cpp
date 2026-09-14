@@ -1238,6 +1238,15 @@ static rlc_am_config generate_du_rlc_am_config(const du_high_unit_rlc_am_config&
   return out_rlc;
 }
 
+/// Converts the configured allowed HARQ mode, if any. The value set is enforced by the CLI.
+static std::optional<ul_harq_mode> generate_allowed_harq_mode(const std::optional<std::string>& allowed_harq_mode)
+{
+  if (not allowed_harq_mode.has_value()) {
+    return std::nullopt;
+  }
+  return *allowed_harq_mode == "mode_a" ? ul_harq_mode::mode_a : ul_harq_mode::mode_b;
+}
+
 static std::map<five_qi_t, odu::du_qos_config> generate_du_qos_config(const du_high_unit_config& config)
 {
   std::map<five_qi_t, odu::du_qos_config> out_cfg = {};
@@ -1301,6 +1310,8 @@ static std::map<five_qi_t, odu::du_qos_config> generate_du_qos_config(const du_h
       out_trig.delay_ms   = qos.mac.triggered_ul_grant->delay;
       out_trig.grant_size = qos.mac.triggered_ul_grant->grant_size;
     }
+
+    out_cfg[qos.five_qi].allowed_harq_mode = generate_allowed_harq_mode(qos.mac.allowed_harq_mode);
   }
   return out_cfg;
 }
@@ -1337,6 +1348,7 @@ static std::map<srb_id_t, odu::du_srb_config> generate_du_srb_config(const du_hi
       trig.delay_ms                                              = in_srb1.mac.triggered_ul_grant->delay;
       trig.grant_size                                            = srb1_triggered_ul_grant_size;
     }
+    out_srb1.allowed_harq_mode = generate_allowed_harq_mode(in_srb1.mac.allowed_harq_mode);
   } else {
     srb_cfg.at(srb_id_t::srb1).rlc = make_default_srb_rlc_config();
   }
@@ -1344,10 +1356,12 @@ static std::map<srb_id_t, odu::du_srb_config> generate_du_srb_config(const du_hi
   // SRB2
   srb_cfg.insert(std::make_pair(srb_id_t::srb2, odu::du_srb_config{}));
   if (const du_high_unit_srb_config* in_srb2 = find_srb(config.srb_cfg, srb_id_t::srb2)) {
-    auto& out_rlc             = srb_cfg[srb_id_t::srb2].rlc;
-    out_rlc.mode              = rlc_mode::am;
-    out_rlc.am                = generate_du_rlc_am_config(in_srb2->rlc);
-    out_rlc.am.tx.pdcp_sn_len = pdcp_sn_size::size12bits;
+    auto& out_srb2             = srb_cfg.at(srb_id_t::srb2);
+    auto& out_rlc              = out_srb2.rlc;
+    out_rlc.mode               = rlc_mode::am;
+    out_rlc.am                 = generate_du_rlc_am_config(in_srb2->rlc);
+    out_rlc.am.tx.pdcp_sn_len  = pdcp_sn_size::size12bits;
+    out_srb2.allowed_harq_mode = generate_allowed_harq_mode(in_srb2->mac.allowed_harq_mode);
   } else {
     srb_cfg.at(srb_id_t::srb2).rlc = make_default_srb_rlc_config();
   }

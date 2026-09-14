@@ -1588,6 +1588,9 @@ struct du_high_unit_srb_triggered_ul_grant_config {
 /// MAC scheduler configuration for an SRB.
 struct du_high_unit_srb_mac_config {
   std::optional<du_high_unit_srb_triggered_ul_grant_config> triggered_ul_grant;
+  /// UL HARQ mode a grant must use for this SRB to be multiplexed into it, as per \c allowedHARQ-mode, TS 38.331.
+  /// One of {mode_a, mode_b}. Unrestricted when absent.
+  std::optional<std::string> allowed_harq_mode;
 };
 
 /// SRB configuration
@@ -1640,6 +1643,9 @@ struct du_high_unit_triggered_ul_grant_config {
 /// MAC scheduler configuration per 5QI.
 struct du_high_unit_mac_config {
   std::optional<du_high_unit_triggered_ul_grant_config> triggered_ul_grant;
+  /// UL HARQ mode a grant must use for a logical channel of this 5QI to be multiplexed into it, as per \c
+  /// allowedHARQ-mode, TS 38.331. One of {mode_a, mode_b}. Unrestricted when absent.
+  std::optional<std::string> allowed_harq_mode;
 };
 
 /// QoS configuration

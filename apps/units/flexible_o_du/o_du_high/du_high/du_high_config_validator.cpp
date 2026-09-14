@@ -169,6 +169,20 @@ static bool validate_srb_unit_config(const std::vector<du_high_unit_srb_config>&
       fmt::print("{} can't be configured with triggered UL grant. It's supported only for SBR1\n", srb_id);
       return false;
     }
+    // TS 38.331, Section 6.3.2 gives allowedHARQ-mode to SRB1, SRB2, SRB4 and the DRBs.
+    if (srb_id == srb_id_t::srb3 && srb.mac.allowed_harq_mode.has_value()) {
+      fmt::print("{} can't be configured with an allowed HARQ mode. TS 38.331 gives allowedHARQ-mode to SRB1, SRB2, "
+                 "SRB4 and the DRBs\n",
+                 srb_id);
+      return false;
+    }
+    // [Implementation-defined] The scheduler serves the SRBs in UL HARQ mode A, in fallback too, where the UE has no
+    // RAN slice to take a mode from.
+    if (srb.mac.allowed_harq_mode.has_value() && *srb.mac.allowed_harq_mode == "mode_b") {
+      fmt::print("{} can't be configured with allowed_harq_mode=mode_b. The SRBs are served in UL HARQ mode A\n",
+                 srb_id);
+      return false;
+    }
     // Delay is in ms and capped to bound the pending-grant vector size in the scheduler.
     if (srb.mac.triggered_ul_grant.has_value() && srb.mac.triggered_ul_grant->delay > SCHEDULER_MAX_TRIG_UL_DELAY) {
       fmt::print("{} triggered_ul_grant delay={} exceeds maximum of {} ms\n",

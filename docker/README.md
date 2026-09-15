@@ -177,7 +177,7 @@ The ROHC tarball’s **`autogen.sh`** locates **`aclocal`** and friends with the
 
 ### Building on UBI 10
 
-Use a UBI 10 base such as **`registry.access.redhat.com/ubi10:latest`** (or **`registry.redhat.io/ubi10:latest`** after a Red Hat Registry login). The image reports **`ID=rhel`** with **`PLATFORM_ID=platform:el10`**; the install scripts detect that via **`is_ubi10`** and enable el10 CRB/EPEL instead of the UBI 9 / RHEL 9 paths.
+Use a UBI 10 base such as **`registry.access.redhat.com/ubi10:latest`** (or **`registry.redhat.io/ubi10:latest`** after a Red Hat Registry login). The image reports **`ID=rhel`** with **`PLATFORM_ID=platform:el10`**; the install scripts detect that via **`is_ubi10`** and enable el10 CRB/EPEL. UBI 9 / RHEL 9 bases are not supported.
 
 **UBI minimal** (`registry.access.redhat.com/ubi10-minimal:latest`) is also supported. That image ships **`microdnf`** instead of **`dnf`** (see [Understanding the UBI minimal images](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/building_running_and_managing_containers/index#con_understanding-the-ubi-minimal-images_assembly_types-of-container-images)). The helpers select the tool with `DNF=$([[ -x /usr/bin/dnf ]] && echo dnf || echo "microdnf --setopt install_weak_deps=0 ${UBI10_MICRODNF_REPO_ARGS[*]}")` and run `${DNF} -y install …` / `${DNF} clean all`. UBI repos are enabled by default; `--enablerepo=codeready-builder-for-rhel-10-*-rpms` is folded into `DNF` only when that host CRB repo is present (subscribed build). The same RHEL entitlement requirements below still apply.
 
@@ -202,7 +202,7 @@ OS=registry.access.redhat.com/ubi10 OS_VERSION=latest \
   docker compose -f docker/docker-compose.yml build --no-cache gnb
 ```
 
-The install scripts under `docker/scripts/` dispatch on `/etc/os-release` (for example `ID=debian`, `ID=ubuntu`, `ID=fedora`, `ID=rhel`, `ID=centos`, `ID=arch`). Choosing `OS`/`OS_VERSION` only selects the base image; the same script logic applies as long as the distribution is one of the supported families.
+The install scripts under `docker/scripts/` dispatch on `/etc/os-release` (for example `ID=ubuntu`, `ID=arch`, `ID=fedora`, `ID=centos`, `ID=rhel` for UBI 10). Choosing `OS`/`OS_VERSION` only selects the base image; the same script logic applies as long as the distribution is one of the supported families.
 
 ### Customizations
 

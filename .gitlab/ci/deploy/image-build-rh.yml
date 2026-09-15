@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
 # SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
-# OCUDU component image build pipeline — Red Hat UBI9 variant.
+# OCUDU component image build pipeline — Red Hat UBI 10 variant.
 #
-# Builds the same component matrix as image-build.yml but on UBI9 base images
+# Builds the same component matrix as image-build.yml but on UBI 10 base images
 # for Red Hat container builds. Jobs run on RHEL-registered runners so
 # that EPEL/CRB packages are available via the host subscription bind-mount.
 #
@@ -24,9 +24,9 @@
     REGISTRY_AUTH_SERVER: docker.io
     REGISTRY_AUTH_USERNAME: ${DOCKERHUB_USERNAME}
     REGISTRY_AUTH_PASSWORD: ${DOCKERHUB_WRITE_TOKEN}
-    OS: registry.access.redhat.com/ubi9/ubi
-    OS_VERSION: "9.6"
-    IMAGE_TAG_OS: ubi9
+    OS: registry.access.redhat.com/ubi10
+    OS_VERSION: latest
+    IMAGE_TAG_OS: ubi10
     IMAGE_TAG_DRIVER: "true"
   before_script:
     - !reference [.image-build-common, before_script]

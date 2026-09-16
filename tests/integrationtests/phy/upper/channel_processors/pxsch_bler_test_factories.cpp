@@ -179,6 +179,7 @@ ocudu::create_sw_pusch_processor_factory(task_executor&                         
                                          unsigned                                         max_nof_threads,
                                          unsigned                                         nof_ldpc_iterations,
                                          bool                                             dec_enable_early_stop,
+                                         const std::string&                               ldpc_decoder_type,
                                          const std::string&                               pxsch_type,
                                          port_channel_estimator_td_interpolation_strategy td_interpolation_strategy,
                                          port_channel_estimator_fd_smoothing_strategy     fd_smoothing_strategy,
@@ -192,7 +193,8 @@ ocudu::create_sw_pusch_processor_factory(task_executor&                         
 
   ldpc_decoder_factory::ldpc_decoder_factory_configuration ldpc_dec_cfg = {.force_decoding      = false,
                                                                            .early_stop_syndrome = false};
-  std::shared_ptr<ldpc_decoder_factory> ldpc_decoder_factory = create_ldpc_decoder_factory_sw("auto", ldpc_dec_cfg);
+  std::shared_ptr<ldpc_decoder_factory>                    ldpc_decoder_factory =
+      create_ldpc_decoder_factory_sw(ldpc_decoder_type, ldpc_dec_cfg);
   report_fatal_error_if_not(ldpc_decoder_factory, "Failed to create factory.");
 
   std::shared_ptr<ldpc_rate_dematcher_factory> ldpc_rate_dematcher_factory =

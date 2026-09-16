@@ -173,6 +173,7 @@ private:
                                           cfg.rep_rv_sequence.size() * cfg.max_nof_threads + 1,
                                           cfg.nof_ldpc_iterations,
                                           use_early_stop,
+                                          cfg.ldpc_decoder_type,
                                           cfg.pxsch_type,
                                           cfg.td_interpolation_strategy,
                                           cfg.fd_smoothing_strategy,

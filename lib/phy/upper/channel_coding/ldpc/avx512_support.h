@@ -58,8 +58,8 @@ inline __m512i scale_epi8(__m512i a, float sf, uint8_t max)
   }
 
   // Masks for extracting low/high bytes within each 16-bit lane.
-  __m512i mask_even_epi8 = _mm512_set1_epi16(0x00FF);
-  __m512i mask_odd_epi8  = _mm512_set1_epi16(0xFF00);
+  __m512i mask_even_epi8 = _mm512_set1_epi16(0x00ff);
+  __m512i mask_odd_epi8  = _mm512_set1_epi16(0xff00);
 
   // Scaling to convert the input scaling factor from floating-point to signed 16-bit integer.
   static constexpr float float_to_int16_scaling = pow2(15);

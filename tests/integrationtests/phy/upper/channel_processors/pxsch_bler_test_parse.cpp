@@ -144,6 +144,9 @@ std::optional<pxsch_bler_test_configuration> parse_configuration(int argc, char*
   app.add_option("-i,--ldpc-iterations", cfg.nof_ldpc_iterations, "Max number of LDPC decoder iterations")
       ->check(CLI::Range(1u, 100u));
 
+  app.add_option("--ldpc-decoder", cfg.ldpc_decoder_type, "LDPC decoder type: auto, generic, avx2, avx512, neon")
+      ->check(CLI::IsMember({"auto", "generic", "avx2", "avx512", "neon"}));
+
   add_option(app, "-V,--rv-sequence", cfg.rep_rv_sequence, "Retransmission RV sequence (e.g. [0 4 2 3])")
       ->check(CLI::IsMember({0, 1, 2, 3, 4}))
       ->default_val(0);

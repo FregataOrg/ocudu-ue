@@ -10,6 +10,7 @@
 #pragma once
 
 #include "simd_support.h"
+#include "ocudu/support/math/pow2_utils.h"
 
 namespace ocudu {
 
@@ -38,6 +39,10 @@ using neon_const_span = detail::simd_span<detail::simd128_wrapper, const int8_t>
 
 /// \brief Scales packed 8-bit integers in \c a by the scaling factor \c sf.
 ///
+/// The results are rounded to the nearest integer with halfway cases away from zero, similar to std::round. However,
+/// since the scaling factor is quantized in 15 bits, the result can differ from std::round by one in near-halfway
+/// cases.
+///
 /// Values of \c a larger than \c max or smaller than \c -max are forwarded unaltered.
 /// \param[in] a   Vector of packed 8-bit integers.
 /// \param[in] sf  Scaling factor (0, 1].
@@ -48,35 +53,51 @@ inline int8x16_t scale_s8(int8x16_t a, float sf, uint8_t max)
   ocudu_assert((sf > 0) && (sf <= 1), "Scaling factor out of range.");
   ocudu_assert(max < 127, "Parameter max out of range.");
 
-  if (sf >= .9999) {
+  if (sf >= .9999f) {
     return a;
   }
-  // FLOAT2INT = 2^8 = 256
-  static constexpr unsigned FLOAT2INT       = 1U << 8U;
-  const int8x16_t           MAX_s8          = vdupq_n_s8(max);
-  const int8x16_t           MIN_s8          = vdupq_n_s8(-max);
-  const uint16x8_t          mask_even_bytes = vdupq_n_u16(0x00ff);
-  const uint16x8_t          mask_odd_bytes  = vdupq_n_u16(0xff00);
 
-  // Scaling factor times FLOAT2INT. Note that the upper bound on sf implies
-  // that (sf * FLOAT2INT) can be represented over 8 bits.
-  uint8x8_t    sf_u8               = vdup_n_u8(static_cast<uint8_t>(sf * FLOAT2INT));
-  uint8x16x2_t even_odd_deinterlvd = vuzpq_u8(vreinterpretq_u8_s8(a), vreinterpretq_u8_s8(a));
-  // The above instruction results in:
-  // even bytes of input vector placed in interleaved.val[0]
-  // odd bytes of input vector  placed in interleaved.val[1]
-  uint16x8_t p_even_u16 = vmull_u8(vget_low_u8(even_odd_deinterlvd.val[0]), sf_u8);
-  uint16x8_t p_odd_u16  = vmull_u8(vget_low_u8(even_odd_deinterlvd.val[1]), sf_u8);
-  // Shift right MSB byte in every element of p_even_u16, mask it and xor with odd bytes stored in p_odd_u16.
-  p_odd_u16        = vandq_u16(p_odd_u16, mask_odd_bytes);
-  p_even_u16       = vandq_u16(vshrq_n_u16(p_even_u16, 8), mask_even_bytes);
-  int8x16_t result = vreinterpretq_s8_u16(vorrq_u16(p_even_u16, p_odd_u16));
+  // Scaling to convert the input scaling factor from floating-point to signed 16-bit integer.
+  static constexpr float float_to_int16_scaling = pow2(15);
 
-  // Replace values corresponding to "large" inputs with their original values.
-  uint8x16_t mask_u8 = vcgtq_s8(a, MAX_s8);
-  result             = vbslq_s8(mask_u8, a, result);
-  mask_u8            = vcgtq_s8(MIN_s8, a);
-  result             = vbslq_s8(mask_u8, a, result);
+  // Input scaling factor in signed 16-bit integer form.
+  int16_t sf_s16 = static_cast<int16_t>(sf * float_to_int16_scaling);
+
+  // Extend the 8-bit values to 16 bits and scale them by 2^7.
+  int16x8_t low_s16  = vshlq_n_s16(vmovl_s8(vget_low_s8(a)), 7);
+  int16x8_t high_s16 = vshlq_n_s16(vmovl_s8(vget_high_s8(a)), 7);
+
+  // Scale each value by the scaling factor. The doubling multiplication takes the high 16 bits of twice the product.
+  int16x8_t p_low  = vqdmulhq_n_s16(low_s16, sf_s16);
+  int16x8_t p_high = vqdmulhq_n_s16(high_s16, sf_s16);
+
+  // At this point, the 128-bit registers contain the multiplication result times 128, i.e.,
+  //   - The scaling factor is scaled by 2^(15), sf * 2^(15).
+  //   - The input value is scaled by 2^7, and doubled by the multiplication (2^8).
+  // From the product of both, 2^(23), the high 16 bits are taken, resulting in a scale of 2^7 = 128 on the real value.
+  // Rounding to the nearest integer, with halfway cases away from zero, is performed by y = (|x| + 64) >> 7, which is a
+  // rounding right shift of the absolute value. Finally, the original sign of the value is restored.
+  //
+  // Since the scaling factor is truncated to 15 fractional bits, results may differ by one when the product is close to
+  // the halfway case.
+  int16x8_t  p_low_abs     = vrshrq_n_s16(vabsq_s16(p_low), 7);
+  uint16x8_t low_sign_mask = vcltq_s16(p_low, vdupq_n_s16(0));
+  p_low                    = vbslq_s16(low_sign_mask, vnegq_s16(p_low_abs), p_low_abs);
+
+  // Do the same for the high half.
+  int16x8_t  p_high_abs     = vrshrq_n_s16(vabsq_s16(p_high), 7);
+  uint16x8_t high_sign_mask = vcltq_s16(p_high, vdupq_n_s16(0));
+  p_high                    = vbslq_s16(high_sign_mask, vnegq_s16(p_high_abs), p_high_abs);
+
+  // Narrow the results back to 8 bits.
+  int8x16_t result = vcombine_s8(vmovn_s16(p_low), vmovn_s16(p_high));
+
+  // Clip: forward original input if its signed magnitude exceeds the maximum.
+  uint8x16_t mask = vcgtq_s8(a, vdupq_n_s8(max));
+  result          = vbslq_s8(mask, a, result);
+  mask            = vcgtq_s8(vdupq_n_s8(-max), a);
+  result          = vbslq_s8(mask, a, result);
+
   return result;
 }
 

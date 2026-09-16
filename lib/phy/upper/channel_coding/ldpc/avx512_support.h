@@ -39,6 +39,10 @@ using avx512_const_span = detail::simd_span<detail::simd512_wrapper, const int8_
 
 /// \brief Scales packed 8-bit integers in \c a by the scaling factor \c sf.
 ///
+/// The results are rounded to the nearest integer with halfway cases away from zero, similar to std::round. However,
+/// since the scaling factor is quantized in 15 bits, the result can differ from std::round by one in near-halfway
+/// cases.
+///
 /// Values of \c a larger than \c max or smaller than \c -max are forwarded unaltered.
 /// \param[in] a   Vector of packed 8-bit integers.
 /// \param[in] sf  Scaling factor (0, 1].
@@ -49,43 +53,69 @@ inline __m512i scale_epi8(__m512i a, float sf, uint8_t max)
   ocudu_assert((sf > 0) && (sf <= 1), "Scaling factor out of range.");
   ocudu_assert(max < 127, "Parameter max out of range.");
 
-  if (sf >= .9999) {
+  if (sf >= .9999f) {
     return a;
   }
 
-  const __m512i mask_even_epi8 = _mm512_set1_epi16(0x00ff);
-  const __m512i MAX_epi8       = _mm512_set1_epi8(max);
-  const __m512i MIN_epi8       = _mm512_set1_epi8(-max);
-  // FLOAT2INT = 2^16 = 65536
-  static constexpr unsigned FLOAT2INT = 1U << 16U;
+  // Masks for extracting low/high bytes within each 16-bit lane.
+  __m512i mask_even_epi8 = _mm512_set1_epi16(0x00FF);
+  __m512i mask_odd_epi8  = _mm512_set1_epi16(0xFF00);
 
-  // Create a register filled with copies of the scaling factor times FLOAT2INT. Note that the upper bound on sf implies
-  // that (sf * FLOAT2INT) can be represented over 16 bits.
-  __m512i sf_epi16 = _mm512_set1_epi16(static_cast<uint16_t>(sf * FLOAT2INT));
-  // Even bytes in a, alternated with a zero-valued byte.
-  __m512i even_epi16 = _mm512_and_si512(a, mask_even_epi8);
-  // Odd bytes in a, moved to the even positions and alternated with a zero-valued byte.
-  __m512i odd_epi16 = _mm512_srli_epi16(a, 8);
+  // Scaling to convert the input scaling factor from floating-point to signed 16-bit integer.
+  static constexpr float float_to_int16_scaling = pow2(15);
 
-  // This is equivalent to multiply each byte by sf: indeed, we multiply each byte by (sf * FLOAT2INT), store the result
-  // in over 32 bit and pick only the 16 most significant bits (i.e., we divide by FLOAT2INT).
-  __m512i p_even_epi16 = _mm512_mulhi_epu16(even_epi16, sf_epi16);
-  __m512i p_odd_epi16  = _mm512_mulhi_epu16(odd_epi16, sf_epi16);
+  // Store in a register the input scaling factor in signed 16-bit integer form.
+  __m512i sf_epi16 = _mm512_set1_epi16(static_cast<int16_t>(sf * float_to_int16_scaling));
 
-  // Move the odd bits back to their original positions.
-  p_odd_epi16 = _mm512_slli_epi16(p_odd_epi16, 8);
+  // Split 8-bit values from packed form into 16-bit lanes, both in the high byte position. The low byte of each 16-bit
+  // lane of the register is shifted to the high byte position, whereas the high byte is left untouched for preserving
+  // the sign.
+  __m512i even_epi16 = _mm512_slli_epi16(a, 8);
+  __m512i odd_epi16  = _mm512_and_si512(a, mask_odd_epi8);
 
-  // Combine even and odd bits. Note that the "odd" bytes of p_even_epi16 are equal to 0 (the result of multiplying a
-  // byte by a 16-bit value will occupy at most 24 of the 32 bits).
-  __m512i product_epi8 = _mm512_xor_si512(p_even_epi16, p_odd_epi16);
+  // Scale each input 8-bit value (stored in the high byte of each 16-bit lane) by the scaling factor and take the high
+  // 16 bits of the result.
+  __m512i p_even = _mm512_mulhi_epi16(even_epi16, sf_epi16);
+  __m512i p_odd  = _mm512_mulhi_epi16(odd_epi16, sf_epi16);
 
-  // Replace values corresponding to "large" inputs with their original values.
-  __mmask64 mask_epi8 = _mm512_cmpgt_epi8_mask(a, MAX_epi8);
-  product_epi8        = _mm512_mask_blend_epi8(mask_epi8, product_epi8, a);
-  mask_epi8           = _mm512_cmpgt_epi8_mask(MIN_epi8, a);
-  product_epi8        = _mm512_mask_blend_epi8(mask_epi8, product_epi8, a);
+  // At this point, the 512-bit registers contain the multiplication result times 128, i.e.,
+  //   - The scaling factor is scaled by 2^(15), sf * 2^(15).
+  //   - The input value was moved to the high byte (2^8).
+  // From the product of both, 2^(23), the high 16 bits are taken, resulting in a scale of 2^7 = 128 on the real value.
+  // Rounding to the nearest integer, with halfway cases away from zero, is performed by y = (|x| + 64) >> 7, where the
+  // right shift removes the scaling and truncates the result. Finally, the original sign of the value is restored.
+  //
+  // Since the scaling factor is truncated to 15 fractional bits, results may differ by one when the product is close to
+  // the halfway case.
+  __m512i p_even_abs       = _mm512_abs_epi16(p_even);
+  p_even_abs               = _mm512_adds_epi16(p_even_abs, _mm512_set1_epi16(64));
+  p_even_abs               = _mm512_srai_epi16(p_even_abs, 7);
+  __m512i   p_even_neg     = _mm512_sub_epi16(_mm512_setzero_si512(), p_even_abs);
+  __mmask32 even_sign_mask = _mm512_cmpgt_epi16_mask(_mm512_setzero_si512(), p_even);
+  p_even                   = _mm512_mask_blend_epi16(even_sign_mask, p_even_abs, p_even_neg);
+  // Keep the low byte.
+  p_even = _mm512_and_si512(p_even, mask_even_epi8);
 
-  return product_epi8;
+  // Do the same for the odd bytes.
+  __m512i p_odd_abs       = _mm512_abs_epi16(p_odd);
+  p_odd_abs               = _mm512_adds_epi16(p_odd_abs, _mm512_set1_epi16(64));
+  p_odd_abs               = _mm512_srai_epi16(p_odd_abs, 7);
+  __m512i   p_odd_neg     = _mm512_sub_epi16(_mm512_setzero_si512(), p_odd_abs);
+  __mmask32 odd_sign_mask = _mm512_cmpgt_epi16_mask(_mm512_setzero_si512(), p_odd);
+  p_odd                   = _mm512_mask_blend_epi16(odd_sign_mask, p_odd_abs, p_odd_neg);
+  // Move to high byte position.
+  p_odd = _mm512_slli_epi16(p_odd, 8);
+
+  // Combine even and odd bytes.
+  __m512i result = _mm512_xor_si512(p_even, p_odd);
+
+  // Clip: forward original input if its signed magnitude exceeds the maximum.
+  __mmask64 mask = _mm512_cmpgt_epi8_mask(a, _mm512_set1_epi8(max));
+  result         = _mm512_mask_blend_epi8(mask, result, a);
+  mask           = _mm512_cmpgt_epi8_mask(_mm512_set1_epi8(-max), a);
+  result         = _mm512_mask_blend_epi8(mask, result, a);
+
+  return result;
 }
 
 } // namespace mm512

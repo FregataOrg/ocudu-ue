@@ -443,16 +443,16 @@ void pusch_decoder_impl::join_and_notify()
                to_string(internal_states::decoded),
                to_string(previous_state));
 
-  // Finally, notify the decoding result. The decoder will become available again. Make sure no more class attributes
-  // are used after the notfication, including the noti
-  notifier->on_sch_data(stats);
-
-  // Release soft buffer if the CRC is OK and it is the last repetition, otherwise unlock.
+  // Release soft buffer if the CRC is OK and it is the last repetition, otherwise unlock. Done before notifying: the
+  // notification is what lets the receiver reserve a buffer for the next transmission of this HARQ process.
   if (stats.tb_crc_ok && last_repetition) {
     current_rm_buffer.release();
   } else {
     current_rm_buffer.unlock();
   }
+
+  // Finally, notify the decoding result. No class attribute may be used past this point.
+  notifier->on_sch_data(stats);
 }
 
 unsigned pusch_decoder_impl::concatenate_codeblocks()

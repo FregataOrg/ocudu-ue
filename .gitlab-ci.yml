@@ -7,6 +7,10 @@ spec:
       description: "Optional Docker tag prefix to build and promote. Leave empty to use the normal date-based tag."
       default: ""
       regex: "^$|^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$"
+    scan-stable-images:
+      description: "Discover and scan every public stable container image after publication."
+      type: boolean
+      default: false
 ---
 include:
   - local: .gitlab/ci-shared/gitlab_settings/.gitlab-ci.yml
@@ -15,6 +19,7 @@ include:
   - local: .gitlab/ci/doxygen/version.yml
   - local: .gitlab/ci/build.yml
   - local: .gitlab/ci/compose.yml
+  - local: .gitlab/ci/security/.gitlab-ci.yml
 
 stages:
   - ci
@@ -23,8 +28,10 @@ stages:
   - deploy
   - extended
   - documentation
+  - security
 
-# variables:
+variables:
+  STABLE_IMAGE_SCAN_REQUESTED: "$[[ inputs.scan-stable-images ]]"
 #   SKIP_OCUDU_BUILDING_CONTAINERS_CI: true # set to any value to skip building ocudu containers in CI
 
 variables:

@@ -2,6 +2,9 @@
 
 This directory contains the automated API documentation generation (Doxygen) for OCUDU code.
 
+Project operational documentation also includes the
+[container security report guide](./container_security_reports.md).
+
 ## Structure
 
 ```txt
@@ -9,6 +12,7 @@ docs/
 ├── .env                     # env file for docker-compose
 ├── docker-compose.yml       # Docker services for documentation
 ├── doxygen/                 # Doxygen project
+├── container_security_reports.md # Container security report access and maintenance
 └── README.md                # This file
 ```
 

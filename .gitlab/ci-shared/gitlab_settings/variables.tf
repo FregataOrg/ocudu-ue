@@ -198,6 +198,16 @@ variable "merge_requests_access_level" {
   default     = "enabled"
 }
 
+variable "package_registry_access_level" {
+  description = "Package registry access level"
+  type        = string
+  default     = "enabled"
+  validation {
+    condition     = contains(["disabled", "private", "enabled", "public"], var.package_registry_access_level)
+    error_message = "Package registry access level must be disabled, private, enabled, or public."
+  }
+}
+
 variable "packages_enabled" {
   description = "Enable packages"
   type        = bool

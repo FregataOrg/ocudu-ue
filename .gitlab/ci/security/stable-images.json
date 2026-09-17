@@ -1,0 +1,286 @@
+{
+  "schema_version": 1,
+  "sources": [
+    {
+      "id": "ocudu",
+      "type": "gitlab_registry",
+      "api_url_env": "CI_API_V4_URL",
+      "project_id_env": "CI_PROJECT_ID",
+      "project_path_env": "CI_PROJECT_PATH",
+      "token_env": "CI_JOB_TOKEN",
+      "report_visibility": "public"
+    }
+  ],
+  "images": [
+    {
+      "id": "ocudu-avx2",
+      "source": "ocudu",
+      "repository_pattern": "^ocudu_nightly_avx2$",
+      "stable_tag_pattern": "^.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx2",
+      "report_visibility": "public"
+    },
+    {
+      "id": "ocudu-avx2-debug",
+      "source": "ocudu",
+      "repository_pattern": "^ocudu_nightly_avx2_debug$",
+      "stable_tag_pattern": "^.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx2-debug",
+      "report_visibility": "public"
+    },
+    {
+      "id": "ocudu-avx512",
+      "source": "ocudu",
+      "repository_pattern": "^ocudu_nightly_avx512$",
+      "stable_tag_pattern": "^.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx512",
+      "report_visibility": "public"
+    },
+    {
+      "id": "ocudu-avx512-debug",
+      "source": "ocudu",
+      "repository_pattern": "^ocudu_nightly_avx512_debug$",
+      "stable_tag_pattern": "^.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx512-debug",
+      "report_visibility": "public"
+    },
+    {
+      "id": "ocudu-arm64",
+      "source": "ocudu",
+      "repository_pattern": "^ocudu_nightly_arm64$",
+      "stable_tag_pattern": "^.+-stable$",
+      "platform": "linux/arm64",
+      "variant": "neon",
+      "report_visibility": "public"
+    },
+    {
+      "id": "ocudu-arm64-debug",
+      "source": "ocudu",
+      "repository_pattern": "^ocudu_nightly_arm64_debug$",
+      "stable_tag_pattern": "^.+-stable$",
+      "platform": "linux/arm64",
+      "variant": "neon-debug",
+      "report_visibility": "public"
+    },
+    {
+      "id": "gnb-dpdk-avx2",
+      "source": "ocudu",
+      "repository_pattern": "^images/gnb-dpdk$",
+      "stable_tag_pattern": "^.+-avx2-.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx2",
+      "report_visibility": "public"
+    },
+    {
+      "id": "gnb-dpdk-avx512",
+      "source": "ocudu",
+      "repository_pattern": "^images/gnb-dpdk$",
+      "stable_tag_pattern": "^.+-avx512-.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx512",
+      "report_visibility": "public"
+    },
+    {
+      "id": "gnb-dpdk-neon",
+      "source": "ocudu",
+      "repository_pattern": "^images/gnb-dpdk$",
+      "stable_tag_pattern": "^.+-neon-.+-stable$",
+      "platform": "linux/arm64",
+      "variant": "neon",
+      "report_visibility": "public"
+    },
+    {
+      "id": "gnb-uhd-avx2",
+      "source": "ocudu",
+      "repository_pattern": "^images/gnb-uhd$",
+      "stable_tag_pattern": "^.+-avx2-.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx2",
+      "report_visibility": "public"
+    },
+    {
+      "id": "gnb-uhd-avx512",
+      "source": "ocudu",
+      "repository_pattern": "^images/gnb-uhd$",
+      "stable_tag_pattern": "^.+-avx512-.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx512",
+      "report_visibility": "public"
+    },
+    {
+      "id": "gnb-uhd-neon",
+      "source": "ocudu",
+      "repository_pattern": "^images/gnb-uhd$",
+      "stable_tag_pattern": "^.+-neon-.+-stable$",
+      "platform": "linux/arm64",
+      "variant": "neon",
+      "report_visibility": "public"
+    },
+    {
+      "id": "cu-avx2",
+      "source": "ocudu",
+      "repository_pattern": "^images/cu$",
+      "stable_tag_pattern": "^.+-avx2-.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx2",
+      "report_visibility": "public"
+    },
+    {
+      "id": "cu-avx512",
+      "source": "ocudu",
+      "repository_pattern": "^images/cu$",
+      "stable_tag_pattern": "^.+-avx512-.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx512",
+      "report_visibility": "public"
+    },
+    {
+      "id": "cu-neon",
+      "source": "ocudu",
+      "repository_pattern": "^images/cu$",
+      "stable_tag_pattern": "^.+-neon-.+-stable$",
+      "platform": "linux/arm64",
+      "variant": "neon",
+      "report_visibility": "public"
+    },
+    {
+      "id": "du-dpdk-avx2",
+      "source": "ocudu",
+      "repository_pattern": "^images/du-dpdk$",
+      "stable_tag_pattern": "^.+-avx2-.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx2",
+      "report_visibility": "public"
+    },
+    {
+      "id": "du-dpdk-avx512",
+      "source": "ocudu",
+      "repository_pattern": "^images/du-dpdk$",
+      "stable_tag_pattern": "^.+-avx512-.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx512",
+      "report_visibility": "public"
+    },
+    {
+      "id": "du-dpdk-neon",
+      "source": "ocudu",
+      "repository_pattern": "^images/du-dpdk$",
+      "stable_tag_pattern": "^.+-neon-.+-stable$",
+      "platform": "linux/arm64",
+      "variant": "neon",
+      "report_visibility": "public"
+    },
+    {
+      "id": "du-uhd-avx2",
+      "source": "ocudu",
+      "repository_pattern": "^images/du-uhd$",
+      "stable_tag_pattern": "^.+-avx2-.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx2",
+      "report_visibility": "public"
+    },
+    {
+      "id": "du-uhd-avx512",
+      "source": "ocudu",
+      "repository_pattern": "^images/du-uhd$",
+      "stable_tag_pattern": "^.+-avx512-.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx512",
+      "report_visibility": "public"
+    },
+    {
+      "id": "du-uhd-neon",
+      "source": "ocudu",
+      "repository_pattern": "^images/du-uhd$",
+      "stable_tag_pattern": "^.+-neon-.+-stable$",
+      "platform": "linux/arm64",
+      "variant": "neon",
+      "report_visibility": "public"
+    },
+    {
+      "id": "cu-up-avx2",
+      "source": "ocudu",
+      "repository_pattern": "^images/cu-up$",
+      "stable_tag_pattern": "^.+-avx2-.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx2",
+      "report_visibility": "public"
+    },
+    {
+      "id": "cu-up-avx512",
+      "source": "ocudu",
+      "repository_pattern": "^images/cu-up$",
+      "stable_tag_pattern": "^.+-avx512-.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx512",
+      "report_visibility": "public"
+    },
+    {
+      "id": "cu-up-neon",
+      "source": "ocudu",
+      "repository_pattern": "^images/cu-up$",
+      "stable_tag_pattern": "^.+-neon-.+-stable$",
+      "platform": "linux/arm64",
+      "variant": "neon",
+      "report_visibility": "public"
+    },
+    {
+      "id": "ru-emulator-dpdk-avx2",
+      "source": "ocudu",
+      "repository_pattern": "^images/ru-emulator-dpdk$",
+      "stable_tag_pattern": "^.+-avx2-.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx2",
+      "report_visibility": "public"
+    },
+    {
+      "id": "ru-emulator-dpdk-avx512",
+      "source": "ocudu",
+      "repository_pattern": "^images/ru-emulator-dpdk$",
+      "stable_tag_pattern": "^.+-avx512-.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx512",
+      "report_visibility": "public"
+    },
+    {
+      "id": "ru-emulator-dpdk-neon",
+      "source": "ocudu",
+      "repository_pattern": "^images/ru-emulator-dpdk$",
+      "stable_tag_pattern": "^.+-neon-.+-stable$",
+      "platform": "linux/arm64",
+      "variant": "neon",
+      "report_visibility": "public"
+    },
+    {
+      "id": "cu-cp-avx2",
+      "source": "ocudu",
+      "repository_pattern": "^images/cu-cp$",
+      "stable_tag_pattern": "^.+-avx2-.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx2",
+      "report_visibility": "public"
+    },
+    {
+      "id": "cu-cp-avx512",
+      "source": "ocudu",
+      "repository_pattern": "^images/cu-cp$",
+      "stable_tag_pattern": "^.+-avx512-.+-stable$",
+      "platform": "linux/amd64",
+      "variant": "avx512",
+      "report_visibility": "public"
+    },
+    {
+      "id": "cu-cp-neon",
+      "source": "ocudu",
+      "repository_pattern": "^images/cu-cp$",
+      "stable_tag_pattern": "^.+-neon-.+-stable$",
+      "platform": "linux/arm64",
+      "variant": "neon",
+      "report_visibility": "public"
+    }
+  ]
+}

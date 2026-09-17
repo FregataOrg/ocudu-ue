@@ -99,11 +99,12 @@ module "settings" {
   container_registry_access_level      = "enabled"
   forking_access_level                 = "enabled"
   merge_requests_access_level          = "enabled"
+  package_registry_access_level        = "public"
   packages_enabled                     = true
   pages_access_level                   = "enabled"
   repository_access_level              = "enabled"
   requirements_access_level            = "enabled"
-  security_and_compliance_access_level = "private"
+  security_and_compliance_access_level = "enabled"
   snippets_access_level                = "enabled"
   wiki_access_level                    = "disabled"
   request_access_enabled               = false

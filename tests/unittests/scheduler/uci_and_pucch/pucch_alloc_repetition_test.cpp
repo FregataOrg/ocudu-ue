@@ -3,6 +3,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "pucch_alloc_base_tester.h"
+#include "tests/ocudu_test_requirements.h"
 #include "uci_test_utils.h"
 #include "ocudu/ran/band_helper.h"
 #include "ocudu/ran/pucch/pucch_configuration.h"
@@ -94,6 +95,7 @@ public:
   }
 };
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(pucch_alloc_repetition_test, successful_repetition_burst_uses_cell_configured_factor)
 {
   const ue& ue = t_bench.get_main_ue();
@@ -111,6 +113,7 @@ TEST_F(pucch_alloc_repetition_test, successful_repetition_burst_uses_cell_config
   EXPECT_TRUE(test_helpers::find_ue_pucchs(after_grid.result.ul.pucchs.unsorted(), ue.crnti).empty());
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(pucch_alloc_repetition_test, falls_back_to_smaller_factor_when_a_future_slot_is_unavailable)
 {
   const ue& ue = t_bench.get_main_ue();
@@ -133,6 +136,7 @@ TEST_F(pucch_alloc_repetition_test, falls_back_to_smaller_factor_when_a_future_s
   EXPECT_NE(blocked_pucchs[0]->uci_bits.sr_bits, sr_nof_bits::no_sr);
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(pucch_alloc_repetition_test, falls_back_to_legacy_single_slot_allocation_when_no_factor_fits)
 {
   const ue& ue = t_bench.get_main_ue();
@@ -154,6 +158,7 @@ TEST_F(pucch_alloc_repetition_test, falls_back_to_legacy_single_slot_allocation_
   EXPECT_FALSE(anchor_pucchs[0]->repetition.has_value());
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(pucch_alloc_repetition_test, repetition_burst_rejects_sr_and_csi_grants_in_its_slots)
 {
   const ue& ue = t_bench.get_main_ue();
@@ -169,6 +174,7 @@ TEST_F(pucch_alloc_repetition_test, repetition_burst_rejects_sr_and_csi_grants_i
       t_bench.pucch_alloc.alloc_csi_opportunity(t_bench.res_grid[t_bench.k0 + default_k1 + 2], ue.get_pcell().cfg()));
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(pucch_alloc_repetition_test, harq_ack_bit_targeting_a_non_anchor_burst_slot_is_rejected)
 {
   const ue& ue = t_bench.get_main_ue();
@@ -190,6 +196,7 @@ TEST_F(pucch_alloc_repetition_test, harq_ack_bit_targeting_a_non_anchor_burst_sl
   EXPECT_EQ(ue_pucchs[0]->uci_bits.harq_ack_nof_bits, 1U);
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(pucch_alloc_repetition_test, every_slot_of_the_burst_is_reported_as_barred_for_pusch)
 {
   const ue& ue = t_bench.get_main_ue();
@@ -220,6 +227,7 @@ TEST_F(pucch_alloc_repetition_test, every_slot_of_the_burst_is_reported_as_barre
   EXPECT_TRUE(t_bench.pucch_alloc.get_pucch_repetition_slots(to_rnti(0x4602), anchor_slot).empty());
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(pucch_alloc_repetition_test, single_slot_harq_ack_grant_is_not_reported_as_a_repetition_burst)
 {
   const ue& ue = t_bench.get_main_ue();
@@ -230,6 +238,7 @@ TEST_F(pucch_alloc_repetition_test, single_slot_harq_ack_grant_is_not_reported_a
       t_bench.pucch_alloc.get_pucch_repetition_slots(ue.crnti, t_bench.res_grid[t_bench.k0 + default_k1].slot).empty());
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(pucch_alloc_repetition_test, additional_harq_ack_bit_is_propagated_to_every_slot_of_the_burst)
 {
   const ue& ue = t_bench.get_main_ue();
@@ -259,6 +268,7 @@ public:
   }
 };
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(pucch_alloc_repetition_promotion_test, third_harq_ack_bit_promotes_the_whole_burst_to_resource_set_1)
 {
   const ue& ue = t_bench.get_main_ue();
@@ -277,6 +287,7 @@ TEST_F(pucch_alloc_repetition_promotion_test, third_harq_ack_bit_promotes_the_wh
   expect_burst(t_bench, ue, {anchor, anchor + 1, anchor + 2, anchor + 3}, 3U, pucch_format::FORMAT_2);
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(pucch_alloc_repetition_test, promotion_falls_back_to_a_single_slot_grant_when_no_res_set_1_factor_fits)
 {
   const ue& ue = t_bench.get_main_ue();
@@ -304,6 +315,7 @@ TEST_F(pucch_alloc_repetition_test, promotion_falls_back_to_a_single_slot_grant_
   }
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(pucch_alloc_repetition_test, ongoing_burst_is_kept_when_promotion_finds_no_usable_resource)
 {
   const ue& ue = t_bench.get_main_ue();
@@ -330,6 +342,7 @@ public:
   pucch_alloc_repetition_no_caps_test() : pucch_allocator_base_test({.pucch_ded_params = make_rep_pucch_params()}) {}
 };
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(pucch_alloc_repetition_no_caps_test, capability_unaware_ue_never_gets_repetition)
 {
   // pucch_resource_manager::alloc_resources() alone always clamps rep_factor to n1, regardless of the cell's
@@ -405,6 +418,7 @@ protected:
   }
 };
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(pucch_alloc_repetition_tdd_partial_ul_test, promotion_re_derives_the_burst_slots_for_the_new_resource)
 {
   const ue& ue = t_bench.get_main_ue();
@@ -443,6 +457,7 @@ TEST_F(pucch_alloc_repetition_tdd_partial_ul_test, promotion_re_derives_the_burs
   }
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(pucch_alloc_repetition_tdd_test, burst_skips_dl_only_slots_to_reach_the_next_ul_slot)
 {
   const ue& ue = t_bench.get_main_ue();

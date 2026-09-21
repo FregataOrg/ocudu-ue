@@ -505,6 +505,9 @@ if (BUILD_TESTING)
             DISCOVERY_TIMEOUT ${GTEST_DISCOVERY_TIMEOUT_VALUE}
         )
     endfunction()
+
+    # Wraps the alias above to also apply the requirement labels that the test sources carry.
+    include(gtest_requirements)
 else()
     message(STATUS "Skipping Tests. Set BUILD_TESTING to On to compile tests.")
 endif (BUILD_TESTING)

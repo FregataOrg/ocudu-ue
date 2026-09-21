@@ -4,6 +4,7 @@
 
 #include "helpers.h"
 #include "pucch.h"
+#include "tests/ocudu_test_requirements.h"
 #include <gtest/gtest.h>
 
 using namespace ocudu;
@@ -51,6 +52,7 @@ TEST(mac_fapi_ul_pucch_format1_pdu_conversor_test, ul_pucch_format1_pdu_valid_sh
             mac_pdu.repetition.has_value() ? mac_pdu.repetition->position : pucch_repetition_tx_slot::no_multi_slot);
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST(mac_fapi_ul_pucch_format1_pdu_conversor_test, multi_slot_tx_indicator_is_forwarded)
 {
   // Repetition state used to be a per-format field that was silently dropped at the FAPI boundary; verify that it now

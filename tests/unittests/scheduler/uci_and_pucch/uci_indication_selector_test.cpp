@@ -3,6 +3,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "lib/scheduler/uci_scheduling/uci_indication_selector.h"
+#include "tests/ocudu_test_requirements.h"
 #include "tests/test_doubles/utils/test_rng.h"
 #include <algorithm>
 #include <gtest/gtest.h>
@@ -571,6 +572,7 @@ TEST_F(uci_indication_selector_test, on_slot_discard_multiple_ucis_timeout)
   ASSERT_TRUE(visited_rntis.all());
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(uci_indication_selector_test, first_valid_repetition_of_burst_is_forwarded_without_waiting_for_the_rest)
 {
   // Event: A PUCCH repetition burst spanning 3 slots is scheduled.
@@ -604,6 +606,7 @@ TEST_F(uci_indication_selector_test, first_valid_repetition_of_burst_is_forwarde
   ASSERT_TRUE(timeout_notifier.events.empty());
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(uci_indication_selector_test, burst_without_valid_repetition_is_forwarded_after_the_last_one)
 {
   const std::vector<slot_point> burst_slots = schedule_burst(first_rnti, 3, 2);
@@ -631,6 +634,7 @@ TEST_F(uci_indication_selector_test, burst_without_valid_repetition_is_forwarded
   ASSERT_TRUE(timeout_notifier.events.empty());
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(uci_indication_selector_test, burst_with_missing_feedback_times_out_after_its_last_repetition)
 {
   const std::vector<slot_point> burst_slots = schedule_burst(first_rnti, 3);
@@ -657,6 +661,7 @@ TEST_F(uci_indication_selector_test, burst_with_missing_feedback_times_out_after
   ASSERT_TRUE(ev.action.harq_ack_bits.none());
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(uci_indication_selector_test, burst_whose_outcome_was_already_forwarded_does_not_time_out)
 {
   const std::vector<slot_point> burst_slots = schedule_burst(first_rnti, 4);
@@ -676,6 +681,7 @@ TEST_F(uci_indication_selector_test, burst_whose_outcome_was_already_forwarded_d
           .has_value());
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(uci_indication_selector_test, discarded_repetition_slot_does_not_discard_the_whole_burst)
 {
   const std::vector<slot_point> burst_slots = schedule_burst(first_rnti, 3);
@@ -697,6 +703,7 @@ TEST_F(uci_indication_selector_test, discarded_repetition_slot_does_not_discard_
   ASSERT_TRUE(timeout_notifier.events.empty());
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(uci_indication_selector_test, discarded_first_slot_of_burst_keeps_tracking_the_remaining_repetitions)
 {
   const std::vector<slot_point> burst_slots = schedule_burst(first_rnti, 3);
@@ -722,6 +729,7 @@ TEST_F(uci_indication_selector_test, discarded_first_slot_of_burst_keeps_trackin
   ASSERT_TRUE(timeout_notifier.events.empty());
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST_F(uci_indication_selector_test, burst_with_all_its_slots_discarded_forces_nack)
 {
   const std::vector<slot_point> burst_slots = schedule_burst(first_rnti, 3);

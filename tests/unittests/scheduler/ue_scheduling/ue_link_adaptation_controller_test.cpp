@@ -4,6 +4,7 @@
 
 #include "lib/scheduler/support/mcs_calculator.h"
 #include "lib/scheduler/ue_context/ue_link_adaptation_controller.h"
+#include "tests/ocudu_test_requirements.h"
 #include "tests/test_doubles/scheduler/scheduler_config_helper.h"
 #include "tests/test_doubles/utils/test_rng.h"
 #include "tests/unittests/scheduler/test_utils/config_generators.h"
@@ -152,6 +153,7 @@ TEST_F(ue_link_adaptation_controller_mcs_derivation_test,
   ASSERT_GT(controller.dl_cqi_offset(), 1.0F) << "MCS(CQI+offset) == MCS(CQI+1) if offset >= 1";
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST(ue_link_adaptation_controller_pucch_rep_test, no_rep_config_always_returns_n1)
 {
   scheduler_expert_config                 sched_cfg = config_helpers::make_default_scheduler_expert_config();
@@ -168,6 +170,7 @@ TEST(ue_link_adaptation_controller_pucch_rep_test, no_rep_config_always_returns_
   }
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-17-1")
 TEST(ue_link_adaptation_controller_pucch_rep_test, rep_factor_follows_sinr_thresholds)
 {
   // SINR thresholds, in order [max SINR for n2, max SINR for n4, max SINR for n8].

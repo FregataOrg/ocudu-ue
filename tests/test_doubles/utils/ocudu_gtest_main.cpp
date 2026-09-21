@@ -134,5 +134,15 @@ int main(int argc, char** argv)
   auto& listeners = ::testing::UnitTest::GetInstance()->listeners();
   listeners.Append(new RandomGeneratorResetListener{});
 
-  return RUN_ALL_TESTS();
+  const int ret = RUN_ALL_TESTS();
+
+  // A filter that selects nothing is reported by gtest as a successful, empty run, which makes a
+  // ctest entry built around --gtest_filter pass without exercising anything. Treat it as a failure,
+  // so that a filter left behind by a renamed test is noticed.
+  if (ret == 0 and ::testing::UnitTest::GetInstance()->test_to_run_count() == 0) {
+    fmt::print(stderr, "\033[0;31m[  FAILED  ]\033[0m No test was selected. Check the --gtest_filter argument.\n");
+    return EXIT_FAILURE;
+  }
+
+  return ret;
 }

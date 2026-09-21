@@ -6,6 +6,7 @@
 /// \brief Unit tests for CQI-triggered Rel-16 PDSCH repetitions.
 
 #include "test_utils/scheduler_test_simulator.h"
+#include "tests/ocudu_test_requirements.h"
 #include "tests/test_doubles/scheduler/cell_config_builder_profiles.h"
 #include "tests/test_doubles/scheduler/scheduler_config_helper.h"
 #include <gtest/gtest.h>
@@ -131,6 +132,7 @@ protected:
   scheduler_pdsch_repetition_test() : base_pdsch_repetition_tester(6.0F, 3) {}
 };
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-SVCS-16-8-d")
 TEST_F(scheduler_pdsch_repetition_test, when_cqi_below_threshold_then_pdsch_repetition_bundles_are_scheduled)
 {
   // Enqueue enough bytes for continuous DL tx.
@@ -225,6 +227,7 @@ TEST_F(scheduler_pdsch_repetition_test, when_cqi_below_threshold_then_pdsch_repe
   }
 }
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-SVCS-16-8-d")
 TEST_F(scheduler_pdsch_repetition_test, when_harq_is_nacked_then_retx_is_scheduled_as_repetition_bundle)
 {
   // Report NACK for all HARQ-ACK bits, forcing HARQ reTxs.
@@ -282,6 +285,7 @@ TEST_F(scheduler_pdsch_repetition_test, when_harq_is_nacked_then_retx_is_schedul
 // 11.1), so the HARQ-ACK is counted from the last transmitted occasion (TS 38.213, 9.2.3). Counting it from the
 // nominal one instead asked the UCI allocator for the k1 candidates of a UL slot, whose per-slot k1 list is empty:
 // that both read past the end of the empty candidate range and left the bundle unallocated.
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-SVCS-16-8-d")
 TEST_F(scheduler_pdsch_repetition_test, when_trailing_occasions_fall_in_ul_slots_then_harq_ack_follows_last_tx_occasion)
 {
   const unsigned tdd_period = nof_slots_per_tdd_period(*cell_cfg(to_du_cell_index(0)).params.tdd_cfg);
@@ -332,6 +336,7 @@ protected:
   scheduler_pdsch_repetition_high_cqi_test() : base_pdsch_repetition_tester(6.0F, 12) {}
 };
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-SVCS-16-8-d")
 TEST_F(scheduler_pdsch_repetition_high_cqi_test, when_cqi_above_threshold_then_no_repetitions_are_scheduled)
 {
   dl_buffer_state_indication_message dl_buf_st{ue_idx, ue_drb_lcid, 10000000};
@@ -360,6 +365,7 @@ protected:
   scheduler_pdsch_repetition_disabled_test() : base_pdsch_repetition_tester(0.0F, 3) {}
 };
 
+OCUDU_TEST_REQUIREMENTS("MVP-FUNC-SVCS-16-8-d")
 TEST_F(scheduler_pdsch_repetition_disabled_test, when_threshold_is_zero_then_no_repetitions_are_scheduled)
 {
   dl_buffer_state_indication_message dl_buf_st{ue_idx, ue_drb_lcid, 10000000};

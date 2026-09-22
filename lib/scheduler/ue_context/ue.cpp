@@ -31,6 +31,10 @@ void ue::slot_indication(slot_point sl_tx)
 {
   last_sl_tx = sl_tx;
   drx.slot_indication(sl_tx);
+  // The HARQ entity derives k1 from the HARQ-ACK slot, which needs the current UE Koffset.
+  for (ue_cell* cc : cells.ue_cells) {
+    cc->harqs.set_ntn_koffset(cc->ntn_koffset());
+  }
 }
 
 void ue::deactivate()

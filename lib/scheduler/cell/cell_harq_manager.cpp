@@ -377,9 +377,9 @@ cell_harq_repository<IsDl>::alloc_harq(du_ue_index_t                       ue_id
   }
 
   // If HARQ mode B or DL HARQ Feedback disabled, set short timeout to release and reuse process quickly.
-  // Note: sl_ack - ntn_cs_koffset = k1 (or k2).
+  // Note: sl_ack - ue_harq_entity.ntn_koffset = k1 (or k2).
   if (h.mode == harq_mode_t::feedback_disabled_or_mode_b) {
-    h.slot_timeout = sl_ack - ntn_cs_koffset + NTN_ACK_WAIT_TIMEOUT;
+    h.slot_timeout = sl_ack - ue_harq_entity.ntn_koffset + NTN_ACK_WAIT_TIMEOUT;
   }
 
   harq_timeout_wheel[h.slot_timeout.count() % harq_timeout_wheel.size()].push_front(&h);
@@ -529,6 +529,8 @@ void cell_harq_repository<IsDl>::reserve_ue_harqs(du_ue_index_t ue_idx, rnti_t r
                             ue_entity_pool.nof_objects());
 
   ue_harq_entity_impl& ue_harqs = *ues[ue_idx];
+  // Every UE starts on the cell-specific Koffset.
+  ue_harqs.ntn_koffset = ntn_cs_koffset;
   ue_harqs.harqs.resize(nof_harqs);
   ue_harqs.free_harq_ids.resize(nof_harqs);
   for (unsigned count = 0; count != nof_harqs; ++count) {

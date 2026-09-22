@@ -981,7 +981,16 @@ ue_cell_grid_allocator::setup_ul_grant_builder(const slice_ue&                  
                                      /* cg_params */ std::nullopt,
                                      user.ran_slice_id() == SRB_RAN_SLICE_ID,
                                      harq_slot_span);
-    ocudu_assert(h_ul.has_value(), "Failed to allocate UL HARQ");
+    if (not h_ul.has_value()) {
+      // No free HARQ process is in the requested mode, and the grant was sized for that mode. Skip the UE.
+      logger.debug("ue={} rnti={}: Failed to allocate PUSCH in slot={}. Cause: no free UL HARQ process in the "
+                   "requested UL HARQ mode",
+                   u.ue_index,
+                   u.crnti,
+                   pusch_alloc.slot);
+      pdcch_sched.cancel_last_pdcch(pdcch_alloc);
+      return make_unexpected(alloc_status::skip_ue);
+    }
   } else {
     // It is a retx.
     bool result = h_ul->new_retx(pusch_alloc.slot, harq_slot_span);

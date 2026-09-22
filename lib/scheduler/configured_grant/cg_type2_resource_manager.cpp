@@ -39,7 +39,10 @@ cg_type2_resource_manager::cg_type2_resource_manager(const cell_configuration& c
   // Only considers the lower part of the spectrum, as we allocate CG resources on that side
   unsigned cg_crb_start = pucch_crbs.find_highest(0, pucch_crbs.size() / 2, true) + 1;
   for (unsigned n = 0; n != nof_cg_res_per_slot; ++n) {
+    // Each resource takes the next block of CRBs, so that two UEs activated on the same slot offset, which are
+    // necessarily handed two different resource ids, never end up transmitting on the same RBs.
     cg_resource_list.push_back({n, {cg_crb_start, cg_crb_start + nof_cg_rbs_per_ue}});
+    cg_crb_start += nof_cg_rbs_per_ue;
   }
 
   // Computes PRACH periodicity, slot and LCM of CG period and PRACH period.

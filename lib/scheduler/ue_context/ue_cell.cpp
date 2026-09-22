@@ -9,6 +9,7 @@
 #include "ue_drx_controller.h"
 #include "ocudu/ran/sch/tbs_calculator.h"
 #include "ocudu/scheduler/scheduler_feedback_handler.h"
+#include <cmath>
 
 using namespace ocudu;
 
@@ -149,10 +150,16 @@ expected<std::pair<units::bytes, bool>> ue_cell::handle_crc_pdu(slot_point      
 
   // HARQ with matching ID and UCI slot was found.
 
-  // With CG, if a CRC KO is found with SINR below threshold, we assume it's a DTX (PUSCH wasn't transmitted).
+  // With CG, a CRC KO is assumed to be a DTX (PUSCH wasn't transmitted) when the SINR measurement says so: either it
+  // is below cg_pusch_sinr_threshold_dB, or it is non-finite, as an occasion the UE did not transmit on can yield an
+  // infinite SINR from a degenerate noise estimate, which would otherwise sail past the threshold and read as a
+  // transmission. A CRC KO carrying no SINR at all is instead taken at face value, as a KO: with no measurement to
+  // contradict it, the UE is assumed to have transmitted, since re-activating a UE that did receive the activation
+  // DCI is worse than leaving a missed activation undetected.
   bool pusch_transmitted = true;
   if (h_ul->is_cg() and not crc_pdu.tb_crc_success and crc_pdu.ul_sinr_dB.has_value() and
-      crc_pdu.ul_sinr_dB.value() < expert_cfg.cg_pusch_sinr_threshold_dB) {
+      (not std::isfinite(crc_pdu.ul_sinr_dB.value()) or
+       crc_pdu.ul_sinr_dB.value() < expert_cfg.cg_pusch_sinr_threshold_dB)) {
     pusch_transmitted = false;
     return std::make_pair(units::bytes(0U), pusch_transmitted);
   }

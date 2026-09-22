@@ -21,6 +21,7 @@
 #include "ocudu/scheduler/config/cg_builder_params.h"
 #include "ocudu/scheduler/resource_grid_util.h"
 #include <gtest/gtest.h>
+#include <limits>
 
 using namespace ocudu;
 
@@ -521,7 +522,8 @@ struct cg_crc_confirmation_params {
   std::string name;
   bool        crc_ok;
   /// The gNB reports a CG PUSCH as DTX when a CRC KO comes with a SINR below scheduler_ue_expert_config::
-  /// cg_pusch_sinr_threshold_dB (-8 dB by default); anything else means the UE did transmit.
+  /// cg_pusch_sinr_threshold_dB (-8 dB by default), or with a non-finite one; anything else, a CRC KO carrying no
+  /// SINR included, means the UE did transmit.
   std::optional<float> sinr_dB;
 };
 
@@ -592,6 +594,31 @@ TEST_F(configured_grant_type2_scheduler_test, dtx_crc_does_not_confirm_activatio
   const slot_point retry_pdcch_slot = run_until_next_ul_pdcch(missed_activation_window(cg_params.period_slots));
   EXPECT_TRUE(retry_pdcch_slot.valid())
       << "CG Type 2 activation was treated as confirmed by a DTX, so it was never retried";
+}
+
+TEST_F(configured_grant_type2_scheduler_test, ko_crc_with_infinite_sinr_does_not_confirm_activation)
+{
+  // An occasion the UE did not transmit on can yield an infinite SINR from a degenerate noise estimate, which sails
+  // past cg_pusch_sinr_threshold_dB and would otherwise read as a transmission. A CRC KO reporting a perfect SINR is
+  // self-contradictory, so it must not confirm the activation: doing so drops the UE from the pending-activation list
+  // and permanently disables the missed-activation detection, leaving the CG never re-activated.
+  ASSERT_NO_FATAL_FAILURE(add_type2_cg_ue(/*notify_config_applied=*/true));
+  push_ul_data();
+
+  const slot_point first_pdcch_slot = run_until_next_ul_pdcch(cg_params.period_slots + safety_margin);
+  ASSERT_TRUE(first_pdcch_slot.valid()) << "No CG Type 2 activation DCI was allocated";
+
+  const ul_sched_info* grant = run_until_next_cg_pusch();
+  ASSERT_NE(grant, nullptr) << "No CG PUSCH occasion followed the activation DCI";
+  send_cg_crc(*grant,
+              last_result_slot(),
+              /*crc_ok=*/false,
+              /*sinr_dB=*/std::numeric_limits<float>::infinity());
+
+  const slot_point retry_pdcch_slot = run_until_next_ul_pdcch(missed_activation_window(cg_params.period_slots));
+  EXPECT_TRUE(retry_pdcch_slot.valid())
+      << "CG Type 2 activation was treated as confirmed by a CRC KO reporting an infinite SINR, so it was never "
+         "retried";
 }
 
 TEST_F(configured_grant_type2_scheduler_test, discarded_cg_pusch_does_not_count_as_a_missed_activation)

@@ -1,0 +1,118 @@
+// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+// SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
+
+/// \file
+/// \brief Unit tests for cg_type2_resource_manager. Verifies that the CG Type 2 resources it hands out are mutually
+/// orthogonal in frequency, and that they are returned to the pool on deallocation.
+
+#include "lib/scheduler/configured_grant/cg_type2_resource_manager.h"
+#include "tests/unittests/scheduler/test_utils/config_generators.h"
+#include "ocudu/scheduler/config/cg_builder_params.h"
+#include <gtest/gtest.h>
+
+using namespace ocudu;
+
+namespace {
+
+class cg_type2_resource_manager_test : public ::testing::Test
+{
+protected:
+  cg_type2_resource_manager_test() :
+    cfg_mng(builder_params), cell_cfg(*cfg_mng.add_cell(make_cell_req())), res_mng(cell_cfg)
+  {
+  }
+
+  sched_cell_configuration_request_message make_cell_req() const
+  {
+    auto req = cfg_mng.get_default_cell_config_request();
+    // max_nof_cell_cg_rbs defaults to 10, which yields a single CG resource per slot offset and could not expose an
+    // overlap between two of them. Widen the CG band so that several resources fit side by side.
+    req.ran.init_bwp.cg_cfg = cg_builder_params{
+        .periodicity = cg_configuration::periodicity_t::sl40, .type2 = true, .max_nof_cell_cg_rbs = 40};
+    return req;
+  }
+
+  cell_config_builder_params              builder_params;
+  test_helpers::test_sched_config_manager cfg_mng;
+  const cell_configuration&               cell_cfg;
+  cg_type2_resource_manager               res_mng;
+};
+
+/// Drains every CG resource available at one slot offset and checks that no two of them share a CRB. Two UEs
+/// activated on the same slot offset are handed two different resource ids, so overlapping CRBs would put their CG
+/// PUSCHes on top of each other.
+TEST_F(cg_type2_resource_manager_test, resources_of_the_same_slot_offset_do_not_overlap_in_frequency)
+{
+  // Any offset carrying resources will do; find the first one.
+  std::optional<cg_type2_resource> first;
+  unsigned                         cg_offset = 0;
+  for (; cg_offset != 40; ++cg_offset) {
+    first = res_mng.request_resource(cg_offset);
+    if (first.has_value()) {
+      break;
+    }
+  }
+  ASSERT_TRUE(first.has_value()) << "no CG Type 2 resource was available at any slot offset";
+
+  std::vector<cg_type2_resource> allocated{first.value()};
+  while (auto res = res_mng.request_resource(cg_offset)) {
+    allocated.push_back(res.value());
+  }
+  ASSERT_GT(allocated.size(), 1U) << "only one CG resource per slot offset; test cannot detect an overlap";
+
+  // Laying the resources side by side must not push the last one out of the UL BWP.
+  const crb_interval ul_bwp_crbs = cell_cfg.params.ul_cfg_common.init_ul_bwp.generic_params.crbs;
+  for (const cg_type2_resource& res : allocated) {
+    EXPECT_TRUE(ul_bwp_crbs.contains(res.crbs))
+        << "CG resource id=" << res.id << " with crbs=" << fmt::format("{}", res.crbs) << " falls outside the UL BWP "
+        << fmt::format("{}", ul_bwp_crbs);
+  }
+
+  for (unsigned a = 0; a != allocated.size(); ++a) {
+    for (unsigned b = a + 1; b != allocated.size(); ++b) {
+      EXPECT_NE(allocated[a].id, allocated[b].id) << "the same resource id was handed out twice";
+      EXPECT_FALSE(allocated[a].crbs.overlaps(allocated[b].crbs))
+          << "CG resources id=" << allocated[a].id << " and id=" << allocated[b].id
+          << " overlap in frequency: " << fmt::format("{}", allocated[a].crbs) << " vs "
+          << fmt::format("{}", allocated[b].crbs);
+    }
+  }
+}
+
+/// The CRBs of a resource must not depend on the slot offset it was requested at: the id indexes one fixed CRB block.
+TEST_F(cg_type2_resource_manager_test, resource_crbs_are_stable_across_slot_offsets)
+{
+  std::map<cg_type2_resource::res_id, crb_interval> crbs_of_id;
+  for (unsigned cg_offset = 0; cg_offset != 40; ++cg_offset) {
+    while (auto res = res_mng.request_resource(cg_offset)) {
+      const auto it = crbs_of_id.find(res->id);
+      if (it == crbs_of_id.end()) {
+        crbs_of_id.emplace(res->id, res->crbs);
+        continue;
+      }
+      EXPECT_EQ(it->second, res->crbs) << "resource id=" << res->id << " changed CRBs across slot offsets";
+    }
+  }
+  EXPECT_FALSE(crbs_of_id.empty()) << "no CG Type 2 resources were available at any slot offset";
+}
+
+/// A deallocated resource must become available again at the same slot offset.
+TEST_F(cg_type2_resource_manager_test, deallocated_resource_returns_to_the_pool)
+{
+  std::optional<cg_type2_resource> res;
+  unsigned                         cg_offset = 0;
+  for (; cg_offset != 40; ++cg_offset) {
+    res = res_mng.request_resource(cg_offset);
+    if (res.has_value()) {
+      break;
+    }
+  }
+  ASSERT_TRUE(res.has_value());
+
+  const unsigned nof_free_after_alloc = res_mng.get_nof_free_resources();
+  res_mng.deallocate_resource(cg_offset, res->id);
+  EXPECT_EQ(res_mng.get_nof_free_resources(), nof_free_after_alloc + 1);
+}
+
+} // namespace

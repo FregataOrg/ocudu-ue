@@ -619,6 +619,15 @@ bool configured_grant_type2_sched_impl::activate_ue(cell_slot_resource_allocator
   const auto ue_period_slots =
       static_cast<unsigned>(u->get_pcell().cfg().init_bwp().ul.ded()->cg_cfg.value().periodicity);
 
+  // The CG offset below is a phase within the UE CG period, but cg_type2_resource_manager tracks resource occupancy
+  // in a wheel sized by the cell CG period. If the two differed, a UE whose period is shorter would recur on offsets
+  // the resource manager never marks as used, and two UEs could be handed the same resource on the same slot.
+  ocudu_assert(ue_period_slots == static_cast<unsigned>(cell_cfg.params.init_bwp.cg_cfg.value().periodicity.value()),
+               "ue={}: CG period of {} slots differs from the cell CG period of {} slots",
+               fmt::underlying(ue_index),
+               ue_period_slots,
+               static_cast<unsigned>(cell_cfg.params.init_bwp.cg_cfg.value().periodicity.value()));
+
   for (uint8_t td = 0, sz = pusch_td_list.size(); td != sz; ++td) {
     // Make sure the CG PUSCH symbols do not collide with the SRS ones.
     if (pusch_td_list[td].symbols.stop() > non_srs_symbols.stop()) {

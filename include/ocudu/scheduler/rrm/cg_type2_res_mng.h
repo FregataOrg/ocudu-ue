@@ -31,6 +31,11 @@ private:
 
     // Contains the default (per-cell) parameters for the Configured Grant configuration.
     const cg_configuration default_cg_config;
+    // Maximum number of UEs that the cell can serve with a Type-2 CG. It is the size of the resource pool held by the
+    // scheduler's cg_type2_resource_manager, i.e. one resource per (usable slot offset, CRB block) pair.
+    const unsigned max_nof_ues;
+    // Number of UEs currently holding a Type-2 CG configuration in this cell.
+    unsigned nof_ues = 0;
   };
 
   // Contains the resources for the different cells of the DU.

@@ -14,7 +14,7 @@
 #include "ocudu/ran/prach/prach_time_mapping.h"
 #include "ocudu/ran/tdd/tdd_ul_dl_config.h"
 #include "ocudu/scheduler/config/pucch_guardbands.h"
-#include "ocudu/scheduler/config/pucch_resource_generator.h"
+#include "ocudu/scheduler/config/ran_cell_config_helper.h"
 #include "ocudu/scheduler/config/serving_cell_config_factory.h"
 #include "ocudu/scheduler/rrm/cg_res_mng.h"
 #include "ocudu/scheduler/support/rb_helper.h"
@@ -137,6 +137,14 @@ protected:
   // Returns the CG period in slots.
   unsigned cg_period_slots() const { return static_cast<unsigned>(cg_params.periodicity.value()); }
 
+  // Returns the PRACH periodicity, in slots.
+  unsigned prach_period_slots() const
+  {
+    const auto ul_scs = cell_cfg_list.front().ran.ul_cfg_common.init_ul_bwp.generic_params.scs;
+    return get_nof_slots_per_subframe(ul_scs) * static_cast<unsigned>(NOF_SUBFRAMES_PER_FRAME) *
+           make_prach_mapper().sfn_period();
+  }
+
   // Returns the PRACH slot helper for collision checks.
   prach_helper::preamble_slot_mapping make_prach_mapper() const
   {
@@ -147,15 +155,7 @@ protected:
   }
 
   // Returns the PUCCH guardband CRBs bitmap (BWP-relative).
-  crb_bitmap get_pucch_crbs() const
-  {
-    const auto& ran                 = cell_cfg_list.front().ran;
-    const auto  cell_pucch_res_list = config_helpers::generate_cell_pucch_res_list(
-        ran.init_bwp.pucch.resources, ran.ul_cfg_common.init_ul_bwp.generic_params.crbs.length());
-    return compute_pucch_crbs(ran.ul_cfg_common.init_ul_bwp.generic_params.crbs,
-                              ran.ul_cfg_common.init_ul_bwp.pucch_cfg_common.value().pucch_resource_common,
-                              cell_pucch_res_list);
-  }
+  crb_bitmap get_pucch_crbs() const { return compute_pucch_crbs(cell_cfg_list.front().ran); }
 
   // Checks whether the given slot offset (within the CG period) falls on a PRACH occasion.
   bool is_prach_slot(unsigned slot_offset) const
@@ -255,6 +255,29 @@ TEST_P(cg_type1_res_mng_test, cg_offset_does_not_collide_with_prach)
   }
 }
 
+/// Test: every occurrence of the CG offset, and not only the first one, falls on a full-UL slot.
+TEST_P(cg_type1_res_mng_test, cg_offset_falls_on_a_full_ul_slot)
+{
+  const auto& ran = cell_cfg_list.front().ran;
+  if (not ran.tdd_cfg.has_value()) {
+    GTEST_SKIP() << "FDD cell: every slot is an UL slot";
+  }
+
+  auto ue = add_ue(to_du_ue_index(0));
+  ASSERT_TRUE(ue.has_value());
+
+  const auto [offset, vrbs] = get_cg_alloc(*ue);
+
+  // The CG, PRACH and TDD patterns realign after the LCM of their periods, so the occurrences of the offset within
+  // that window are all the distinct slots it can land on.
+  const unsigned lcm_period =
+      std::lcm(std::lcm(prach_period_slots(), cg_period_slots()), nof_slots_per_tdd_period(ran.tdd_cfg.value()));
+  for (unsigned n = offset; n < lcm_period; n += cg_period_slots()) {
+    EXPECT_TRUE(is_tdd_full_ul_slot(ran.tdd_cfg.value(), n))
+        << "CG offset " << offset << " recurs at slot " << n << ", which is not a full-UL slot";
+  }
+}
+
 /// Test: CG VRBs do not overlap with PUCCH guardband CRBs.
 TEST_P(cg_type1_res_mng_test, cg_rbs_do_not_collide_with_pucch)
 {
@@ -316,6 +339,29 @@ TEST_P(cg_type1_res_mng_test, allocation_fails_when_resources_exhausted)
   EXPECT_FALSE(extra_ue.has_value()) << "Allocation should fail after resource exhaustion";
 }
 
+/// Test: allocating twice for the same UE is a no-op. A second allocation would overwrite the offset and VRBs stored
+/// in the UE config, leaving the RBs of the first one reserved in the grid with nothing left pointing at them.
+TEST_P(cg_type1_res_mng_test, allocating_twice_for_the_same_ue_is_a_no_op)
+{
+  auto ue = add_ue(to_du_ue_index(0));
+  ASSERT_TRUE(ue.has_value());
+  const ue_cg_alloc_params first_alloc = get_cg_alloc(*ue);
+
+  // Fill the rest of the cell, so that a second allocation would have to find room that is no longer there.
+  for (unsigned i = 1; i != MAX_NOF_DU_UES; ++i) {
+    if (not add_ue(to_du_ue_index(i)).has_value()) {
+      break;
+    }
+  }
+
+  // The UE already holds its CG resources, so the call must report success and change nothing, even though there is
+  // no room left in the cell for a new allocation.
+  ue_cell_config& stored_ue = ues[to_du_ue_index(0)];
+  EXPECT_TRUE(cg_res_mng.alloc_resources(stored_ue))
+      << "re-allocating for an already configured UE must succeed, even on a full cell";
+  EXPECT_EQ(get_cg_alloc(stored_ue), first_alloc) << "the CG allocation of the UE must be left untouched";
+}
+
 /// Test: after removing a UE, a new UE can be allocated with the freed resources.
 TEST_P(cg_type1_res_mng_test, dealloc_and_realloc_succeeds)
 {
@@ -353,6 +399,29 @@ TEST_P(cg_type1_res_mng_test, dealloc_and_realloc_succeeds)
     EXPECT_FALSE(cg_resources_collide(new_alloc, existing_alloc, cg_period_slots()))
         << "New UE collides with existing UE after realloc";
   }
+}
+
+// ---- Non-parameterized tests ----
+
+/// A CG period that is not a multiple of the TDD period walks the offset through the whole TDD pattern. When no offset
+/// stays on a full-UL slot at every one of its occurrences, the allocation must be refused rather than granted on a
+/// slot that turns out to be DL.
+TEST(cg_type1_res_mng_tdd_test, allocation_is_refused_when_no_offset_stays_on_ul_slots)
+{
+  // TDD 7DL + 1S + 2UL (10-slot period) against a 16-slot CG period: gcd(16, 10) = 2, so each offset visits 5
+  // different TDD slot indices, of which at most 2 are UL.
+  const du_cell_config du_cfg =
+      make_cg_du_cell_config(make_cell_cfg_params(cg_test_params{.nof_ul_slots = 2}),
+                             cg_builder_params{.periodicity = cg_configuration::periodicity_t::sl16});
+
+  cg_type1_res_mng res_mng;
+  res_mng.add_cell(to_du_cell_index(0), du_cfg.ran);
+
+  ue_cell_config ue_cell_cfg = config_helpers::make_default_ue_cell_config(du_cfg.ran);
+  ue_cell_cfg.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.reset();
+
+  EXPECT_FALSE(res_mng.alloc_resources(ue_cell_cfg))
+      << "a CG offset was allocated even though every one of its occurrences cannot be an UL slot";
 }
 
 // ---- Parameterization ----

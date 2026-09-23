@@ -30,6 +30,21 @@ target_include_directories(cg_type1_res_mng_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(cg_type1_res_mng_test sched_rrm sched_config du_manager_test_helpers sched_test_doubles gtest ocudu_gtest_main)
 gtest_discover_tests(cg_type1_res_mng_test)
 
+add_executable(cg_type2_res_mng_test cg_type2_res_mng_test.cpp)
+target_include_directories(cg_type2_res_mng_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(cg_type2_res_mng_test
+        ocudu_sched
+        ocudulog
+        mac_configuration_helpers
+        sched_rrm
+        sched_config
+        scheduler_test_suite
+        sched_test_doubles
+        scheduler_test_utils
+        gtest
+        ocudu_gtest_main)
+gtest_discover_tests(cg_type2_res_mng_test)
+
 add_executable(srs_resource_generator_test srs_resource_generator_test.cpp)
 target_include_directories(srs_resource_generator_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(srs_resource_generator_test sched_rrm sched_config du_manager_test_helpers gtest ocudu_gtest_main)

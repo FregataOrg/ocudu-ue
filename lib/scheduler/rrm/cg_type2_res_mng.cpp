@@ -9,8 +9,18 @@
 
 using namespace ocudu;
 
+// Computes how many UEs the cell can serve with a Type-2 CG: the number of CG resources that fit in the frequency
+// domain, times the number of slot offsets within the CG period that are usable for CG. This mirrors the size of the
+// resource pool that the scheduler's cg_type2_resource_manager builds for the same cell.
+static unsigned compute_max_nof_cg_ues(const ran_cell_config& cell_cfg)
+{
+  return config_helpers::compute_cg_type2_freq_resources(cell_cfg).size() *
+         config_helpers::compute_cg_usable_slot_offsets(cell_cfg).size();
+}
+
 cg_type2_res_mng::cell_context::cell_context(const ran_cell_config& cell_cfg_) :
-  default_cg_config(config_helpers::make_default_cell_cg_config(cell_cfg_))
+  default_cg_config(config_helpers::make_default_cell_cg_config(cell_cfg_)),
+  max_nof_ues(compute_max_nof_cg_ues(cell_cfg_))
 {
 }
 
@@ -37,6 +47,20 @@ bool cg_type2_res_mng::alloc_resources(ue_cell_config& ue_cell_cfg)
 
   auto& cell = cells[ue_cell_cfg.serv_cell_cfg.cell_index];
 
+  // A UE that already holds a CG configuration has already been counted against the cell. Allocating a second one
+  // would leave nof_ues above the number of UEs actually using the cell, and that capacity is never recovered: unlike
+  // an underflow, an overcount violates no local invariant, so nothing downstream can detect it.
+  // NOTE: this mirrors dealloc_resources(), which is a no-op for a UE that holds no CG configuration.
+  if (ue_cell_cfg.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.has_value()) {
+    return true;
+  }
+
+  // The cell cannot host more UEs than the number of Type-2 CG resources it has; refuse the allocation, so that the
+  // UE is not admitted with a CG configuration that the scheduler would not be able to activate.
+  if (cell.nof_ues >= cell.max_nof_ues) {
+    return false;
+  }
+
   // Build the full CG configuration from the cell-level defaults. This populates all fields of cg_configuration,
   // including rrc_configured_ul_grant_cfg, from the cg_builder_params stored in the cell config.
   cg_configuration ue_cg_cfg = cell.default_cg_config;
@@ -50,6 +74,8 @@ bool cg_type2_res_mng::alloc_resources(ue_cell_config& ue_cell_cfg)
   // > Common parameters: fill serving_cell_cfg with the full CG configuration.
   ue_cell_cfg.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.emplace(ue_cg_cfg);
 
+  ++cell.nof_ues;
+
   return true;
 }
 
@@ -62,6 +88,12 @@ void cg_type2_res_mng::dealloc_resources(ue_cell_config& ue_cell_cfg)
       not ue_cell_cfg.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.has_value()) {
     return;
   }
+
+  auto& cell = cells[ue_cell_cfg.serv_cell_cfg.cell_index];
+  ocudu_assert(cell.nof_ues != 0,
+               "Number of CG UEs underflow at cell={}",
+               fmt::underlying(ue_cell_cfg.serv_cell_cfg.cell_index));
+  --cell.nof_ues;
 
   // Reset the CG configuration.
   ue_cell_cfg.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.reset();

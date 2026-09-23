@@ -772,10 +772,10 @@ namespace {
 /// retransmission demodulated on the host would be combined with first-transmission soft bits on a different scale.
 inline log_likelihood_ratio fp16_llr_to_host(uint16_t bits)
 {
-  constexpr int host_max = log_likelihood_ratio::max().to_int();
-  const uint32_t sign = (bits >> 15) & 0x1;
-  const uint32_t exp  = (bits >> 10) & 0x1f;
-  const uint32_t mant = bits & 0x3ff;
+  constexpr int  host_max = log_likelihood_ratio::max().to_int();
+  const uint32_t sign     = (bits >> 15) & 0x1;
+  const uint32_t exp      = (bits >> 10) & 0x1f;
+  const uint32_t mant     = bits & 0x3ff;
   float          val;
   if (exp == 0) {
     val = (sign ? -1.0f : 1.0f) * (static_cast<float>(mant) / 1024.0f) * (1.0f / 16384.0f);
@@ -833,8 +833,8 @@ bool pusch_codeblock_decoder_cuda_batch::export_resident_softbits(span<span<log_
   const unsigned available = state.stride - puncture_offset;
   for (unsigned cb = 0; cb != state.nof_cbs; ++cb) {
     span<log_likelihood_ratio> rm_buffer = rm_buffers[cb];
-    const uint16_t*            src       = h_export_half_.data() + static_cast<size_t>(cb) * state.stride + puncture_offset;
-    const unsigned             count     = std::min<unsigned>(rm_buffer.size(), available);
+    const uint16_t*            src   = h_export_half_.data() + static_cast<size_t>(cb) * state.stride + puncture_offset;
+    const unsigned             count = std::min<unsigned>(rm_buffer.size(), available);
     for (unsigned i = 0; i != count; ++i) {
       rm_buffer[i] = fp16_llr_to_host(src[i]);
     }

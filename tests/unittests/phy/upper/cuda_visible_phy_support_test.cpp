@@ -131,7 +131,7 @@ testing::AssertionResult cuda_concurrent_managed_access_available()
 
 bool cuda_direct_managed_host_access_available()
 {
-  int device_id = 0;
+  int device_id                       = 0;
   int direct_managed_access_from_host = 0;
   return (cudaGetDevice(&device_id) == cudaSuccess) &&
          (cudaDeviceGetAttribute(

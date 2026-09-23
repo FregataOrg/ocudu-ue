@@ -1,12 +1,7 @@
-/*
- *
- * Copyright 2021-2026 Software Radio Systems Limited
- *
- * By using this file, you agree to the terms and conditions set
- * forth in the LICENSE file which can be found at the top level of
- * the distribution.
- *
- */
+// SPDX-FileCopyrightText: Copyright (C) 2021-2026 DeepSig Inc
+// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
+// SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 /// \file
 /// \brief HARQ soft-buffer export of the CUDA batch PUSCH codeblock decoder.
@@ -104,13 +99,13 @@ TEST_P(PuschCodeblockDecoderCudaBatchExportTest, ExportMatchesHostDematcherAndCo
   const unsigned tbs_bits    = K - tb_crc_bits;
   ASSERT_EQ(tbs_bits % 8, 0U);
 
-  codeblock_metadata cfg  = {};
-  cfg.tb_common.base_graph   = params.bg;
-  cfg.tb_common.lifting_size = static_cast<ldpc::lifting_size_t>(params.Z);
-  cfg.tb_common.rv           = 0;
-  cfg.tb_common.mod          = params.mod;
-  cfg.tb_common.Nref         = 0;
-  cfg.tb_common.cw_length    = E;
+  codeblock_metadata cfg          = {};
+  cfg.tb_common.base_graph        = params.bg;
+  cfg.tb_common.lifting_size      = static_cast<ldpc::lifting_size_t>(params.Z);
+  cfg.tb_common.rv                = 0;
+  cfg.tb_common.mod               = params.mod;
+  cfg.tb_common.Nref              = 0;
+  cfg.tb_common.cw_length         = E;
   cfg.cb_specific.full_length     = N_full;
   cfg.cb_specific.rm_length       = E;
   cfg.cb_specific.nof_filler_bits = 0;
@@ -118,10 +113,10 @@ TEST_P(PuschCodeblockDecoderCudaBatchExportTest, ExportMatchesHostDematcherAndCo
   cfg.cb_specific.nof_crc_bits    = tb_crc_bits;
 
   // Random soft bits: the transport block is noise, so the resident decode fails and the export path is exercised.
-  std::mt19937                                   rng(0x5eed + params.Z);
-  std::uniform_int_distribution<int>             dist(-40, 40);
-  std::vector<log_likelihood_ratio>              first(E);
-  std::vector<log_likelihood_ratio>              second(E);
+  std::mt19937                       rng(0x5eed + params.Z);
+  std::uniform_int_distribution<int> dist(-40, 40);
+  std::vector<log_likelihood_ratio>  first(E);
+  std::vector<log_likelihood_ratio>  second(E);
   for (unsigned i = 0; i != E; ++i) {
     first[i]  = log_likelihood_ratio(static_cast<int8_t>(dist(rng)));
     second[i] = log_likelihood_ratio(static_cast<int8_t>(dist(rng)));
@@ -134,21 +129,13 @@ TEST_P(PuschCodeblockDecoderCudaBatchExportTest, ExportMatchesHostDematcherAndCo
   // Device: resident decode of the first transmission, then export into a buffer pre-filled with garbage.
   void* d_llrs = upload_as_half(first);
   ASSERT_NE(d_llrs, nullptr);
-  std::vector<uint8_t>              tb(tbs_bits / 8);
+  std::vector<uint8_t>                                  tb(tbs_bits / 8);
   std::vector<codeblock_metadata::cb_specific_metadata> cb_specific = {cfg.cb_specific};
-  auto result = decoder->decode_resident_softbits(d_llrs,
-                                                  E,
-                                                  nullptr,
-                                                  cfg.tb_common,
-                                                  cb_specific,
-                                                  tb,
-                                                  crc_generator_poly::CRC24A,
-                                                  6,
-                                                  nullptr,
-                                                  -1);
+  auto                                                  result      = decoder->decode_resident_softbits(
+      d_llrs, E, nullptr, cfg.tb_common, cb_specific, tb, crc_generator_poly::CRC24A, 6, nullptr, -1);
   EXPECT_FALSE(result.tb_crc_ok) << "random soft bits are not expected to decode";
 
-  std::vector<log_likelihood_ratio> exported(N_full, log_likelihood_ratio(77));
+  std::vector<log_likelihood_ratio>       exported(N_full, log_likelihood_ratio(77));
   std::vector<span<log_likelihood_ratio>> buffers = {exported};
   ASSERT_TRUE(decoder->export_resident_softbits(buffers));
   // A second export must refuse: the decode buffers rotate.
@@ -180,11 +167,12 @@ TEST_P(PuschCodeblockDecoderCudaBatchExportTest, ExportMatchesHostDematcherAndCo
   cudaFree(d_llrs);
 }
 
-INSTANTIATE_TEST_SUITE_P(PuschCodeblockDecoderCudaBatch,
-                         PuschCodeblockDecoderCudaBatchExportTest,
-                         ::testing::Values(export_test_params{ldpc_base_graph_type::BG1, 384, modulation_scheme::QPSK, 100},
-                                           export_test_params{ldpc_base_graph_type::BG1, 384, modulation_scheme::QAM64, 60},
-                                           export_test_params{ldpc_base_graph_type::BG1, 208, modulation_scheme::QAM16, 80},
-                                           export_test_params{ldpc_base_graph_type::BG2, 384, modulation_scheme::QPSK, 100},
-                                           export_test_params{ldpc_base_graph_type::BG2, 160, modulation_scheme::QAM256, 50}),
-                         ::testing::PrintToStringParamName());
+INSTANTIATE_TEST_SUITE_P(
+    PuschCodeblockDecoderCudaBatch,
+    PuschCodeblockDecoderCudaBatchExportTest,
+    ::testing::Values(export_test_params{ldpc_base_graph_type::BG1, 384, modulation_scheme::QPSK, 100},
+                      export_test_params{ldpc_base_graph_type::BG1, 384, modulation_scheme::QAM64, 60},
+                      export_test_params{ldpc_base_graph_type::BG1, 208, modulation_scheme::QAM16, 80},
+                      export_test_params{ldpc_base_graph_type::BG2, 384, modulation_scheme::QPSK, 100},
+                      export_test_params{ldpc_base_graph_type::BG2, 160, modulation_scheme::QAM256, 50}),
+    ::testing::PrintToStringParamName());

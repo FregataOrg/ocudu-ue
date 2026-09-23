@@ -358,9 +358,9 @@ srs_estimator_result srs_estimator_cuda_impl::estimate(const resource_grid_reade
   // Class-C / ISAC already consume the owned fade snapshot. SRS must do the
   // same: a GPU load of the live managed UL VA Xid 31's FAULT_PTE @ 0x140000
   // on GB10 after any host migrate (or even without one, on a late stream).
-  const void* d_grid_cbf16  = nullptr;
-  const void* owned         = grid.get_owned_device_snapshot_cbf16();
-  void*       owned_ready   = grid.get_owned_device_snapshot_ready_event();
+  const void* d_grid_cbf16 = nullptr;
+  const void* owned        = grid.get_owned_device_snapshot_cbf16();
+  void*       owned_ready  = grid.get_owned_device_snapshot_ready_event();
   if (owned == nullptr || owned_ready == nullptr) {
     if (grid.stage_owned_snapshot_from_host()) {
       owned       = grid.get_owned_device_snapshot_cbf16();
@@ -368,8 +368,7 @@ srs_estimator_result srs_estimator_cuda_impl::estimate(const resource_grid_reade
     }
   }
   if (owned != nullptr && owned_ready != nullptr &&
-      cudaStreamWaitEvent(static_cast<cudaStream_t>(stream), static_cast<cudaEvent_t>(owned_ready), 0) ==
-          cudaSuccess) {
+      cudaStreamWaitEvent(static_cast<cudaStream_t>(stream), static_cast<cudaEvent_t>(owned_ready), 0) == cudaSuccess) {
     d_grid_cbf16 = owned;
   } else {
     static_cast<void>(cudaGetLastError());

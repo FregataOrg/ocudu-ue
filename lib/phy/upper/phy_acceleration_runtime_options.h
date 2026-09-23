@@ -117,8 +117,9 @@ inline bool phy_acceleration_pdsch_auto_enable_discrete_requested()
 /// | class | CMA | host PT | CPU→GPU-resident | examples | default |
 /// |---|---|---|---|---|---|
 /// | fully coherent | 1 | 1 | 1 | GH200, Grace-Hopper | no prefetch; concurrent DL writes; prefer device |
-/// | GPU sees host pages, CPU cannot read GPU-resident | 1 | 1 | 0 | GB10, many Jetson | prefetch both ways; no concurrent writes |
-/// | migrate-on-fault / no ATS | 0 or host PT 0 | * | 0 | discrete, older Jetson | same as the row above if managed is forced (auto uses pinned) |
+/// | GPU sees host pages, CPU cannot read GPU-resident | 1 | 1 | 0 | GB10, many Jetson | prefetch both ways; no
+/// concurrent writes | | migrate-on-fault / no ATS | 0 or host PT 0 | * | 0 | discrete, older Jetson | same as the row
+/// above if managed is forced (auto uses pinned) |
 ///
 /// `cudaMemPrefetchAsync` returning NotSupported is a later no-op, so turning
 /// prefetch on by default is safe on parts that cannot migrate.

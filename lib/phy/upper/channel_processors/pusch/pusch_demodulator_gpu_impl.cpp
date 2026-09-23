@@ -1313,7 +1313,7 @@ void pusch_demodulator_gpu_impl::demodulate(pusch_codeword_buffer&              
 
   // Reset GPU LLR state from previous demodulation.
   gpu_llrs_valid_                    = false;
-  last_device_grid_used_ = false;
+  last_device_grid_used_             = false;
   last_owned_device_grid_used_       = false;
   gpu_uci_llrs_valid_                = false;
   gpu_uci_decoded_valid_             = false;

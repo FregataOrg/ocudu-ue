@@ -7,8 +7,8 @@
 #include "ocudu/adt/circular_vector.h"
 #include "ocudu/adt/static_vector.h"
 #include "ocudu/ran/rnti.h"
+#include "ocudu/ran/slot_pdu_capacity_constants.h"
 #include "ocudu/ran/slot_point.h"
-#include "ocudu/scheduler/scheduler_slot_handler.h"
 #include <algorithm>
 
 namespace ocudu {
@@ -71,6 +71,26 @@ public:
       slot_wheel.pop_back();
     }
     return nof_missing;
+  }
+
+  /// \brief Removes a UE from every position of the wheel.
+  ///
+  /// Scans the whole wheel, so it is meant as a recovery path for when the offset and period the UE was added with can
+  /// no longer be recovered; prefer rem_ue() otherwise.
+  /// \return Number of offsets from which the UE was removed.
+  unsigned rem_ue_everywhere(rnti_t rnti)
+  {
+    unsigned nof_removed = 0;
+    for (rnti_list& slot_wheel : wheel) {
+      auto* it = std::find(slot_wheel.begin(), slot_wheel.end(), rnti);
+      if (it == slot_wheel.end()) {
+        continue;
+      }
+      std::swap(*it, slot_wheel.back());
+      slot_wheel.pop_back();
+      ++nof_removed;
+    }
+    return nof_removed;
   }
 
   /// Returns the list of UEs with a CG opportunity in the given slot.

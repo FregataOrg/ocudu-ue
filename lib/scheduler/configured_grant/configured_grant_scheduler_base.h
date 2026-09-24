@@ -52,6 +52,10 @@ protected:
   /// Sets the number of reserved CG HARQ processes on the UE cell HARQ entity. Used by add_reconf_ue().
   void update_harq_reservation(const ue_cell_configuration& ue_cfg) const;
 
+  /// Removes a UE from the list of recently updated UEs, if present. Keyed on the RNTI alone, so it can be called even
+  /// when the UE is no longer in the repository.
+  void rem_ue_from_updated_ues(rnti_t rnti);
+
   const cell_configuration& cell_cfg;
   uci_allocator&            uci_alloc;
   ue_repository&            ues;

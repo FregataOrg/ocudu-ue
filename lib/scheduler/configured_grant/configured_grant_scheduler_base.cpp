@@ -51,6 +51,15 @@ void configured_grant_scheduler_base::update_harq_reservation(const ue_cell_conf
   ue_cc->harqs.reconfigure(ue_cc->harqs.nof_dl_harqs(), ue_cc->harqs.nof_ul_harqs(), {}, {}, nof_cg_reserved);
 }
 
+void configured_grant_scheduler_base::rem_ue_from_updated_ues(rnti_t rnti)
+{
+  auto it = std::find(updated_ues.begin(), updated_ues.end(), rnti);
+  if (it != updated_ues.end()) {
+    std::swap(*it, updated_ues.back());
+    updated_ues.pop_back();
+  }
+}
+
 void configured_grant_scheduler_base::run_slot(cell_resource_allocator& res_alloc)
 {
   // For UEs whose CG configuration was recently added/updated, pre-reserve their CG PUSCH resources over the whole

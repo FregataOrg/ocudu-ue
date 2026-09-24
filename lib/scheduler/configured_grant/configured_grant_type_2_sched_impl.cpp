@@ -79,13 +79,23 @@ void configured_grant_type2_sched_impl::add_ue_to_wheel(const ue_cell_configurat
 
 void configured_grant_type2_sched_impl::rem_ue(const ue_cell_configuration& ue_cfg)
 {
-  auto* u = ues.find_by_rnti(ue_cfg.crnti);
-  if (u == nullptr) {
-    logger.error("rnti={}: UE not found in the CG scheduler UEs repo during UE removal", ue_cfg.crnti);
+  if (not has_cg_grant_cfg(ue_cfg)) {
     return;
   }
 
-  if (not has_cg_grant_cfg(ue_cfg)) {
+  // Remove UE from updated UEs list. Keyed on the RNTI alone, so it is done before anything that needs the UE context.
+  rem_ue_from_updated_ues(ue_cfg.crnti);
+
+  auto* u = ues.find_by_rnti(ue_cfg.crnti);
+  if (u == nullptr) {
+    // The offset and period the UE was added to the wheel with live in its CG state manager, which is gone with the UE
+    // context, so fall back to a full sweep. Leaving entries behind would keep producing CG PUSCH allocations for an
+    // RNTI that no longer exists, or for whichever UE is assigned that RNTI next.
+    const unsigned nof_removed = periodic_pusch_slot_wheel.rem_ue_everywhere(ue_cfg.crnti);
+    logger.error("rnti={}: UE not found in the CG scheduler UEs repo during UE removal. Swept {} stale CG grants from "
+                 "the slot wheel; its CG resource and pending activation entry cannot be reclaimed",
+                 ue_cfg.crnti,
+                 nof_removed);
     return;
   }
 
@@ -97,13 +107,6 @@ void configured_grant_type2_sched_impl::rem_ue(const ue_cell_configuration& ue_c
   if (ue_to_rem_it != ues_pending_activation.end()) {
     std::swap(*ue_to_rem_it, ues_pending_activation.back());
     ues_pending_activation.pop_back();
-  }
-
-  // Remove UE from updated UEs list.
-  auto rnti_to_rem_it = std::find(updated_ues.begin(), updated_ues.end(), ue_cfg.crnti);
-  if (rnti_to_rem_it != updated_ues.end()) {
-    std::swap(*rnti_to_rem_it, updated_ues.back());
-    updated_ues.pop_back();
   }
 
   auto& ue_cg_state_mng = u->get_pcell().get_conf_grant_state_manager();

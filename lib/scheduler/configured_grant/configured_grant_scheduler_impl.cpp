@@ -78,12 +78,6 @@ void configured_grant_scheduler_impl::add_ue_to_wheel(const ue_cell_configuratio
 
 void configured_grant_scheduler_impl::rem_ue(const ue_cell_configuration& ue_cfg)
 {
-  auto* u = ues.find_by_rnti(ue_cfg.crnti);
-  if (u == nullptr) {
-    logger.error("rnti={}: UE not found in the CG scheduler UEs repo during UE removal", ue_cfg.crnti);
-    return;
-  }
-
   if (not has_cg_grant_cfg(ue_cfg)) {
     return;
   }
@@ -92,17 +86,28 @@ void configured_grant_scheduler_impl::rem_ue(const ue_cell_configuration& ue_cfg
 
   const auto period_slots = static_cast<unsigned>(cg_cfg.periodicity);
 
-  auto* ue_cc = u->find_cell(cell_cfg.cell_index);
-  if (ue_cc == nullptr) {
-    logger.error("rnti={}: UE cell not found in the CG scheduler cell during UE removal", ue_cfg.crnti);
-    return;
-  }
-
+  // Unwind the periodic wheel and the updated-UE list first. Both are keyed on data carried by ue_cfg alone, so they
+  // must be cleaned up even when the UE can no longer be resolved in the repository: an entry left in the wheel would
+  // keep producing CG PUSCH allocations for an RNTI that no longer exists, or for whichever UE is assigned that RNTI
+  // next.
   const unsigned nof_missing =
       periodic_pusch_slot_wheel.rem_ue(ue_cfg.crnti, ul_grant.time_domain_offset, period_slots);
   if (nof_missing != 0) {
     logger.error(
         "rnti={}: CG grant not found in slot wheel at {} offsets during UE removal", ue_cfg.crnti, nof_missing);
+  }
+  rem_ue_from_updated_ues(ue_cfg.crnti);
+
+  // Resetting the CG state needs the UE cell context, which the steps above deliberately do not.
+  auto* u = ues.find_by_rnti(ue_cfg.crnti);
+  if (u == nullptr) {
+    logger.error("rnti={}: UE not found in the CG scheduler UEs repo during UE removal", ue_cfg.crnti);
+    return;
+  }
+  auto* ue_cc = u->find_cell(cell_cfg.cell_index);
+  if (ue_cc == nullptr) {
+    logger.error("rnti={}: UE cell not found in the CG scheduler cell during UE removal", ue_cfg.crnti);
+    return;
   }
   ue_cc->get_conf_grant_state_manager().reset_state();
 }

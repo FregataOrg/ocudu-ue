@@ -105,9 +105,6 @@ private:
   // Allocates a single CG PUSCH opportunity for the given RNTI.
   bool allocate_cg_opportunity(cell_slot_resource_allocator& slot_alloc, rnti_t rnti);
 
-  pusch_config_params build_cg_pusch_cfg_params(const ue_cell_configuration& ue_cell_cfg,
-                                                uint8_t                      time_domain_allocation) const;
-
   void run_ues_activation(cell_slot_resource_allocator& pdcch_alloc);
 
   bool activate_ue(cell_slot_resource_allocator& pdcch_alloc, du_ue_index_t ue_index);

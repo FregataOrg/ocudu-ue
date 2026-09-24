@@ -27,14 +27,20 @@ public:
 
   /// Updates the configured grant configuration of this UE, if there are any changes w.r.t. the previous configuration.
   /// \param[in] new_ue_cfg New UE dedicated configuration of the UE to be reconfigured.
-  /// \param[in] old_ue_cfg If not nullptr, old UE dedicated configuration of the UE to be reconfigured.
+  /// \param[in] old_ue_cfg If set, old UE dedicated configuration of the UE to be reconfigured.
   /// \remark nullptr is passed to \ref old_ue_cfg when the UE is created through F1AP.
   virtual void add_reconf_ue(const ue_cell_configuration& new_ue_cfg, const ue_cell_configuration* old_ue_cfg) = 0;
 
+  /// Called on cell deactivation.
   virtual void stop() = 0;
 
+  /// Notifies the scheduler that it can proceed with UE CG type2 activation.
+  /// \remark No-op for type1 Configured Grant.
   virtual void notify_ue_ready_for_activation(du_ue_index_t ue_idx) = 0;
 
+  /// Notifies the scheduler that the UE has acknowledged CG type2 activation, either via MAC-CE CG confirmation or via
+  /// a non-DTX CRC.
+  /// \remark No-op for type1 Configured Grant.
   virtual void handle_cg_activation_indication(du_ue_index_t ue_idx) = 0;
 
   /// \brief Notifies that the scheduler results for a given slot were partially or fully discarded by the lower layers.

@@ -18,7 +18,7 @@ harq_id_t ocudu::get_cg_harq_id(slot_point                      pusch_slot,
   const unsigned current_symbol =
       static_cast<unsigned>(pusch_slot.system_slot()) * NOF_OFDM_SYM_PER_SLOT_NORMAL_CP + symbol;
   const unsigned periodicity_sym = static_cast<unsigned>(periodicity) * NOF_OFDM_SYM_PER_SLOT_NORMAL_CP;
-  return to_harq_id((current_symbol / periodicity_sym) % nof_harq_processes);
+  return to_harq_id((current_symbol / periodicity_sym) % static_cast<unsigned>(nof_harq_processes));
 }
 
 pusch_config_params ocudu::build_cg_pusch_cfg_params(const cell_configuration&    cell_cfg,

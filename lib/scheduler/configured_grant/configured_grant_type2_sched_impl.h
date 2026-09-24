@@ -4,26 +4,22 @@
 
 #pragma once
 
-#include "../config/cell_configuration.h"
-#include "../ue_context/ue_repository.h"
-#include "cg_slot_wheel.h"
 #include "cg_type2_resource_manager.h"
-#include "configured_grant_scheduler.h"
+#include "configured_grant_scheduler_base.h"
 #include "ocudu/adt/slotted_array.h"
-#include "ocudu/adt/static_vector.h"
-#include "ocudu/ocudulog/ocudulog.h"
-#include "ocudu/ran/rnti.h"
 #include "ocudu/scheduler/result/pdcch_info.h"
 
 namespace ocudu {
-class cg_type2_resource_manager;
-class pucch_allocator;
+
 class pdcch_resource_allocator;
 
-struct cell_slot_resource_allocator;
-class uci_allocator;
-
-class configured_grant_type2_sched_impl : public configured_grant_scheduler
+/// \brief CG Type 2 scheduler.
+///
+/// The grant only becomes usable once an activation DCI scrambled with the CS-RNTI has been sent and the UE has
+/// confirmed it, so this class adds the resource pool, the activation procedure and the detection of a UE that never
+/// received the activation. Once a UE is activated, its CG occasions are scheduled by
+/// \ref configured_grant_scheduler_base like a Type 1 one.
+class configured_grant_type2_sched_impl : public configured_grant_scheduler_base
 {
 public:
   explicit configured_grant_type2_sched_impl(const cell_configuration& cell_cfg_,
@@ -43,7 +39,6 @@ public:
 
   void handle_error_indication(slot_point sl_tx, scheduler_slot_handler::error_outcome event) override;
 
-  /// Called on cell deactivation.
   void stop() override;
 
 private:
@@ -73,67 +68,41 @@ private:
     slotted_array<slot_point, max_nof_missed_crc_events> slots_expecting_crc;
   };
 
-  // Helper to fetch a UE cell config by RNTI.
-  const ue_cell_configuration* get_ue_cfg(rnti_t rnti) const;
-
-  // Returns the SearchSpace in which the CG Type 2 activation DCI must be sent, or nullptr if the UE has no suitable
-  // one configured.
-  const search_space_info* get_cg_activation_search_space(const ue_cell_configuration& ue_cfg) const;
-
   // Adds a UE's CG grant positions to the slot wheel, one every \c period_slots slots. Used by add_reconf_ue().
   void add_ue_to_wheel(const ue_cell_configuration& ue_cfg, unsigned time_domain_offset, unsigned period_slots);
 
-  // Sets the number of reserved CG HARQ processes on the UE cell HARQ entity. Used by add_reconf_ue().
-  void update_harq_reservation(const ue_cell_configuration& ue_cfg) const;
-
-  // Processes all CG PUSCH opportunities for the given slot.
-  void allocate_slot_cg_opportunities(cell_slot_resource_allocator& slot_alloc);
-
-  // Pre-reserves the CG PUSCH RBs and symbols in the UL resource grid for the given slot, for all the UEs with a CG
-  // opportunity in that slot, before any dynamic PUSCH grants are allocated in it.
-  void reserve_slot_cg_resources(cell_slot_resource_allocator& slot_alloc) const;
-
-  // Pre-reserves the CG PUSCH resources over the whole resource grid for the UEs that were recently added or
-  // reconfigured, and clears the list of updated UEs.
-  void reserve_updated_ues_resources(cell_resource_allocator& res_alloc);
-
-  // Pre-reserves the CG PUSCH RBs and symbols of a single UE in the UL resource grid for the given slot.
-  void reserve_cg_resources(cell_slot_resource_allocator& slot_alloc, rnti_t rnti) const;
-
-  // Helper that runs preliminary checks on the CG opportunity validity.
-  bool validate_cg_opportunity(const cell_slot_resource_allocator& slot_alloc, rnti_t rnti) const;
-
-  // Allocates a single CG PUSCH opportunity for the given RNTI.
-  bool allocate_cg_opportunity(cell_slot_resource_allocator& slot_alloc, rnti_t rnti);
-
+  // Scans the list of UEs pending activation and proceeds with activation procedure.
   void run_ues_activation(cell_slot_resource_allocator& pdcch_alloc);
 
+  // Schedules DCI for CG type 2 activation, containing all the required information for CG grant (i.e., VRBs, MCS,
+  // TDRA, CG offset, etc.).
   bool activate_ue(cell_slot_resource_allocator& pdcch_alloc, du_ue_index_t ue_index);
 
+  // Scans the list of UEs that got CG activation initiated, but never acked it; for those UEs, proceed with releasing
+  // the previously allocated resources.
   void ues_resource_release(slot_point slot);
 
   // Undoes an activation attempt: returns the CG resource to the pool, removes the UE from the periodic wheel and
   // drops its grant info, leaving the UE in the pending list so that run_ues_activation() retries it.
   void release_ue_activation(ue_pending_activation& u);
 
-  pdcch_ul_information* alloc_pdcch_ul_information(cell_slot_resource_allocator& pdcch_alloc, du_ue_index_t ue_idx);
+  pdcch_ul_information* alloc_pdcch_ul_information(cell_slot_resource_allocator& pdcch_alloc,
+                                                   du_ue_index_t                 ue_idx) const;
 
-  const cell_configuration& cell_cfg;
-  uci_allocator&            uci_alloc;
+  // Any CG configuration is handled here: for CG Type 2 the grant is established by the activation DCI, not by RRC.
+  bool has_cg_grant_cfg(const ue_cell_configuration& ue_cfg) const override;
+
+  // Records the slot as one in which a CRC indication is expected, which is how ues_resource_release() detects a UE
+  // that never received the activation DCI.
+  void on_cg_pusch_allocated(const ue& u, slot_point pusch_slot) override;
+
   pdcch_resource_allocator& pdcch_sch;
   cg_type2_resource_manager res_mng;
-  ue_repository&            ues;
-  ocudulog::basic_logger&   logger;
 
+  // [Implementation-defined] Max expected delay with which lower layers report CRC for a given PUSCH.
   static constexpr unsigned max_expected_crc_delay = 50U;
 
-  // Periodic CG PUSCH opportunities to be scheduled in the resource grid.
-  cg_slot_wheel periodic_pusch_slot_wheel;
-
-  // UEs whose CG configuration has been added or updated in between the last and current slot indications. Their CG
-  // resources still need to be pre-reserved over the whole resource grid.
-  std::vector<rnti_t> updated_ues;
-
+  // List of UEs that are waiting for to be activated for CG type2.
   std::vector<ue_pending_activation> ues_pending_activation;
 };
 

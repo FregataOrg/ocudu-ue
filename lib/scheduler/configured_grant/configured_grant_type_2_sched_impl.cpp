@@ -21,25 +21,9 @@
 
 using namespace ocudu;
 
-configured_grant_type2_sched_impl::configured_grant_type2_sched_impl(const cell_configuration& cell_cfg_,
-                                                                     uci_allocator&            uci_alloc_,
-                                                                     pdcch_resource_allocator& pdcch_alloc_,
-                                                                     ue_repository&            ues_) :
-  cell_cfg(cell_cfg_),
-  uci_alloc(uci_alloc_),
-  pdcch_sch(pdcch_alloc_),
-  res_mng(cell_cfg),
-  ues(ues_),
-  logger(ocudulog::fetch_basic_logger("SCHED"))
-{
-  // Pre-reserve space for the UEs that will be added.
-  updated_ues.reserve(MAX_NOF_DU_UES);
-
-  ues_pending_activation.reserve(MAX_NOF_DU_UES);
-}
-
-const search_space_info*
-configured_grant_type2_sched_impl::get_cg_activation_search_space(const ue_cell_configuration& ue_cfg) const
+// Returns the SearchSpace in which the CG Type 2 activation DCI must be sent, or nullptr if the UE has no suitable
+// one configured.
+static const search_space_info* get_cg_activation_search_space(const ue_cell_configuration& ue_cfg)
 {
   // The CG Type 2 activation DCI is scrambled with the CS-RNTI, which a UE only monitors unconditionally in a
   // UE-specific SearchSpace or in a Type3 common SearchSpace, both configured in PDCCH-Config (TS 38.213,
@@ -53,37 +37,19 @@ configured_grant_type2_sched_impl::get_cg_activation_search_space(const ue_cell_
   return nullptr;
 }
 
-const ue_cell_configuration* configured_grant_type2_sched_impl::get_ue_cfg(rnti_t rnti) const
+configured_grant_type2_sched_impl::configured_grant_type2_sched_impl(const cell_configuration& cell_cfg_,
+                                                                     uci_allocator&            uci_alloc_,
+                                                                     pdcch_resource_allocator& pdcch_alloc_,
+                                                                     ue_repository&            ues_) :
+  configured_grant_scheduler_base(cell_cfg_, uci_alloc_, ues_), pdcch_sch(pdcch_alloc_), res_mng(cell_cfg)
 {
-  auto* u = ues.find_by_rnti(rnti);
-  if (u != nullptr) {
-    const auto* ue_cc = u->find_cell(cell_cfg.cell_index);
-    if (ue_cc != nullptr) {
-      return &ue_cc->cfg();
-    }
-  }
-  return nullptr;
+  ues_pending_activation.reserve(MAX_NOF_DU_UES);
 }
 
-void configured_grant_type2_sched_impl::update_harq_reservation(const ue_cell_configuration& ue_cfg) const
+bool configured_grant_type2_sched_impl::has_cg_grant_cfg(const ue_cell_configuration& ue_cfg) const
 {
-  auto* u = ues.find_by_rnti(ue_cfg.crnti);
-  if (u == nullptr) {
-    return;
-  }
-  auto* ue_cc = u->find_cell(cell_cfg.cell_index);
-  if (ue_cc == nullptr) {
-    return;
-  }
-
-  // A UE may legitimately have no CG configured: CG is DRB-gated, so every UE goes through at least one
-  // reconfiguration without it before CG is set up, and a reconfiguration may also remove it. In those cases no CG
-  // HARQ process is reserved, which also releases any reservation made by a previous configuration.
-  const auto*    ul_ded = ue_cfg.init_bwp().ul.ded();
-  const unsigned nof_cg_reserved =
-      (ul_ded != nullptr and ul_ded->cg_cfg.has_value()) ? ul_ded->cg_cfg->nof_harq_processes : 0U;
-
-  ue_cc->harqs.reconfigure(ue_cc->harqs.nof_dl_harqs(), ue_cc->harqs.nof_ul_harqs(), {}, {}, nof_cg_reserved);
+  const auto* ul_ded = ue_cfg.init_bwp().ul.ded();
+  return ul_ded != nullptr and ul_ded->cg_cfg.has_value();
 }
 
 void configured_grant_type2_sched_impl::add_ue_to_wheel(const ue_cell_configuration& ue_cfg,
@@ -96,7 +62,7 @@ void configured_grant_type2_sched_impl::add_ue_to_wheel(const ue_cell_configurat
     return;
   }
 
-  if (ue_cfg.init_bwp().ul.ded() == nullptr or not ue_cfg.init_bwp().ul.ded()->cg_cfg.has_value()) {
+  if (not has_cg_grant_cfg(ue_cfg)) {
     return;
   }
 
@@ -119,7 +85,7 @@ void configured_grant_type2_sched_impl::rem_ue(const ue_cell_configuration& ue_c
     return;
   }
 
-  if (ue_cfg.init_bwp().ul.ded() == nullptr or not ue_cfg.init_bwp().ul.ded()->cg_cfg.has_value()) {
+  if (not has_cg_grant_cfg(ue_cfg)) {
     return;
   }
 
@@ -167,6 +133,7 @@ void configured_grant_type2_sched_impl::rem_ue(const ue_cell_configuration& ue_c
 void configured_grant_type2_sched_impl::add_reconf_ue(const ue_cell_configuration& new_ue_cfg,
                                                       const ue_cell_configuration* old_ue_cfg)
 {
+  // NOTE: in CG type2, a UE is not added to the periodic wheel until it has been activated.
   if (old_ue_cfg == nullptr) {
     update_harq_reservation(new_ue_cfg);
     return;
@@ -200,208 +167,31 @@ void configured_grant_type2_sched_impl::run_slot(cell_resource_allocator& cell_a
   // Scan the UEs that are ready for activation and allocate the activation DCI.
   run_ues_activation(pdcch_alloc);
 
-  // For UEs whose CG configuration was recently added/updated, pre-reserve their CG PUSCH resources over the whole
-  // resource grid, so that dynamic PUSCH grants scheduled in advance do not use these resources.
-  reserve_updated_ues_resources(cell_alloc);
-
-  // Only pre-reserve in the farthest slot in the grid, as the previous part of the grid has been filled in earlier
-  // calls to this function.
-  reserve_slot_cg_resources(cell_alloc[cell_alloc.max_ul_slot_alloc_delay]);
-
-  // We only allocate CG PUSCH for the current slot; else, we incur the possibility that the PUSCH gets allocated before
-  // the PUCCH.
-
-  allocate_slot_cg_opportunities(cell_alloc[look_ahead_alloc_slots]);
-}
-
-void configured_grant_type2_sched_impl::reserve_updated_ues_resources(cell_resource_allocator& res_alloc)
-{
-  // For all UEs whose CG config has been recently updated, reserve their CG resources up until one slot before the
-  // farthest slot in the resource grid (the farthest slot is handled by reserve_slot_cg_resources()).
-  for (const rnti_t rnti : updated_ues) {
-    // TODO: review this loop, check if std::find is necessary
-    for (unsigned n = 0; n != res_alloc.max_ul_slot_alloc_delay; ++n) {
-      cell_slot_resource_allocator& slot_alloc = res_alloc[n];
-      if (periodic_pusch_slot_wheel.contains(slot_alloc.slot, rnti)) {
-        reserve_cg_resources(slot_alloc, rnti);
-      }
-    }
-  }
-
-  // Clear the list of updated UEs.
-  updated_ues.clear();
-}
-
-void configured_grant_type2_sched_impl::reserve_slot_cg_resources(cell_slot_resource_allocator& slot_alloc) const
-{
-  const auto& rnti_list = periodic_pusch_slot_wheel[slot_alloc.slot];
-  for (const rnti_t rnti : rnti_list) {
-    reserve_cg_resources(slot_alloc, rnti);
-  }
-}
-
-void configured_grant_type2_sched_impl::reserve_cg_resources(cell_slot_resource_allocator& slot_alloc,
-                                                             rnti_t                        rnti) const
-{
-  const auto* u = ues.find_by_rnti(rnti);
-  if (u == nullptr) {
-    logger.error("rnti={}: CG grant information is missing while reserving resources", rnti);
-    return;
-  }
-
-  // Skip if UL is not enabled in this slot (e.g., TDD DL slot).
-  if (not u->get_pcell().cfg().is_ul_enabled(slot_alloc.slot, std::nullopt)) {
-    return;
-  }
-
-  if (not cell_cfg.params.ul_cfg_common.init_ul_bwp.pusch_cfg_common.has_value()) {
-    return;
-  }
-  const auto& pusch_td_list = cell_cfg.params.ul_cfg_common.init_ul_bwp.pusch_cfg_common->pusch_td_alloc_list;
-
-  // Compute CRBs: CG PUSCH uses non-interleaved VRB-to-PRB mapping, so VRBs = PRBs.
-  const bwp_configuration& ul_bwp_cfg      = cell_cfg.params.ul_cfg_common.init_ul_bwp.generic_params;
-  const auto&              ue_cg_state_mng = u->get_pcell().get_conf_grant_state_manager();
-  const crb_interval       crbs = prb_to_crb(ul_bwp_cfg, ue_cg_state_mng.get_vrbs().convert_to<prb_interval>());
-
-  // Mark the CG PUSCH resources as allocated in the UL resource grid.
-  slot_alloc.ul_res_grid.fill(
-      grant_info{ul_bwp_cfg.scs, pusch_td_list[ue_cg_state_mng.get_td_allocation()].symbols, crbs});
+  // Reserve the CG resources in the grid and allocate the CG PUSCH occasions of this slot.
+  configured_grant_scheduler_base::run_slot(cell_alloc);
 }
 
 void configured_grant_type2_sched_impl::stop()
 {
   ues_pending_activation.clear();
-  updated_ues.clear();
-  periodic_pusch_slot_wheel.clear();
+  configured_grant_scheduler_base::stop();
 }
 
-void configured_grant_type2_sched_impl::allocate_slot_cg_opportunities(cell_slot_resource_allocator& slot_alloc)
+void configured_grant_type2_sched_impl::on_cg_pusch_allocated(const ue& u, slot_point pusch_slot)
 {
-  const auto& rnti_list = periodic_pusch_slot_wheel[slot_alloc.slot];
-  for (const rnti_t rnti : rnti_list) {
-    allocate_cg_opportunity(slot_alloc, rnti);
-  }
-}
-
-bool configured_grant_type2_sched_impl::validate_cg_opportunity(const cell_slot_resource_allocator& slot_alloc,
-                                                                rnti_t                              rnti) const
-{
-  // Fetch UE and its cell context.
-  auto* u = ues.find_by_rnti(rnti);
-  if (u == nullptr) {
-    logger.error("rnti={}: CG opportunity scheduled but UE not found", rnti);
-    return false;
-  }
-
-  ocudu_assert(
-      u->ue_cfg_dedicated()->get_cs_rnti().has_value(), "Missing CS-RNTI for UE={} with Configured Grant", rnti);
-
-  auto* ue_cc = u->find_cell(cell_cfg.cell_index);
-  if (ue_cc == nullptr) {
-    logger.error("rnti={}: CG opportunity scheduled but UE cell not found", rnti);
-    return false;
-  }
-  const ue_cell_configuration& ue_cfg = ue_cc->cfg();
-
-  // Skip if UL is not enabled in this slot (e.g., TDD DL slot).
-  if (not ue_cfg.is_ul_enabled(slot_alloc.slot, std::nullopt)) {
-    return false;
-  }
-
-  const slot_point pusch_slot = slot_alloc.slot;
-
-  // Check that the PUSCH result list has capacity.
-  if (slot_alloc.result.ul.puschs.full()) {
-    logger.warning("rnti={}: CG PUSCH cannot be allocated at slot={}: PUSCH list is full", rnti, pusch_slot);
-    return false;
-  }
-
-  return true;
-}
-
-bool configured_grant_type2_sched_impl::allocate_cg_opportunity(cell_slot_resource_allocator& slot_alloc, rnti_t rnti)
-{
-  if (not validate_cg_opportunity(slot_alloc, rnti)) {
-    return false;
-  }
-
-  // NOTE: the existence of u and ue_cc has been validated above.
-  auto*                        u      = ues.find_by_rnti(rnti);
-  auto*                        ue_cc  = u->find_cell(cell_cfg.cell_index);
-  const ue_cell_configuration& ue_cfg = ue_cc->cfg();
-
-  const slot_point pusch_slot = slot_alloc.slot;
-  const auto*      ul_ded     = ue_cfg.init_bwp().ul.ded();
-  const auto&      cg_cfg     = ul_ded->cg_cfg.value();
-
-  const auto&         ue_cg_state_mng = ue_cc->get_conf_grant_state_manager();
-  pusch_config_params pusch_params = build_cg_pusch_cfg_params(cell_cfg, ue_cfg, ue_cg_state_mng.get_td_allocation());
-  // The HARQ-ACK bits are the only element of pusch_params that need to be updated at scheduling time.
-  pusch_params.nof_harq_ack_bits = uci_alloc.get_scheduled_pdsch_counter_in_ue_uci(pusch_slot, u->crnti);
-
-  static constexpr unsigned nof_harq_retx = 0;
-  const harq_id_t           h_id =
-      get_cg_harq_id(pusch_slot, pusch_params.symbols.start(), cg_cfg.periodicity, cg_cfg.nof_harq_processes);
-  const unsigned cg_harq_timeout = cg_configuration::configured_grant_timer * static_cast<unsigned>(cg_cfg.periodicity);
-  auto h_ul = ue_cc->harqs.alloc_ul_harq(pusch_slot, nof_harq_retx, cg_harq_alloc_params{h_id, cg_harq_timeout});
-  ocudu_assert(h_ul.has_value(), "Failed to allocate UL HARQ id={}", fmt::underlying(h_id));
-
-  // NOTE: the CG PUSCH RBs and symbols have already been pre-reserved in the UL resource grid, either by
-  // reserve_slot_cg_resources() when this slot entered the resource grid, or by reserve_updated_ues_resources() right
-  // after the UE was added; hence, no collision check nor grid fill is needed here.
-
-  // The TBS was computed at DCI activation time.
-  const sch_mcs_index mcs_idx{ue_cg_state_mng.get_mcs()};
-  const units::bytes  tbs = ue_cg_state_mng.get_tbs();
-
-  // Fill UL scheduling result.
-  ul_sched_info& sched_info = slot_alloc.result.ul.puschs.emplace_back();
-
-  // Configured Grant repetitions are not currently supported.
-  constexpr unsigned rep_idx = 0U;
-  build_pusch_cs_rnti(sched_info.pusch_cfg,
-                      u->ue_cfg_dedicated()->get_cs_rnti().value(),
-                      pusch_params,
-                      {mcs_idx, tbs},
-                      ue_cfg,
-                      ue_cc->active_bwp(),
-                      ue_cg_state_mng.get_vrbs(),
-                      get_cg_repetition_rv(cg_cfg.rep, rep_idx),
-                      h_ul.value().id());
-
-  // Check if there is any UCI grant allocated on the PUCCH that can be moved to the PUSCH.
-  constexpr bool configured_grant = true;
-  uci_alloc.multiplex_uci_on_pusch(sched_info, slot_alloc, ue_cfg, pusch_params.aperiodic_csi, configured_grant);
-
-  // Fill decision context (informational; not forwarded to the PHY).
-  sched_info.context.ue_index = u->ue_index;
-  // Not applicable for CG Type 1 (no PDCCH).
-  sched_info.context.ss_id = to_search_space_id(0);
-  // Not applicable for CG; k2 is only used for CG type 2 activation.
-  sched_info.context.k2 = 0;
-  // With CG, the periodic allocated grants always contained new-tx.
-  sched_info.context.nof_retxs  = nof_harq_retx;
-  sched_info.context.nof_oh_prb = pusch_params.nof_oh_prb;
-
-  // NOTE 1: Do not reset the SR here, as it might be needed for SRB, which we exclude from CG.
-  // NOTE 2: We should call ue_logical_channel_repository::handle_ul_grant() here, but that would not be safe, as we
-  // might wrongly update the SRB in that. Unless we defined by design that SRBs are mapped to a specific LCG (not
-  // defined by the standard), we should skip updating the LCG repository.
-
   // Save slots at which the UE has non-zero UL pending bytes, which will be used for missing activation detection.
-  if (u->logical_channels().has_ul_pending_bytes()) {
-    auto it = std::find_if(
-        ues_pending_activation.begin(),
-        ues_pending_activation.end(),
-        [ue_idx = u->ue_index](const ue_pending_activation& ue_to_rem) { return ue_idx == ue_to_rem.ue_index; });
-    if (it != ues_pending_activation.end() and it->slots_expecting_crc.size() != it->slots_expecting_crc.capacity()) {
-      const size_t first_available = it->slots_expecting_crc.find_first_empty();
-      it->slots_expecting_crc.emplace(first_available, pusch_slot);
-    }
+  if (not u.logical_channels().has_ul_pending_bytes()) {
+    return;
   }
 
-  return true;
+  auto it =
+      std::find_if(ues_pending_activation.begin(),
+                   ues_pending_activation.end(),
+                   [ue_idx = u.ue_index](const ue_pending_activation& ue_it) { return ue_idx == ue_it.ue_index; });
+  if (it != ues_pending_activation.end() and it->slots_expecting_crc.size() != it->slots_expecting_crc.capacity()) {
+    const size_t first_available = it->slots_expecting_crc.find_first_empty();
+    it->slots_expecting_crc.emplace(first_available, pusch_slot);
+  }
 }
 
 void configured_grant_type2_sched_impl::notify_ue_ready_for_activation(du_ue_index_t ue_idx)
@@ -418,12 +208,12 @@ void configured_grant_type2_sched_impl::notify_ue_ready_for_activation(du_ue_ind
   }
 
   if (u->get_pcell().get_conf_grant_state_manager().ue_cg_activated()) {
-    // The UE already holds an activated CG. This happens when a configuration-applied indication arrives with no CG
-    // reconfiguration in between, as the UE is dropped from ues_pending_activation once it confirms the activation.
-    // Starting a second activation here would add the UE to the periodic wheel at a second offset, doubling its CG
-    // PUSCH rate, and would leak the resource acquired by the first one. A reconfiguration that actually changes the
-    // CG goes through add_reconf_ue() -> rem_ue(), which erases the grant info, so the legitimate re-activation is not
-    // affected by this check.
+    // This handle the case of a UE that has an active CG configured and that goes through a reconfiguration (in which
+    // it preserve its CG config, without modifying it). Starting a second activation here would add the UE to the
+    // periodic wheel at a second offset, doubling its CG PUSCH rate, and would leak the resource acquired by the first
+    // one.
+    // A reconfiguration that actually changes the CG goes through add_reconf_ue() -> rem_ue(), which erases the
+    // grant info, so the legitimate re-activation is not affected by this check.
     return;
   }
 
@@ -463,7 +253,7 @@ void configured_grant_type2_sched_impl::ues_resource_release(slot_point slot)
 {
   // A UE that had CG PUSCH occasions allocated while it had UL data to send, and for which no CRC indication was ever
   // reported for any of them, likely never received the activation DCI; release its resources prior to activating it
-  // again. Note that a CRC of either OK or KO confirms the activation, since both mean the UE did transmit.
+  // again. Note that a CRC with either OK or KO confirms the activation, since both mean the UE did transmit.
   for (auto& u : ues_pending_activation) {
     if (not u.activation_triggered) {
       continue;
@@ -524,9 +314,7 @@ bool configured_grant_type2_sched_impl::activate_ue(cell_slot_resource_allocator
     return false;
   }
 
-  // If a UE
-  const auto slot_pdcch = pdcch_alloc.slot;
-
+  const auto  slot_pdcch    = pdcch_alloc.slot;
   const auto& pusch_td_list = cell_cfg.params.ul_cfg_common.init_ul_bwp.pusch_cfg_common.value().pusch_td_alloc_list;
 
   // For type2 CG, the TD allocation is not defined yet at this point; the scheduler will choose the symbols that do
@@ -640,7 +428,7 @@ bool configured_grant_type2_sched_impl::activate_ue(cell_slot_resource_allocator
 
 pdcch_ul_information*
 configured_grant_type2_sched_impl::alloc_pdcch_ul_information(cell_slot_resource_allocator& pdcch_alloc,
-                                                              du_ue_index_t                 ue_idx)
+                                                              du_ue_index_t                 ue_idx) const
 {
   if (pdcch_alloc.result.dl.ul_pdcchs.full()) {
     // Early exit. No space for new PDCCH grants in the scheduler output.
@@ -672,8 +460,9 @@ configured_grant_type2_sched_impl::alloc_pdcch_ul_information(cell_slot_resource
       pdcch_alloc, u.ue_cfg_dedicated()->get_cs_rnti().value(), ue_cell_cfg, ss_info->cfg->get_id(), aggr_lvl);
 
   if (pdcch == nullptr) {
-    logger.info(
-        "ue={} rnti={}: Failed to allocate PUSCH. Cause: No space in PDCCH.", fmt::underlying(u.ue_index), u.crnti);
+    logger.info("ue={} rnti={}: Failed to activate CG type2. Cause: No space in PDCCH for DCI activation",
+                fmt::underlying(u.ue_index),
+                u.crnti);
   }
   return pdcch;
 }

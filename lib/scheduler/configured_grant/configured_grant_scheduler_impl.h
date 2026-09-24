@@ -4,28 +4,21 @@
 
 #pragma once
 
-#include "../config/cell_configuration.h"
-#include "../ue_context/ue_repository.h"
-#include "cg_slot_wheel.h"
-#include "configured_grant_scheduler.h"
-#include "ocudu/adt/slotted_array.h"
-#include "ocudu/adt/static_vector.h"
-#include "ocudu/ocudulog/ocudulog.h"
-#include "ocudu/ran/rnti.h"
+#include "configured_grant_scheduler_base.h"
 
 namespace ocudu {
 
-struct cell_slot_resource_allocator;
-class uci_allocator;
-
-class configured_grant_scheduler_impl : public configured_grant_scheduler
+/// \brief CG Type 1 scheduler.
+///
+/// The grant is fully described by the RRC-configured uplink grant, so a UE is placed in the periodic wheel as soon as
+/// it is configured, with no activation procedure. Everything past that point is handled by
+/// \ref configured_grant_scheduler_base.
+class configured_grant_scheduler_impl : public configured_grant_scheduler_base
 {
 public:
   explicit configured_grant_scheduler_impl(const cell_configuration& cell_cfg_,
                                            uci_allocator&            uci_alloc_,
                                            ue_repository&            ues_);
-
-  void run_slot(cell_resource_allocator& res_alloc) override;
 
   void rem_ue(const ue_cell_configuration& ue_cfg) override;
 
@@ -46,50 +39,13 @@ public:
     // No-op: CG type1 needs no activation, so it does not track expected CRC indications.
   }
 
-  /// Called on cell deactivation.
-  void stop() override;
-
 private:
-  // Helper to fetch a UE cell by RNTI.
-  const ue_cell* get_ue_cell(rnti_t rnti) const;
+  // Only Type 1 CG is handled here; a CG configuration without an RRC-configured grant requires a DCI activation, i.e.
+  // it is Type 2.
+  bool has_cg_grant_cfg(const ue_cell_configuration& ue_cfg) const override;
 
   // Adds a UE's CG grant positions to the slot wheel. Used by add_reconf_ue().
   void add_ue_to_wheel(const ue_cell_configuration& ue_cfg);
-
-  // Sets the number of reserved CG HARQ processes on the UE cell HARQ entity. Used by add_reconf_ue().
-  void update_harq_reservation(const ue_cell_configuration& ue_cfg) const;
-
-  // Processes all CG PUSCH opportunities for the given slot.
-  void allocate_slot_cg_opportunities(cell_slot_resource_allocator& slot_alloc) const;
-
-  // Pre-reserves the CG PUSCH RBs and symbols in the UL resource grid for the given slot, for all the UEs with a CG
-  // opportunity in that slot, before any dynamic PUSCH grants are allocated in it.
-  void reserve_slot_cg_resources(cell_slot_resource_allocator& slot_alloc) const;
-
-  // Pre-reserves the CG PUSCH resources over the whole resource grid for the UEs that were recently added or
-  // reconfigured, and clears the list of updated UEs.
-  void reserve_updated_ues_resources(cell_resource_allocator& res_alloc);
-
-  // Pre-reserves the CG PUSCH RBs and symbols of a single UE in the UL resource grid for the given slot.
-  void reserve_cg_resources(cell_slot_resource_allocator& slot_alloc, const ue_cell& ue_cc) const;
-
-  // Helper that runs preliminary checks on the CG opportunity validity.
-  bool validate_cg_opportunity(const cell_slot_resource_allocator& slot_alloc, rnti_t rnti) const;
-
-  // Allocates a single CG PUSCH opportunity for the given RNTI.
-  bool allocate_cg_opportunity(cell_slot_resource_allocator& slot_alloc, rnti_t rnti) const;
-
-  const cell_configuration& cell_cfg;
-  uci_allocator&            uci_alloc;
-  ue_repository&            ues;
-  ocudulog::basic_logger&   logger;
-
-  // Periodic CG PUSCH opportunities to be scheduled in the resource grid.
-  cg_slot_wheel periodic_pusch_slot_wheel;
-
-  // UEs whose CG configuration has been added or updated in between the last and current slot indications. Their CG
-  // resources still need to be pre-reserved over the whole resource grid.
-  std::vector<rnti_t> updated_ues;
 };
 
 } // namespace ocudu

@@ -6,6 +6,7 @@
 
 #include "../config/cell_configuration.h"
 #include "../ue_context/ue_repository.h"
+#include "cg_slot_wheel.h"
 #include "cg_type2_resource_manager.h"
 #include "configured_grant_scheduler.h"
 #include "ocudu/adt/slotted_array.h"
@@ -115,10 +116,6 @@ private:
   // drops its grant info, leaving the UE in the pending list so that run_ues_activation() retries it.
   void release_ue_activation(ue_pending_activation& u);
 
-  // Removes a UE's CG grant positions from the slot wheel. \c period_slots must be the same value that was passed to
-  // add_ue_to_wheel(), otherwise stale entries are left behind; it is kept in ue_info for that purpose.
-  void rem_ue_from_periodic_wheel(unsigned time_domain_offset, unsigned period_slots, rnti_t rnti);
-
   pdcch_ul_information* alloc_pdcch_ul_information(cell_slot_resource_allocator& pdcch_alloc, du_ue_index_t ue_idx);
 
   const cell_configuration& cell_cfg;
@@ -128,33 +125,16 @@ private:
   ue_repository&            ues;
   ocudulog::basic_logger&   logger;
 
-  // Maximum CG periodicity in slots: sym5120x14 = 5120 slots (normal CP, 14 symbols/slot).
-  static constexpr unsigned max_cg_slot_periodicity = 5120U;
-  static constexpr unsigned max_expected_crc_delay  = 50U;
+  static constexpr unsigned max_expected_crc_delay = 50U;
 
-  // Storage of the periodic CG PUSCH opportunities to be scheduled in the resource grid. Each position of the vector
-  // represents a slot in a ring-like structure (i.e. slot % max_cg_slot_periodicity). Each of these vector
-  // indexes/slots contains a list of RNTIs with a CG grant due in that slot.
-  circular_vector<static_vector<rnti_t, MAX_PUSCH_PDUS_PER_SLOT>> periodic_pusch_slot_wheel;
+  // Periodic CG PUSCH opportunities to be scheduled in the resource grid.
+  cg_slot_wheel periodic_pusch_slot_wheel;
 
   // UEs whose CG configuration has been added or updated in between the last and current slot indications. Their CG
   // resources still need to be pre-reserved over the whole resource grid.
   std::vector<rnti_t> updated_ues;
 
   std::vector<ue_pending_activation> ues_pending_activation;
-
-  struct ue_info {
-    units::bytes              tbs;
-    uint8_t                   mcs;
-    slot_point                activation_slot;
-    cg_type2_resource::res_id resource_id;
-    vrb_interval              vrbs;
-    uint8_t                   time_domain_allocation;
-    // CG period of this UE, in slots, as it was when the UE was activated. Drives both the stride used to fill and
-    // unwind the periodic wheel and the activation timeout, so that a UE whose CG period differs from the cell-level
-    // one is handled consistently.
-    unsigned period_slots;
-  };
 };
 
 } // namespace ocudu

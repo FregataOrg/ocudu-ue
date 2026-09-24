@@ -32,10 +32,6 @@ configured_grant_type2_sched_impl::configured_grant_type2_sched_impl(const cell_
   ues(ues_),
   logger(ocudulog::fetch_basic_logger("SCHED"))
 {
-  // NOF_SLOTS_PER_HYPER_SYSTEM_FRAME % max_cg_slot_periodicity = 0, no need to adjust the wheel size to a value
-  // different from max_cg_slot_periodicity.
-  periodic_pusch_slot_wheel.resize(max_cg_slot_periodicity);
-
   // Pre-reserve space for the UEs that will be added.
   updated_ues.reserve(MAX_NOF_DU_UES);
 
@@ -105,15 +101,9 @@ void configured_grant_type2_sched_impl::add_ue_to_wheel(const ue_cell_configurat
   }
 
   // Fill the slot wheel at every slot where a CG PUSCH opportunity occurs.
-  for (unsigned wheel_offset = time_domain_offset; wheel_offset < max_cg_slot_periodicity;
-       wheel_offset += period_slots) {
-    auto& slot_wheel = periodic_pusch_slot_wheel[wheel_offset];
-
-    if (std::find(slot_wheel.begin(), slot_wheel.end(), ue_cfg.crnti) != slot_wheel.end()) {
-      logger.error("rnti={}: CG grant already present in slot wheel at offset={}", ue_cfg.crnti, wheel_offset);
-      continue;
-    }
-    slot_wheel.push_back(ue_cfg.crnti);
+  const unsigned nof_dup = periodic_pusch_slot_wheel.add_ue(ue_cfg.crnti, time_domain_offset, period_slots);
+  if (nof_dup != 0) {
+    logger.error("rnti={}: CG grant already present in slot wheel at {} offsets", ue_cfg.crnti, nof_dup);
   }
 
   // Register the UE in the list of recently updated UEs, so that its CG resources get pre-reserved over the whole
@@ -164,8 +154,10 @@ void configured_grant_type2_sched_impl::rem_ue(const ue_cell_configuration& ue_c
 
   // Remove the UE from the periodic wheel using the CG period recorded at activation time, so that the entries removed
   // are exactly the ones add_ue_to_wheel() inserted, even if the UE has since been reconfigured with a new period.
-  rem_ue_from_periodic_wheel(
-      ue_cg_state_mng.get_cg_time_offset(), ue_cg_state_mng.get_periodicity_slots(), ue_cfg.crnti);
+  // It is possible that the UE has not been added to the wheel yet, e.g. if it is still pending activation, so a
+  // missing entry is not reported as an error here.
+  (void)periodic_pusch_slot_wheel.rem_ue(
+      ue_cfg.crnti, ue_cg_state_mng.get_cg_time_offset(), ue_cg_state_mng.get_periodicity_slots());
 
   // This is the case of UEs that started the activation, which, however, failed; they had been already removed from the
   // periodic wheel.
@@ -230,8 +222,7 @@ void configured_grant_type2_sched_impl::reserve_updated_ues_resources(cell_resou
     // TODO: review this loop, check if std::find is necessary
     for (unsigned n = 0; n != res_alloc.max_ul_slot_alloc_delay; ++n) {
       cell_slot_resource_allocator& slot_alloc = res_alloc[n];
-      const auto&                   rnti_list  = periodic_pusch_slot_wheel[slot_alloc.slot.count()];
-      if (std::find(rnti_list.begin(), rnti_list.end(), rnti) != rnti_list.end()) {
+      if (periodic_pusch_slot_wheel.contains(slot_alloc.slot, rnti)) {
         reserve_cg_resources(slot_alloc, rnti);
       }
     }
@@ -243,7 +234,7 @@ void configured_grant_type2_sched_impl::reserve_updated_ues_resources(cell_resou
 
 void configured_grant_type2_sched_impl::reserve_slot_cg_resources(cell_slot_resource_allocator& slot_alloc) const
 {
-  const auto& rnti_list = periodic_pusch_slot_wheel[slot_alloc.slot.count()];
+  const auto& rnti_list = periodic_pusch_slot_wheel[slot_alloc.slot];
   for (const rnti_t rnti : rnti_list) {
     reserve_cg_resources(slot_alloc, rnti);
   }
@@ -282,14 +273,12 @@ void configured_grant_type2_sched_impl::stop()
 {
   ues_pending_activation.clear();
   updated_ues.clear();
-  for (auto& sl : periodic_pusch_slot_wheel) {
-    sl.clear();
-  }
+  periodic_pusch_slot_wheel.clear();
 }
 
 void configured_grant_type2_sched_impl::allocate_slot_cg_opportunities(cell_slot_resource_allocator& slot_alloc)
 {
-  const auto& rnti_list = periodic_pusch_slot_wheel[slot_alloc.slot.count()];
+  const auto& rnti_list = periodic_pusch_slot_wheel[slot_alloc.slot];
   for (const rnti_t rnti : rnti_list) {
     allocate_cg_opportunity(slot_alloc, rnti);
   }
@@ -516,8 +505,8 @@ void configured_grant_type2_sched_impl::release_ue_activation(ue_pending_activat
   // Remove the UE from the periodic wheel, as it will be assign a new resource and CG offset.
   auto u_to_rem = ues.find(u.ue_index);
   ocudu_assert(u_to_rem != nullptr, "UE={} not found in scheduler UE repo", u.ue_index);
-  rem_ue_from_periodic_wheel(
-      ue_cg_state_mng.get_cg_time_offset(), ue_cg_state_mng.get_periodicity_slots(), u_to_rem->crnti);
+  (void)periodic_pusch_slot_wheel.rem_ue(
+      u_to_rem->crnti, ue_cg_state_mng.get_cg_time_offset(), ue_cg_state_mng.get_periodicity_slots());
   // Set the UE as "not CG activated".
   ue_cg_state_mng.reset_state();
   u.activation_triggered  = false;
@@ -641,7 +630,7 @@ bool configured_grant_type2_sched_impl::activate_ue(cell_slot_resource_allocator
                                                              candidate_resource.value().id);
 
   // The UE must be added to the wheel at the same offset that was recorded in the CG state manager above, so that
-  // rem_ue_from_periodic_wheel() removes exactly the entries inserted here.
+  // cg_slot_wheel::rem_ue() removes exactly the entries inserted here.
   add_ue_to_wheel(u->get_pcell().cfg(), candidate_cg_offset.value(), ue_period_slots);
 
   // NOTE: the HARQ reconfiguration is done during the reconfiguration /ref add_reconf_ue(), to avoid reconfiguring the
@@ -742,25 +731,4 @@ void configured_grant_type2_sched_impl::handle_cg_activation_indication(du_ue_in
 
   std::swap(*it, ues_pending_activation.back());
   ues_pending_activation.pop_back();
-}
-
-void configured_grant_type2_sched_impl::rem_ue_from_periodic_wheel(unsigned time_domain_offset,
-                                                                   unsigned period_slots,
-                                                                   rnti_t   rnti)
-{
-  for (unsigned wheel_offset = time_domain_offset; wheel_offset < max_cg_slot_periodicity;
-       wheel_offset += period_slots) {
-    auto& slot_wheel = periodic_pusch_slot_wheel[wheel_offset];
-
-    auto* it = std::find(slot_wheel.begin(), slot_wheel.end(), rnti);
-    if (it == slot_wheel.end()) {
-      // It is possible that the UE hasn't been added yet to the periodic wheel, e.g., if the UE is still pending
-      // activation.
-      continue;
-    }
-
-    // Swap with last element and pop for O(1) removal.
-    std::swap(*it, slot_wheel.back());
-    slot_wheel.pop_back();
-  }
 }

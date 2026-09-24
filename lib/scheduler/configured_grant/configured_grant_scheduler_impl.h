@@ -6,6 +6,7 @@
 
 #include "../config/cell_configuration.h"
 #include "../ue_context/ue_repository.h"
+#include "cg_slot_wheel.h"
 #include "configured_grant_scheduler.h"
 #include "ocudu/adt/slotted_array.h"
 #include "ocudu/adt/static_vector.h"
@@ -83,13 +84,8 @@ private:
   ue_repository&            ues;
   ocudulog::basic_logger&   logger;
 
-  // Maximum CG periodicity in slots: sym5120x14 = 5120 slots (normal CP, 14 symbols/slot).
-  static constexpr unsigned max_cg_slot_periodicity = 5120U;
-
-  // Storage of the periodic CG PUSCH opportunities to be scheduled in the resource grid. Each position of the vector
-  // represents a slot in a ring-like structure (i.e. slot % max_cg_slot_periodicity). Each of these vector
-  // indexes/slots contains a list of RNTIs with a CG grant due in that slot.
-  circular_vector<static_vector<rnti_t, MAX_PUSCH_PDUS_PER_SLOT>> periodic_pusch_slot_wheel;
+  // Periodic CG PUSCH opportunities to be scheduled in the resource grid.
+  cg_slot_wheel periodic_pusch_slot_wheel;
 
   // UEs whose CG configuration has been added or updated in between the last and current slot indications. Their CG
   // resources still need to be pre-reserved over the whole resource grid.

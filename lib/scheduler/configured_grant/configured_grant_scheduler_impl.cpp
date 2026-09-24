@@ -28,8 +28,6 @@ configured_grant_scheduler_impl::configured_grant_scheduler_impl(const cell_conf
                                                                  ue_repository&            ues_) :
   cell_cfg(cell_cfg_), uci_alloc(uci_alloc_), ues(ues_), logger(ocudulog::fetch_basic_logger("SCHED"))
 {
-  periodic_pusch_slot_wheel.resize(max_cg_slot_periodicity);
-
   // Pre-reserve space for the UEs that will be added.
   // Note: The list is cleared every slot, so it generally holds far fewer UEs than the cell can have contexts for.
   updated_ues.reserve(cell_cfg.max_nof_ue_contexts);
@@ -92,15 +90,9 @@ void configured_grant_scheduler_impl::add_ue_to_wheel(const ue_cell_configuratio
   }
 
   // Fill the slot wheel at every slot where a CG PUSCH opportunity occurs.
-  for (unsigned wheel_offset = ul_grant.time_domain_offset; wheel_offset < max_cg_slot_periodicity;
-       wheel_offset += period_slots) {
-    auto& slot_wheel = periodic_pusch_slot_wheel[wheel_offset];
-
-    if (std::find(slot_wheel.begin(), slot_wheel.end(), ue_cfg.crnti) != slot_wheel.end()) {
-      logger.error("rnti={}: CG grant already present in slot wheel at offset={}", ue_cfg.crnti, wheel_offset);
-      continue;
-    }
-    slot_wheel.push_back(ue_cfg.crnti);
+  const unsigned nof_dup = periodic_pusch_slot_wheel.add_ue(ue_cfg.crnti, ul_grant.time_domain_offset, period_slots);
+  if (nof_dup != 0) {
+    logger.error("rnti={}: CG grant already present in slot wheel at {} offsets", ue_cfg.crnti, nof_dup);
   }
 
   // Register the UE in the list of recently updated UEs, so that its CG resources get pre-reserved over the whole
@@ -148,20 +140,11 @@ void configured_grant_scheduler_impl::rem_ue(const ue_cell_configuration& ue_cfg
     return;
   }
 
-  for (unsigned wheel_offset = ul_grant.time_domain_offset; wheel_offset < max_cg_slot_periodicity;
-       wheel_offset += period_slots) {
-    auto& slot_wheel = periodic_pusch_slot_wheel[wheel_offset];
-
-    auto* it = std::find(slot_wheel.begin(), slot_wheel.end(), ue_cfg.crnti);
-    if (it == slot_wheel.end()) {
-      logger.error(
-          "rnti={}: CG grant not found in slot wheel at offset={} during UE removal", ue_cfg.crnti, wheel_offset);
-      continue;
-    }
-
-    // Swap with last element and pop for O(1) removal.
-    std::swap(*it, slot_wheel.back());
-    slot_wheel.pop_back();
+  const unsigned nof_missing =
+      periodic_pusch_slot_wheel.rem_ue(ue_cfg.crnti, ul_grant.time_domain_offset, period_slots);
+  if (nof_missing != 0) {
+    logger.error(
+        "rnti={}: CG grant not found in slot wheel at {} offsets during UE removal", ue_cfg.crnti, nof_missing);
   }
   ue_cc->get_conf_grant_state_manager().reset_state();
 }
@@ -218,8 +201,7 @@ void configured_grant_scheduler_impl::reserve_updated_ues_resources(cell_resourc
 
     for (unsigned n = 0; n != res_alloc.max_ul_slot_alloc_delay; ++n) {
       cell_slot_resource_allocator& slot_alloc = res_alloc[n];
-      const auto&                   rnti_list  = periodic_pusch_slot_wheel[slot_alloc.slot.count()];
-      if (std::find(rnti_list.begin(), rnti_list.end(), rnti) != rnti_list.end()) {
+      if (periodic_pusch_slot_wheel.contains(slot_alloc.slot, rnti)) {
         reserve_cg_resources(slot_alloc, *ue_cc);
       }
     }
@@ -231,7 +213,7 @@ void configured_grant_scheduler_impl::reserve_updated_ues_resources(cell_resourc
 
 void configured_grant_scheduler_impl::reserve_slot_cg_resources(cell_slot_resource_allocator& slot_alloc) const
 {
-  const auto& rnti_list = periodic_pusch_slot_wheel[slot_alloc.slot.count()];
+  const auto& rnti_list = periodic_pusch_slot_wheel[slot_alloc.slot];
   for (const rnti_t rnti : rnti_list) {
     const ue_cell* ue_cc = get_ue_cell(rnti);
     if (ue_cc == nullptr) {
@@ -272,14 +254,12 @@ void configured_grant_scheduler_impl::reserve_cg_resources(cell_slot_resource_al
 void configured_grant_scheduler_impl::stop()
 {
   updated_ues.clear();
-  for (auto& sl : periodic_pusch_slot_wheel) {
-    sl.clear();
-  }
+  periodic_pusch_slot_wheel.clear();
 }
 
 void configured_grant_scheduler_impl::allocate_slot_cg_opportunities(cell_slot_resource_allocator& slot_alloc) const
 {
-  const auto& rnti_list = periodic_pusch_slot_wheel[slot_alloc.slot.count()];
+  const auto& rnti_list = periodic_pusch_slot_wheel[slot_alloc.slot];
   for (const rnti_t rnti : rnti_list) {
     allocate_cg_opportunity(slot_alloc, rnti);
   }

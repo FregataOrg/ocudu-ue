@@ -13,12 +13,12 @@ namespace ocudu {
 /// The grant is fully described by the RRC-configured uplink grant, so a UE is placed in the periodic wheel as soon as
 /// it is configured, with no activation procedure. Everything past that point is handled by
 /// \ref configured_grant_scheduler_base.
-class configured_grant_scheduler_impl : public configured_grant_scheduler_base
+class configured_grant_type1_sched_impl : public configured_grant_scheduler_base
 {
 public:
-  explicit configured_grant_scheduler_impl(const cell_configuration& cell_cfg_,
-                                           uci_allocator&            uci_alloc_,
-                                           ue_repository&            ues_);
+  explicit configured_grant_type1_sched_impl(const cell_configuration& cell_cfg_,
+                                             uci_allocator&            uci_alloc_,
+                                             ue_repository&            ues_);
 
   void rem_ue(const ue_cell_configuration& ue_cfg) override;
 

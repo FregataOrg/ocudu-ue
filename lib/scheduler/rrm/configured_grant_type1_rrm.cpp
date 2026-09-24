@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
-#include "ocudu/scheduler/rrm/cg_res_mng.h"
+#include "ocudu/scheduler/rrm/configured_grant_type1_rrm.h"
 #include "ocudu/adt/format.h"
 #include "ocudu/ran/resource_allocation/resource_allocation_frequency.h"
 #include "ocudu/scheduler/config/pucch_guardbands.h"
@@ -29,7 +29,7 @@ static std::vector<crb_bitmap> build_alloc_grid(const ran_cell_config& cell_cfg)
   return std::vector<crb_bitmap>(cg_period_sl, pucch_crbs);
 }
 
-cg_type1_res_mng::cell_context::cell_context(const ran_cell_config& cell_cfg_) :
+configured_grant_type1_rrm::cell_context::cell_context(const ran_cell_config& cell_cfg_) :
   cell_cfg(cell_cfg_),
   default_cg_config(config_helpers::make_default_cell_cg_config(cell_cfg_)),
   nof_rbs_per_ue(config_helpers::compute_nof_cg_prbs_per_ue(cell_cfg_, default_cg_config)),
@@ -39,7 +39,7 @@ cg_type1_res_mng::cell_context::cell_context(const ran_cell_config& cell_cfg_) :
 {
 }
 
-std::optional<unsigned> cg_type1_res_mng::cell_context::find_optimal_cg_offset() const
+std::optional<unsigned> configured_grant_type1_rrm::cell_context::find_optimal_cg_offset() const
 {
   const unsigned max_cg_rbs = cell_cfg.init_bwp.cg_cfg.value().max_nof_cell_cg_rbs;
 
@@ -59,21 +59,21 @@ std::optional<unsigned> cg_type1_res_mng::cell_context::find_optimal_cg_offset()
   return optimal_offset;
 }
 
-void cg_type1_res_mng::add_cell(du_cell_index_t cell_idx, const ran_cell_config& cell_cfg)
+void configured_grant_type1_rrm::add_cell(du_cell_index_t cell_idx, const ran_cell_config& cell_cfg)
 {
   // NOTE: the consistency of the CG parameters (i.e. that the number of RBs required per UE does not exceed the
   // maximum number of RBs reserved for CG in the cell) is enforced by the scheduler cell configuration validator.
   cells.emplace(cell_idx, cell_cfg);
 }
 
-void cg_type1_res_mng::rem_cell(du_cell_index_t cell_idx)
+void configured_grant_type1_rrm::rem_cell(du_cell_index_t cell_idx)
 {
   cells.erase(cell_idx);
 }
 
 // The logic of this class to assign the CG resources is to fist select the offset with the minimum number of RBs used
 // for CG. Once the offset is chosen, the class allocates a set of contiguous RBs to the UE.
-bool cg_type1_res_mng::alloc_resources(ue_cell_config& ue_cell_cfg)
+bool configured_grant_type1_rrm::alloc_resources(ue_cell_config& ue_cell_cfg)
 {
   // Skip cells without CG configured (not registered in the CG resource manager).
   if (not cells.contains(ue_cell_cfg.serv_cell_cfg.cell_index)) {
@@ -141,7 +141,7 @@ bool cg_type1_res_mng::alloc_resources(ue_cell_config& ue_cell_cfg)
   return true;
 }
 
-void cg_type1_res_mng::dealloc_resources(ue_cell_config& ue_cell_cfg)
+void configured_grant_type1_rrm::dealloc_resources(ue_cell_config& ue_cell_cfg)
 {
   if (not cells.contains(ue_cell_cfg.serv_cell_cfg.cell_index)) {
     return;

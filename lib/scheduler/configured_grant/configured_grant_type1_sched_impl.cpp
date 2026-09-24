@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
-#include "configured_grant_scheduler_impl.h"
+#include "configured_grant_type1_sched_impl.h"
 #include "../support/mcs_tbs_calculator.h"
 #include "../support/sch_pdu_builder.h"
 #include "cg_sched_helpers.h"
@@ -16,20 +16,20 @@ static vrb_interval compute_cg_vrbs(const cg_configuration::rrc_configured_ul_gr
   return vrb_interval::start_and_len(cg_freq_alloc.start_vrb, cg_freq_alloc.length_vrb);
 }
 
-configured_grant_scheduler_impl::configured_grant_scheduler_impl(const cell_configuration& cell_cfg_,
-                                                                 uci_allocator&            uci_alloc_,
-                                                                 ue_repository&            ues_) :
+configured_grant_type1_sched_impl::configured_grant_type1_sched_impl(const cell_configuration& cell_cfg_,
+                                                                     uci_allocator&            uci_alloc_,
+                                                                     ue_repository&            ues_) :
   configured_grant_scheduler_base(cell_cfg_, uci_alloc_, ues_)
 {
 }
 
-bool configured_grant_scheduler_impl::has_cg_grant_cfg(const ue_cell_configuration& ue_cfg) const
+bool configured_grant_type1_sched_impl::has_cg_grant_cfg(const ue_cell_configuration& ue_cfg) const
 {
   const auto* ul_ded = ue_cfg.init_bwp().ul.ded();
   return ul_ded != nullptr and ul_ded->cg_cfg.has_value() and ul_ded->cg_cfg->rrc_configured_ul_grant_cfg.has_value();
 }
 
-void configured_grant_scheduler_impl::add_ue_to_wheel(const ue_cell_configuration& ue_cfg)
+void configured_grant_type1_sched_impl::add_ue_to_wheel(const ue_cell_configuration& ue_cfg)
 {
   auto* u = ues.find_by_rnti(ue_cfg.crnti);
   if (u == nullptr) {
@@ -76,7 +76,7 @@ void configured_grant_scheduler_impl::add_ue_to_wheel(const ue_cell_configuratio
       non_applicable_res_id);
 }
 
-void configured_grant_scheduler_impl::rem_ue(const ue_cell_configuration& ue_cfg)
+void configured_grant_type1_sched_impl::rem_ue(const ue_cell_configuration& ue_cfg)
 {
   if (not has_cg_grant_cfg(ue_cfg)) {
     return;
@@ -112,8 +112,8 @@ void configured_grant_scheduler_impl::rem_ue(const ue_cell_configuration& ue_cfg
   ue_cc->get_conf_grant_state_manager().reset_state();
 }
 
-void configured_grant_scheduler_impl::add_reconf_ue(const ue_cell_configuration& new_ue_cfg,
-                                                    const ue_cell_configuration* old_ue_cfg)
+void configured_grant_type1_sched_impl::add_reconf_ue(const ue_cell_configuration& new_ue_cfg,
+                                                      const ue_cell_configuration* old_ue_cfg)
 {
   if (old_ue_cfg == nullptr) {
     add_ue_to_wheel(new_ue_cfg);

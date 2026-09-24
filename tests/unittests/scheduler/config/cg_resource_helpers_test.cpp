@@ -191,7 +191,7 @@ INSTANTIATE_TEST_SUITE_P(
 
 /// Regression test: an offset whose first occurrence is a full-UL slot but whose later occurrences are not must be
 /// rejected. Checking only the first occurrence, which is what the helper used to do, would hand the scheduler a CG
-/// resource on a DL slot, as configured_grant_type_2_sched_impl performs no UL check of its own.
+/// resource on a DL slot, as configured_grant_type2_sched_impl performs no UL check of its own.
 TEST(cg_usable_slot_offsets_regression_test, offset_that_walks_onto_a_dl_slot_is_rejected)
 {
   // CG period of 16 slots against a 10-slot TDD pattern: gcd(16, 10) = 2, so each offset visits 5 different TDD slot

@@ -7,14 +7,14 @@
 #include "ocudu/adt/circular_vector.h"
 #include "ocudu/adt/slotted_array.h"
 #include "ocudu/scheduler/config/ran_cell_config.h"
-#include "ocudu/scheduler/rrm/cg_resource_manager.h"
+#include "ocudu/scheduler/rrm/configured_grant_rrm.h"
 
 namespace ocudu {
 
 /// \brief Resource manager for Type-1 Configured Grant.
 ///
 /// This class implements the CG resource allocation assuming Type-1 CG.
-class cg_type2_res_mng : public cg_resource_manager
+class configured_grant_type2_rrm : public configured_grant_rrm
 {
 public:
   void add_cell(du_cell_index_t cell_idx, const ran_cell_config& cell_cfg) override;

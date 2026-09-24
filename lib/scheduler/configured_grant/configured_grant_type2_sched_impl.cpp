@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
+#include "configured_grant_type2_sched_impl.h"
 #include "../../scheduler/support/dci_builder.h"
 #include "../cell/resource_grid.h"
 #include "../pdcch_scheduling/pdcch_resource_allocator.h"
@@ -13,7 +14,6 @@
 #include "../uci_scheduling/uci_allocator_impl.h"
 #include "cg_sched_helpers.h"
 #include "cg_type2_resource_manager.h"
-#include "configured_grant_type2_sched_impl.h"
 #include "ocudu/ran/csi_report/csi_report_config_helpers.h"
 #include "ocudu/ran/direct_current_offset.h"
 #include "ocudu/scheduler/support/rb_helper.h"

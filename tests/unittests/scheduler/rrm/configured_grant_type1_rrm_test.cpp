@@ -3,7 +3,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 /// \file
-/// \brief Unit tests for cg_type1_res_mng. Verifies correct CG resource allocation, PRACH/PUCCH collision
+/// \brief Unit tests for configured_grant_type1_rrm. Verifies correct CG resource allocation, PRACH/PUCCH collision
 /// avoidance, multi-UE orthogonality, capacity exhaustion and resource reclamation.
 
 #include "tests/test_doubles/scheduler/cell_config_builder_profiles.h"
@@ -16,7 +16,7 @@
 #include "ocudu/scheduler/config/pucch_guardbands.h"
 #include "ocudu/scheduler/config/ran_cell_config_helper.h"
 #include "ocudu/scheduler/config/serving_cell_config_factory.h"
-#include "ocudu/scheduler/rrm/cg_res_mng.h"
+#include "ocudu/scheduler/rrm/configured_grant_type1_rrm.h"
 #include "ocudu/scheduler/support/rb_helper.h"
 #include "fmt/ostream.h"
 #include <gtest/gtest.h>
@@ -95,13 +95,13 @@ ue_cg_alloc_params get_cg_alloc(const ue_cell_config& ue_cell_cfg)
 
 // ---- Test fixture ----
 
-class cg_type1_res_mng_test : public ::testing::TestWithParam<cg_test_params>
+class configured_grant_type1_rrm_test : public ::testing::TestWithParam<cg_test_params>
 {
 protected:
   // NOTE: the default cg_builder_params are expected to be self-consistent, i.e. the number of PRBs derived by the
   // resource manager from grant_size_or_bitrate and MCS must not exceed max_nof_cell_cg_rbs, otherwise no CG
   // allocation is possible.
-  explicit cg_type1_res_mng_test(const cg_builder_params& cg_params_ = {}) :
+  explicit configured_grant_type1_rrm_test(const cg_builder_params& cg_params_ = {}) :
     cg_params(cg_params_),
     cell_params(make_cell_cfg_params(GetParam())),
     cell_cfg_list({make_cg_du_cell_config(cell_params, cg_params)})
@@ -196,14 +196,14 @@ protected:
   cg_builder_params                             cg_params;
   cell_config_builder_params                    cell_params;
   std::vector<du_cell_config>                   cell_cfg_list;
-  cg_type1_res_mng                              cg_res_mng;
+  configured_grant_type1_rrm                    cg_res_mng;
   slotted_array<ue_cell_config, MAX_NOF_DU_UES> ues;
 };
 
 // ---- Tests ----
 
 /// Test: a single UE gets all CG parameters correctly populated.
-TEST_P(cg_type1_res_mng_test, single_ue_cg_config_is_fully_populated)
+TEST_P(configured_grant_type1_rrm_test, single_ue_cg_config_is_fully_populated)
 {
   auto ue = add_ue(to_du_ue_index(0));
   ASSERT_TRUE(ue.has_value()) << "CG allocation failed for a single UE";
@@ -236,7 +236,7 @@ TEST_P(cg_type1_res_mng_test, single_ue_cg_config_is_fully_populated)
 }
 
 /// Test: CG offset does not fall on a PRACH slot.
-TEST_P(cg_type1_res_mng_test, cg_offset_does_not_collide_with_prach)
+TEST_P(configured_grant_type1_rrm_test, cg_offset_does_not_collide_with_prach)
 {
   auto ue = add_ue(to_du_ue_index(0));
   ASSERT_TRUE(ue.has_value());
@@ -256,7 +256,7 @@ TEST_P(cg_type1_res_mng_test, cg_offset_does_not_collide_with_prach)
 }
 
 /// Test: every occurrence of the CG offset, and not only the first one, falls on a full-UL slot.
-TEST_P(cg_type1_res_mng_test, cg_offset_falls_on_a_full_ul_slot)
+TEST_P(configured_grant_type1_rrm_test, cg_offset_falls_on_a_full_ul_slot)
 {
   const auto& ran = cell_cfg_list.front().ran;
   if (not ran.tdd_cfg.has_value()) {
@@ -279,7 +279,7 @@ TEST_P(cg_type1_res_mng_test, cg_offset_falls_on_a_full_ul_slot)
 }
 
 /// Test: CG VRBs do not overlap with PUCCH guardband CRBs.
-TEST_P(cg_type1_res_mng_test, cg_rbs_do_not_collide_with_pucch)
+TEST_P(configured_grant_type1_rrm_test, cg_rbs_do_not_collide_with_pucch)
 {
   auto ue = add_ue(to_du_ue_index(0));
   ASSERT_TRUE(ue.has_value());
@@ -288,7 +288,7 @@ TEST_P(cg_type1_res_mng_test, cg_rbs_do_not_collide_with_pucch)
 }
 
 /// Test: multiple UEs get orthogonal CG resources (no collision in offset+VRBs).
-TEST_P(cg_type1_res_mng_test, multiple_ues_get_orthogonal_cg_resources)
+TEST_P(configured_grant_type1_rrm_test, multiple_ues_get_orthogonal_cg_resources)
 {
   std::vector<ue_cg_alloc_params> used_allocs;
 
@@ -319,7 +319,7 @@ TEST_P(cg_type1_res_mng_test, multiple_ues_get_orthogonal_cg_resources)
 }
 
 /// Test: allocation fails when resources are exhausted; all previous UEs remain valid.
-TEST_P(cg_type1_res_mng_test, allocation_fails_when_resources_exhausted)
+TEST_P(configured_grant_type1_rrm_test, allocation_fails_when_resources_exhausted)
 {
   unsigned nof_allocated = 0;
 
@@ -341,7 +341,7 @@ TEST_P(cg_type1_res_mng_test, allocation_fails_when_resources_exhausted)
 
 /// Test: allocating twice for the same UE is a no-op. A second allocation would overwrite the offset and VRBs stored
 /// in the UE config, leaving the RBs of the first one reserved in the grid with nothing left pointing at them.
-TEST_P(cg_type1_res_mng_test, allocating_twice_for_the_same_ue_is_a_no_op)
+TEST_P(configured_grant_type1_rrm_test, allocating_twice_for_the_same_ue_is_a_no_op)
 {
   auto ue = add_ue(to_du_ue_index(0));
   ASSERT_TRUE(ue.has_value());
@@ -363,7 +363,7 @@ TEST_P(cg_type1_res_mng_test, allocating_twice_for_the_same_ue_is_a_no_op)
 }
 
 /// Test: after removing a UE, a new UE can be allocated with the freed resources.
-TEST_P(cg_type1_res_mng_test, dealloc_and_realloc_succeeds)
+TEST_P(configured_grant_type1_rrm_test, dealloc_and_realloc_succeeds)
 {
   // Fill up all resources.
   unsigned nof_allocated = 0;
@@ -406,7 +406,7 @@ TEST_P(cg_type1_res_mng_test, dealloc_and_realloc_succeeds)
 /// A CG period that is not a multiple of the TDD period walks the offset through the whole TDD pattern. When no offset
 /// stays on a full-UL slot at every one of its occurrences, the allocation must be refused rather than granted on a
 /// slot that turns out to be DL.
-TEST(cg_type1_res_mng_tdd_test, allocation_is_refused_when_no_offset_stays_on_ul_slots)
+TEST(configured_grant_type1_rrm_tdd_test, allocation_is_refused_when_no_offset_stays_on_ul_slots)
 {
   // TDD 7DL + 1S + 2UL (10-slot period) against a 16-slot CG period: gcd(16, 10) = 2, so each offset visits 5
   // different TDD slot indices, of which at most 2 are UL.
@@ -414,7 +414,7 @@ TEST(cg_type1_res_mng_tdd_test, allocation_is_refused_when_no_offset_stays_on_ul
       make_cg_du_cell_config(make_cell_cfg_params(cg_test_params{.nof_ul_slots = 2}),
                              cg_builder_params{.periodicity = cg_configuration::periodicity_t::sl16});
 
-  cg_type1_res_mng res_mng;
+  configured_grant_type1_rrm res_mng;
   res_mng.add_cell(to_du_cell_index(0), du_cfg.ran);
 
   ue_cell_config ue_cell_cfg = config_helpers::make_default_ue_cell_config(du_cfg.ran);
@@ -426,8 +426,8 @@ TEST(cg_type1_res_mng_tdd_test, allocation_is_refused_when_no_offset_stays_on_ul
 
 // ---- Parameterization ----
 
-INSTANTIATE_TEST_SUITE_P(cg_type1_res_mng,
-                         cg_type1_res_mng_test,
+INSTANTIATE_TEST_SUITE_P(configured_grant_type1_rrm,
+                         configured_grant_type1_rrm_test,
                          ::testing::Values(
                              // FDD.
                              cg_test_params{},

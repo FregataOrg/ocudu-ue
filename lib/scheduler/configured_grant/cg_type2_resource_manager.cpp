@@ -6,7 +6,7 @@
 #include "ocudu/adt/format.h"
 #include "ocudu/ran/resource_allocation/resource_allocation_frequency.h"
 #include "ocudu/scheduler/config/ran_cell_config_helper.h"
-#include "ocudu/scheduler/rrm/cg_res_mng.h"
+#include "ocudu/scheduler/rrm/configured_grant_type1_rrm.h"
 #include "ocudu/scheduler/scheduler_configurator.h"
 #include "ocudu/scheduler/support/rb_helper.h"
 

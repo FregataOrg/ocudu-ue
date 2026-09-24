@@ -25,14 +25,14 @@ set_tests_properties(
     pucch_resource_manager_tester.repetition_disabled_until_capabilities_confirm_support
     PROPERTIES LABELS "MVP-FUNC-BW-17-1")
 
-add_executable(cg_type1_res_mng_test cg_type1_res_mng_test.cpp)
-target_include_directories(cg_type1_res_mng_test PRIVATE ${CMAKE_SOURCE_DIR})
-target_link_libraries(cg_type1_res_mng_test sched_rrm sched_config du_manager_test_helpers sched_test_doubles gtest ocudu_gtest_main)
-gtest_discover_tests(cg_type1_res_mng_test)
+add_executable(configured_grant_type1_rrm_test configured_grant_type1_rrm_test.cpp)
+target_include_directories(configured_grant_type1_rrm_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(configured_grant_type1_rrm_test sched_rrm sched_config du_manager_test_helpers sched_test_doubles gtest ocudu_gtest_main)
+gtest_discover_tests(configured_grant_type1_rrm_test)
 
-add_executable(cg_type2_res_mng_test cg_type2_res_mng_test.cpp)
-target_include_directories(cg_type2_res_mng_test PRIVATE ${CMAKE_SOURCE_DIR})
-target_link_libraries(cg_type2_res_mng_test
+add_executable(configured_grant_type2_rrm_test configured_grant_type2_rrm_test.cpp)
+target_include_directories(configured_grant_type2_rrm_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(configured_grant_type2_rrm_test
         ocudu_sched
         ocudulog
         mac_configuration_helpers
@@ -43,7 +43,7 @@ target_link_libraries(cg_type2_res_mng_test
         scheduler_test_utils
         gtest
         ocudu_gtest_main)
-gtest_discover_tests(cg_type2_res_mng_test)
+gtest_discover_tests(configured_grant_type2_rrm_test)
 
 add_executable(srs_resource_generator_test srs_resource_generator_test.cpp)
 target_include_directories(srs_resource_generator_test PRIVATE ${CMAKE_SOURCE_DIR})

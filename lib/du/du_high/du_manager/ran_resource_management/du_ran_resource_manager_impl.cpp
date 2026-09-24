@@ -3,14 +3,14 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "du_ran_resource_manager_impl.h"
-#include "../../../../../include/ocudu/scheduler/rrm/cg_resource_manager_factory.h"
+#include "../../../../../include/ocudu/scheduler/rrm/configured_grant_rrm_factory.h"
 #include "ocudu/adt/format.h"
 #include "ocudu/mac/config/mac_cell_group_config_factory.h"
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/ran/csi_report/csi_report_config_helpers.h"
 #include "ocudu/scheduler/config/ran_cell_config_helper.h"
 #include "ocudu/scheduler/config/serving_cell_config_factory.h"
-#include "ocudu/scheduler/rrm/cg_resource_manager_factory.h"
+#include "ocudu/scheduler/rrm/configured_grant_rrm_factory.h"
 #include "ocudu/scheduler/rrm/srs_resource_manager_factory.h"
 #include "ocudu/scheduler/scheduler_configurator.h"
 
@@ -87,7 +87,7 @@ du_ran_resource_manager_impl::du_ran_resource_manager_impl(span<const du_cell_co
   csi_res_mng(cell_cfg_list, test_cfg),
   bearer_res_mng(srbs, qos, logger),
   srs_res_mng(create_srs_resource_manager(cell_cfg_list_[0].ran)),
-  cg_res_mng(create_cg_resource_manager(cell_cfg_list_[0].ran)),
+  cg_res_mng(create_configured_grant_rrm(cell_cfg_list_[0].ran)),
   meas_cfg_mng(cell_cfg_list),
   drx_res_mng(cell_cfg_list),
   ra_res_alloc(cell_cfg_list),

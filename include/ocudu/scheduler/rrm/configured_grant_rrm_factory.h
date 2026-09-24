@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "ocudu/scheduler/rrm/cg_resource_manager.h"
+#include "ocudu/scheduler/rrm/configured_grant_rrm.h"
 #include <memory>
 
 namespace ocudu {
@@ -14,6 +14,6 @@ struct ran_cell_config;
 /// \brief Creates a Configured Grant resource manager matching the type defined in configuration of the cell.
 /// \param[in] first_cell_cfg Configuration of the first cell to be managed; its CG type (type1 or type2)
 ///            determines which implementation gets instantiated.
-std::unique_ptr<cg_resource_manager> create_cg_resource_manager(const ran_cell_config& first_cell_cfg);
+std::unique_ptr<configured_grant_rrm> create_configured_grant_rrm(const ran_cell_config& first_cell_cfg);
 
 } // namespace ocudu

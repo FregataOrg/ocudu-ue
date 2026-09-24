@@ -3,7 +3,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "ue_scheduler_impl.h"
-#include "../configured_grant/configured_grant_scheduler_impl.h"
+#include "../configured_grant/configured_grant_type1_sched_impl.h"
 #include "../configured_grant/configured_grant_type2_sched_impl.h"
 #include "../logging/cell_metrics_handler.h"
 
@@ -20,7 +20,7 @@ static std::unique_ptr<configured_grant_scheduler> create_cg_scheduler(const cel
   if (cell_cfg.params.init_bwp.cg_cfg.value().type2) {
     return std::make_unique<configured_grant_type2_sched_impl>(cell_cfg, uci_alloc, pdcch_alloc, ues);
   }
-  return std::make_unique<configured_grant_scheduler_impl>(cell_cfg, uci_alloc, ues);
+  return std::make_unique<configured_grant_type1_sched_impl>(cell_cfg, uci_alloc, ues);
 }
 
 ue_scheduler_impl::ue_scheduler_impl(const scheduler_ue_expert_config& expert_cfg_) :

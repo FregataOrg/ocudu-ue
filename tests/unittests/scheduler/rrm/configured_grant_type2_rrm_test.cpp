@@ -3,8 +3,8 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 /// \file
-/// \brief Unit tests for cg_type2_res_mng. Verifies that the UE admission cap matches the size of the Type-2 CG
-/// resource pool held by the scheduler, that UEs are refused once the cap is reached, and that removing a UE frees a
+/// \brief Unit tests for configured_grant_type2_rrm. Verifies that the UE admission cap matches the size of the Type-2
+/// CG resource pool held by the scheduler, that UEs are refused once the cap is reached, and that removing a UE frees a
 /// slot for a new one.
 
 #include "lib/scheduler/configured_grant/cg_type2_resource_manager.h"
@@ -14,7 +14,7 @@
 #include "ocudu/scheduler/config/cg_builder_params.h"
 #include "ocudu/scheduler/config/ran_cell_config_helper.h"
 #include "ocudu/scheduler/config/serving_cell_config_factory.h"
-#include "ocudu/scheduler/rrm/cg_type2_res_mng.h"
+#include "ocudu/scheduler/rrm/configured_grant_type2_rrm.h"
 #include <gtest/gtest.h>
 
 using namespace ocudu;
@@ -42,10 +42,10 @@ std::ostream& operator<<(std::ostream& out, const cg_type2_test_params& p)
 
 // ---- Test fixture ----
 
-class cg_type2_res_mng_test : public ::testing::TestWithParam<cg_type2_test_params>
+class configured_grant_type2_rrm_test : public ::testing::TestWithParam<cg_type2_test_params>
 {
 protected:
-  cg_type2_res_mng_test() : cfg_mng(make_builder_params()), cell_cfg(*cfg_mng.add_cell(make_cell_req()))
+  configured_grant_type2_rrm_test() : cfg_mng(make_builder_params()), cell_cfg(*cfg_mng.add_cell(make_cell_req()))
   {
     cg_res_mng.add_cell(to_du_cell_index(0), cell_cfg.params);
   }
@@ -141,7 +141,7 @@ protected:
 
   test_helpers::test_sched_config_manager       cfg_mng;
   const cell_configuration&                     cell_cfg;
-  cg_type2_res_mng                              cg_res_mng;
+  configured_grant_type2_rrm                    cg_res_mng;
   slotted_array<ue_cell_config, MAX_NOF_DU_UES> ues;
 };
 
@@ -149,7 +149,7 @@ protected:
 
 /// The number of UEs the resource manager admits must match the number of resources the scheduler's
 /// cg_type2_resource_manager builds for the same cell: a UE admitted beyond that would never get a CG activated.
-TEST_P(cg_type2_res_mng_test, ue_capacity_matches_the_scheduler_resource_pool)
+TEST_P(configured_grant_type2_rrm_test, ue_capacity_matches_the_scheduler_resource_pool)
 {
   const cg_type2_resource_manager sched_res_mng(cell_cfg);
   ASSERT_GT(sched_res_mng.get_nof_free_resources(), 0U) << "no CG Type 2 resource was built for this cell";
@@ -158,7 +158,7 @@ TEST_P(cg_type2_res_mng_test, ue_capacity_matches_the_scheduler_resource_pool)
 }
 
 /// Every UE admitted up to the cap gets a fully populated Type-2 CG configuration.
-TEST_P(cg_type2_res_mng_test, admitted_ues_get_a_type2_cg_config)
+TEST_P(configured_grant_type2_rrm_test, admitted_ues_get_a_type2_cg_config)
 {
   auto ue = add_ue(to_du_ue_index(0));
   ASSERT_TRUE(ue.has_value()) << "CG allocation failed for a single UE";
@@ -172,7 +172,7 @@ TEST_P(cg_type2_res_mng_test, admitted_ues_get_a_type2_cg_config)
 }
 
 /// Once the cap is reached, the next UE is refused and its config is left untouched.
-TEST_P(cg_type2_res_mng_test, ue_is_refused_once_the_cell_is_full)
+TEST_P(configured_grant_type2_rrm_test, ue_is_refused_once_the_cell_is_full)
 {
   const unsigned nof_allocated = fill_cell();
   ASSERT_GT(nof_allocated, 0U);
@@ -186,7 +186,7 @@ TEST_P(cg_type2_res_mng_test, ue_is_refused_once_the_cell_is_full)
 
 /// Allocating twice for the same UE must consume one slot, not two. An overcount would silently cost the cell one UE
 /// of capacity for good, so the second call has to be a no-op rather than a second allocation.
-TEST_P(cg_type2_res_mng_test, allocating_twice_for_the_same_ue_consumes_one_slot)
+TEST_P(configured_grant_type2_rrm_test, allocating_twice_for_the_same_ue_consumes_one_slot)
 {
   ue_cell_config ue_cell_cfg = make_ue_cell_cfg();
   ASSERT_TRUE(cg_res_mng.alloc_resources(ue_cell_cfg));
@@ -201,7 +201,7 @@ TEST_P(cg_type2_res_mng_test, allocating_twice_for_the_same_ue_consumes_one_slot
 }
 
 /// Removing a UE must give its slot back, and only one slot.
-TEST_P(cg_type2_res_mng_test, removing_a_ue_frees_exactly_one_slot)
+TEST_P(configured_grant_type2_rrm_test, removing_a_ue_frees_exactly_one_slot)
 {
   const unsigned nof_allocated = fill_cell();
   ASSERT_GT(nof_allocated, 0U);
@@ -215,7 +215,7 @@ TEST_P(cg_type2_res_mng_test, removing_a_ue_frees_exactly_one_slot)
 }
 
 /// Deallocating a UE that holds no CG configuration must not give a slot back.
-TEST_P(cg_type2_res_mng_test, dealloc_of_a_ue_without_cg_is_a_no_op)
+TEST_P(configured_grant_type2_rrm_test, dealloc_of_a_ue_without_cg_is_a_no_op)
 {
   const unsigned nof_allocated = fill_cell();
   ASSERT_GT(nof_allocated, 0U);
@@ -228,7 +228,7 @@ TEST_P(cg_type2_res_mng_test, dealloc_of_a_ue_without_cg_is_a_no_op)
 }
 
 /// Cells that were never registered in the resource manager are left alone, whatever the UE count of the other cells.
-TEST_P(cg_type2_res_mng_test, unregistered_cell_is_skipped)
+TEST_P(configured_grant_type2_rrm_test, unregistered_cell_is_skipped)
 {
   ue_cell_config ue_cell_cfg = make_ue_cell_cfg(to_du_cell_index(1));
 
@@ -237,7 +237,7 @@ TEST_P(cg_type2_res_mng_test, unregistered_cell_is_skipped)
 }
 
 /// Deallocating a UE of a cell the resource manager does not know about must leave the registered cells untouched.
-TEST_P(cg_type2_res_mng_test, dealloc_on_an_unregistered_cell_is_a_no_op)
+TEST_P(configured_grant_type2_rrm_test, dealloc_on_an_unregistered_cell_is_a_no_op)
 {
   const unsigned nof_allocated = fill_cell();
   ASSERT_GT(nof_allocated, 0U);
@@ -255,7 +255,7 @@ TEST_P(cg_type2_res_mng_test, dealloc_on_an_unregistered_cell_is_a_no_op)
 
 /// A removed cell is skipped like one that was never registered, and re-adding it rebuilds a context with a clean UE
 /// count, so the whole capacity of the cell is available again.
-TEST_P(cg_type2_res_mng_test, removed_cell_is_skipped_and_re_adding_it_resets_the_ue_count)
+TEST_P(configured_grant_type2_rrm_test, removed_cell_is_skipped_and_re_adding_it_resets_the_ue_count)
 {
   const unsigned nof_allocated = fill_cell();
   ASSERT_GT(nof_allocated, 0U);
@@ -274,7 +274,7 @@ TEST_P(cg_type2_res_mng_test, removed_cell_is_skipped_and_re_adding_it_resets_th
 }
 
 /// Each registered cell keeps its own UE count: exhausting one must not eat into the capacity of another.
-TEST_P(cg_type2_res_mng_test, cells_keep_independent_ue_counts)
+TEST_P(configured_grant_type2_rrm_test, cells_keep_independent_ue_counts)
 {
   // Register a second cell with the same configuration, hence the same capacity.
   cg_res_mng.add_cell(to_du_cell_index(1), cell_cfg.params);
@@ -289,8 +289,8 @@ TEST_P(cg_type2_res_mng_test, cells_keep_independent_ue_counts)
 
 // ---- Parameterization ----
 
-INSTANTIATE_TEST_SUITE_P(cg_type2_res_mng,
-                         cg_type2_res_mng_test,
+INSTANTIATE_TEST_SUITE_P(configured_grant_type2_rrm,
+                         configured_grant_type2_rrm_test,
                          ::testing::Values(
                              // FDD, one CG resource per slot offset.
                              cg_type2_test_params{.max_nof_cell_cg_rbs = 10},
@@ -310,7 +310,7 @@ INSTANTIATE_TEST_SUITE_P(cg_type2_res_mng,
 
 /// A cell can have CG configured and still have no resource to hand out, when no slot offset survives the TDD and
 /// PRACH patterns. Its capacity is zero, so the very first UE must be refused.
-TEST(cg_type2_res_mng_capacity_test, cell_without_usable_cg_offset_admits_no_ue)
+TEST(configured_grant_type2_rrm_capacity_test, cell_without_usable_cg_offset_admits_no_ue)
 {
   // TDD 7 DL + 1 partial + 2 UL (10-slot period) against a 16-slot CG period: gcd(16, 10) = 2, so each offset recurs
   // on 5 different TDD slot indices and none of them can be a full-UL slot at every occurrence.
@@ -322,7 +322,7 @@ TEST(cg_type2_res_mng_capacity_test, cell_without_usable_cg_offset_admits_no_ue)
   odu::du_cell_config du_cfg = config_helpers::make_default_du_cell_config(cell_params);
   du_cfg.ran.init_bwp.cg_cfg = cg_builder_params{.periodicity = cg_configuration::periodicity_t::sl16, .type2 = true};
 
-  cg_type2_res_mng res_mng;
+  configured_grant_type2_rrm res_mng;
   res_mng.add_cell(to_du_cell_index(0), du_cfg.ran);
 
   ue_cell_config ue_cell_cfg = config_helpers::make_default_ue_cell_config(du_cfg.ran);

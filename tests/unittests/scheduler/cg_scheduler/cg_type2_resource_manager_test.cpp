@@ -97,6 +97,57 @@ TEST_F(cg_type2_resource_manager_test, resource_crbs_are_stable_across_slot_offs
   EXPECT_FALSE(crbs_of_id.empty()) << "no CG Type 2 resources were available at any slot offset";
 }
 
+/// Cell deactivation drops the UEs holding a CG resource straight from the UE repository, without going through
+/// rem_ue(), so reset() is the only thing that reclaims their resources. Without it the pool drains a little on every
+/// deactivation cycle until no UE can be activated any more.
+TEST_F(cg_type2_resource_manager_test, reset_returns_every_outstanding_resource_to_the_pool)
+{
+  const unsigned nof_free_at_start = res_mng.get_nof_free_resources();
+  ASSERT_GT(nof_free_at_start, 0U) << "no CG Type 2 resources were available at any slot offset";
+
+  // Drain the pool completely, as a cell holding activated CG UEs would.
+  unsigned nof_allocated = 0;
+  for (unsigned cg_offset = 0; cg_offset != 40; ++cg_offset) {
+    while (res_mng.request_resource(cg_offset).has_value()) {
+      ++nof_allocated;
+    }
+  }
+  ASSERT_EQ(nof_free_at_start, nof_allocated);
+  ASSERT_EQ(0U, res_mng.get_nof_free_resources());
+
+  res_mng.reset();
+
+  ASSERT_EQ(nof_free_at_start, res_mng.get_nof_free_resources());
+
+  // The reclaimed resources must be handed out again, at the same slot offsets and in the same number.
+  unsigned nof_reallocated = 0;
+  for (unsigned cg_offset = 0; cg_offset != 40; ++cg_offset) {
+    while (res_mng.request_resource(cg_offset).has_value()) {
+      ++nof_reallocated;
+    }
+  }
+  ASSERT_EQ(nof_allocated, nof_reallocated);
+}
+
+/// reset() on a pool that was only partially drained must not duplicate the resources that were still free.
+TEST_F(cg_type2_resource_manager_test, reset_does_not_duplicate_the_resources_left_in_the_pool)
+{
+  const unsigned nof_free_at_start = res_mng.get_nof_free_resources();
+
+  unsigned cg_offset = 0;
+  for (; cg_offset != 40; ++cg_offset) {
+    if (res_mng.request_resource(cg_offset).has_value()) {
+      break;
+    }
+  }
+  ASSERT_NE(40U, cg_offset) << "no CG Type 2 resource was available at any slot offset";
+  ASSERT_EQ(nof_free_at_start - 1, res_mng.get_nof_free_resources());
+
+  res_mng.reset();
+
+  ASSERT_EQ(nof_free_at_start, res_mng.get_nof_free_resources());
+}
+
 /// A deallocated resource must become available again at the same slot offset.
 TEST_F(cg_type2_resource_manager_test, deallocated_resource_returns_to_the_pool)
 {

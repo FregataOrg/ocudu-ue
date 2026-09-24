@@ -177,6 +177,10 @@ void configured_grant_type2_sched_impl::run_slot(cell_resource_allocator& cell_a
 void configured_grant_type2_sched_impl::stop()
 {
   ues_pending_activation.clear();
+  // Return the CG resources held by the activated UEs to the pool. On cell deactivation the UEs are dropped straight
+  // from the UE repository by ue_repository::handle_cell_deactivation(), which does not go through rem_ue(), so
+  // without this the resources would stay marked as taken and the pool would drain over deactivation cycles.
+  res_mng.reset();
   configured_grant_scheduler_base::stop();
 }
 

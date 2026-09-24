@@ -33,6 +33,13 @@ public:
   /// Total number of CG resources currently free across all the slot offsets of the wheel.
   unsigned get_nof_free_resources() const;
 
+  /// \brief Returns every CG resource to the pool, discarding all outstanding allocations.
+  ///
+  /// Called on cell deactivation: the UEs holding a CG resource are dropped straight from the UE repository, without
+  /// going through configured_grant_scheduler::rem_ue(), so this is the only point at which their resources can be
+  /// reclaimed.
+  void reset();
+
 private:
   const cell_configuration& cell_cfg;
   // Ring vector that keeps track of how many RBs have been used for CG at a given slot within the "CG period".

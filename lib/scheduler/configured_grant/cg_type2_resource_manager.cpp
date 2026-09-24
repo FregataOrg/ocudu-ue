@@ -30,6 +30,15 @@ cg_type2_resource_manager::cg_type2_resource_manager(const cell_configuration& c
   free_resource_wheel.resize(static_cast<unsigned>(cell_cfg.params.init_bwp.cg_cfg.value().periodicity.value()));
 
   // Add the resources to the wheel, at the slot offsets that are usable for CG.
+  reset();
+}
+
+void cg_type2_resource_manager::reset()
+{
+  for (std::vector<cg_type2_resource::res_id>& free_res_at_offset : free_resource_wheel) {
+    free_res_at_offset.clear();
+  }
+
   nof_free_resources = 0;
   for (unsigned offset : config_helpers::compute_cg_usable_slot_offsets(cell_cfg.params)) {
     free_resource_wheel[offset].reserve(cg_resource_list.size());

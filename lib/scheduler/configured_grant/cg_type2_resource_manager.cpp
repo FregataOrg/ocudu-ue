@@ -12,7 +12,8 @@
 
 using namespace ocudu;
 
-cg_type2_resource_manager::cg_type2_resource_manager(const cell_configuration& cell_cfg_) : cell_cfg(cell_cfg_)
+cg_type2_resource_manager::cg_type2_resource_manager(const cell_configuration& cell_cfg_) :
+  cell_cfg(cell_cfg_), logger(ocudulog::fetch_basic_logger("SCHED"))
 {
   // Compute the CRB block of each CG resource. Each resource takes the next block of CRBs, so that two UEs activated
   // on the same slot offset, which are necessarily handed two different resource ids, never end up transmitting on the
@@ -27,7 +28,7 @@ cg_type2_resource_manager::cg_type2_resource_manager(const cell_configuration& c
   ocudu_assert(cell_cfg.params.init_bwp.cg_cfg.has_value() and
                    cell_cfg.params.init_bwp.cg_cfg.value().periodicity.has_value(),
                "Configured Grant must be configured and with a period set");
-  free_resource_wheel.resize(static_cast<unsigned>(cell_cfg.params.init_bwp.cg_cfg.value().periodicity.value()));
+  resource_wheel.resize(static_cast<unsigned>(cell_cfg.params.init_bwp.cg_cfg.value().periodicity.value()));
 
   // Add the resources to the wheel, at the slot offsets that are usable for CG.
   reset();
@@ -35,35 +36,41 @@ cg_type2_resource_manager::cg_type2_resource_manager(const cell_configuration& c
 
 void cg_type2_resource_manager::reset()
 {
-  for (std::vector<cg_type2_resource::res_id>& free_res_at_offset : free_resource_wheel) {
-    free_res_at_offset.clear();
+  for (std::vector<cg_res_occupancy>& res_at_offset : resource_wheel) {
+    res_at_offset.clear();
   }
 
   nof_free_resources = 0;
   for (unsigned offset : config_helpers::compute_cg_usable_slot_offsets(cell_cfg.params)) {
-    free_resource_wheel[offset].reserve(cg_resource_list.size());
+    std::vector<cg_res_occupancy>& res_at_offset = resource_wheel[offset];
+    res_at_offset.reserve(cg_resource_list.size());
     for (const auto& cg_res : cg_resource_list) {
       // TODO: optimize allocation so that the first resource is the closest to the PUCCH guardband.
-      free_resource_wheel[offset].push_back(cg_res.id);
+      res_at_offset.push_back({cg_res.id, std::nullopt});
       ++nof_free_resources;
     }
   }
 }
 
-std::optional<cg_type2_resource> cg_type2_resource_manager::request_resource(unsigned cg_offset)
+std::optional<cg_type2_resource> cg_type2_resource_manager::request_resource(unsigned cg_offset, rnti_t rnti)
 {
-  auto& free_resources_at_cg_offset = free_resource_wheel[cg_offset];
-  if (free_resources_at_cg_offset.empty()) {
+  std::vector<cg_res_occupancy>& res_at_offset = resource_wheel[cg_offset];
+
+  // Hand out the highest free id first.
+  // TODO: optimize the way resources are allocated.
+  auto it = std::find_if(res_at_offset.rbegin(), res_at_offset.rend(), [](const cg_res_occupancy& res) {
+    return not res.owner.has_value();
+  });
+  if (it == res_at_offset.rend()) {
     return std::nullopt;
   }
 
-  const cg_type2_resource::res_id res_id_to_allocate = free_resources_at_cg_offset.back();
-  free_resources_at_cg_offset.pop_back();
+  it->owner.emplace(rnti);
 
-  // Resources are stored in order of ID.
   ocudu_assert(nof_free_resources != 0, "Unexpected nof of free CG type2 resources");
   --nof_free_resources;
-  return cg_resource_list[res_id_to_allocate];
+  // Resources are stored in order of ID.
+  return cg_resource_list[it->id];
 }
 
 unsigned cg_type2_resource_manager::get_nof_free_resources() const
@@ -71,15 +78,34 @@ unsigned cg_type2_resource_manager::get_nof_free_resources() const
   return nof_free_resources;
 }
 
-void cg_type2_resource_manager::deallocate_resource(unsigned cg_offset, cg_type2_resource::res_id res_id)
+void cg_type2_resource_manager::deallocate_resource(unsigned cg_offset, cg_type2_resource::res_id res_id, rnti_t rnti)
 {
-  auto& free_resources_at_cg_offset = free_resource_wheel[cg_offset];
-  ocudu_assert(std::find(free_resources_at_cg_offset.begin(), free_resources_at_cg_offset.end(), res_id) ==
-                   free_resources_at_cg_offset.end(),
-               "Resource id={} to deallocate already present in the wheel at CG time offset={}",
-               res_id,
-               cg_offset);
+  std::vector<cg_res_occupancy>& res_at_offset = resource_wheel[cg_offset];
 
+  auto it = std::find_if(
+      res_at_offset.begin(), res_at_offset.end(), [res_id](const cg_res_occupancy& res) { return res.id == res_id; });
+
+  if (it == res_at_offset.end()) {
+    logger.error(
+        "rnti={}: CG resource id={} to deallocate does not exist at CG time offset={}", rnti, res_id, cg_offset);
+    return;
+  }
+  if (not it->owner.has_value()) {
+    logger.error(
+        "rnti={}: CG resource id={} to deallocate is already free at CG time offset={}", rnti, res_id, cg_offset);
+    return;
+  }
+  // NOTE: putting the CRBs of a resource back in the pool while the UE that holds it keeps transmitting on them would
+  // hand the same RBs to a second UE in the same slot; this would be worse than leaking the resource, hence return.
+  if (it->owner.value() != rnti) {
+    logger.error("rnti={}: CG resource id={} to deallocate at CG time offset={} is held by rnti={}",
+                 rnti,
+                 res_id,
+                 cg_offset,
+                 it->owner.value());
+    return;
+  }
+
+  it->owner.reset();
   ++nof_free_resources;
-  free_resources_at_cg_offset.push_back(res_id);
 }

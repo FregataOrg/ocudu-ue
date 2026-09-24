@@ -33,6 +33,9 @@ protected:
     return req;
   }
 
+  static constexpr rnti_t ue1 = to_rnti(0x4601);
+  static constexpr rnti_t ue2 = to_rnti(0x4602);
+
   cell_config_builder_params              builder_params;
   test_helpers::test_sched_config_manager cfg_mng;
   const cell_configuration&               cell_cfg;
@@ -48,7 +51,7 @@ TEST_F(cg_type2_resource_manager_test, resources_of_the_same_slot_offset_do_not_
   std::optional<cg_type2_resource> first;
   unsigned                         cg_offset = 0;
   for (; cg_offset != 40; ++cg_offset) {
-    first = res_mng.request_resource(cg_offset);
+    first = res_mng.request_resource(cg_offset, ue1);
     if (first.has_value()) {
       break;
     }
@@ -56,7 +59,7 @@ TEST_F(cg_type2_resource_manager_test, resources_of_the_same_slot_offset_do_not_
   ASSERT_TRUE(first.has_value()) << "no CG Type 2 resource was available at any slot offset";
 
   std::vector<cg_type2_resource> allocated{first.value()};
-  while (auto res = res_mng.request_resource(cg_offset)) {
+  while (auto res = res_mng.request_resource(cg_offset, ue1)) {
     allocated.push_back(res.value());
   }
   ASSERT_GT(allocated.size(), 1U) << "only one CG resource per slot offset; test cannot detect an overlap";
@@ -85,7 +88,7 @@ TEST_F(cg_type2_resource_manager_test, resource_crbs_are_stable_across_slot_offs
 {
   std::map<cg_type2_resource::res_id, crb_interval> crbs_of_id;
   for (unsigned cg_offset = 0; cg_offset != 40; ++cg_offset) {
-    while (auto res = res_mng.request_resource(cg_offset)) {
+    while (auto res = res_mng.request_resource(cg_offset, ue1)) {
       const auto it = crbs_of_id.find(res->id);
       if (it == crbs_of_id.end()) {
         crbs_of_id.emplace(res->id, res->crbs);
@@ -108,7 +111,7 @@ TEST_F(cg_type2_resource_manager_test, reset_returns_every_outstanding_resource_
   // Drain the pool completely, as a cell holding activated CG UEs would.
   unsigned nof_allocated = 0;
   for (unsigned cg_offset = 0; cg_offset != 40; ++cg_offset) {
-    while (res_mng.request_resource(cg_offset).has_value()) {
+    while (res_mng.request_resource(cg_offset, ue1).has_value()) {
       ++nof_allocated;
     }
   }
@@ -122,7 +125,7 @@ TEST_F(cg_type2_resource_manager_test, reset_returns_every_outstanding_resource_
   // The reclaimed resources must be handed out again, at the same slot offsets and in the same number.
   unsigned nof_reallocated = 0;
   for (unsigned cg_offset = 0; cg_offset != 40; ++cg_offset) {
-    while (res_mng.request_resource(cg_offset).has_value()) {
+    while (res_mng.request_resource(cg_offset, ue1).has_value()) {
       ++nof_reallocated;
     }
   }
@@ -136,7 +139,7 @@ TEST_F(cg_type2_resource_manager_test, reset_does_not_duplicate_the_resources_le
 
   unsigned cg_offset = 0;
   for (; cg_offset != 40; ++cg_offset) {
-    if (res_mng.request_resource(cg_offset).has_value()) {
+    if (res_mng.request_resource(cg_offset, ue1).has_value()) {
       break;
     }
   }
@@ -148,13 +151,61 @@ TEST_F(cg_type2_resource_manager_test, reset_does_not_duplicate_the_resources_le
   ASSERT_EQ(nof_free_at_start, res_mng.get_nof_free_resources());
 }
 
+/// A resource must not be returned by a UE that does not hold it: doing so would put its CRBs back in the pool while
+/// the owner keeps transmitting on them, so a third UE would be handed the same RBs in the same slot.
+TEST_F(cg_type2_resource_manager_test, resource_held_by_another_ue_is_not_deallocated)
+{
+  std::optional<cg_type2_resource> res;
+  unsigned                         cg_offset = 0;
+  for (; cg_offset != 40; ++cg_offset) {
+    res = res_mng.request_resource(cg_offset, ue1);
+    if (res.has_value()) {
+      break;
+    }
+  }
+  ASSERT_TRUE(res.has_value()) << "no CG Type 2 resource was available at any slot offset";
+
+  const unsigned nof_free_while_held = res_mng.get_nof_free_resources();
+
+  // ue2 does not hold this resource, so the deallocation must be rejected and the pool left untouched.
+  res_mng.deallocate_resource(cg_offset, res->id, ue2);
+  EXPECT_EQ(nof_free_while_held, res_mng.get_nof_free_resources());
+
+  // The owner can still return it.
+  res_mng.deallocate_resource(cg_offset, res->id, ue1);
+  EXPECT_EQ(nof_free_while_held + 1, res_mng.get_nof_free_resources());
+}
+
+/// Returning a resource that is already free must not inflate the pool beyond its real size.
+TEST_F(cg_type2_resource_manager_test, deallocating_a_free_resource_does_not_grow_the_pool)
+{
+  const unsigned nof_free_at_start = res_mng.get_nof_free_resources();
+
+  std::optional<cg_type2_resource> res;
+  unsigned                         cg_offset = 0;
+  for (; cg_offset != 40; ++cg_offset) {
+    res = res_mng.request_resource(cg_offset, ue1);
+    if (res.has_value()) {
+      break;
+    }
+  }
+  ASSERT_TRUE(res.has_value()) << "no CG Type 2 resource was available at any slot offset";
+
+  res_mng.deallocate_resource(cg_offset, res->id, ue1);
+  ASSERT_EQ(nof_free_at_start, res_mng.get_nof_free_resources());
+
+  // Second deallocation of the same resource: rejected, so the pool stays at its full size.
+  res_mng.deallocate_resource(cg_offset, res->id, ue1);
+  EXPECT_EQ(nof_free_at_start, res_mng.get_nof_free_resources());
+}
+
 /// A deallocated resource must become available again at the same slot offset.
 TEST_F(cg_type2_resource_manager_test, deallocated_resource_returns_to_the_pool)
 {
   std::optional<cg_type2_resource> res;
   unsigned                         cg_offset = 0;
   for (; cg_offset != 40; ++cg_offset) {
-    res = res_mng.request_resource(cg_offset);
+    res = res_mng.request_resource(cg_offset, ue1);
     if (res.has_value()) {
       break;
     }
@@ -162,7 +213,7 @@ TEST_F(cg_type2_resource_manager_test, deallocated_resource_returns_to_the_pool)
   ASSERT_TRUE(res.has_value());
 
   const unsigned nof_free_after_alloc = res_mng.get_nof_free_resources();
-  res_mng.deallocate_resource(cg_offset, res->id);
+  res_mng.deallocate_resource(cg_offset, res->id, ue1);
   EXPECT_EQ(res_mng.get_nof_free_resources(), nof_free_after_alloc + 1);
 }
 

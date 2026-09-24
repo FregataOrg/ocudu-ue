@@ -119,7 +119,7 @@ void configured_grant_type2_sched_impl::rem_ue(const ue_cell_configuration& ue_c
   // Return the CG resource acquired at activation time to the resource manager pool. Note that UEs whose activation
   // already timed out have been released by ues_resource_release(), which also erased their grant info; those return
   // above, so the resource cannot be deallocated twice.
-  res_mng.deallocate_resource(ue_cg_state_mng.get_cg_time_offset(), ue_cg_state_mng.get_resource_id());
+  res_mng.deallocate_resource(ue_cg_state_mng.get_cg_time_offset(), ue_cg_state_mng.get_resource_id(), ue_cfg.crnti);
 
   // Remove the UE from the periodic wheel using the CG period recorded at activation time, so that the entries removed
   // are exactly the ones add_ue_to_wheel() inserted, even if the UE has since been reconfigured with a new period.
@@ -295,7 +295,8 @@ void configured_grant_type2_sched_impl::release_ue_activation(ue_pending_activat
   }
 
   auto& ue_cg_state_mng = ue_to_reset->get_pcell().get_conf_grant_state_manager();
-  res_mng.deallocate_resource(ue_cg_state_mng.get_cg_time_offset(), ue_cg_state_mng.get_resource_id());
+  res_mng.deallocate_resource(
+      ue_cg_state_mng.get_cg_time_offset(), ue_cg_state_mng.get_resource_id(), ue_to_reset->crnti);
 
   // TODO: check if the UE needs to be removed from the \ref updated_ues.
 
@@ -363,7 +364,7 @@ bool configured_grant_type2_sched_impl::activate_ue(cell_slot_resource_allocator
 
     // The Resource manager doesn't assign a resource if the slot not fully UL-enabled.
     const unsigned cg_offset = (slot_pdcch + pusch_td_list[td].k2).count() % ue_period_slots;
-    candidate_resource       = res_mng.request_resource(cg_offset);
+    candidate_resource       = res_mng.request_resource(cg_offset, u->crnti);
     if (candidate_resource.has_value()) {
       candidate_cg_offset.emplace(cg_offset);
       candidate_td_allocation.emplace(td);
@@ -380,7 +381,7 @@ bool configured_grant_type2_sched_impl::activate_ue(cell_slot_resource_allocator
   pdcch_ul_information* pdcch = alloc_pdcch_ul_information(pdcch_alloc, ue_index);
 
   if (pdcch == nullptr) {
-    res_mng.deallocate_resource(candidate_cg_offset.value(), candidate_resource.value().id);
+    res_mng.deallocate_resource(candidate_cg_offset.value(), candidate_resource.value().id, u->crnti);
     return false;
   }
 

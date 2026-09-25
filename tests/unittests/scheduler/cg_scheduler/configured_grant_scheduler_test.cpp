@@ -34,6 +34,8 @@ struct cg_test_params {
   unsigned                        nof_harq_procs = 4;
   /// When false, the cell is built without CG configured at cell level, so the CG scheduler is not instantiated.
   bool cell_cg_enabled = true;
+  /// Select Type 2 CG, which requires DCI activation before any CG PUSCH is scheduled.
+  bool type2 = false;
 };
 
 /// Default CG VRB allocation set by the config factory (see make_default_cg_config() in
@@ -74,7 +76,7 @@ class configured_grant_scheduler_test : public scheduler_test_simulator, public 
 {
 protected:
   static constexpr rnti_t ue_crnti = to_rnti(0x4601);
-  /// CS-RNTI assigned to the test UE. Matches the temporary value used in cg_res_mng.cpp.
+  /// CS-RNTI assigned to the test UE. Matches the temporary value used in configured_grant_type1_rrm.cpp.
   static constexpr rnti_t cs_rnti = to_rnti(0xe0ef);
 
   cg_test_params                           cg_params;
@@ -92,6 +94,7 @@ protected:
     if (cg_params.cell_cg_enabled) {
       cell_req.ran.init_bwp.cg_cfg = cg_builder_params{
           .periodicity        = cg_params.periodicity,
+          .type2              = cg_params.type2,
           .mcs                = cg_params.mcs,
           .nof_harq_processes = cg_params.nof_harq_procs,
       };

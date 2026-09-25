@@ -13,10 +13,10 @@ struct ue_cell_config;
 
 /// This abstract class defines the methods that the Configured Grant resource manager must implement. The
 /// implementation of this class defines different policies for the CG resource allocation.
-class cg_resource_manager
+class configured_grant_rrm
 {
 public:
-  virtual ~cg_resource_manager() = default;
+  virtual ~configured_grant_rrm() = default;
 
   /// \brief Register a cell with the CG resource manager.
   virtual void add_cell(du_cell_index_t cell_idx, const ran_cell_config& cell_cfg) {}

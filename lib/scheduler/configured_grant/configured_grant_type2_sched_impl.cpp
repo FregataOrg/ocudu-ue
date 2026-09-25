@@ -29,9 +29,15 @@ static const search_space_info* get_cg_activation_search_space(const ue_cell_con
   // UE-specific SearchSpace or in a Type3 common SearchSpace, both configured in PDCCH-Config (TS 38.213,
   // Section 10.1). The common SearchSpaces of PDCCH-ConfigCommon are not usable: CS-RNTI monitoring there is granted
   // only in slots where the UE also monitors SI-RNTI, RA-RNTI, MsgB-RNTI or P-RNTI, which the scheduler cannot target.
+  // Of the two UL DCI formats that TS 38.213, Table 10.2-1 allows for the activation, only 0_1 is supported, so a
+  // SearchSpace monitored with format 0_0 cannot carry it either.
   for (const sched_search_space_config* ss_cfg : ue_cfg.init_bwp().dl.pdcch().search_spaces()) {
-    if (not ss_cfg->cfg().is_common_search_space()) {
-      return &ue_cfg.search_space(ss_cfg->cfg().get_id());
+    if (ss_cfg->cfg().is_common_search_space()) {
+      continue;
+    }
+    const search_space_info& ss_info = ue_cfg.search_space(ss_cfg->cfg().get_id());
+    if (ss_info.get_ul_dci_format() == dci_ul_format::f0_1) {
+      return &ss_info;
     }
   }
   return nullptr;
@@ -136,25 +142,28 @@ void configured_grant_type2_sched_impl::rem_ue(const ue_cell_configuration& ue_c
 void configured_grant_type2_sched_impl::add_reconf_ue(const ue_cell_configuration& new_ue_cfg,
                                                       const ue_cell_configuration* old_ue_cfg)
 {
-  // NOTE: in CG type2, a UE is not added to the periodic wheel until it has been activated.
+  // NOTE: in CG type2, a UE is not added to the periodic wheel until it has been activated, and it is queued for
+  // activation by the configuration-applied indication, so there is nothing to do for a UE with no previous
+  // configuration. This is reached when an F1AP-created UE completes contention resolution.
   if (old_ue_cfg == nullptr) {
-    update_harq_reservation(new_ue_cfg);
     return;
   }
 
   const auto* new_ul_ded = new_ue_cfg.init_bwp().ul.ded();
   const auto* old_ul_ded = old_ue_cfg->init_bwp().ul.ded();
 
-  // With CG type2, the UE needs to go through new activation, removing the UE is needed to clean all previous UE state.
-  rem_ue(*old_ue_cfg);
-
   if (new_ul_ded != nullptr and old_ul_ded != nullptr and new_ul_ded->cg_cfg.has_value() and
       old_ul_ded->cg_cfg.has_value() and new_ul_ded->cg_cfg.value() == old_ul_ded->cg_cfg.value()) {
-    // CG configuration unchanged — nothing to do.
+    // CG configuration unchanged — nothing to do. Most reconfigurations a UE goes through do not touch its CG, and
+    // tearing the grant down for those would cost it a re-activation round trip, a gap in its CG occasions and a move
+    // to a different slot offset and set of RBs, all for no reason.
     return;
   }
 
-  update_harq_reservation(new_ue_cfg);
+  // The CG configuration did change, so the UE has to be given a new activation DCI. Removing it first cleans all the
+  // state the previous configuration left behind: its CG resource, its entries in the periodic wheel and its pending
+  // activation, if any.
+  rem_ue(*old_ue_cfg);
 }
 
 void configured_grant_type2_sched_impl::run_slot(cell_resource_allocator& cell_alloc)
@@ -241,7 +250,21 @@ void configured_grant_type2_sched_impl::run_ues_activation(cell_slot_resource_al
     return;
   }
 
-  for (auto& u : ues_pending_activation) {
+  for (size_t i = 0; i != ues_pending_activation.size();) {
+    ue_pending_activation& u = ues_pending_activation[i];
+
+    // Drop the entries of UEs that are no longer in the repository. rem_ue() normally takes a UE out of this list,
+    // but it cannot do so when the UE context is already gone by the time it runs. Such an entry must not be left
+    // behind: activate_ue() would keep failing on it, and the break below would stop every UE queued after it from
+    // ever being activated.
+    if (ues.find(u.ue_index) == nullptr) {
+      logger.error("ue={}: Dropping stale CG Type 2 activation. Cause: UE not found in the CG scheduler UEs repo",
+                   fmt::underlying(u.ue_index));
+      std::swap(u, ues_pending_activation.back());
+      ues_pending_activation.pop_back();
+      continue;
+    }
+
     // Activate UEs with no activation outstanding: either they have never been activated, or a previous attempt was
     // abandoned by release_ue_activation() because the UE gave no sign of having received the activation DCI.
     if (not u.activation_triggered) {
@@ -253,6 +276,7 @@ void configured_grant_type2_sched_impl::run_ues_activation(cell_slot_resource_al
       u.activation_triggered  = cg_activated;
       u.activation_pdcch_slot = sl;
     }
+    ++i;
   }
 }
 
@@ -289,8 +313,8 @@ void configured_grant_type2_sched_impl::release_ue_activation(ue_pending_activat
 {
   auto* ue_to_reset = ues.find(u.ue_index);
   if (ue_to_reset == nullptr) {
-    logger.error("rnti={}: UE not found in the CG scheduler UEs repo while releasing it from activation",
-                 ue_to_reset->crnti);
+    logger.error("ue={}: UE not found in the CG scheduler UEs repo while releasing it from activation",
+                 fmt::underlying(u.ue_index));
     return;
   }
 
@@ -317,6 +341,15 @@ void configured_grant_type2_sched_impl::release_ue_activation(ue_pending_activat
 
 bool configured_grant_type2_sched_impl::activate_ue(cell_slot_resource_allocator& pdcch_alloc, du_ue_index_t ue_index)
 {
+  auto* u = ues.find(ue_index);
+  if (u == nullptr) {
+    // run_ues_activation() drops the pending entries of UEs that are gone before getting here, so reaching this means
+    // the UE disappeared in between; there is nothing to activate.
+    logger.error("ue={}: Failed to activate CG PUSCH type2. Cause: UE not found in the CG scheduler UEs repo",
+                 fmt::underlying(ue_index));
+    return false;
+  }
+
   if (res_mng.get_nof_free_resources() == 0) {
     logger.error("ue={}: Failed to activate CG PUSCH type2. Cause: no available resources", fmt::underlying(ue_index));
     return false;
@@ -340,9 +373,6 @@ bool configured_grant_type2_sched_impl::activate_ue(cell_slot_resource_allocator
   std::optional<uint8_t>           candidate_td_allocation;
   std::optional<cg_type2_resource> candidate_resource;
   std::optional<unsigned>          candidate_cg_offset;
-
-  // TODO: verify this UE exists.
-  auto* u = ues.find(ue_index);
 
   const auto ue_period_slots =
       static_cast<unsigned>(u->get_pcell().cfg().init_bwp().ul.ded()->cg_cfg.value().periodicity);
@@ -395,22 +425,14 @@ bool configured_grant_type2_sched_impl::activate_ue(cell_slot_resource_allocator
                                                bwp_crb_start);
 
   const auto mcs = static_cast<uint8_t>(cell_cfg.params.init_bwp.cg_cfg.value().mcs);
-  // The activation DCI must use the format the UE monitors in this SearchSpace, as its size is derived from it.
-  if (ss_info.get_ul_dci_format() == dci_ul_format::f0_1) {
-    build_dci_f0_1_cg_activation(pdcch->dci,
-                                 u->get_pcell().cfg(),
-                                 ss_info.cfg->get_id(),
-                                 vrbs,
-                                 candidate_td_allocation.value(),
-                                 sch_mcs_index{mcs});
-  } else {
-    build_dci_f0_0_cg_activation(pdcch->dci,
-                                 ss_info,
-                                 cell_cfg.params.ul_cfg_common.init_ul_bwp,
-                                 vrbs,
-                                 candidate_td_allocation.value(),
-                                 sch_mcs_index{mcs});
-  }
+  // The DCI size is derived from the SearchSpace it is sent in, and get_cg_activation_search_space() only returns
+  // SearchSpaces monitored with DCI format 0_1.
+  build_dci_f0_1_cg_activation(pdcch->dci,
+                               u->get_pcell().cfg(),
+                               ss_info.cfg->get_id(),
+                               vrbs,
+                               candidate_td_allocation.value(),
+                               sch_mcs_index{mcs});
 
   pusch_config_params pusch_params =
       build_cg_pusch_cfg_params(cell_cfg, u->get_pcell().cfg(), candidate_td_allocation.value());
@@ -452,11 +474,11 @@ configured_grant_type2_sched_impl::alloc_pdcch_ul_information(cell_slot_resource
 
   const search_space_info* ss_info = get_cg_activation_search_space(ue_cell_cfg);
   if (ss_info == nullptr) {
-    logger.error("ue={}: Failed to allocate CG DCI activation. Cause: no UE-specific SearchSpace configured", ue_idx);
+    logger.error(
+        "ue={}: Failed to allocate CG DCI activation. Cause: no UE-specific SearchSpace monitored with DCI format 0_1",
+        ue_idx);
     return nullptr;
   }
-  // Both DCI format 0_0 and 0_1 can carry the activation, as per TS 38.213, Table 10.2-1; activate_ue() builds the one
-  // matching the DCI format this SearchSpace is monitored with.
 
   const aggregation_level aggr_lvl =
       ue_cc.get_aggregation_level(ue_cc.link_adaptation_controller().get_effective_cqi(), *ss_info, false);

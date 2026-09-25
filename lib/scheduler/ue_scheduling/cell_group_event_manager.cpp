@@ -353,6 +353,13 @@ bool cell_group_event_handler_impl::handle_crnti_ce_received(du_ue_index_t ue_in
     // Notify slice scheduler only when the UE fully exits fallback (config also applied).
     if (not ue_cc.is_in_fallback_mode()) {
       slice_sched.config_applied(ue_index);
+      if (cg_sched != nullptr) {
+        // A CG Type 2 UE is queued for activation by the configuration-applied indication, which is skipped while the
+        // UE is still in fallback. When the configuration was applied before the C-RNTI CE arrived, this is the only
+        // chance to catch that up: nothing would send the indication a second time, and the UE would be left with a
+        // CG that is never activated. No-op for CG Type 1, which needs no activation.
+        cg_sched->notify_ue_ready_for_activation(ue_index);
+      }
     }
   }
 

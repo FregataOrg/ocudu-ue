@@ -31,26 +31,6 @@ const ue_cell* configured_grant_scheduler_base::get_ue_cell(rnti_t rnti) const
   return nullptr;
 }
 
-void configured_grant_scheduler_base::update_harq_reservation(const ue_cell_configuration& ue_cfg) const
-{
-  auto* u = ues.find_by_rnti(ue_cfg.crnti);
-  if (u == nullptr) {
-    return;
-  }
-  auto* ue_cc = u->find_cell(cell_cfg.cell_index);
-  if (ue_cc == nullptr) {
-    return;
-  }
-
-  // A UE may legitimately have no CG configured: CG is DRB-gated, so every UE goes through at least one
-  // reconfiguration without it before CG is set up, and a reconfiguration may also remove it. In those cases no CG
-  // HARQ process is reserved, which also releases any reservation made by a previous configuration.
-  const unsigned nof_cg_reserved =
-      has_cg_grant_cfg(ue_cfg) ? ue_cfg.init_bwp().ul.ded()->cg_cfg->nof_harq_processes : 0U;
-
-  ue_cc->harqs.reconfigure(ue_cc->harqs.nof_dl_harqs(), ue_cc->harqs.nof_ul_harqs(), {}, {}, nof_cg_reserved);
-}
-
 void configured_grant_scheduler_base::rem_ue_from_updated_ues(rnti_t rnti)
 {
   auto it = std::find(updated_ues.begin(), updated_ues.end(), rnti);

@@ -91,11 +91,11 @@ struct dci_dl_info {
 /// \brief Defines which fields are stored in the DCI payload, based on the chosen DCI format and RNTI type.
 /// \remark The enumerators must be kept in the same order as the alternatives of \ref dci_ul_info::payload_type, as
 /// \ref dci_ul_info::type() derives the type from the variant index.
-enum class dci_ul_rnti_config_type : uint8_t { tc_rnti_f0_0, c_rnti_f0_0, c_rnti_f0_1, cs_rnti_f0_0, cs_rnti_f0_1 };
+enum class dci_ul_rnti_config_type : uint8_t { tc_rnti_f0_0, c_rnti_f0_0, c_rnti_f0_1, cs_rnti_f0_1 };
 
 inline const char* dci_ul_rnti_config_rnti_type(dci_ul_rnti_config_type type)
 {
-  constexpr std::array<const char*, 5> rnti_types = {"tc-rnti", "c-rnti", "c-rnti", "cs-rnti", "cs-rnti"};
+  constexpr std::array<const char*, 4> rnti_types = {"tc-rnti", "c-rnti", "c-rnti", "cs-rnti"};
   return static_cast<unsigned>(type) < rnti_types.size() ? rnti_types[static_cast<unsigned>(type)] : "invalid";
 }
 
@@ -119,7 +119,6 @@ struct dci_ul_info {
   using payload_type = std::variant<dci_0_0_tc_rnti_configuration,
                                     dci_0_0_c_rnti_configuration,
                                     dci_0_1_configuration,
-                                    dci_0_0_cs_rnti_configuration,
                                     dci_0_1_cs_rnti_configuration>;
 
   dci_ul_rnti_config_type type() const { return static_cast<dci_ul_rnti_config_type>(payload.index()); }
@@ -138,14 +137,6 @@ struct dci_ul_info {
   const dci_0_1_configuration& as_c_rnti_f0_1() const { return std::get<dci_0_1_configuration>(payload); }
   dci_0_1_configuration&       as_c_rnti_f0_1() { return std::get<dci_0_1_configuration>(payload); }
   dci_0_1_configuration&       set_c_rnti_f0_1() { return payload.emplace<dci_0_1_configuration>(); }
-
-  /// DCI format 0_0 scrambled by CS-RNTI, used to activate and deactivate a Configured Grant Type 2.
-  const dci_0_0_cs_rnti_configuration& as_cs_rnti_f0_0() const
-  {
-    return std::get<dci_0_0_cs_rnti_configuration>(payload);
-  }
-  dci_0_0_cs_rnti_configuration& as_cs_rnti_f0_0() { return std::get<dci_0_0_cs_rnti_configuration>(payload); }
-  dci_0_0_cs_rnti_configuration& set_cs_rnti_f0_0() { return payload.emplace<dci_0_0_cs_rnti_configuration>(); }
 
   /// DCI format 0_1 scrambled by CS-RNTI, used to activate and deactivate a Configured Grant Type 2.
   const dci_0_1_cs_rnti_configuration& as_cs_rnti_f0_1() const

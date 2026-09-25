@@ -49,9 +49,6 @@ protected:
   /// Helper to fetch a UE cell by RNTI. Returns nullptr if either the UE or its cell is not found.
   const ue_cell* get_ue_cell(rnti_t rnti) const;
 
-  /// Sets the number of reserved CG HARQ processes on the UE cell HARQ entity. Used by add_reconf_ue().
-  void update_harq_reservation(const ue_cell_configuration& ue_cfg) const;
-
   /// Removes a UE from the list of recently updated UEs, if present. Keyed on the RNTI alone, so it can be called even
   /// when the UE is no longer in the repository.
   void rem_ue_from_updated_ues(rnti_t rnti);

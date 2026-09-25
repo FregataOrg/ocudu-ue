@@ -117,7 +117,6 @@ void configured_grant_type1_sched_impl::add_reconf_ue(const ue_cell_configuratio
 {
   if (old_ue_cfg == nullptr) {
     add_ue_to_wheel(new_ue_cfg);
-    update_harq_reservation(new_ue_cfg);
     return;
   }
 
@@ -132,5 +131,4 @@ void configured_grant_type1_sched_impl::add_reconf_ue(const ue_cell_configuratio
 
   rem_ue(*old_ue_cfg);
   add_ue_to_wheel(new_ue_cfg);
-  update_harq_reservation(new_ue_cfg);
 }

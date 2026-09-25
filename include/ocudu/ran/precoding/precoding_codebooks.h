@@ -5,6 +5,7 @@
 #pragma once
 
 #include "precoding_matrix_indicator.h"
+#include "ocudu/ran/precoding/precoding_codebook_type2_helpers.h"
 #include "ocudu/ran/precoding/precoding_constants.h"
 #include "ocudu/ran/precoding/precoding_weight_matrix.h"
 #include "ocudu/ran/precoding_beamforming_composite.h"
@@ -65,6 +66,16 @@ precoding_weight_matrix make_one_layer_all_ports(unsigned nof_ports);
 /// \param[in] nof_layers The number of layers used for the transmission.
 /// \return A precoding weight matrix for the given number of layers and the codebook described by the PMI.
 precoding_weight_matrix make_precoding(const precoding_matrix_indicator& pmi, unsigned nof_layers);
+
+/// \brief Calculates the precoding matrix of a Type II PMI.
+///
+/// The matrix is bounded by the rank that the Type II codebook reports, so it takes less memory than the one of the
+/// generic overload.
+///
+/// \param[in] pmi        Type II Precoding Matrix Indicator (PMI).
+/// \param[in] nof_layers Number of transmission layers, one or two.
+/// \return The precoding matrix that the PMI describes.
+typeII_precoding_weight_matrix make_precoding(const pmi_typeII& pmi, unsigned nof_layers);
 
 /// \brief Derives the MIMO precoding matrix and its beam list from the specified PMI for the given number of layers.
 ///

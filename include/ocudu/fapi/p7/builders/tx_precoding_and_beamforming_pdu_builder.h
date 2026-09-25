@@ -43,11 +43,11 @@ public:
   ///
   /// [Implementation-defined] The precoding weights extend the SCF FAPI, for the precoding matrices that the precoding
   /// matrix table cannot hold.
-  tx_precoding_and_beamforming_pdu_builder& set_precoding_weights(const precoding_weight_matrix& weights)
+  tx_precoding_and_beamforming_pdu_builder& set_precoding_weights(const prg_precoding_weights& weights)
   {
     ocudu_assert(std::holds_alternative<std::monostate>(pdu.prg.precoding),
                  "The PRG precoding already holds a precoding object.");
-    pdu.prg.precoding = prg_precoding_weights(weights);
+    pdu.prg.precoding = weights;
 
     return *this;
   }

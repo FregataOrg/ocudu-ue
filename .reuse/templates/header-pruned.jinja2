@@ -1,3 +1,6 @@
+{% for copyright_line in copyright_lines if copyright_line.endswith(" OCUDU contributors") %}
+{{ copyright_line }}
+{% endfor %}
 {% for contributor_line in contributor_lines %}
 SPDX-FileContributor: {{ contributor_line }}
 {% endfor %}

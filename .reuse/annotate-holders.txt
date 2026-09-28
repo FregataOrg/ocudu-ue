@@ -1,0 +1,1 @@
+^Copyright \(C\) [0-9]{4} OCUDU contributors$

@@ -1,4 +1,4 @@
-#!/bin/bash
+xºxº#!/bin/bash
 
 set -euo pipefail
 
@@ -14,6 +14,7 @@ LICENSE="BSD-3-Clause-Open-MPI"
 config_env=".reuse/annotate-env.txt"
 match_alt=".reuse/annotate-alt.txt"
 match_exclude=".reuse/annotate-exclude.txt"
+match_holders=".reuse/annotate-holders.txt"
 
 # Override config from file (skip empty file/lines and commented lines)
 while IFS='=' read -r key value; do
@@ -167,4 +168,27 @@ run_annotate -a "${files_cpp_alt}"         "${REUSE_APP}" "${REUSE_BASE_ARGS[@]}
 run_annotate -a "${files_generic_default}" "${REUSE_APP}" "${REUSE_BASE_ARGS[@]}" "${REUSE_GENERIC_ARGS}" "${REUSE_HDR_DEFAULT}"
 run_annotate -a "${files_generic_alt}"     "${REUSE_APP}" "${REUSE_BASE_ARGS[@]}" "${REUSE_GENERIC_ARGS}" "${REUSE_HDR_ALT}"
 
+# Reject copyright lines from holders other than the default or an allowed one (if filter is defined)
+EXIT_CODE=0
+if [[ -f "${match_holders}" ]]; then
+  mapfile -t holders < <(grep -v -E '^(#|$)' "${match_holders}")
+  while IFS=$'\t' read -r file statement; do
+    [[ "${statement}" == *" ${COPYRIGHT_HOLDER}" ]] && continue
+    allowed=false
+    for holder in "${holders[@]}"; do
+      if [[ "${statement}" =~ ${holder} ]]; then
+        allowed=true
+        break
+      fi
+    done
+    if ! $allowed; then
+      echo "Copyright line not allowed in ${file}: ${statement}"
+      EXIT_CODE=1
+    fi
+  done < <(tr '\n' '\0' < "${files_filtered}" \
+    | xargs -0 -r grep -I -H -E "^[^[:alnum:]]*SPDX-FileCopyrightText:" \
+    | sed -E 's/^([^:]*):[^[:alnum:]]*SPDX-FileCopyrightText:[[:space:]]*/\1\t/; s/[[:space:]]*(\*\/|-->)?[[:space:]]*$//')
+fi
+
 rm -rf "${tmpdir}"
+exit ${EXIT_CODE}

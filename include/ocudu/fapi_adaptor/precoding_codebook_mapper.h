@@ -75,6 +75,15 @@ public:
   /// An empty list selects the antenna ports, which is the case of a topology that defines no beam grid.
   precoding_beam_list get_beams(const mac_pdsch_precoding_info& precoding_info, unsigned nof_layers) const;
 
+  /// \brief Returns true if the transmission sends the beams next to the precoding.
+  ///
+  /// A topology with a beam grid transmits the MIMO precoding matrix and the beams that carry its ports. Otherwise the
+  /// precoding holds the beamforming as well, and the transmission uses the antenna ports.
+  bool sends_beams() const { return has_beam_grid(topology); }
+
+  /// Returns the antenna topology whose beam grid numbers the beams that \ref get_beams returns.
+  antenna_topology get_topology() const { return topology; }
+
 private:
   /// Sector identifier;
   const unsigned sector_id;

@@ -16,6 +16,7 @@
 #include "ocudu/phy/upper/channel_processors/uci/factories.h"
 #include "ocudu/phy/upper/equalization/equalization_factories.h"
 #include "ocudu/phy/upper/signal_processors/pusch/factories.h"
+#include "ocudu/phy/upper/signal_processors/channel_estimator/port_channel_estimator_parameters.h"
 #include <memory>
 
 namespace ocudu {
@@ -102,6 +103,12 @@ struct pusch_demodulator_factory_accelerated_configuration {
   bool                                             enable_post_eq_sinr = false;
   bool                                             compensate_cfo      = true;
   channel_equalizer_algorithm_type                 equalizer_algorithm = channel_equalizer_algorithm_type::mmse;
+  /// \brief Time-domain interpolation applied by the resident GPU channel estimator.
+  ///
+  /// Must carry the same value as the CPU channel estimator: the two paths are compared against each
+  /// other, and with carrier frequency offset present the choice changes the decode outcome.
+  port_channel_estimator_td_interpolation_strategy td_interpolation_strategy =
+      port_channel_estimator_td_interpolation_strategy::average;
   /// NVIDIA CUDA device ID the accelerated demodulator binds to.
   int nvcuda_device_id = 0;
 };

@@ -652,7 +652,9 @@ pusch_demodulator_gpu_impl::pusch_demodulator_gpu_impl(std::unique_ptr<channel_e
                                                        bool                                     compute_post_eq_sinr_,
                                                        bool                                     compensate_cfo,
                                                        channel_equalizer_algorithm_type         equalizer_algorithm,
-                                                       int                                      nvcuda_device_id) :
+                                                       int                                      nvcuda_device_id,
+                                                       port_channel_estimator_td_interpolation_strategy
+                                                           td_interpolation_strategy) :
   equalizer(std::move(equalizer_)),
   precoder(std::move(precoder_)),
   demapper_fallback(std::move(demapper_fallback_)),
@@ -686,7 +688,14 @@ pusch_demodulator_gpu_impl::pusch_demodulator_gpu_impl(std::unique_ptr<channel_e
     fmt::print("[PUSCH GPU] Path tracing ENABLED via OCUDU_PUSCH_ACCELERATION_TRACE\n");
   }
 
-  // Time interpolation mode: average (default) or linear.
+  // Time interpolation mode, from the same configuration the CPU channel estimator is given. The
+  // two paths are compared against each other, so a value that reaches only one of them is a silent
+  // divergence: with carrier frequency offset present it changes the decode outcome, not just the
+  // numerics.
+  time_interp_mode_ =
+      (td_interpolation_strategy == port_channel_estimator_td_interpolation_strategy::interpolate) ? 1 : 0;
+
+  // OCUDU_TIME_INTERP remains an explicit override for profiling experiments.
   const char* ti_env = std::getenv("OCUDU_TIME_INTERP");
   if (ti_env && std::string(ti_env) == "linear") {
     time_interp_mode_ = 1;

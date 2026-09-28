@@ -90,7 +90,22 @@ typeII_precoding_weight_matrix make_precoding(const pmi_typeII& pmi, unsigned no
 /// \param[in] pmi        Precoding Matrix Indicator (PMI) full form. Describes the compact precoding as given in CSI
 ///                       reports.
 /// \param[in] nof_layers Number of transmission layers.
+/// \param[in] topology   Antenna topology whose beam grid carries the beams.
 /// \return The MIMO precoding matrix and beam list derived from the PMI and the number of layers.
-precoding_beamforming_composite get_mimo_matrix_from_pmi(const precoding_matrix_indicator& pmi, unsigned nof_layers);
+precoding_beamforming_composite
+get_mimo_matrix_from_pmi(const precoding_matrix_indicator& pmi, unsigned nof_layers, antenna_topology topology);
+
+/// \brief Returns the beams that the given PMI selects.
+///
+/// The beams carry the ports of the MIMO precoding matrix that \ref get_mimo_matrix_from_pmi returns for the same
+/// arguments. The codebook gives the position of each beam in the grid, and the topology numbers it. A codebook that
+/// selects no beam, because its panel has a single element, gives an empty list.
+///
+/// \param[in] pmi        Precoding Matrix Indicator (PMI) full form.
+/// \param[in] nof_layers Number of transmission layers.
+/// \param[in] topology   Antenna topology whose beam grid carries the beams.
+/// \return The beams that the PMI selects.
+precoding_beam_list
+get_beams_from_pmi(const precoding_matrix_indicator& pmi, unsigned nof_layers, antenna_topology topology);
 
 } // namespace ocudu

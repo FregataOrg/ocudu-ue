@@ -478,9 +478,11 @@ precoding_weight_matrix ocudu::make_type1_sp_mode1(const pmi_typeI_single_panel&
 ///
 /// \param[in] pmi        Type I Single-Panel Precoding Matrix Indicator (PMI).
 /// \param[in] nof_layers Transmission number of layers.
+/// \param[in] topology   Antenna topology whose beam grid carries the beams.
 /// \return The distinct beam identifiers used by the transmission.
 /// \remark An assertion is triggered if the PMI is invalid for the given number of layers.
-static precoding_beam_list get_beams_from_pmi(const pmi_typeI_single_panel& pmi, unsigned nof_layers)
+precoding_beam_list
+ocudu::get_beams_from_pmi(const pmi_typeI_single_panel& pmi, unsigned nof_layers, antenna_topology topology)
 {
   ocudu_assert(pmi.panel_config.mode == pmi_codebook_typeI_mode::one, "Unsupported mode.");
 
@@ -509,9 +511,6 @@ static precoding_beam_list get_beams_from_pmi(const pmi_typeI_single_panel& pmi,
     std::tie(k1, k2) = get_k1_and_k2_3_4_layers(info, i_1_3);
   }
 
-  // Get the antenna topology from the Type-1 Single-Panel configuration.
-  antenna_topology topology = get_single_panel_topology(pmi.panel_config.n1_n2);
-
   // Type-1 Single-Panel codebook uses at most two spatial beams for one to four layers - the base beam and, for more
   // than one layer, a second beam shifted by (k1, k2).
   unsigned base_dim1 = i_1_1 % n1o1;
@@ -531,7 +530,8 @@ static precoding_beam_list get_beams_from_pmi(const pmi_typeI_single_panel& pmi,
   return beams;
 }
 
-precoding_beamforming_composite ocudu::calculate_mimo_matrix(const pmi_typeI_single_panel& pmi, unsigned nof_layers)
+precoding_beamforming_composite
+ocudu::calculate_mimo_matrix(const pmi_typeI_single_panel& pmi, unsigned nof_layers, antenna_topology topology)
 {
   /// Maximum number of layers supported for one codeword.
   static constexpr unsigned max_nof_typeI_sp_layers = 4;
@@ -543,7 +543,7 @@ precoding_beamforming_composite ocudu::calculate_mimo_matrix(const pmi_typeI_sin
   ocudu_assert(pmi.panel_config.mode == pmi_codebook_typeI_mode::one, "Unsupported mode.");
 
   // Extract the selected beam list from the PMI.
-  precoding_beam_list beams = get_beams_from_pmi(pmi, nof_layers);
+  precoding_beam_list beams = get_beams_from_pmi(pmi, nof_layers, topology);
 
   // Get number of CSI ports.
   const pmi_codebook_single_panel_info& info      = get_single_panel_info(pmi.panel_config.n1_n2);

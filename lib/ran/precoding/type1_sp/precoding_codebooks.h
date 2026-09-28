@@ -3,6 +3,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #pragma once
+#include "ocudu/ran/antenna_topology.h"
 #include "ocudu/ran/precoding/precoding_matrix_indicator.h"
 #include "ocudu/ran/precoding_beamforming_composite.h"
 
@@ -12,8 +13,21 @@ namespace ocudu {
 ///
 /// \param[in] pmi        Type I Single-Panel Precoding Matrix Indicator (PMI).
 /// \param[in] nof_layers Number of transmission layers, one to four.
+/// \param[in] topology   Antenna topology whose beam grid carries the beams.
 /// \return The MIMO precoding matrix and beam list described by the PMI.
-precoding_beamforming_composite calculate_mimo_matrix(const pmi_typeI_single_panel& pmi, unsigned nof_layers);
+precoding_beamforming_composite
+calculate_mimo_matrix(const pmi_typeI_single_panel& pmi, unsigned nof_layers, antenna_topology topology);
+
+/// \brief Returns the beams that a Type I Single-Panel PMI selects.
+///
+/// The PMI gives the position of each beam in the grid. The topology numbers it.
+///
+/// \param[in] pmi        Type I Single-Panel Precoding Matrix Indicator (PMI).
+/// \param[in] nof_layers Number of transmission layers, one to four.
+/// \param[in] topology   Antenna topology whose beam grid carries the beams.
+/// \return The beams that carry the ports of the MIMO precoding matrix.
+precoding_beam_list
+get_beams_from_pmi(const pmi_typeI_single_panel& pmi, unsigned nof_layers, antenna_topology topology);
 
 /// \brief Constructs a precoding weight matrix for a given number of layers for a Type I Single-Panel antenna
 /// configuration.

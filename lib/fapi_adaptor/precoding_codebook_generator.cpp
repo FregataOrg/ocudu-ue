@@ -29,7 +29,7 @@ static precoding_beamforming_composite
 make_composite(const precoding_matrix_indicator& pmi, unsigned nof_layers, antenna_topology topology)
 {
   if (has_beam_grid(topology)) {
-    return get_mimo_matrix_from_pmi(pmi, nof_layers);
+    return get_mimo_matrix_from_pmi(pmi, nof_layers, topology);
   }
 
   precoding_weight_matrix precoding = make_precoding(pmi, nof_layers);

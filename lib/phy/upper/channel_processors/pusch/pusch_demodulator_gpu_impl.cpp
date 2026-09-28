@@ -186,11 +186,11 @@ inline pusch_demodulator_notifier::demodulation_stats build_e2e_final_stats(floa
 {
   pusch_demodulator_notifier::demodulation_stats stats;
 
-  // Match the host-facing CPU goodness metric by preferring the
-  // post-equalization EVM-derived SINR whenever the kernel provides it.
-  if (std::isfinite(gpu_evm) && gpu_evm > 0.0f) {
-    stats.sinr_dB.emplace(-20.0f * std::log10(gpu_evm));
-  } else if (std::isfinite(gpu_sinr_db)) {
+  // Report the post-equalization noise-variance SINR, as the CPU path and the deferred resident
+  // path both do. EVM is a separate quantity and travels in stats.evm; substituting it here made
+  // this path disagree with the other three by over 12 dB on the same link, while CRC stayed clean,
+  // so nothing downstream could detect it.
+  if (std::isfinite(gpu_sinr_db)) {
     stats.sinr_dB.emplace(gpu_sinr_db);
   } else {
     stats.sinr_dB.emplace(MAX_SINR_DB);

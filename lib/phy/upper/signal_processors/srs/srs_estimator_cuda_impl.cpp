@@ -355,24 +355,43 @@ srs_estimator_result srs_estimator_cuda_impl::estimate(const resource_grid_reade
     gpu_configured        = true;
   }
 
-  // Class-C / ISAC already consume the owned fade snapshot. SRS must do the
-  // same: a GPU load of the live managed UL VA Xid 31's FAULT_PTE @ 0x140000
-  // on GB10 after any host migrate (or even without one, on a late stream).
   const void* d_grid_cbf16 = nullptr;
-  const void* owned        = grid.get_owned_device_snapshot_cbf16();
-  void*       owned_ready  = grid.get_owned_device_snapshot_ready_event();
-  if (owned == nullptr || owned_ready == nullptr) {
-    if (grid.stage_owned_snapshot_from_host()) {
-      owned       = grid.get_owned_device_snapshot_cbf16();
-      owned_ready = grid.get_owned_device_snapshot_ready_event();
+  if (grid.supports_device_grid_reading()) {
+    // Class-C / ISAC already consume the owned fade snapshot. A CUDA-visible managed grid must do
+    // the same: a GPU load of the live managed UL VA Xid 31's FAULT_PTE @ 0x140000 on GB10 after
+    // any host migrate (or even without one, on a late stream).
+    const void* owned       = grid.get_owned_device_snapshot_cbf16();
+    void*       owned_ready = grid.get_owned_device_snapshot_ready_event();
+    if (owned == nullptr || owned_ready == nullptr) {
+      if (grid.stage_owned_snapshot_from_host()) {
+        owned       = grid.get_owned_device_snapshot_cbf16();
+        owned_ready = grid.get_owned_device_snapshot_ready_event();
+      }
     }
-  }
-  if (owned != nullptr && owned_ready != nullptr &&
-      cudaStreamWaitEvent(static_cast<cudaStream_t>(stream), static_cast<cudaEvent_t>(owned_ready), 0) == cudaSuccess) {
-    d_grid_cbf16 = owned;
+    if (owned != nullptr && owned_ready != nullptr &&
+        cudaStreamWaitEvent(static_cast<cudaStream_t>(stream), static_cast<cudaEvent_t>(owned_ready), 0) ==
+            cudaSuccess) {
+      d_grid_cbf16 = owned;
+    } else {
+      static_cast<void>(cudaGetLastError());
+      return {};
+    }
   } else {
-    static_cast<void>(cudaGetLastError());
-    return {};
+    // Host and pinned grids implement no snapshot API, so there is no live managed allocation to
+    // protect and nothing to wait on. On a discrete device the uplink grid is pinned, which makes
+    // this the ordinary production path there rather than a fallback. Stage the grid into the
+    // estimator's own device buffer, reused for as long as the same grid keeps arriving.
+    if (staged_grid_source != &grid) {
+      staged_grid_reader = std::make_unique<pusch_device_grid_reader_cuda>(grid);
+      staged_grid_source = &grid;
+    }
+    if (!staged_grid_reader->stage_host_grid_async(stream)) {
+      staged_grid_reader.reset();
+      staged_grid_source = nullptr;
+      static_cast<void>(cudaGetLastError());
+      return {};
+    }
+    d_grid_cbf16 = staged_grid_reader->get_device_grid_cbf16();
   }
 
   srs_estimator_metrics_t        metrics            = {};

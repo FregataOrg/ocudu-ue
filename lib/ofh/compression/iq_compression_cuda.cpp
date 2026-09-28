@@ -22,6 +22,69 @@
 using namespace ocudu;
 using namespace ofh;
 
+#ifdef ENABLE_CUDA
+namespace {
+
+/// \brief Holds a device-side read of a resource grid for the lifetime of the guard.
+///
+/// Prefers a live read of the device grid. A managed grid whose pages a host consumer has migrated
+/// home refuses one, because reading the live allocation there is what faults the PTEs; in that case
+/// the guard falls back to a synchronized private snapshot, which is the fallback the residency gate
+/// in resource_grid_cuda_visible_impl.h documents.
+///
+/// Whichever hold is taken is released on destruction, on every exit path. Releasing matters even
+/// when the compression succeeds: pull_pages_home() waits for outstanding read holds and gives up
+/// after a short deadline, so a leaked hold permanently breaks host access to that grid.
+class device_grid_read_guard
+{
+public:
+  device_grid_read_guard(const resource_grid_reader& grid_, void* stream_) : grid(grid_)
+  {
+    if (grid.prepare_device_grid_reading(stream_)) {
+      held = hold_type::live;
+      return;
+    }
+    if (grid.stage_owned_snapshot_from_host() && grid.prepare_owned_device_snapshot_reading(stream_)) {
+      held = hold_type::snapshot;
+    }
+  }
+
+  ~device_grid_read_guard()
+  {
+    switch (held) {
+      case hold_type::live:
+        grid.release_device_grid_reading();
+        break;
+      case hold_type::snapshot:
+        grid.release_owned_device_snapshot_reading();
+        break;
+      case hold_type::none:
+        break;
+    }
+  }
+
+  device_grid_read_guard(const device_grid_read_guard&)            = delete;
+  device_grid_read_guard& operator=(const device_grid_read_guard&) = delete;
+
+  /// Returns true when either kind of device read was granted.
+  bool is_valid() const { return held != hold_type::none; }
+
+  /// Returns the CBF16 device pointer the granted read refers to.
+  const void* data() const
+  {
+    return (held == hold_type::live) ? grid.get_device_grid_cbf16() : grid.get_owned_device_snapshot_cbf16();
+  }
+
+private:
+  enum class hold_type { none, live, snapshot };
+
+  const resource_grid_reader& grid;
+  hold_type                   held = hold_type::none;
+};
+
+} // namespace
+#endif // ENABLE_CUDA
+
 static int to_cuda_compression_type(compression_type type)
 {
   switch (type) {
@@ -475,14 +538,15 @@ bool iq_compression_cuda::compress_device_symbol(span<uint8_t>                bu
   }
 
   void* stream = ocudu_ofh_compression_get_stream(handle);
-  if (!grid.prepare_device_grid_reading(stream)) {
+  device_grid_read_guard grid_read(grid, stream);
+  if (!grid_read.is_valid()) {
     release_handle(handle);
     return false;
   }
   bool success = ocudu_ofh_compress_device_grid(handle,
                                                 to_cuda_compression_type(type),
                                                 buffer.data(),
-                                                grid.get_device_grid_cbf16(),
+                                                grid_read.data(),
                                                 grid.get_nof_symbols(),
                                                 grid.get_nof_subc(),
                                                 port,
@@ -494,6 +558,9 @@ bool iq_compression_cuda::compress_device_symbol(span<uint8_t>                bu
   if (success) {
     release_handle(handle);
   } else {
+    // Drain before the guard releases the read hold: an enqueue that failed part way may still
+    // have work in flight that is reading the grid.
+    (void)ocudu_ofh_compression_synchronize(handle);
     note_acceleration_failure("device-grid compression", handle);
     discard_handle(handle);
   }
@@ -541,7 +608,8 @@ bool iq_compression_cuda::compress_device_symbols(span<uint8_t>                b
   }
 
   void* stream = ocudu_ofh_compression_get_stream(handle);
-  if (!grid.prepare_device_grid_reading(stream)) {
+  device_grid_read_guard grid_read(grid, stream);
+  if (!grid_read.is_valid()) {
     release_handle(handle);
     return false;
   }
@@ -549,7 +617,7 @@ bool iq_compression_cuda::compress_device_symbols(span<uint8_t>                b
                                                       to_cuda_compression_type(type),
                                                       buffer.data(),
                                                       port_stride_bytes,
-                                                      grid.get_device_grid_cbf16(),
+                                                      grid_read.data(),
                                                       grid.get_nof_symbols(),
                                                       grid.get_nof_subc(),
                                                       first_port,
@@ -562,6 +630,9 @@ bool iq_compression_cuda::compress_device_symbols(span<uint8_t>                b
   if (success) {
     release_handle(handle);
   } else {
+    // Drain before the guard releases the read hold: an enqueue that failed part way may still
+    // have work in flight that is reading the grid.
+    (void)ocudu_ofh_compression_synchronize(handle);
     note_acceleration_failure("device-grid port compression", handle);
     discard_handle(handle);
   }
@@ -614,7 +685,8 @@ bool iq_compression_cuda::compress_device_symbols_to_buffers(span<span<uint8_t>>
   }
 
   void* stream = ocudu_ofh_compression_get_stream(handle);
-  if (!grid.prepare_device_grid_reading(stream)) {
+  device_grid_read_guard grid_read(grid, stream);
+  if (!grid_read.is_valid()) {
     release_handle(handle);
     return false;
   }
@@ -623,7 +695,7 @@ bool iq_compression_cuda::compress_device_symbols_to_buffers(span<span<uint8_t>>
                                                                       output_buffers.data(),
                                                                       nof_ports,
                                                                       port_bytes,
-                                                                      grid.get_device_grid_cbf16(),
+                                                                      grid_read.data(),
                                                                       grid.get_nof_symbols(),
                                                                       grid.get_nof_subc(),
                                                                       first_port,
@@ -636,6 +708,9 @@ bool iq_compression_cuda::compress_device_symbols_to_buffers(span<span<uint8_t>>
   if (success) {
     release_handle(handle);
   } else {
+    // Drain before the guard releases the read hold: an enqueue that failed part way may still
+    // have work in flight that is reading the grid.
+    (void)ocudu_ofh_compression_synchronize(handle);
     note_acceleration_failure("device-grid host-buffer compression", handle);
     discard_handle(handle);
   }
@@ -689,7 +764,8 @@ bool iq_compression_cuda::compress_device_symbol_batch(span<uint8_t>            
   }
 
   void* stream = ocudu_ofh_compression_get_stream(handle);
-  if (!grid.prepare_device_grid_reading(stream)) {
+  device_grid_read_guard grid_read(grid, stream);
+  if (!grid_read.is_valid()) {
     release_handle(handle);
     return false;
   }
@@ -698,7 +774,7 @@ bool iq_compression_cuda::compress_device_symbol_batch(span<uint8_t>            
                                                              buffer.data(),
                                                              symbol_stride_bytes,
                                                              port_stride_bytes,
-                                                             grid.get_device_grid_cbf16(),
+                                                             grid_read.data(),
                                                              grid.get_nof_symbols(),
                                                              grid.get_nof_subc(),
                                                              first_port,
@@ -712,6 +788,9 @@ bool iq_compression_cuda::compress_device_symbol_batch(span<uint8_t>            
   if (success) {
     release_handle(handle);
   } else {
+    // Drain before the guard releases the read hold: an enqueue that failed part way may still
+    // have work in flight that is reading the grid.
+    (void)ocudu_ofh_compression_synchronize(handle);
     note_acceleration_failure("device-grid symbol-batch compression", handle);
     discard_handle(handle);
   }
@@ -772,7 +851,8 @@ bool iq_compression_cuda::compress_device_symbol_batch_to_buffers(span<span<uint
   }
 
   void* stream = ocudu_ofh_compression_get_stream(handle);
-  if (!grid.prepare_device_grid_reading(stream)) {
+  device_grid_read_guard grid_read(grid, stream);
+  if (!grid_read.is_valid()) {
     release_handle(handle);
     return false;
   }
@@ -781,7 +861,7 @@ bool iq_compression_cuda::compress_device_symbol_batch_to_buffers(span<span<uint
                                                                              output_buffers.data(),
                                                                              nof_buffers,
                                                                              port_bytes,
-                                                                             grid.get_device_grid_cbf16(),
+                                                                             grid_read.data(),
                                                                              grid.get_nof_symbols(),
                                                                              grid.get_nof_subc(),
                                                                              first_port,
@@ -795,6 +875,9 @@ bool iq_compression_cuda::compress_device_symbol_batch_to_buffers(span<span<uint
   if (success) {
     release_handle(handle);
   } else {
+    // Drain before the guard releases the read hold: an enqueue that failed part way may still
+    // have work in flight that is reading the grid.
+    (void)ocudu_ofh_compression_synchronize(handle);
     note_acceleration_failure("device-grid host-buffer symbol-batch compression", handle);
     discard_handle(handle);
   }

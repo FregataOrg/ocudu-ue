@@ -751,6 +751,66 @@ TEST(PdschGpuIssueProfile, ManagedGridMatchesHostAcrossHarqRvsAndRepeatedSlots)
   }
 }
 
+TEST(PdschGpuIssueProfile, DeviceCompressionReleasesItsGridReadHold)
+{
+  if (!is_pdsch_block_processor_acceleration_available()) {
+    GTEST_SKIP() << "CUDA is not available in this build/runtime.";
+  }
+
+  env_var_guard grid_mode("OCUDU_DL_CUDA_VISIBLE_GRID");
+  setenv("OCUDU_DL_CUDA_VISIBLE_GRID", "managed", 1);
+
+  // Grant the live device read unconditionally. Where the residency gate refuses it no hold is taken
+  // at all, and a missing release cannot be observed; forcing the grant is what makes the leak
+  // reachable on any device. A hold that outlives the compression makes prepare_host_write() give up
+  // inside pull_pages_home() and reset the allocation mask, so the host write below would be lost.
+  env_var_guard force_read("OCUDU_CUDA_VISIBLE_GRID_FORCE_DEVICE_READ");
+  setenv("OCUDU_CUDA_VISIBLE_GRID_FORCE_DEVICE_READ", "1", 1);
+
+  constexpr unsigned nof_prb   = 106;
+  constexpr unsigned nof_subc  = nof_prb * NOF_SUBCARRIERS_PER_RB;
+  constexpr unsigned nof_ports = 1;
+  constexpr unsigned port      = 0;
+  constexpr unsigned symbol    = 0;
+
+  resource_grid_cuda_visible_factory managed_grid_factory(resource_grid_cuda_visible_factory::direction::downlink);
+  std::unique_ptr<resource_grid>     grid = managed_grid_factory.create(nof_ports, MAX_NSYMB_PER_SLOT, nof_subc);
+  ASSERT_NE(grid, nullptr);
+  ASSERT_TRUE(grid->get_reader().supports_device_grid_reading());
+
+  ofh::ru_compression_params compression_params{ofh::compression_type::BFP, 9};
+  ocudulog::basic_logger&    logger = ocudulog::fetch_basic_logger("TEST", false);
+  std::unique_ptr<ofh::iq_compressor> gpu_compressor =
+      ofh::create_iq_compressor(ofh::compression_type::BFP, logger, 0.25118864F, "cuda");
+  ASSERT_NE(gpu_compressor, nullptr);
+
+  std::vector<uint8_t> compressed(nof_prb * ofh::get_compressed_prb_size(compression_params).value());
+
+  // Seed the grid, then take a device read of it.
+  std::vector<cf_t> seed(nof_subc, cf_t(0.5F, -0.25F));
+  grid->get_writer().put(port, symbol, 0, seed);
+  ASSERT_TRUE(
+      gpu_compressor->compress_device_symbol(compressed, grid->get_reader(), port, symbol, 0, nof_prb, compression_params));
+
+  // The device read is finished. A host write must still reach the grid, which it only can if the
+  // compression released the hold it took.
+  std::vector<cf_t> after(nof_subc, cf_t(-0.75F, 0.125F));
+  grid->get_writer().put(port, symbol, 0, after);
+
+  span<const cbf16_t> read_back = grid->get_reader().get_view(port, symbol);
+  ASSERT_EQ(read_back.size(), nof_subc);
+  unsigned nof_survived = 0;
+  for (unsigned i_subc = 0; i_subc != nof_subc; ++i_subc) {
+    cf_t value = to_cf(read_back[i_subc]);
+    if ((std::abs(value.real() - after[i_subc].real()) < 0.01F) &&
+        (std::abs(value.imag() - after[i_subc].imag()) < 0.01F)) {
+      ++nof_survived;
+    }
+  }
+  ASSERT_EQ(nof_survived, nof_subc) << "host write after device compression was lost: " << nof_survived << " of "
+                                    << nof_subc << " resource elements survived";
+}
+
 TEST(PdschGpuIssueProfile, DisjointPdschsShareManagedGridWithoutIntermediateSynchronization)
 {
   if (!is_pdsch_block_processor_acceleration_available()) {

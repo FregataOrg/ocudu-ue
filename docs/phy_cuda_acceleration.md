@@ -510,35 +510,42 @@ bash tests/benchmarks/ofh/run_ofh_compression_matrix.sh \
 
 ## Validation Run
 
-The following validation was run on the DGX Spark build after the performance
-tuning script and benchmark captures.
+The test counts below are properties of the configured build rather than of any
+one machine. Run times are platform dependent and are not quoted here.
+
+Pass `--no-tests=error` on every one of these commands. `ctest -R` exits 0 when
+its pattern matches nothing, so a suite that was built selectively, or a target
+that failed to build, produces a run that reports success while executing
+nothing at all.
 
 CUDA PHY subset:
 
 ```bash
-ctest --test-dir build --output-on-failure -j1 -R \
-'^(ofdm_demodulator_cuda_test|ofdm_prach_demodulator_cuda_test|pdxch_baseband_modulator_cuda_test|ldpc_encoder_gpu_cpu_test|ldpc_decoder_gpu_cpu_test|prach_detector_cuda_test|pusch_gpu_cpu_comparison_test|pdsch_gpu_e2e_test|pusch_e2e_pipeline_test|pusch_resident_dematch_scramble_test|srs_estimator_gpu_latency_baseline_4x4_n4|srs_estimator_gpu_sensitivity_baseline_4x4_n4)$'
+ctest --test-dir build --output-on-failure --no-tests=error -j1 -R \
+'^(ofdm_demodulator_cuda_test|ofdm_prach_demodulator_cuda_test|pdxch_baseband_modulator_cuda_test|ldpc_encoder_gpu_cpu_test|ldpc_decoder_gpu_cpu_test|prach_detector_cuda_test|pusch_gpu_cpu_comparison_test|pusch_gpu_cpu_cfo_interpolation_test|pusch_gpu_cpu_sync_sinr_test|pdsch_gpu_e2e_test|pusch_e2e_pipeline_test|pusch_resident_dematch_scramble_test|srs_estimator_cuda_test\.|srs_estimator_gpu_latency_baseline_4x4_n4|srs_estimator_gpu_sensitivity_baseline_4x4_n4)'
 ```
 
-Result:
+This registers 16 tests, all of which must pass.
 
-```text
-100% tests passed, 0 tests failed out of 12
-Total Test time (real) = 252.53 sec
-```
+Note the two entries that are easy to omit. `srs_estimator_cuda_test\.` matches
+the gtest-discovered cases of that binary, which are named
+`srs_estimator_cuda_test.<case>`; the bare target name matches none of them
+under an anchored pattern. It is the only test that covers SRS estimation on a
+resource grid without a device snapshot, which is the ordinary uplink grid on a
+discrete device. `pusch_gpu_cpu_cfo_interpolation_test` and
+`pusch_gpu_cpu_sync_sinr_test` are the only coverage of a CPU/GPU channel
+estimator configuration mismatch and of the synchronous demodulation path.
 
 OFH CUDA compression reference tests:
 
 ```bash
-ctest --test-dir build --output-on-failure -j1 -R '^ofh_iq_compression_cuda/'
+ctest --test-dir build --output-on-failure --no-tests=error -j1 -R '^ofh_iq_compression_cuda/'
 ```
 
-Result:
-
-```text
-100% tests passed, 0 tests failed out of 8
-Total Test time (real) = 2.80 sec
-```
+This registers 16 tests, all of which must pass. The pattern matches the
+gtest-discovered cases of `ofh_iq_compression_cuda_test`, so that target has to
+have been built; the placeholder CMake registers in its place is named
+`ofh_iq_compression_cuda_test_NOT_BUILT` and does not match this pattern.
 
 Total CUDA-focused tests available in this build:
 
@@ -547,4 +554,4 @@ ctest --test-dir build -N -R \
 'pusch.*(gpu|resident|pipeline|sensitivity)|pdsch.*gpu|srs.*gpu|prach.*cuda|ofdm.*cuda|pdxch.*cuda|ldpc.*gpu'
 ```
 
-This lists 25 CUDA-focused PHY tests in the configured build.
+This lists 39 CUDA-focused PHY tests in the configured build.

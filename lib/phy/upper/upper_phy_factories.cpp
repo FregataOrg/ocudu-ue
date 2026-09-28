@@ -27,6 +27,7 @@
 #include "ocudu/phy/upper/signal_processors/prs/factories.h"
 #include "ocudu/phy/upper/signal_processors/srs/srs_estimator_factory.h"
 #include "ocudu/support/error_handling.h"
+#include "ocudu/support/executors/inline_task_executor.h"
 #include <algorithm>
 #include <cstdlib>
 #include <limits>
@@ -1211,6 +1212,20 @@ ocudu::create_rx_symbol_handler_printer_decorator_factory(std::shared_ptr<upper_
       std::move(factory_), logger_, filename, nof_rb, ul_print_ports, print_prach_);
 }
 
+namespace {
+
+/// \brief Returns the inline codeblock executor shared by forced-CUDA PDSCH on sequential lower PHYs.
+///
+/// A single instance is sufficient and outlives every factory it is handed to: inline_task_executor
+/// holds no state and runs each task on the calling thread, so concurrent use is safe.
+task_executor& get_inline_pdsch_codeblock_executor()
+{
+  static inline_task_executor executor;
+  return executor;
+}
+
+} // namespace
+
 std::shared_ptr<downlink_processor_factory>
 ocudu::create_downlink_processor_factory_sw(const downlink_processor_factory_sw_config&       config,
                                             const downlink_processor_factory_sw_dependencies& dependencies)
@@ -1369,12 +1384,23 @@ ocudu::create_downlink_processor_factory_sw(const downlink_processor_factory_sw_
   report_fatal_error_if_not(pdcch_proc_factory, "Invalid PDCCH processor factory.");
 
   const bool pdsch_acceleration_requested = (config.pdsch_acceleration_mode == "enabled");
-  const bool pdsch_uses_flexible_processor =
-      std::holds_alternative<pdsch_processor_flexible_configuration>(config.pdsch_processor) &&
-      dependencies.pdsch_codeblock_executor.is_valid();
+  const bool pdsch_flexible_processor_selected =
+      std::holds_alternative<pdsch_processor_flexible_configuration>(config.pdsch_processor);
+
+  // Deployments with a sequential lower PHY supply no codeblock executor. Forced CUDA PDSCH runs
+  // synchronous codeblock batches, so it can provide its own inline executor rather than refusing.
+  upper_phy_executor pdsch_codeblock_executor = dependencies.pdsch_codeblock_executor;
+  if (pdsch_acceleration_requires_inline_codeblock_executor(
+          pdsch_acceleration_requested, pdsch_flexible_processor_selected, pdsch_codeblock_executor.is_valid())) {
+    pdsch_codeblock_executor = {&get_inline_pdsch_codeblock_executor(), 1};
+    ocudulog::fetch_basic_logger("PHY").info(
+        "PDSCH acceleration: no codeblock executor supplied; using an inline executor for synchronous PHY processing");
+  }
+
+  const bool pdsch_uses_flexible_processor = pdsch_flexible_processor_selected && pdsch_codeblock_executor.is_valid();
   if (pdsch_acceleration_requested && !pdsch_uses_flexible_processor) {
-    report_fatal_error(
-        "Accelerated PDSCH block processor requested but no block-processor capable PDSCH configuration is active");
+    report_fatal_error("Accelerated PDSCH block processor requested but the active PDSCH processor configuration is "
+                       "not flexible, so it has no block processor to accelerate");
   }
 
   // Create PDSCH block processor factory (if needed).
@@ -1430,10 +1456,10 @@ ocudu::create_downlink_processor_factory_sw(const downlink_processor_factory_sw_
   // Create channel processors - PDSCH
   std::shared_ptr<pdsch_processor_factory> pdsch_proc_factory;
   unsigned                                 pdsch_processor_pool_size = config.pdsch_executor.max_concurrency;
-  const unsigned pdsch_codeblock_concurrency  = std::max(1U, dependencies.pdsch_codeblock_executor.max_concurrency);
+  const unsigned pdsch_codeblock_concurrency  = std::max(1U, pdsch_codeblock_executor.max_concurrency);
   unsigned       pdsch_acceleration_nof_lanes = 0;
   if (std::holds_alternative<pdsch_processor_generic_configuration>(config.pdsch_processor) ||
-      !dependencies.pdsch_codeblock_executor.is_valid()) {
+      !pdsch_codeblock_executor.is_valid()) {
     pdsch_proc_factory = create_pdsch_processor_factory_sw(
         pdsch_enc_factory, pdsch_mod_factory, dmrs_pdsch_proc_factory, ptrs_pdsch_gen_factory);
     report_fatal_error_if_not(pdsch_proc_factory, "Invalid generic PDSCH processor factory.");
@@ -1484,7 +1510,7 @@ ocudu::create_downlink_processor_factory_sw(const downlink_processor_factory_sw_
           config.pdsch_executor.max_concurrency,
           pdsch_processor_pool_size);
     }
-    report_fatal_error_if_not(dependencies.pdsch_codeblock_executor.max_concurrency >= 1,
+    report_fatal_error_if_not(pdsch_codeblock_executor.max_concurrency >= 1,
                               "The number of threads (i.e., {}) must be equal to or greater than 1.");
 
     // Create a flexible PDSCH processor factory.
@@ -1494,8 +1520,8 @@ ocudu::create_downlink_processor_factory_sw(const downlink_processor_factory_sw_
         pdsch_rg_mapper_factory,
         dmrs_pdsch_proc_factory,
         ptrs_pdsch_gen_factory,
-        *dependencies.pdsch_codeblock_executor.executor,
-        use_pdsch_acceleration ? pdsch_acceleration_nof_lanes : dependencies.pdsch_codeblock_executor.max_concurrency,
+        *pdsch_codeblock_executor.executor,
+        use_pdsch_acceleration ? pdsch_acceleration_nof_lanes : pdsch_codeblock_executor.max_concurrency,
         cb_batch_length);
 
     // The number of required processors in the pool must be equal to the maximum number of PDSCH that can be enqueued

@@ -217,3 +217,28 @@ TEST(phy_acceleration_runtime_options_test, pdsch_auto_enable_discrete_override_
   EXPECT_TRUE(phy_acceleration_pdsch_auto_enable_discrete_configured());
   EXPECT_FALSE(phy_acceleration_pdsch_auto_enable_discrete_requested());
 }
+
+TEST(PdschInlineCodeblockExecutor, SubstitutesOnlyWhenForcedAccelerationLacksAnExecutor)
+{
+  // A sequential lower PHY supplies no codeblock executor: forced CUDA PDSCH provides its own.
+  EXPECT_TRUE(pdsch_acceleration_requires_inline_codeblock_executor(true, true, false));
+
+  // A deployment that already supplies one must keep it.
+  EXPECT_FALSE(pdsch_acceleration_requires_inline_codeblock_executor(true, true, true));
+}
+
+TEST(PdschInlineCodeblockExecutor, NeverSubstitutesForANonFlexibleProcessor)
+{
+  // The generic PDSCH processor has no block processor to accelerate, so the request must still be
+  // rejected rather than papered over with an executor.
+  EXPECT_FALSE(pdsch_acceleration_requires_inline_codeblock_executor(true, false, false));
+  EXPECT_FALSE(pdsch_acceleration_requires_inline_codeblock_executor(true, false, true));
+}
+
+TEST(PdschInlineCodeblockExecutor, NeverSubstitutesWhenAccelerationIsNotForced)
+{
+  // "auto" and "disabled" must not change the deployment's execution shape.
+  EXPECT_FALSE(pdsch_acceleration_requires_inline_codeblock_executor(false, true, false));
+  EXPECT_FALSE(pdsch_acceleration_requires_inline_codeblock_executor(false, true, true));
+  EXPECT_FALSE(pdsch_acceleration_requires_inline_codeblock_executor(false, false, false));
+}

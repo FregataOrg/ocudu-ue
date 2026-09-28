@@ -155,4 +155,22 @@ make_cuda_visible_managed_access_policy(bool concurrent_managed_access,
   return policy;
 }
 
+/// \brief Decides whether forced CUDA PDSCH must supply its own codeblock executor.
+///
+/// A sequential lower PHY (for example the ZMQ radio) deliberately supplies no codeblock executor,
+/// because it requires synchronous PHY processing. Forced CUDA PDSCH already processes codeblock
+/// batches synchronously, so an inline executor satisfies the flexible PDSCH processor's dependency
+/// without introducing a task queue or breaking the sequential contract.
+///
+/// \param[in] acceleration_requested      True when pdsch_acceleration_mode is "enabled".
+/// \param[in] flexible_processor_selected True when the PDSCH processor configuration is flexible.
+/// \param[in] codeblock_executor_valid    True when the deployment supplied a codeblock executor.
+/// \return True when the factory must substitute an inline codeblock executor.
+inline bool pdsch_acceleration_requires_inline_codeblock_executor(bool acceleration_requested,
+                                                                  bool flexible_processor_selected,
+                                                                  bool codeblock_executor_valid)
+{
+  return acceleration_requested && flexible_processor_selected && !codeblock_executor_valid;
+}
+
 } // namespace ocudu

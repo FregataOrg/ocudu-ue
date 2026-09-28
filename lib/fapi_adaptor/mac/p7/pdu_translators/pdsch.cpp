@@ -109,6 +109,7 @@ static void fill_precoding_and_beamforming(fapi::dl_pdsch_pdu_builder&          
     info.report = pmi;
   }
   pm_bf_builder.set_pmi(pm_mapper.map(info, nof_layers));
+  pm_bf_builder.set_beams(pm_mapper.get_beams(info, nof_layers));
 }
 
 static void fill_omnidirectional_precoding(fapi::dl_pdsch_pdu_builder&      builder,
@@ -119,6 +120,7 @@ static void fill_omnidirectional_precoding(fapi::dl_pdsch_pdu_builder&      buil
   fapi::tx_precoding_and_beamforming_pdu_builder pm_bf_builder = builder.get_tx_precoding_and_beamforming_pdu_builder();
   pm_bf_builder.set_prg_parameters(cell_nof_prbs);
   pm_bf_builder.set_pmi(pm_mapper.map({}, nof_layers));
+  pm_bf_builder.set_beams(pm_mapper.get_beams({}, nof_layers));
 }
 
 static void fill_pdsch_information(fapi::dl_pdsch_pdu_builder& builder, const pdsch_information& pdsch_cfg)

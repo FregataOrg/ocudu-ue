@@ -5,6 +5,7 @@
 #include "precoding_codebook_mapper_functions.h"
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/ran/precoding/precoding_codebook_type1_helpers.h"
+#include "ocudu/ran/precoding/precoding_codebooks.h"
 #include "ocudu/ran/precoding/precoding_matrix_indicator.h"
 #include "ocudu/support/ocudu_assert.h"
 #include "fmt/std.h"
@@ -14,7 +15,8 @@ using namespace fapi_adaptor;
 
 precoding_codebook_mapper::precoding_codebook_mapper(
     unsigned                                                       sector_id_,
-    const precoding_codebook_mapper_codebook_offset_configuration& config) :
+    const precoding_codebook_mapper_codebook_offset_configuration& config,
+    antenna_topology                                               topology_) :
   sector_id(sector_id_),
   logger(ocudulog::fetch_basic_logger("FAPI")),
   pdsch_omni_offset(config.pdsch_omni_offset),
@@ -22,7 +24,8 @@ precoding_codebook_mapper::precoding_codebook_mapper(
   pdsch_codebook_offsets(config.pdsch_codebook_offsets),
   pdcch_codebook_offsets(config.pdcch_codebook_offsets),
   csi_rs_codebook_offsets(config.csi_rs_codebook_offsets),
-  prs_codebook_offsets(config.prs_codebook_offsets)
+  prs_codebook_offsets(config.prs_codebook_offsets),
+  topology(topology_)
 {
   ocudu_assert(!ssb_codebook_offsets.empty(), "Invalid offset configuration");
   ocudu_assert(!pdsch_codebook_offsets.empty(), "Invalid offset configuration");
@@ -117,4 +120,15 @@ unsigned precoding_codebook_mapper::map(const mac_pdsch_precoding_info& precodin
 
   return get_pdsch_precoding_matrix_index(
       pdsch_codebook_offsets[layer_index], *precoding_info.report, nof_layers, sector_id, logger);
+}
+
+precoding_beam_list precoding_codebook_mapper::get_beams(const mac_pdsch_precoding_info& precoding_info,
+                                                         unsigned                        nof_layers) const
+{
+  // Without a beam grid the matrix holds the complete precoding and its ports are the antenna ports.
+  if (!has_beam_grid(topology) || !precoding_info.report.has_value()) {
+    return {};
+  }
+
+  return get_beams_from_pmi(precoding_info.report.value(), nof_layers, topology);
 }

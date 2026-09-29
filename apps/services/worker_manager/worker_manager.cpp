@@ -381,6 +381,12 @@ void worker_manager::create_support_strands(const worker_manager_config& worker_
   metrics_exec = metric_strand.get();
   executor_decorators_exec.push_back(std::move(metric_strand));
 
+  // Console strand configuration and instantiation.
+  auto console_strand =
+      make_task_strand_ptr<concurrent_queue_policy::lockfree_mpmc>(non_rt_medium_prio_exec, task_worker_queue_size);
+  console_exec = console_strand.get();
+  executor_decorators_exec.push_back(std::move(console_strand));
+
   // Timer source strand configuration and instantiation.
   auto timer_source_strand =
       make_task_strand_ptr<concurrent_queue_policy::lockfree_mpmc>(non_rt_hi_prio_exec, task_worker_queue_size);

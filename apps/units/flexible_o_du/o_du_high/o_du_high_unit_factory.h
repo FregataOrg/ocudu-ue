@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "apps/services/console_metrics/console_metric_sections.h"
 #include "apps/services/metrics/metrics_config.h"
 #include "apps/units/application_unit_commands.h"
 #include "ocudu/du/du_high/o_du_high.h"
@@ -51,6 +52,7 @@ struct o_du_high_unit {
   std::unique_ptr<odu::o_du_high>           o_du_hi;
   application_unit_commands                 commands;
   std::vector<app_services::metrics_config> metrics;
+  std::vector<app_services::metric_section> console_metric_sections;
 };
 
 /// O-RAN DU high unit dependencies.

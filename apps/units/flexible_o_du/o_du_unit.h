@@ -6,6 +6,7 @@
 #pragma once
 
 #include "apps/helpers/e2/e2_metric_connector_manager.h"
+#include "apps/services/console_metrics/console_metric_sections.h"
 #include "apps/services/metrics/metrics_config.h"
 #include "apps/units/application_unit_commands.h"
 #include "ocudu/du/du.h"
@@ -39,6 +40,7 @@ class mac_clock_controller;
 struct o_du_unit {
   std::unique_ptr<odu::du>                  unit;
   std::vector<app_services::metrics_config> metrics;
+  std::vector<app_services::metric_section> console_metric_sections;
   application_unit_commands                 commands;
   std::unique_ptr<e2_metric_connector_manager<e2_du_metrics_connector, e2_du_metrics_notifier, e2_du_metrics_interface>>
       e2_metric_connectors;

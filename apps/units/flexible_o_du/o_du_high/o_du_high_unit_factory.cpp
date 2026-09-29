@@ -9,6 +9,7 @@
 #include "du_high/commands/du_high_cmdline_commands.h"
 #include "du_high/commands/du_high_remote_commands.h"
 #include "du_high/du_high_config_translators.h"
+#include "du_high/metrics/du_high_console_metrics_consumer.h"
 #include "du_high/metrics/du_high_rlc_metrics.h"
 #include "du_high/metrics/du_high_rlc_metrics_consumers.h"
 #include "du_high/metrics/du_high_rlc_metrics_producer.h"
@@ -163,7 +164,8 @@ build_du_metrics(std::vector<app_services::metrics_config>& metrics,
                  app_services::metrics_notifier&              metrics_notifier,
                  app_services::remote_server_metrics_gateway* remote_metrics_gateway,
                  const o_du_high_unit_config&                 o_du_high_unit_cfg,
-                 e2_du_metrics_notifier&                      e2_notifier)
+                 e2_du_metrics_notifier&                      e2_notifier,
+                 du_high_console_metrics_consumer_impl*&      console_metrics_out)
 {
   const du_high_unit_config& du_hi_cfg = o_du_high_unit_cfg.du_high_cfg.config;
 
@@ -182,6 +184,12 @@ build_du_metrics(std::vector<app_services::metrics_config>& metrics,
   auto du_metric_gen = std::make_unique<du_metrics_producer_impl>(metrics_notifier);
   out                = &(*du_metric_gen);
   du_metrics_cfg.producers.push_back(std::move(du_metric_gen));
+
+  // Reduces each report to the scalars the metric sections read. Always present: one pass over a
+  // report the DU produces anyway, and without it `stats` says nothing about this unit.
+  auto metric_values  = std::make_unique<du_high_console_metrics_consumer_impl>();
+  console_metrics_out = metric_values.get();
+  du_metrics_cfg.consumers.push_back(std::move(metric_values));
 
   // Create the consumer for STDOUT. Also create the command for toggle the metrics.
   auto metrics_stdout = std::make_unique<du_metrics_consumer_stdout>();
@@ -247,12 +255,20 @@ o_du_high_unit ocudu::make_o_du_high_unit(const o_du_high_unit_config&  o_du_hig
   // DU high metrics.
   o_du_high_unit odu_unit;
 
-  du_hi_deps.du_notifier = build_du_metrics(odu_unit.metrics,
+  du_high_console_metrics_consumer_impl* metric_values = nullptr;
+  du_hi_deps.du_notifier                               = build_du_metrics(odu_unit.metrics,
                                             odu_unit.commands.cmdline.metrics_subcommands,
                                             dependencies.metrics_notifier,
                                             dependencies.remote_metrics_gateway,
                                             o_du_high_unit_cfg,
-                                            dependencies.e2_metric_connectors.get_e2_metric_notifier(0));
+                                            dependencies.e2_metric_connectors.get_e2_metric_notifier(0),
+                                            metric_values);
+
+  // What `stats` and `watch` show for this unit. Empty when no layer feeds the DU report, which is
+  // when build_du_metrics builds nothing at all.
+  if (metric_values != nullptr) {
+    odu_unit.console_metric_sections = metric_values->sections();
+  }
 
   du_hi_deps.rlc_metrics_notif = build_rlc_du_metrics(odu_unit.metrics,
                                                       dependencies.metrics_notifier,

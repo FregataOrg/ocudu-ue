@@ -19,14 +19,17 @@ console_metrics_service app_services::create_console_metrics_service(console_met
     return {};
   }
 
-  auto store = std::make_unique<console_metrics_snapshot_consumer>();
+  auto printer = std::make_unique<console_metrics_consumer>(writer);
+  auto store   = std::make_unique<console_metrics_snapshot_consumer>();
 
   console_metrics_service out;
   out.report_command = std::make_unique<console_metrics_report_command>(cfg.sections, *store, writer);
+  out.watch_command  = std::make_unique<console_metrics_watch_command>(units_of(cfg.sections), *printer, writer);
 
   out.config.metric_name = cfg.metric_name;
   out.config.producers.push_back(
       std::make_unique<console_metrics_producer>(cfg.metric_name, std::move(cfg.sections), notifier));
+  out.config.consumers.push_back(std::move(printer));
   out.config.consumers.push_back(std::move(store));
   // Handled on the console's context, not the metrics one: that is the only context the terminal is
   // written from. The sample is copied because it outlives the call, and the stop token holds the
@@ -68,4 +71,5 @@ void app_services::add_console_metrics_to_app(std::vector<metrics_config>&      
   console_metrics_service service = create_console_metrics_service(std::move(cfg), notifier, console_exec, writer);
   app_metrics.push_back(std::move(service.config));
   commands.push_back(std::move(service.report_command));
+  commands.push_back(std::move(service.watch_command));
 }

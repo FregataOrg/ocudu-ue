@@ -34,8 +34,10 @@ public:
       // Matched by position, not label: a section's metric list is fixed at registration.
       for (std::size_t j = 0; j != sampled.size(); ++j) {
         const uint64_t was = j < previous[i].size() ? previous[i][j] : sampled[j].value;
-        block.rows.push_back(
-            {sampled[j].label, sampled[j].value, static_cast<int64_t>(sampled[j].value) - static_cast<int64_t>(was)});
+        block.rows.push_back({sampled[j].label,
+                              sampled[j].value,
+                              static_cast<int64_t>(sampled[j].value) - static_cast<int64_t>(was),
+                              sampled[j].type});
       }
 
       previous[i].clear();

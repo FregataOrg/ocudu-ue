@@ -4,7 +4,8 @@
 
 # metric sections: the lightweight end of the metrics framework. A component
 # declares what its metrics are called and how to read them, and gets a report
-# command without writing a metrics set, a producer or a consumer of its own.
+# command and an in-place watch without writing a metrics set, a producer or a
+# consumer of its own.
 #
 # Laid out as the other metrics-producing application services are: metrics/
 # holds the set, producer and consumers, commands/ holds what reads them.

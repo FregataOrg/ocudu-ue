@@ -20,6 +20,8 @@
 namespace ocudu {
 namespace app_services {
 
+// The two ways a set of metric sections is read.
+
 /// Whether \p unit names something in \p units; an empty filter always does.
 inline bool known_unit(std::string_view unit, const std::vector<std::string>& units)
 {
@@ -89,6 +91,57 @@ private:
   std::vector<std::string>       units;
   const metrics_snapshot_source& source;
   console_writer&                writer;
+};
+
+class console_metrics_watch_command final : public cmdline_command, public continuous_printer
+{
+public:
+  console_metrics_watch_command(std::vector<std::string>  units_,
+                                console_metrics_consumer& printer_,
+                                console_writer&           writer_) :
+    units(std::move(units_)), printer(printer_), writer(writer_)
+  {
+  }
+
+  std::string_view get_name() const override { return "watch"; }
+  std::string_view get_description() const override
+  {
+    return " [<unit>]: metrics repainted in place, counting from now; type it again to stop";
+  }
+
+  // See interface for documentation.
+  continuous_printer* get_continuous_printer() override { return this; }
+
+  // See interface for documentation.
+  bool is_printing() const override { return printer.watching(); }
+
+  // See interface for documentation.
+  void stop_printing() override
+  {
+    // Not toggle_watch: an empty unit reads as a different one there, so it would switch, not stop.
+    printer.stop_watch();
+  }
+
+  void execute(span<const std::string> args) override
+  {
+    if (args.size() > 1) {
+      writer.write(fmt::format("Usage: {} [<unit>]", get_name()));
+      return;
+    }
+    const std::string unit = args.empty() ? std::string() : args.front();
+    if (not known_unit(unit, units)) {
+      writer.write(unknown_unit_message(get_name(), unit, units));
+      return;
+    }
+    // The printer says what is on screen either way: it heads its own columns, and clearing its
+    // block ends the view.
+    printer.toggle_watch(unit);
+  }
+
+private:
+  std::vector<std::string>  units;
+  console_metrics_consumer& printer;
+  console_writer&           writer;
 };
 
 } // namespace app_services

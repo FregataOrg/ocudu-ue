@@ -15,10 +15,22 @@
 namespace ocudu {
 namespace app_services {
 
+/// \brief What a metric's value means, and so whether a view can zero it.
+///
+/// Defaults to \c gauge: an unclassified metric shown whole is merely less useful, while one shown
+/// as a difference could read "0 UEs connected" with three connected.
+enum class console_metric_type {
+  /// How many there are now, e.g. UEs connected. Independent of when somebody started looking.
+  gauge,
+  /// How many there have been, only ever rising, e.g. grants scheduled.
+  cumulative
+};
+
 /// One named number within a section.
 struct console_metric {
-  std::string label;
-  uint64_t    value = 0;
+  std::string         label;
+  uint64_t            value = 0;
+  console_metric_type type  = console_metric_type::gauge;
 };
 
 /// \brief A titled block of metrics, contributed by the component that owns them.
@@ -39,9 +51,10 @@ struct metric_section {
 /// One section as it stood at a moment, with what each metric did in the period before.
 struct metrics_snapshot_section {
   struct row {
-    std::string label;
-    uint64_t    value  = 0;
-    int64_t     change = 0;
+    std::string         label;
+    uint64_t            value  = 0;
+    int64_t             change = 0;
+    console_metric_type type   = console_metric_type::gauge;
   };
   std::string      unit;
   std::string      title;

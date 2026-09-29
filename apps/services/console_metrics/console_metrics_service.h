@@ -4,10 +4,13 @@
 
 #pragma once
 
+#include "apps/services/cmdline/console_writer.h"
+#include "apps/services/console_metrics/commands/console_metrics_cmdline_commands.h"
 #include "apps/services/console_metrics/console_metric_sections.h"
 #include "apps/services/metrics/metrics_config.h"
 #include "apps/services/metrics/metrics_notifier.h"
 #include "ocudu/support/executors/task_executor.h"
+#include <memory>
 #include <string>
 
 namespace ocudu {
@@ -23,29 +26,36 @@ struct console_metrics_service_config {
 
 /// \brief What one set of metric sections produces.
 ///
-/// \c config carries the producer and the snapshot store it fills.
+/// \c config carries the producer and the consumer the report command reads from.
 struct console_metrics_service {
   metrics_config config;
+  /// Prints the metrics once, as totals since the application started.
+  std::unique_ptr<cmdline_command> report_command;
 };
 
-/// \brief Builds a producer and the snapshot store it fills.
+/// \brief Builds a producer, a snapshot store and the command that reports them.
 ///
 /// Every field is empty when \c cfg.sections is.
 ///
 /// \param notifier where the producer publishes. Reaches the metrics manager built from \c config.
-/// \param console_exec the console's context, where each report is handled.
+/// \param console_exec the console's context, the only one \p writer may be written from. The
+///                      consumers are handled there.
+/// \param writer where the report is written.
 console_metrics_service create_console_metrics_service(console_metrics_service_config cfg,
                                                        metrics_notifier&              notifier,
-                                                       task_executor&                 console_exec);
+                                                       task_executor&                 console_exec,
+                                                       console_writer&                writer);
 
-/// \brief Builds the service and adds its pieces to \p app_metrics.
+/// \brief Builds the service and adds its pieces to \p app_metrics and \p commands.
 ///
 /// Call before the metrics manager, which consumes \p app_metrics when built. Does nothing when
 /// \p sections is empty.
-void add_console_metrics_to_app(std::vector<metrics_config>& app_metrics,
-                                std::vector<metric_section>  sections,
-                                metrics_notifier&            notifier,
-                                task_executor&               console_exec);
+void add_console_metrics_to_app(std::vector<metrics_config>&                   app_metrics,
+                                std::vector<std::unique_ptr<cmdline_command>>& commands,
+                                std::vector<metric_section>                    sections,
+                                metrics_notifier&                              notifier,
+                                task_executor&                                 console_exec,
+                                console_writer&                                writer);
 
 } // namespace app_services
 } // namespace ocudu

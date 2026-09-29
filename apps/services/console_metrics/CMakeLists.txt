@@ -7,10 +7,11 @@
 # command without writing a metrics set, a producer or a consumer of its own.
 #
 # Laid out as the other metrics-producing application services are: metrics/
-# holds the set, producer and consumers.
+# holds the set, producer and consumers, commands/ holds what reads them.
 set(SOURCES
         console_metric_sections.cpp
         console_metrics_service.cpp)
 
 add_library(ocudu_console_metrics_app_service STATIC ${SOURCES})
 target_include_directories(ocudu_console_metrics_app_service PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(ocudu_console_metrics_app_service PRIVATE ocudu_cmdline_app_service)

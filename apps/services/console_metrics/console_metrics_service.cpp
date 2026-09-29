@@ -3,6 +3,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "apps/services/console_metrics/console_metrics_service.h"
+#include "apps/services/console_metrics/commands/console_metrics_cmdline_commands.h"
 #include "apps/services/console_metrics/metrics/console_metrics_consumer.h"
 #include "apps/services/console_metrics/metrics/console_metrics_producer.h"
 
@@ -11,7 +12,8 @@ using namespace app_services;
 
 console_metrics_service app_services::create_console_metrics_service(console_metrics_service_config cfg,
                                                                      metrics_notifier&              notifier,
-                                                                     task_executor&                 console_exec)
+                                                                     task_executor&                 console_exec,
+                                                                     console_writer&                writer)
 {
   if (cfg.sections.empty()) {
     return {};
@@ -20,6 +22,8 @@ console_metrics_service app_services::create_console_metrics_service(console_met
   auto store = std::make_unique<console_metrics_snapshot_consumer>();
 
   console_metrics_service out;
+  out.report_command = std::make_unique<console_metrics_report_command>(cfg.sections, *store, writer);
+
   out.config.metric_name = cfg.metric_name;
   out.config.producers.push_back(
       std::make_unique<console_metrics_producer>(cfg.metric_name, std::move(cfg.sections), notifier));
@@ -46,10 +50,12 @@ console_metrics_service app_services::create_console_metrics_service(console_met
   return out;
 }
 
-void app_services::add_console_metrics_to_app(std::vector<metrics_config>& app_metrics,
-                                              std::vector<metric_section>  sections,
-                                              metrics_notifier&            notifier,
-                                              task_executor&               console_exec)
+void app_services::add_console_metrics_to_app(std::vector<metrics_config>&                   app_metrics,
+                                              std::vector<std::unique_ptr<cmdline_command>>& commands,
+                                              std::vector<metric_section>                    sections,
+                                              metrics_notifier&                              notifier,
+                                              task_executor&                                 console_exec,
+                                              console_writer&                                writer)
 {
   if (sections.empty()) {
     return;
@@ -59,6 +65,7 @@ void app_services::add_console_metrics_to_app(std::vector<metrics_config>& app_m
   cfg.sections    = std::move(sections);
   cfg.metric_name = "console_metrics";
 
-  console_metrics_service service = create_console_metrics_service(std::move(cfg), notifier, console_exec);
+  console_metrics_service service = create_console_metrics_service(std::move(cfg), notifier, console_exec, writer);
   app_metrics.push_back(std::move(service.config));
+  commands.push_back(std::move(service.report_command));
 }

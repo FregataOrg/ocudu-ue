@@ -28,6 +28,12 @@ class puxch_processor_impl : public puxch_processor,
                              private puxch_processor_request_handler
 {
 public:
+  /// \brief Number of slots the resource grid request array spans.
+  ///
+  /// Spans 64 slots rather than the default 16 for the same reason as the upper PHY processor assignation: a request
+  /// for a slot that far ahead of the one being received must not replace the request of that slot.
+  static constexpr unsigned nof_request_slots = 64;
+
   struct configuration {
     cyclic_prefix cp;
     unsigned      nof_rx_ports;
@@ -119,7 +125,8 @@ private:
   std::unique_ptr<ofdm_symbol_demodulator>    demodulator;
   slot_point                                  current_slot;
   shared_resource_grid                        current_grid;
-  resource_request_pool<shared_resource_grid> requests;
+  /// Resource grid requests indexed by slot.
+  resource_request_pool<shared_resource_grid, nof_request_slots> requests;
   /// \brief Temporary intermediate buffer to hold a symbol's complex-based floating-point samples for demodulation.
   ///
   /// Set to twice the DFT size to ensure that it can accommodate the maximum number of samples for demodulating an OFDM

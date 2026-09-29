@@ -5,7 +5,9 @@
 
 #include "o_cu_cp_builder.h"
 #include "apps/helpers/metrics/metrics_helpers.h"
+#include "apps/services/console_metrics/console_metrics_service.h"
 #include "apps/services/metrics/metrics_config.h"
+#include "apps/units/o_cu_cp/cu_cp/metrics/cu_cp_console_metrics_consumer.h"
 #include "apps/units/o_cu_cp/cu_cp/metrics/cu_cp_metrics.h"
 #include "apps/units/o_cu_cp/cu_cp/metrics/cu_cp_metrics_consumers.h"
 #include "apps/units/o_cu_cp/cu_cp/metrics/cu_cp_metrics_producer.h"
@@ -31,7 +33,8 @@ build_cu_cp_metrics_config(std::vector<app_services::metrics_config>&   cu_cp_se
                            app_services::remote_server_metrics_gateway* remote_metrics_gateway,
                            const cu_cp_unit_metrics_config&             cu_cp_metrics_cfg,
                            bool                                         e2_enabled,
-                           e2_cu_metrics_notifier&                      e2_notifier)
+                           e2_cu_metrics_notifier&                      e2_notifier,
+                           cu_cp_console_metrics_consumer_impl*&        console_metrics_out)
 {
   cu_cp_metrics_report_notifier* out = nullptr;
 
@@ -41,6 +44,12 @@ build_cu_cp_metrics_config(std::vector<app_services::metrics_config>&   cu_cp_se
   metrics_service_cfg.metric_name                   = cu_cp_metrics_properties_impl().name();
   metrics_service_cfg.callback                      = cu_cp_metrics_callback;
   metrics_service_cfg.producers.push_back(std::move(metrics_generator));
+
+  // Reduces each report to the scalars the metric sections read. Always present: one pass over a
+  // report the CU-CP produces anyway, and without it `stats` says nothing about this unit.
+  auto metric_values  = std::make_unique<cu_cp_console_metrics_consumer_impl>();
+  console_metrics_out = metric_values.get();
+  metrics_service_cfg.consumers.push_back(std::move(metric_values));
 
   if (const app_helpers::metrics_config& unit_metrics_cfg = cu_cp_metrics_cfg.common_metrics_cfg;
       unit_metrics_cfg.enable_json_metrics) {
@@ -133,6 +142,8 @@ o_cu_cp_unit ocudu::build_o_cu_cp(const o_cu_cp_unit_config& unit_cfg, const o_c
   o_cu_cp_unit ocucp;
   auto         e2_metric_connectors = std::make_unique<e2_cu_metrics_connector_manager>();
 
+  cu_cp_console_metrics_consumer_impl* metric_values = nullptr;
+
   // Create N2 Client Gateways.
   std::vector<std::unique_ptr<ocucp::n2_connection_client>> n2_clients;
 
@@ -169,7 +180,11 @@ o_cu_cp_unit ocudu::build_o_cu_cp(const o_cu_cp_unit_config& unit_cfg, const o_c
                                                                       dependencies.remote_metrics_gateway,
                                                                       unit_cfg.cucp_cfg.metrics,
                                                                       unit_cfg.e2_cfg.base_config.enable_unit_e2,
-                                                                      e2_metric_connectors->get_e2_metric_notifier(0))};
+                                                                      e2_metric_connectors->get_e2_metric_notifier(0),
+                                                                      metric_values)};
+
+  // Exposes the CU-CP metric sections to the console commands.
+  ocucp.console_metric_sections = metric_values->sections();
 
   e2_connection_client*    e2_client          = nullptr;
   e2_cu_metrics_interface* e2_cu_metric_iface = nullptr;

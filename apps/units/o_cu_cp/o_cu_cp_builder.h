@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "apps/services/console_metrics/console_metric_sections.h"
 #include "apps/services/metrics/metrics_config.h"
 #include "apps/units/application_unit_commands.h"
 #include "o_cu_cp_unit_impl.h"
@@ -48,6 +49,7 @@ struct o_cu_cp_unit {
   std::unique_ptr<ocucp::o_cu_cp>           unit;
   application_unit_commands                 commands;
   std::vector<app_services::metrics_config> metrics;
+  std::vector<app_services::metric_section> console_metric_sections;
 };
 
 /// Builds an O-RAN CU-CP unit with the given configuration and dependencies.

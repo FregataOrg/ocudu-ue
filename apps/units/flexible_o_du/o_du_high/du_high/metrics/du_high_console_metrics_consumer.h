@@ -21,6 +21,13 @@ namespace ocudu {
 class du_high_console_metrics_consumer_impl : public app_services::metrics_consumer
 {
 public:
+  /// \param scheduler_metrics_enabled whether the DU fills the scheduler part of its report, which
+  /// every section here reads.
+  explicit du_high_console_metrics_consumer_impl(bool scheduler_metrics_enabled) :
+    sched_enabled(scheduler_metrics_enabled)
+  {
+  }
+
   // See interface for documentation.
   void handle_metric(const app_services::metrics_set& metric) override;
 
@@ -28,6 +35,9 @@ public:
   std::vector<app_services::metric_section> sections() const;
 
 private:
+  /// Whether the DU fills the scheduler part of its report.
+  bool sched_enabled;
+
   std::atomic<uint64_t> cells{0};
   std::atomic<uint64_t> ues{0};
   std::atomic<uint64_t> prach_preambles{0};

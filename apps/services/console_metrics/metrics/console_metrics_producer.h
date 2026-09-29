@@ -27,8 +27,14 @@ public:
     out.reserve(sections.size());
 
     for (std::size_t i = 0; i != sections.size(); ++i) {
+      metrics_snapshot_section block{sections[i].unit, sections[i].title, {}, sections[i].unavailable};
+      if (not block.unavailable.empty()) {
+        // Nothing feeds this section, so there is nothing to sample and nothing to compare against.
+        out.push_back(std::move(block));
+        continue;
+      }
+
       const std::vector<console_metric> sampled = sections[i].sample();
-      metrics_snapshot_section          block{sections[i].unit, sections[i].title, {}};
       block.rows.reserve(sampled.size());
 
       // Matched by position, not label: a section's metric list is fixed at registration.

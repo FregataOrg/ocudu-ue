@@ -56,7 +56,7 @@ std::string app_services::render_console_metrics(const std::vector<metric_sectio
   for (const metric_section& section : sections) {
     if (unit_matches(section.unit, unit_filter)) {
       shown.push_back(&section);
-      rows.push_back(section.sample());
+      rows.push_back(section.unavailable.empty() ? section.sample() : std::vector<console_metric>{});
     }
   }
 
@@ -64,6 +64,10 @@ std::string app_services::render_console_metrics(const std::vector<metric_sectio
   std::string       out;
   for (std::size_t i = 0; i != shown.size(); ++i) {
     out += fmt::format("{}\n", shown[i]->title);
+    if (not shown[i]->unavailable.empty()) {
+      out += fmt::format("  {}\n", shown[i]->unavailable);
+      continue;
+    }
     for (const console_metric& metric_value : rows[i]) {
       out += fmt::format("  {:<{}}   {}\n", metric_value.label, width, metric_value.value);
     }
@@ -86,6 +90,10 @@ std::string app_services::render_console_metrics(const metrics_snapshot& snapsho
   std::string       out;
   for (const metrics_snapshot_section* section : shown) {
     out += fmt::format("{}\n", section->title);
+    if (not section->unavailable.empty()) {
+      out += fmt::format("  {}\n", section->unavailable);
+      continue;
+    }
     for (const auto& row : section->rows) {
       out += fmt::format("  {:<{}}   {:<10} {:>+6}\n", row.label, width, row.value, row.change);
     }

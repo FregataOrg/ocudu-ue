@@ -46,6 +46,11 @@ struct metric_section {
   std::string                                  unit;
   std::string                                  title;
   std::function<std::vector<console_metric>()> sample;
+  /// \brief Why there is nothing to sample, e.g. the metrics layer that feeds it being disabled.
+  ///
+  /// Empty when there is something to sample. Printed in place of the metrics, and \c sample is not
+  /// called: a layer nobody enabled reads as unmeasured rather than as a row of zeros.
+  std::string unavailable;
 };
 
 /// One section as it stood at a moment, with what each metric did in the period before.
@@ -59,6 +64,8 @@ struct metrics_snapshot_section {
   std::string      unit;
   std::string      title;
   std::vector<row> rows;
+  /// Why the section has no rows. See \ref metric_section::unavailable.
+  std::string unavailable;
 };
 
 /// Every section as of one collection period.

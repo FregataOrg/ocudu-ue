@@ -21,6 +21,13 @@ namespace ocudu {
 class cu_cp_console_metrics_consumer_impl : public app_services::metrics_consumer
 {
 public:
+  /// \param rrc_metrics_enabled whether the CU-CP fills the UE and DU parts of its report.
+  /// \param ngap_metrics_enabled whether it fills the NGAP part.
+  cu_cp_console_metrics_consumer_impl(bool rrc_metrics_enabled, bool ngap_metrics_enabled) :
+    rrc_enabled(rrc_metrics_enabled), ngap_enabled(ngap_metrics_enabled)
+  {
+  }
+
   // See interface for documentation.
   void handle_metric(const app_services::metrics_set& metric) override;
 
@@ -28,6 +35,10 @@ public:
   std::vector<app_services::metric_section> sections() const;
 
 private:
+  /// Which parts of the report the CU-CP fills.
+  bool rrc_enabled;
+  bool ngap_enabled;
+
   std::atomic<uint64_t> ues{0};
   std::atomic<uint64_t> ues_rrc_connected{0};
   std::atomic<uint64_t> ues_rrc_inactive{0};

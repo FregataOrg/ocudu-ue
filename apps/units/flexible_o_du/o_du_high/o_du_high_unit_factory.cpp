@@ -187,7 +187,8 @@ build_du_metrics(std::vector<app_services::metrics_config>& metrics,
 
   // Reduces each report to the scalars the metric sections read. Always present: one pass over a
   // report the DU produces anyway, and without it `stats` says nothing about this unit.
-  auto metric_values  = std::make_unique<du_high_console_metrics_consumer_impl>();
+  auto metric_values =
+      std::make_unique<du_high_console_metrics_consumer_impl>(du_hi_cfg.metrics.layers_cfg.enable_scheduler);
   console_metrics_out = metric_values.get();
   du_metrics_cfg.consumers.push_back(std::move(metric_values));
 

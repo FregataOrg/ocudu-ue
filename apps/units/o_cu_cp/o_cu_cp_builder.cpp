@@ -47,7 +47,8 @@ build_cu_cp_metrics_config(std::vector<app_services::metrics_config>&   cu_cp_se
 
   // Reduces each report to the scalars the metric sections read. Always present: one pass over a
   // report the CU-CP produces anyway, and without it `stats` says nothing about this unit.
-  auto metric_values  = std::make_unique<cu_cp_console_metrics_consumer_impl>();
+  auto metric_values = std::make_unique<cu_cp_console_metrics_consumer_impl>(
+      cu_cp_metrics_cfg.layers_cfg.enable_rrc_metrics, cu_cp_metrics_cfg.layers_cfg.enable_ngap_metrics);
   console_metrics_out = metric_values.get();
   metrics_service_cfg.consumers.push_back(std::move(metric_values));
 

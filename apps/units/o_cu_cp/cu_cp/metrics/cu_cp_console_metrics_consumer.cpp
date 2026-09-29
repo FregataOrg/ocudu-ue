@@ -75,6 +75,12 @@ std::vector<metric_section> cu_cp_console_metrics_consumer_impl::sections() cons
     return metric_value.load(std::memory_order_relaxed);
   };
 
+  // The CU-CP returns these parts of its report empty unless the layer is on, and a zero would read
+  // as nothing connected. Naming the setting is what an operator needs to act on it.
+  const std::string rrc_off  = rrc_enabled ? std::string() : "not measured: metrics.layers.enable_rrc is disabled";
+  const std::string ngap_off = ngap_enabled ? std::string() : "not measured: metrics.layers.enable_ngap is disabled";
+
+  // Handovers come from the mobility part, which the CU-CP always fills.
   return {
       {"cu-cp",
        "UEs",
@@ -82,22 +88,26 @@ std::vector<metric_section> cu_cp_console_metrics_consumer_impl::sections() cons
          return std::vector<console_metric>{{"connected", read(ues)},
                                             {"RRC connected", read(ues_rrc_connected)},
                                             {"RRC inactive", read(ues_rrc_inactive)}};
-       }},
+       },
+       rrc_off},
       {"cu-cp",
        "DUs",
-       [this, read]() { return std::vector<console_metric>{{"connected", read(dus)}, {"cells served", read(cells)}}; }},
+       [this, read]() { return std::vector<console_metric>{{"connected", read(dus)}, {"cells served", read(cells)}}; },
+       rrc_off},
       {"cu-cp",
        "AMFs",
        [this, read]() {
          return std::vector<console_metric>{{"configured", read(amfs)}, {"connected", read(amfs_connected)}};
-       }},
+       },
+       ngap_off},
       {"cu-cp",
        "RRC connections",
        [this, read]() {
          return std::vector<console_metric>{{"attempted", read(rrc_attempted), console_metric_type::cumulative},
                                             {"successful", read(rrc_successful), console_metric_type::cumulative},
                                             {"failed", read(rrc_failed), console_metric_type::cumulative}};
-       }},
+       },
+       rrc_off},
       {"cu-cp", "Handovers", [this, read]() {
          return std::vector<console_metric>{
              {"preparations requested", read(ho_preparations), console_metric_type::cumulative},

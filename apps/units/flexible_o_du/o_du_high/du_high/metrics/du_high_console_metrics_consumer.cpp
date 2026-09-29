@@ -58,10 +58,15 @@ std::vector<metric_section> du_high_console_metrics_consumer_impl::sections() co
     return metric_value.load(std::memory_order_relaxed);
   };
 
+  // Every section below reads the scheduler part of the report, which the DU leaves empty unless the
+  // layer is on. Naming the setting is what an operator needs to act on it.
+  const std::string sched_off = sched_enabled ? std::string() : "not measured: metrics.layers.enable_sched is disabled";
+
   return {
       {"du",
        "DU cells",
-       [this, read]() { return std::vector<console_metric>{{"served", read(cells)}, {"UEs scheduled", read(ues)}}; }},
+       [this, read]() { return std::vector<console_metric>{{"served", read(cells)}, {"UEs scheduled", read(ues)}}; },
+       sched_off},
       {"du",
        "Random access",
        [this, read]() {
@@ -69,18 +74,23 @@ std::vector<metric_section> du_high_console_metrics_consumer_impl::sections() co
              {"preambles detected", read(prach_preambles), console_metric_type::cumulative},
              {"MSG3 successful", read(msg3_ok), console_metric_type::cumulative},
              {"MSG3 failed", read(msg3_failed), console_metric_type::cumulative}};
-       }},
+       },
+       sched_off},
       {"du",
        "Grants",
        [this, read]() {
          return std::vector<console_metric>{{"downlink", read(dl_grants), console_metric_type::cumulative},
                                             {"uplink", read(ul_grants), console_metric_type::cumulative}};
-       }},
-      {"du", "Allocation failures", [this, read]() {
+       },
+       sched_off},
+      {"du",
+       "Allocation failures",
+       [this, read]() {
          return std::vector<console_metric>{
              {"DL PDCCH", read(failed_dl_pdcch), console_metric_type::cumulative},
              {"UL PDCCH", read(failed_ul_pdcch), console_metric_type::cumulative},
              {"UCI", read(failed_uci), console_metric_type::cumulative},
              {"error indications", read(error_indications), console_metric_type::cumulative}};
-       }}};
+       },
+       sched_off}};
 }

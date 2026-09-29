@@ -9,6 +9,7 @@ set_directory_properties(PROPERTIES EXCLUDE_FROM_ALL TRUE)
 
 set(SOURCES
         cmdline_command_dispatcher.cpp
+        console_terminal.cpp
         stdout_metrics_command.cpp)
 
 add_library(ocudu_cmdline_app_service STATIC ${SOURCES})

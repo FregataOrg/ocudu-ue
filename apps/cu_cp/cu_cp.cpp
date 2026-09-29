@@ -16,7 +16,7 @@
 #include "apps/services/application_message_banners.h"
 #include "apps/services/application_tracer.h"
 #include "apps/services/buffer_pool/buffer_pool_manager.h"
-#include "apps/services/cmdline/cmdline_command_dispatcher.h"
+#include "apps/services/cmdline/cmdline_input.h"
 #include "apps/services/metrics/metrics_manager.h"
 #include "apps/services/metrics/metrics_notifier_proxy.h"
 #include "apps/services/remote_control/remote_server.h"
@@ -400,6 +400,11 @@ int main(int argc, char** argv)
     metrics_configs.push_back(std::move(metric));
   }
 
+  // The one writer to the terminal. Outlives everything that prints through it, so a block being
+  // kept is never handed over.
+  app_services::console_terminal console(
+      *epoll_broker, workers.get_console_executor(), ocudulog::fetch_basic_logger("APP"), cu_cp_cfg.log_cfg.filename);
+
   // Create metrics manager.
   app_services::metrics_manager metrics_mngr(
       ocudulog::fetch_basic_logger("CU"),
@@ -417,9 +422,8 @@ int main(int argc, char** argv)
     o_cucp_unit.commands.cmdline.commands.push_back(std::move(cmd));
   }
 
-  // Create console helper object for commands and metrics printing.
-  app_services::cmdline_command_dispatcher command_parser(
-      *epoll_broker, workers.get_cmd_line_executor(), o_cucp_unit.commands.cmdline.commands);
+  // The command line: what the operator types, and what runs it.
+  app_services::cmdline_input cmdline(console, o_cucp_unit.commands.cmdline.commands, fmt::format("{}> ", app_name));
 
   // Connect E1AP to O-CU-CP.
   e1_gw->attach_cu_cp(o_cucp_obj.get_cu_cp().get_e1_handler());
@@ -455,6 +459,9 @@ int main(int argc, char** argv)
         ocudulog::fetch_basic_logger("CU-CP"),
         cu_cp_cfg.log_cfg.all_level,
         cu_cp_cfg.log_cfg.flush_app_banner);
+
+    // The first prompt goes after the banner, which would otherwise scroll it away.
+    console.draw_first_prompt();
 
     auto exec_metrics_session = exec_metrics_service.service
                                     ? exec_metrics_service.service->create_session(workers.get_metrics_executor())

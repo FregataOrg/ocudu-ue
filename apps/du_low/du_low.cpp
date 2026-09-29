@@ -8,7 +8,7 @@
 #include "apps/services/app_resource_usage/app_resource_usage.h"
 #include "apps/services/application_message_banners.h"
 #include "apps/services/application_tracer.h"
-#include "apps/services/cmdline/cmdline_command_dispatcher.h"
+#include "apps/services/cmdline/cmdline_input.h"
 #include "apps/services/metrics/metrics_manager.h"
 #include "apps/services/metrics/metrics_notifier_proxy.h"
 #include "apps/services/remote_control/remote_server.h"
@@ -263,8 +263,13 @@ int main(int argc, char** argv)
   std::optional<io_timer_source> time_source(
       std::in_place_t{}, app_timers, *epoll_broker, workers.get_timer_source_executor(), std::chrono::milliseconds{1});
 
-  // Register the commands.
-  app_services::cmdline_command_dispatcher command_parser(*epoll_broker, workers.get_cmd_line_executor(), {});
+  // The one writer to the terminal. Outlives everything that prints through it, so a block being
+  // kept is never handed over.
+  app_services::console_terminal console(
+      *epoll_broker, workers.get_console_executor(), app_logger, du_low_cfg.log_cfg.filename);
+
+  // The command line: what the operator types, and what runs it.
+  app_services::cmdline_input cmdline(console, {}, fmt::format("{}> ", app_name));
 
   // Create app-level resource usage service and metrics.
   auto app_resource_usage_service = app_services::build_app_resource_usage_service(
@@ -300,6 +305,9 @@ int main(int argc, char** argv)
   {
     app_services::application_message_banners app_banner(
         app_name, du_low_cfg.log_cfg.filename, ocudulog::fetch_basic_logger("APP"), du_low_cfg.log_cfg.all_level);
+
+    // The first prompt goes after the banner, which would otherwise scroll it away.
+    console.draw_first_prompt();
 
     auto exec_metrics_session = exec_metrics_service.service
                                     ? exec_metrics_service.service->create_session(workers.get_metrics_executor())

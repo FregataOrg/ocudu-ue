@@ -6,40 +6,50 @@
 #pragma once
 
 #include "cmdline_command.h"
+#include "console_writer.h"
 #include "ocudu/adt/span.h"
 #include "ocudu/ocudulog/logger.h"
-#include "ocudu/support/io/io_broker.h"
+#include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace ocudu {
 namespace app_services {
 
-/// \brief Command-line command dispatcher.
+/// \brief Runs the commands a line names.
 ///
-/// The command-line command dispatcher parses commands from the STDIN and executes them if they were registered upon
-/// creation, otherwise prints a list of the registered commands with their description.
+/// Knows nothing of terminals, descriptors or the line a command was typed on: it is handed a line
+/// and runs what it names, writing through \ref console_writer. It also decides which command may
+/// keep printing, holding it to one at a time.
 class cmdline_command_dispatcher
 {
 public:
-  cmdline_command_dispatcher(io_broker&                             io_broker,
-                             task_executor&                         executor,
-                             span<std::unique_ptr<cmdline_command>> commands_);
+  /// \param out where the commands and this write.
+  /// \param commands_ the commands to register, alongside the built-in ones.
+  /// \param edited_ whether the line is edited, which the command list mentions.
+  cmdline_command_dispatcher(console_writer& out, span<std::unique_ptr<cmdline_command>> commands_, bool edited_);
+
+  /// Runs what \p command names, or prints the list when it names nothing.
+  void run(const std::string& command);
+
+  /// Whether the built-in quit command has run.
+  bool quit_requested() const { return quitting; }
+
+  /// The registered command names, sorted, for a line editor to complete against.
+  std::vector<std::string> names() const;
 
 private:
-  /// Parses any contents in the STDIN file descriptor.
-  void parse_stdin();
-
-  /// Handles the given command.
-  void handle_command(const std::string& command);
-
-  /// Prints the registered events registered in this console.
+  /// Prints the registered commands.
   void print_help();
 
-private:
   ocudulog::basic_logger&                                           logger;
-  io_broker::subscriber                                             stdin_handle;
+  console_writer&                                                   out;
   std::unordered_map<std::string, std::unique_ptr<cmdline_command>> commands;
+  /// Set by the quit command before it raises the signal.
+  bool quitting = false;
+  /// Whether the line is edited.
+  bool edited;
 };
 
 } // namespace app_services

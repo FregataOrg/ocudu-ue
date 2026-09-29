@@ -4,13 +4,14 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "cmdline_command_dispatcher.h"
-#include "stdout_metrics_command.h"
+#include "cmdline_parsing.h"
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/support/string_parsing_utils.h"
+#include <algorithm>
+#include <chrono>
 #include <csignal>
-#include <fcntl.h>
-#include <sstream>
-#include <unistd.h>
+#include <fmt/format.h>
+#include <thread>
 
 using namespace ocudu;
 using namespace app_services;
@@ -21,6 +22,9 @@ namespace {
 class close_app_command : public cmdline_command
 {
 public:
+  /// \param quitting_ set before the signal is raised, so no further prompt is drawn.
+  explicit close_app_command(bool& quitting_) : quitting(quitting_) {}
+
   // See interface for documentation.
   std::string_view get_name() const override { return "q"; }
 
@@ -28,13 +32,22 @@ public:
   std::string_view get_description() const override { return ":                                    quit application"; }
 
   // See interface for documentation.
-  void execute(span<const std::string> args) override { std::raise(SIGTERM); }
+  void execute(span<const std::string> args) override
+  {
+    quitting = true;
+    std::raise(SIGTERM);
+  }
+
+private:
+  bool& quitting;
 };
 
 /// Command that sleeps the application.
 class sleep_app_command : public cmdline_command
 {
 public:
+  explicit sleep_app_command(console_writer& out_) : out(out_) {}
+
   // See interface for documentation.
   std::string_view get_name() const override { return "sleep"; }
 
@@ -49,7 +62,7 @@ public:
   {
     // Verify that the number of arguments is valid.
     if (args.size() != 1) {
-      fmt::print("Invalid sleep command syntax. Usage: sleep <seconds>\n");
+      out.write("Invalid sleep command syntax. Usage: sleep <seconds>");
       return;
     }
 
@@ -58,36 +71,39 @@ public:
 
     // Verify the argument is numeric.
     if (not seconds.has_value()) {
-      fmt::print("{}.\n", seconds.error());
+      out.write(fmt::format("{}.", seconds.error()));
       return;
     }
 
     // Verify it is not negative.
     if (seconds.value() < 0) {
-      fmt::print("The number of seconds to sleep cannot be negative.\n");
+      out.write("The number of seconds to sleep cannot be negative.");
       return;
     }
 
     std::this_thread::sleep_for(std::chrono::seconds(seconds.value()));
   }
+
+private:
+  console_writer& out;
 };
 
 } // namespace
 
-cmdline_command_dispatcher::cmdline_command_dispatcher(io_broker&                             io_broker,
-                                                       task_executor&                         executor,
-                                                       span<std::unique_ptr<cmdline_command>> commands_) :
-  logger(ocudulog::fetch_basic_logger("APP"))
+cmdline_command_dispatcher::cmdline_command_dispatcher(console_writer&                        out_,
+                                                       span<std::unique_ptr<cmdline_command>> commands_,
+                                                       bool                                   edited_) :
+  logger(ocudulog::fetch_basic_logger("APP")), out(out_), edited(edited_)
 {
   // Add the sleep command.
   {
-    auto  sleep_cmd = std::make_unique<sleep_app_command>();
+    auto  sleep_cmd = std::make_unique<sleep_app_command>(out);
     auto& cmd       = commands[std::string(sleep_cmd->get_name())];
     cmd             = std::move(sleep_cmd);
   }
   // Add the close command.
   {
-    auto  close_cmd = std::make_unique<close_app_command>();
+    auto  close_cmd = std::make_unique<close_app_command>(quitting);
     auto& cmd       = commands[std::string(close_cmd->get_name())];
     cmd             = std::move(close_cmd);
   }
@@ -97,90 +113,28 @@ cmdline_command_dispatcher::cmdline_command_dispatcher(io_broker&               
     auto& cmd = commands[std::string(app_cmd->get_name())];
     cmd       = std::move(app_cmd);
   }
-
-  // Set STDIN file descriptor into non-blocking mode.
-  int flags = ::fcntl(STDIN_FILENO, F_GETFL, 0);
-  if (::fcntl(STDIN_FILENO, F_SETFL, flags | O_NONBLOCK) == -1) {
-    logger.error("Couldn't configure fd to non-blocking");
-  }
-
-  stdin_handle = io_broker.register_fd(unique_fd(STDIN_FILENO, false), executor, [this]() { parse_stdin(); });
-  if (!stdin_handle.registered()) {
-    logger.error("Couldn't register stdin handler");
-  }
 }
 
-/// Splits a given string into multiple elements given a delimiter.
-static void string_parse_list(const std::string& input, char delimiter, std::vector<std::string>& commands)
+std::vector<std::string> cmdline_command_dispatcher::names() const
 {
-  std::stringstream ss(input);
-
-  // Removes all possible elements of the list.
-  commands.clear();
-
-  while (ss.good()) {
-    std::string substr;
-    std::getline(ss, substr, delimiter);
-
-    if (!substr.empty()) {
-      commands.push_back(substr);
-    }
-  }
+  std::vector<std::string> out_names(commands.size());
+  std::transform(
+      commands.begin(), commands.end(), out_names.begin(), [](const auto& command) { return command.first; });
+  std::sort(out_names.begin(), out_names.end());
+  return out_names;
 }
 
-void cmdline_command_dispatcher::parse_stdin()
+void cmdline_command_dispatcher::run(const std::string& command)
 {
-  static constexpr size_t             read_chunk       = 256;
-  unsigned                            total_bytes_read = 0;
-  std::array<uint8_t, 4 * read_chunk> buffer;
-
-  logger.debug("Stdin has data to read");
-
-  do {
-    // Read from stdin until EWOULDBLOCK is set.
-    int bytes_read = ::read(STDIN_FILENO, &buffer[total_bytes_read], read_chunk);
-    if (bytes_read < 0) {
-      if (errno == EWOULDBLOCK || errno == EAGAIN || errno == EINTR) {
-        break;
-      }
-    } else if (bytes_read == 0) {
-      logger.debug("Connection closed");
-      return;
-    }
-
-    total_bytes_read += bytes_read;
-    if (total_bytes_read + read_chunk > buffer.size()) {
-      logger.error("Can't read more than {} B from stdin", buffer.size());
-      return;
-    }
-  } while (true);
-
-  logger.debug("read {} B from stdin", total_bytes_read);
-
-  // Convert buffer to string.
-  std::string input_line(buffer.begin(), buffer.begin() + total_bytes_read);
-
-  std::vector<std::string> cmd_list;
-  string_parse_list(input_line, ';', cmd_list);
-  for (auto& cmd : cmd_list) {
-    cmd.erase(std::remove(cmd.begin(), cmd.end(), '\n'), cmd.cend());
-    handle_command(cmd);
-  }
-}
-
-void cmdline_command_dispatcher::handle_command(const std::string& command)
-{
-  // Print help message if the command is empty.
-  if (command.empty()) {
-    print_help();
-    return;
-  }
-
   // Break the command into a list of arguments.
   std::vector<std::string> arg_list;
   string_parse_list(command, ' ', arg_list);
 
-  ocudu_assert(!arg_list.empty(), "Parsing empty command argument list");
+  // A line of nothing but spaces parses to no arguments at all, and reads as an empty one.
+  if (arg_list.empty()) {
+    print_help();
+    return;
+  }
 
   if (auto cmd = commands.find(arg_list.front()); cmd != commands.end()) {
     cmd->second->execute(span<const std::string>(arg_list).last(arg_list.size() - 1));
@@ -191,9 +145,14 @@ void cmdline_command_dispatcher::handle_command(const std::string& command)
 
 void cmdline_command_dispatcher::print_help()
 {
-  fmt::print("Available commands:\n");
+  // Built whole and written once: the terminal steps around the live region per write, and the help is
+  // one thing to read rather than a line at a time.
+  std::string out_text = "Available commands:\n";
   for (const auto& command : commands) {
-    fmt::print("\t{}{}\n", command.second->get_name(), command.second->get_description());
+    out_text += fmt::format("\t{}{}\n", command.second->get_name(), command.second->get_description());
   }
-  fmt::print("\n");
+  if (edited) {
+    out_text += "\nUp/Down walk the history, Tab completes, and the usual line editing works.\n";
+  }
+  out.write(out_text);
 }

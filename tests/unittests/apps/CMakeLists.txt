@@ -5,6 +5,11 @@
 add_subdirectory(units)
 add_subdirectory(helpers)
 
+add_executable(line_editor_test line_editor_test.cpp)
+target_include_directories(line_editor_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(line_editor_test ocudu_cmdline_app_service ocudulog fmt GTest::gtest GTest::gtest_main)
+gtest_discover_tests(line_editor_test)
+
 # Schema-agnostic YAML round-trip tests for application configurations. See yaml_roundtrip_test_helpers.h
 # for what they verify.
 

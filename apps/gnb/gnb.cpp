@@ -14,7 +14,7 @@
 #include "apps/services/application_message_banners.h"
 #include "apps/services/application_tracer.h"
 #include "apps/services/buffer_pool/buffer_pool_manager.h"
-#include "apps/services/cmdline/cmdline_command_dispatcher.h"
+#include "apps/services/cmdline/cmdline_input.h"
 #include "apps/services/cmdline/stdout_metrics_command.h"
 #include "apps/services/metrics/metrics_manager.h"
 #include "apps/services/metrics/metrics_notifier_proxy.h"
@@ -575,6 +575,11 @@ int main(int argc, char** argv)
     metrics_configs.push_back(std::move(metric));
   }
 
+  // The one writer to the terminal. Outlives everything that prints through it, so a block being
+  // kept is never handed over.
+  app_services::console_terminal console(
+      *epoll_broker, workers.get_console_executor(), ocudulog::fetch_basic_logger("APP"), gnb_cfg.log_cfg.filename);
+
   // Create metrics manager.
   app_services::metrics_manager metrics_mngr(
       ocudulog::fetch_basic_logger("GNB"),
@@ -602,8 +607,8 @@ int main(int argc, char** argv)
     commands.push_back(std::move(cmd));
   }
 
-  // Create console helper object for commands and metrics printing.
-  app_services::cmdline_command_dispatcher command_parser(*epoll_broker, workers.get_cmd_line_executor(), commands);
+  // The command line: what the operator types, and what runs it.
+  app_services::cmdline_input cmdline(console, commands, fmt::format("{}> ", app_name));
 
   // Connect E1AP to O-CU-CP.
   e1_gw->attach_cu_cp(o_cucp_obj.get_cu_cp().get_e1_handler());
@@ -646,6 +651,9 @@ int main(int argc, char** argv)
         gnb_logger,
         gnb_cfg.log_cfg.all_level,
         gnb_cfg.log_cfg.flush_app_banner);
+
+    // The first prompt goes after the banner, which would otherwise scroll it away.
+    console.draw_first_prompt();
 
     auto exec_metrics_session = exec_metrics_service.service
                                     ? exec_metrics_service.service->create_session(workers.get_metrics_executor())

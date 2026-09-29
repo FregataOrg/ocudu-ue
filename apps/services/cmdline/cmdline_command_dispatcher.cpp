@@ -132,12 +132,36 @@ void cmdline_command_dispatcher::run(const std::string& command)
 
   // A line of nothing but spaces parses to no arguments at all, and reads as an empty one.
   if (arg_list.empty()) {
-    print_help();
+    // Enter means "stop" while something is printing and "what can I type" when nothing is;
+    // otherwise the help scrolls past under the output being stopped.
+    bool was_printing = false;
+    for (auto& running : commands) {
+      continuous_printer* printing = running.second->get_continuous_printer();
+      if (printing != nullptr and printing->is_printing()) {
+        printing->stop_printing();
+        was_printing = true;
+      }
+    }
+    if (not was_printing) {
+      print_help();
+    }
     return;
   }
 
   if (auto cmd = commands.find(arg_list.front()); cmd != commands.end()) {
     cmd->second->execute(span<const std::string>(arg_list).last(arg_list.size() - 1));
+    // One at a time, by choice rather than by need: a write lands above the live region, so two
+    // printers coexist, but a table arriving every second over a block being watched is unreadable.
+    // The one just started keeps the terminal.
+    continuous_printer* started = cmd->second->get_continuous_printer();
+    if (started != nullptr and started->is_printing()) {
+      for (auto& other : commands) {
+        continuous_printer* printing = other.second->get_continuous_printer();
+        if (other.first != cmd->first and printing != nullptr and printing->is_printing()) {
+          printing->stop_printing();
+        }
+      }
+    }
   } else {
     print_help();
   }

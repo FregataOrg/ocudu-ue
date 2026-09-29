@@ -9,9 +9,9 @@
 #include "console_writer.h"
 #include "ocudu/adt/span.h"
 #include "ocudu/ocudulog/logger.h"
+#include <map>
 #include <memory>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace ocudu {
@@ -43,9 +43,9 @@ private:
   /// Prints the registered commands.
   void print_help();
 
-  ocudulog::basic_logger&                                           logger;
-  console_writer&                                                   out;
-  std::unordered_map<std::string, std::unique_ptr<cmdline_command>> commands;
+  ocudulog::basic_logger&                                 logger;
+  console_writer&                                         out;
+  std::map<std::string, std::unique_ptr<cmdline_command>> commands;
   /// Set by the quit command before it raises the signal.
   bool quitting = false;
   /// Whether the line is edited.

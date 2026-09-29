@@ -11,6 +11,7 @@
 #include <chrono>
 #include <csignal>
 #include <fmt/format.h>
+#include <numeric>
 #include <thread>
 
 using namespace ocudu;
@@ -120,7 +121,6 @@ std::vector<std::string> cmdline_command_dispatcher::names() const
   std::vector<std::string> out_names(commands.size());
   std::transform(
       commands.begin(), commands.end(), out_names.begin(), [](const auto& command) { return command.first; });
-  std::sort(out_names.begin(), out_names.end());
   return out_names;
 }
 
@@ -143,13 +143,55 @@ void cmdline_command_dispatcher::run(const std::string& command)
   }
 }
 
+/// \brief Splits a description into the argument syntax and the text.
+///
+/// Descriptions are written as "<args>: text", so the argument syntax can sit with the name and the
+/// text be aligned by measurement rather than by spaces in a string literal.
+static std::pair<std::string, std::string> split_description(std::string_view description)
+{
+  const std::size_t colon = description.find(':');
+  if (colon == std::string_view::npos) {
+    return {{}, std::string(description)};
+  }
+  std::string       args{description.substr(0, colon)};
+  std::string       text{description.substr(colon + 1)};
+  const std::size_t first = text.find_first_not_of(' ');
+  text.erase(0, first == std::string::npos ? text.size() : first);
+  return {args, text};
+}
+
 void cmdline_command_dispatcher::print_help()
 {
+  std::vector<std::pair<std::string, std::string>> rows;
+  rows.reserve(commands.size());
+  for (const auto& command : commands) {
+    auto [args, text] = split_description(command.second->get_description());
+    rows.emplace_back(std::string(command.second->get_name()) + args, text);
+  }
+
+  const std::size_t width =
+      std::accumulate(rows.begin(), rows.end(), std::size_t{0}, [](std::size_t max_width, const auto& row) {
+        return std::max(max_width, row.first.size());
+      });
+
+  // Continuation lines carry their own hand-made indentation, which stops matching once the first
+  // line is aligned by measurement. Re-indent them to the column the text starts in.
+  const std::string continuation = "\n" + std::string(2 + width + 3, ' ');
+
   // Built whole and written once: the terminal steps around the live region per write, and the help is
   // one thing to read rather than a line at a time.
-  std::string out_text = "Available commands:\n";
-  for (const auto& command : commands) {
-    out_text += fmt::format("\t{}{}\n", command.second->get_name(), command.second->get_description());
+  std::string out_text = "Commands:\n";
+  for (const auto& row : rows) {
+    std::string text = row.second;
+    for (std::size_t nl = text.find('\n'); nl != std::string::npos; nl = text.find('\n', nl + continuation.size())) {
+      std::size_t end = text.find_first_not_of(" \t", nl + 1);
+      if (end == std::string::npos) {
+        text.erase(nl);
+        break;
+      }
+      text.replace(nl, end - nl, continuation);
+    }
+    out_text += fmt::format("  {:<{}}   {}\n", row.first, width, text);
   }
   if (edited) {
     out_text += "\nUp/Down walk the history, Tab completes, and the usual line editing works.\n";

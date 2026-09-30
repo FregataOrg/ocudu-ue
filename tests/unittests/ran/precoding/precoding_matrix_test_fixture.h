@@ -91,7 +91,8 @@ protected:
     topology                                         = get_single_panel_topology(panel_config);
 
     // Composite type containing the MIMO precoding weights and the beam list, both derived from the test's PMI.
-    precoding_beamforming_composite composite_precoding = get_mimo_matrix_from_pmi(param.pmi, param.nof_layers);
+    precoding_beamforming_composite composite_precoding =
+        get_mimo_matrix_from_pmi(param.pmi, param.nof_layers, topology);
 
     // Extract MIMO weights and beam list separately.
     mimo_weights = composite_precoding.mimo;

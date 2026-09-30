@@ -157,7 +157,8 @@ typeII_precoding_weight_matrix ocudu::make_type2(const pmi_typeII& pmi, unsigned
   return result;
 }
 
-precoding_beamforming_composite ocudu::calculate_mimo_matrix(const pmi_typeII& pmi, unsigned nof_layers)
+precoding_beamforming_composite
+ocudu::calculate_mimo_matrix(const pmi_typeII& pmi, unsigned nof_layers, antenna_topology topology)
 {
   const pmi_codebook_typeII&            config = pmi.config;
   const pmi_codebook_single_panel_info& panel  = get_single_panel_info(config.n1_n2);
@@ -181,9 +182,6 @@ precoding_beamforming_composite ocudu::calculate_mimo_matrix(const pmi_typeII& p
   // Extract the beam groups from the PMI.
   static_vector<pmi_typeII_beam_group, max_nof_typeII_beams> beam_groups =
       get_typeII_beam_groups(pmi.i_1_2, panel.n1, panel.n2, L);
-
-  // Extract the antenna topology used in the codebook.
-  antenna_topology topology = get_single_panel_topology(config.n1_n2);
 
   // Resulting beam list contained in the PMI.
   precoding_beam_list beams;

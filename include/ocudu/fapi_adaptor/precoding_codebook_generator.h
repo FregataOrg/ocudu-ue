@@ -13,8 +13,11 @@ namespace fapi_adaptor {
 
 /// \brief Generates the precoding codebook mapper and repository.
 ///
-/// The codebook gives the precoding that the user equipment reports. The topology gives the antenna array that
-/// transmits it. Both must describe the same number of antenna ports.
+/// The number of antenna ports selects the codebook, which gives the precoding that the user equipment reports. The
+/// topology gives the antenna array that transmits it, and its beam grid numbers the beams that the report selects.
+///
+/// Both must describe the same number of antenna ports, and a topology with a beam grid must sample the same panel as
+/// the codebook.
 std::pair<std::unique_ptr<precoding_codebook_mapper>, std::unique_ptr<precoding_codebook_repository>>
 generate_precoding_codebooks(const pmi_codebook_config& codebook_config, antenna_topology topology, unsigned sector_id);
 

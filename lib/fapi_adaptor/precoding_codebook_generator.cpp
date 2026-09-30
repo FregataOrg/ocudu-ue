@@ -7,8 +7,11 @@
 #include "ocudu/adt/slotted_array.h"
 #include "ocudu/fapi_adaptor/precoding_codebook_mapper.h"
 #include "ocudu/ran/antenna_topology.h"
+#include "ocudu/ran/precoding/precoding_codebook_configuration.h"
+#include "ocudu/ran/precoding/precoding_codebook_properties.h"
 #include "ocudu/ran/precoding/precoding_codebook_type1_helpers.h"
 #include "ocudu/ran/precoding/precoding_codebooks.h"
+#include <optional>
 
 using namespace ocudu;
 using namespace fapi_adaptor;
@@ -25,16 +28,17 @@ using namespace fapi_adaptor;
 ///
 /// A topology with no beam grid cannot steer a beam. The configuration contains the complete \f$W_{PMI}\f$. The
 /// channel processors apply it at the upper physical layer. The radio unit transmits on the antenna ports.
-static precoding_beamforming_composite
-make_composite(const precoding_matrix_indicator& pmi, unsigned nof_layers, antenna_topology topology)
+static precoding_weight_matrix
+make_mimo_matrix(const precoding_matrix_indicator& pmi, unsigned nof_layers, antenna_topology topology)
 {
+  // A topology with a beam grid transmits the beams that the PMI selects, so the table holds the MIMO matrix alone and
+  // the beams travel in the PDU. Otherwise the transmission uses the antenna ports, and the matrix holds the complete
+  // precoding.
   if (has_beam_grid(topology)) {
-    return get_mimo_matrix_from_pmi(pmi, nof_layers);
+    return get_mimo_matrix_from_pmi(pmi, nof_layers, topology).mimo;
   }
 
-  precoding_weight_matrix precoding = make_precoding(pmi, nof_layers);
-
-  return {precoding, get_default_beam_list(precoding.get_nof_ports())};
+  return make_precoding(pmi, nof_layers);
 }
 
 /// Returns the maximum number of codebooks for the given number of antenna ports.
@@ -180,7 +184,7 @@ static unsigned generate_pdsch_sp_type1(unsigned                               o
                                         .i_2          = i_2};
 
           unsigned pm_index = base_offset + get_pdsch_single_panel_type1_precoding_matrix_index(param_ranges, pmi);
-          repo_builder.add(pm_index, make_composite(pmi, nof_layers, topology));
+          repo_builder.add(pm_index, make_mimo_matrix(pmi, nof_layers, topology));
 
           offset = pm_index;
         }
@@ -273,6 +277,59 @@ struct codebook_table_generator {
 
 } // namespace
 
+/// Returns the single-panel configuration of the given codebook, or \c std::nullopt if it defines none.
+static std::optional<pmi_codebook_single_panel_config> get_single_panel_config(const pmi_codebook_config& codebook)
+{
+  if (const auto* type1 = std::get_if<pmi_codebook_typeI_single_panel>(&codebook)) {
+    return type1->n1_n2;
+  }
+  if (const auto* type2 = std::get_if<pmi_codebook_typeII>(&codebook)) {
+    return type2->n1_n2;
+  }
+
+  return std::nullopt;
+}
+
+/// \brief Verifies that the antenna topology can carry the beams that the codebook reports.
+///
+/// The number of antenna ports selects the codebook, as per TS38.214 Section 5.2.2.2. The topology defines the beam
+/// grid that carries the beams the reported PMI selects. A topology with a beam grid must sample the same panel as
+/// the codebook, otherwise the beams do not exist in the grid.
+static void assert_codebook_fits_topology(const pmi_codebook_config& codebook_config, antenna_topology topology)
+{
+  if (!has_beam_grid(topology)) {
+    return;
+  }
+
+  std::optional<pmi_codebook_single_panel_config> panel = get_single_panel_config(codebook_config);
+  report_fatal_error_if_not(panel.has_value(),
+                            "The antenna topology {} defines a beam grid, but the codebook {} reports no beam.",
+                            to_string(topology),
+                            to_string(codebook_config));
+
+  const pmi_codebook_single_panel_info& info = get_single_panel_info(*panel);
+
+  report_fatal_error_if_not(get_nof_antenna_panels(topology) == 1,
+                            "The antenna topology {} has {} panels, but the codebook {} reports one.",
+                            to_string(topology),
+                            get_nof_antenna_panels(topology),
+                            to_string(codebook_config));
+  report_fatal_error_if_not(get_nof_antenna_polarizations(topology) == 2,
+                            "The antenna topology {} has {} polarizations, but the codebook {} reports two.",
+                            to_string(topology),
+                            get_nof_antenna_polarizations(topology),
+                            to_string(codebook_config));
+  report_fatal_error_if_not((get_nof_beams_dim1(topology) == info.n1 * info.o1) &&
+                                (get_nof_beams_dim2(topology) == info.n2 * info.o2),
+                            "The antenna topology {} samples a {}x{} beam grid, but the codebook {} reports a {}x{}.",
+                            to_string(topology),
+                            get_nof_beams_dim1(topology),
+                            get_nof_beams_dim2(topology),
+                            to_string(codebook_config),
+                            info.n1 * info.o1,
+                            info.n2 * info.o2);
+}
+
 std::pair<std::unique_ptr<precoding_codebook_mapper>, std::unique_ptr<precoding_codebook_repository>>
 ocudu::fapi_adaptor::generate_precoding_codebooks(const pmi_codebook_config& codebook_config,
                                                   antenna_topology           topology,
@@ -285,10 +342,12 @@ ocudu::fapi_adaptor::generate_precoding_codebooks(const pmi_codebook_config& cod
                             get_total_nof_ports(topology),
                             nof_ports);
 
+  assert_codebook_fits_topology(codebook_config, topology);
+
   precoding_codebook_mapper_codebook_offset_configuration mapper_offsets;
   precoding_codebook_repository_builder                   repo_builder(get_max_num_codebooks(nof_ports));
 
   std::visit(codebook_table_generator{mapper_offsets, repo_builder, topology}, codebook_config);
 
-  return {std::make_unique<precoding_codebook_mapper>(sector_id, mapper_offsets), repo_builder.build()};
+  return {std::make_unique<precoding_codebook_mapper>(sector_id, mapper_offsets, topology), repo_builder.build()};
 }

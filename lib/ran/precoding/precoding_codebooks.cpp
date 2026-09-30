@@ -99,6 +99,8 @@ namespace {
 struct mimo_matrix_calculator {
   /// Number of transmission layers.
   unsigned nof_layers;
+  /// Antenna topology whose beam grid carries the beams.
+  antenna_topology topology;
 
   precoding_beamforming_composite operator()(std::monostate) const
   {
@@ -114,12 +116,12 @@ struct mimo_matrix_calculator {
 
   precoding_beamforming_composite operator()(const pmi_typeI_single_panel& pmi) const
   {
-    return calculate_mimo_matrix(pmi, nof_layers);
+    return calculate_mimo_matrix(pmi, nof_layers, topology);
   }
 
   precoding_beamforming_composite operator()(const pmi_typeII& pmi) const
   {
-    return calculate_mimo_matrix(pmi, nof_layers);
+    return calculate_mimo_matrix(pmi, nof_layers, topology);
   }
 };
 
@@ -160,10 +162,43 @@ struct precoding_calculator {
 
 } // namespace
 
-precoding_beamforming_composite ocudu::get_mimo_matrix_from_pmi(const precoding_matrix_indicator& pmi,
-                                                                unsigned                          nof_layers)
+namespace {
+
+/// Extracts the beams that a PMI selects.
+struct pmi_beam_selector {
+  /// Number of transmission layers.
+  unsigned nof_layers;
+  /// Antenna topology whose beam grid carries the beams.
+  antenna_topology topology;
+
+  precoding_beam_list operator()(std::monostate) const { return {}; }
+
+  precoding_beam_list operator()(const pmi_two_antenna_port&) const { return {}; }
+
+  precoding_beam_list operator()(const pmi_typeI_single_panel& pmi) const
+  {
+    return get_beams_from_pmi(pmi, nof_layers, topology);
+  }
+
+  precoding_beam_list operator()(const pmi_typeII& pmi) const
+  {
+    return calculate_mimo_matrix(pmi, nof_layers, topology).beams;
+  }
+};
+
+} // namespace
+
+precoding_beam_list
+ocudu::get_beams_from_pmi(const precoding_matrix_indicator& pmi, unsigned nof_layers, antenna_topology topology)
 {
-  return std::visit(mimo_matrix_calculator{nof_layers}, pmi);
+  return std::visit(pmi_beam_selector{nof_layers, topology}, pmi);
+}
+
+precoding_beamforming_composite ocudu::get_mimo_matrix_from_pmi(const precoding_matrix_indicator& pmi,
+                                                                unsigned                          nof_layers,
+                                                                antenna_topology                  topology)
+{
+  return std::visit(mimo_matrix_calculator{nof_layers, topology}, pmi);
 }
 
 precoding_weight_matrix ocudu::make_precoding(const precoding_matrix_indicator& pmi, unsigned nof_layers)

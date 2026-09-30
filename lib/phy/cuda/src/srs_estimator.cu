@@ -878,8 +878,9 @@ __global__ void srs_finalize_result_kernel(const cuFloatComplex* __restrict__ d_
         d_result->metrics.epre_dB = srs_to_db(d_result->metrics.epre_linear);
         d_result->metrics.rsrp_dB = srs_to_db(d_result->metrics.rsrp_linear);
 
-        float noise_std =
-            fmaxf(sqrtf(d_result->metrics.noise_variance), sqrtf(d_result->metrics.rsrp_linear) * 0.01f);
+        // Keep the SNR of the normalized matrix, its squared Frobenius norm, below 40 dB. The floor is taken from
+        // the RSRP summed over all port pairs, as in the host estimator, not from the per-pair average.
+        float noise_std = fmaxf(sqrtf(d_result->metrics.noise_variance), sqrtf(rsrp_sum) * 0.01f);
         inv_noise_std = (noise_std > 0.0f) ? (1.0f / noise_std) : 0.0f;
     }
     __syncthreads();

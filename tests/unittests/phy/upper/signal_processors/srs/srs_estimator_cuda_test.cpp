@@ -331,7 +331,7 @@ void assert_srs_results_match(const srs_estimator_result& cpu_result,
   EXPECT_NEAR(cpu_result.time_alignment.time_alignment, gpu_result.time_alignment.time_alignment, 5.0e-9);
 }
 
-void run_srs_gpu_correctness_case(const srs_test_profile& profile, grid_mode mode)
+void run_srs_gpu_correctness_case(const srs_test_profile& profile, grid_mode mode, float snr_db = 45.0F)
 {
   if (!is_srs_estimator_acceleration_available()) {
     GTEST_SKIP() << "CUDA SRS estimator is not available.";
@@ -344,7 +344,7 @@ void run_srs_gpu_correctness_case(const srs_test_profile& profile, grid_mode mod
     ASSERT_TRUE(grid->get_reader().supports_device_grid_reading());
   }
 
-  populate_srs_grid(*grid, config, 45.0F, 0x5eed1234U + profile.nof_rx_ports * 17U + profile.nof_tx_ports * 101U);
+  populate_srs_grid(*grid, config, snr_db, 0x5eed1234U + profile.nof_rx_ports * 17U + profile.nof_tx_ports * 101U);
 
   std::shared_ptr<srs_estimator_factory> cpu_factory = create_test_srs_factory("disabled");
   std::shared_ptr<srs_estimator_factory> gpu_factory = create_test_srs_factory("enabled");
@@ -412,6 +412,26 @@ void run_srs_gpu_alternating_grids_case(const srs_test_profile& profile)
   }
 }
 
+srs_test_profile make_multi_port_profile()
+{
+  srs_test_profile profile;
+  profile.nof_rx_ports        = 2;
+  profile.nof_tx_ports        = 2;
+  profile.rx_ports            = {0, 1, 2, 3};
+  profile.scs                 = subcarrier_spacing::kHz30;
+  profile.nof_symbols         = 4;
+  profile.start_symbol        = 10;
+  profile.comb_size           = tx_comb_size::n2;
+  profile.comb_offset         = 1;
+  profile.cyclic_shift        = 3;
+  profile.configuration_index = 0;
+  profile.bandwidth_index     = 0;
+  profile.freq_position       = 0;
+  profile.freq_shift          = 0;
+  profile.sequence_id         = 0;
+  return profile;
+}
+
 } // namespace
 
 TEST(srs_estimator_cuda_test, forced_gpu_host_grid_matches_cpu_and_known_channel)
@@ -475,4 +495,16 @@ TEST(srs_estimator_cuda_test, forced_gpu_alternating_host_grids_match_cpu)
   profile.sequence_id         = 0;
 
   run_srs_gpu_alternating_grids_case(profile);
+}
+
+// Above 40 dB the channel matrix is normalized by the SNR floor, which is derived from the RSRP summed over all port
+// pairs. With a single port pair the sum and the average coincide, so only a multi-port case can tell them apart.
+TEST(srs_estimator_cuda_test, forced_gpu_multi_port_matches_cpu_above_snr_floor)
+{
+  run_srs_gpu_correctness_case(make_multi_port_profile(), grid_mode::host, 45.0F);
+}
+
+TEST(srs_estimator_cuda_test, forced_gpu_multi_port_matches_cpu_below_snr_floor)
+{
+  run_srs_gpu_correctness_case(make_multi_port_profile(), grid_mode::host, 30.0F);
 }

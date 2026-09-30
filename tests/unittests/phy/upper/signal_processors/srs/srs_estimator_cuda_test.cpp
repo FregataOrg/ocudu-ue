@@ -187,18 +187,22 @@ cf_t make_channel_coefficient(unsigned i_rx_port, unsigned i_tx_port)
   return std::polar(amplitude, phase);
 }
 
-srs_channel_matrix make_expected_channel_matrix(unsigned nof_rx_ports, unsigned nof_tx_ports)
+srs_channel_matrix make_expected_channel_matrix(unsigned nof_rx_ports, unsigned nof_tx_ports, float gain = 1.0F)
 {
   srs_channel_matrix matrix(nof_rx_ports, nof_tx_ports);
   for (unsigned i_rx_port = 0; i_rx_port != nof_rx_ports; ++i_rx_port) {
     for (unsigned i_tx_port = 0; i_tx_port != nof_tx_ports; ++i_tx_port) {
-      matrix.set_coefficient(make_channel_coefficient(i_rx_port, i_tx_port), i_rx_port, i_tx_port);
+      matrix.set_coefficient(gain * make_channel_coefficient(i_rx_port, i_tx_port), i_rx_port, i_tx_port);
     }
   }
   return matrix;
 }
 
-void populate_srs_grid(resource_grid& grid, const srs_estimator_configuration& config, float snr_db, unsigned seed)
+void populate_srs_grid(resource_grid&                     grid,
+                       const srs_estimator_configuration& config,
+                       float                              snr_db,
+                       unsigned                           seed,
+                       float                              gain = 1.0F)
 {
   grid.set_all_zero();
 
@@ -238,7 +242,7 @@ void populate_srs_grid(resource_grid& grid, const srs_estimator_configuration& c
 
       for (unsigned i_tx_port = 0; i_tx_port != nof_tx_ports; ++i_tx_port) {
         const srs_information& info    = info_per_tx[i_tx_port];
-        cf_t                   channel = make_channel_coefficient(i_rx_port, i_tx_port);
+        cf_t                   channel = gain * make_channel_coefficient(i_rx_port, i_tx_port);
         for (unsigned i_re = 0; i_re != sequence_length; ++i_re) {
           unsigned k = info.mapping_initial_subcarrier + i_re * info.comb_size;
           symbol[k] += channel * sequences[i_tx_port][i_re];
@@ -358,6 +362,56 @@ void run_srs_gpu_correctness_case(const srs_test_profile& profile, grid_mode mod
       cpu_result, gpu_result, make_expected_channel_matrix(profile.nof_rx_ports, profile.nof_tx_ports));
 }
 
+/// \brief Alternates two host grids with different channel gains through a single GPU estimator.
+///
+/// A pooled estimator serves every uplink processor, so consecutive calls arrive with different grids. Each result must
+/// reflect the grid it was given, not the one staged by the previous call. Both estimators report a noise-normalized
+/// channel matrix, so the 6 dB gain difference shows up in EPRE and RSRP rather than in the channel coefficients.
+void run_srs_gpu_alternating_grids_case(const srs_test_profile& profile)
+{
+  if (!is_srs_estimator_acceleration_available()) {
+    GTEST_SKIP() << "CUDA SRS estimator is not available.";
+  }
+
+  srs_estimator_configuration    config = make_srs_config(profile);
+  std::unique_ptr<resource_grid> grid_a = create_test_grid(config, grid_mode::host);
+  std::unique_ptr<resource_grid> grid_b = create_test_grid(config, grid_mode::host);
+  ASSERT_NE(grid_a, nullptr);
+  ASSERT_NE(grid_b, nullptr);
+
+  static constexpr float gain_a = 1.0F;
+  static constexpr float gain_b = 0.5F;
+  populate_srs_grid(*grid_a, config, 45.0F, 0x5eed1234U, gain_a);
+  populate_srs_grid(*grid_b, config, 45.0F, 0x5eed5678U, gain_b);
+
+  std::shared_ptr<srs_estimator_factory> cpu_factory = create_test_srs_factory("disabled");
+  std::shared_ptr<srs_estimator_factory> gpu_factory = create_test_srs_factory("enabled");
+  ASSERT_NE(cpu_factory, nullptr);
+  ASSERT_NE(gpu_factory, nullptr);
+
+  std::unique_ptr<srs_estimator> cpu_estimator = cpu_factory->create();
+  std::unique_ptr<srs_estimator> gpu_estimator = gpu_factory->create();
+  ASSERT_NE(cpu_estimator, nullptr);
+  ASSERT_NE(gpu_estimator, nullptr);
+
+  srs_estimator_result cpu_result_a = cpu_estimator->estimate(grid_a->get_reader(), config);
+  srs_estimator_result cpu_result_b = cpu_estimator->estimate(grid_b->get_reader(), config);
+  srs_channel_matrix   expected_a   = make_expected_channel_matrix(profile.nof_rx_ports, profile.nof_tx_ports, gain_a);
+  srs_channel_matrix   expected_b   = make_expected_channel_matrix(profile.nof_rx_ports, profile.nof_tx_ports, gain_b);
+
+  // A, B, A: the second call switches grids and the third switches back.
+  for (unsigned i_call = 0; i_call != 3; ++i_call) {
+    bool                        use_a  = (i_call % 2) == 0;
+    const resource_grid&        grid   = use_a ? *grid_a : *grid_b;
+    const srs_estimator_result& cpu    = use_a ? cpu_result_a : cpu_result_b;
+    const srs_channel_matrix&   expect = use_a ? expected_a : expected_b;
+    SCOPED_TRACE(fmt::format("call {} on grid {}", i_call, use_a ? 'A' : 'B'));
+
+    srs_estimator_result gpu_result = gpu_estimator->estimate(grid.get_reader(), config);
+    assert_srs_results_match(cpu, gpu_result, expect);
+  }
+}
+
 } // namespace
 
 TEST(srs_estimator_cuda_test, forced_gpu_host_grid_matches_cpu_and_known_channel)
@@ -400,4 +454,25 @@ TEST(srs_estimator_cuda_test, forced_gpu_cuda_visible_grid_matches_cpu_for_spars
   profile.sequence_id         = 11;
 
   run_srs_gpu_correctness_case(profile, grid_mode::cuda_visible);
+}
+
+TEST(srs_estimator_cuda_test, forced_gpu_alternating_host_grids_match_cpu)
+{
+  srs_test_profile profile;
+  profile.nof_rx_ports        = 1;
+  profile.nof_tx_ports        = 1;
+  profile.rx_ports            = {0, 1, 2, 3};
+  profile.scs                 = subcarrier_spacing::kHz30;
+  profile.nof_symbols         = 4;
+  profile.start_symbol        = 10;
+  profile.comb_size           = tx_comb_size::n2;
+  profile.comb_offset         = 1;
+  profile.cyclic_shift        = 3;
+  profile.configuration_index = 0;
+  profile.bandwidth_index     = 0;
+  profile.freq_position       = 0;
+  profile.freq_shift          = 0;
+  profile.sequence_id         = 0;
+
+  run_srs_gpu_alternating_grids_case(profile);
 }

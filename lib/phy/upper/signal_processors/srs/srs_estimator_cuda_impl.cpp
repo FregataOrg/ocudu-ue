@@ -380,11 +380,16 @@ srs_estimator_result srs_estimator_cuda_impl::estimate(const resource_grid_reade
     // Host and pinned grids implement no snapshot API, so there is no live managed allocation to
     // protect and nothing to wait on. On a discrete device the uplink grid is pinned, which makes
     // this the ordinary production path there rather than a fallback. Stage the grid into the
-    // estimator's own device buffer, reused for as long as the same grid keeps arriving.
-    if (staged_grid_source != &grid) {
+    // estimator's own device buffer. Pooled estimators serve every uplink processor, so consecutive calls usually
+    // arrive with different grids: rebind the reader rather than rebuild it, since a rebuild costs a cudaMalloc and
+    // a device-synchronizing cudaFree per SRS. The staging copy and the estimation kernels share this estimator's
+    // stream, so the copy cannot overwrite the buffer while the previous estimation still reads it.
+    if (!staged_grid_reader) {
       staged_grid_reader = std::make_unique<pusch_device_grid_reader_cuda>(grid);
-      staged_grid_source = &grid;
+    } else if (staged_grid_source != &grid) {
+      staged_grid_reader->rebind(grid);
     }
+    staged_grid_source = &grid;
     if (!staged_grid_reader->stage_host_grid_async(stream)) {
       staged_grid_reader.reset();
       staged_grid_source = nullptr;

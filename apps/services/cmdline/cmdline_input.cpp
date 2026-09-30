@@ -6,7 +6,6 @@
 #include "cmdline_input.h"
 #include "cmdline_parsing.h"
 #include "ocudu/ocudulog/ocudulog.h"
-#include <algorithm>
 
 using namespace ocudu;
 using namespace app_services;
@@ -48,8 +47,7 @@ void cmdline_input::draw_prompt() const
 void cmdline_input::run_line(const std::string& line)
 {
   // The ';' separator works on an edited line too, as it does when piped.
-  std::vector<std::string> cmd_list;
-  string_parse_list(line, ';', cmd_list);
+  const std::vector<std::string> cmd_list = string_parse_list(line, ';');
   if (cmd_list.empty()) {
     // A blank line is a command in itself: it stops whatever is printing, or prints the help.
     dispatch.run(line);
@@ -95,13 +93,15 @@ void cmdline_input::on_new_input(span<const char> bytes, bool closed)
   if (editor != nullptr) {
     parse_edited(bytes);
   } else {
-    // Unedited: the terminal's own line discipline did the work, so a line is what arrived.
-    std::string              input_line(bytes.begin(), bytes.end());
-    std::vector<std::string> cmd_list;
-    string_parse_list(input_line, ';', cmd_list);
-    for (auto& cmd : cmd_list) {
-      cmd.erase(std::remove(cmd.begin(), cmd.end(), '\n'), cmd.cend());
-      dispatch.run(cmd);
+    // Unedited, so the lines arrive whole. A pipe delivers as many as it has buffered, which is why
+    // they are split out rather than taken as one.
+    const std::vector<std::string> lines = string_parse_list(std::string(bytes.begin(), bytes.end()), '\n');
+    for (const std::string& line : lines) {
+      run_line(line);
+      if (dispatch.quit_requested()) {
+        stop_reading();
+        return;
+      }
     }
   }
 

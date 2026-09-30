@@ -127,8 +127,7 @@ std::vector<std::string> cmdline_command_dispatcher::names() const
 void cmdline_command_dispatcher::run(const std::string& command)
 {
   // Break the command into a list of arguments.
-  std::vector<std::string> arg_list;
-  string_parse_list(command, ' ', arg_list);
+  const std::vector<std::string> arg_list = string_parse_list(command, ' ');
 
   // A line of nothing but spaces parses to no arguments at all, and reads as an empty one.
   if (arg_list.empty()) {

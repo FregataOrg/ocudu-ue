@@ -12,17 +12,11 @@
 namespace ocudu {
 namespace app_services {
 
-/// \brief Splits \p input on \p delimiter into \p elements, dropping the empty ones.
-///
-/// Serves both ends of the command line: a line holds commands separated by ';', and a command
-/// holds arguments separated by ' '. Dropping the empty elements is what makes a run of separators
-/// count as one.
-inline void string_parse_list(const std::string& input, char delimiter, std::vector<std::string>& elements)
+/// Returns the nonempty elements of \p input split on \p delimiter.
+inline std::vector<std::string> string_parse_list(const std::string& input, char delimiter)
 {
-  std::stringstream ss(input);
-
-  // Removes all possible elements of the list.
-  elements.clear();
+  std::stringstream        ss(input);
+  std::vector<std::string> elements;
 
   while (ss.good()) {
     std::string substr;
@@ -32,6 +26,7 @@ inline void string_parse_list(const std::string& input, char delimiter, std::vec
       elements.push_back(substr);
     }
   }
+  return elements;
 }
 
 } // namespace app_services

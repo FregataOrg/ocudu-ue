@@ -2,6 +2,23 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors
 # SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
+# Smoke checks shared by gNB compose OS variants after the image is tagged ocudu/gnb.
+.gnb docker compose smoke:
+  script:
+    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v ocu'"
+    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v ocucp'"
+    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v ocuup'"
+    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v odu'"
+    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v odu_split_8'"
+    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v odu_split_7_2'"
+    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v odu_low'"
+    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v gnb'"
+    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v gnb_split_8'"
+    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v gnb_split_7_2'"
+    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v ru_emulator'"
+    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps gnb gnb cu_cp amf --no_core=true ru_sdr --device_driver uhd expert_execution threads upper_phy --max_pusch_and_srs_concurrency 1 | grep 'Failed to open device with address'"
+    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps gnb gnb cu_cp amf --no_core=true hal --eal_args='--help'"
+
 # docker/Dockerfile ARG OS / OS_VERSION are forwarded via docker-compose.yml (${OS}, ${OS_VERSION}). CI pins ubuntu:24.04.
 gnb docker compose:
   extends: .docker compose
@@ -29,19 +46,7 @@ gnb docker compose:
       fi
       export CPU_JOBS
     - docker compose -f docker/docker-compose.yml build --build-arg NUM_JOBS=${CPU_JOBS} --build-arg UHD_VERSION=${DOCKER_UHD_VERSION} --build-arg DPDK_VERSION=${DOCKER_DPDK_VERSION} gnb
-    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v ocu'"
-    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v ocucp'"
-    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v ocuup'"
-    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v odu'"
-    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v odu_split_8'"
-    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v odu_split_7_2'"
-    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v odu_low'"
-    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v gnb'"
-    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v gnb_split_8'"
-    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v gnb_split_7_2'"
-    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v ru_emulator'"
-    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps gnb gnb cu_cp amf --no_core=true ru_sdr --device_driver uhd expert_execution threads upper_phy --max_pusch_and_srs_concurrency 1 | grep 'Failed to open device with address'"
-    - sh -c "docker compose -f docker/docker-compose.yml run --no-deps gnb gnb cu_cp amf --no_core=true hal --eal_args='--help'"
+    - !reference [.gnb docker compose smoke, script]
   needs: []
 
 # validates gNB image on fedora:44 (dnf, GCC 15+). Run from the child pipeline when docker CI is included.
@@ -61,6 +66,62 @@ gnb docker compose fedora 44:
           - docker/docker-compose.yml
       allow_failure: true
     - if: $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Weekly/
+
+# validates gNB image on ubi10-micro via copy mode (build on ubi10-minimal, overlay into micro).
+# Runs on RHEL-registered runners so AppStream/CRB packages resolve (same tags as image-build-rh).
+# Passes RH entitlement BuildKit secrets when present on the runner.
+gnb docker compose ubi10 micro:
+  extends: gnb docker compose
+  # Optional: entitled RHEL runners / AppStream packages are not available on all pipelines.
+  allow_failure: true
+  tags:
+    - ocudu-rhel-${PLATFORM}
+  variables:
+    OS: registry.access.redhat.com/ubi10-minimal
+    OS_VERSION: "10.2"
+    RUNTIME_OS: registry.access.redhat.com/ubi10-micro
+    RUNTIME_OS_VERSION: "10.2"
+    RUNTIME_INSTALL_MODE: copy
+  rules:
+    - if: $CI_MERGE_REQUEST_LABELS =~ /ci-no-docker/
+      when: never
+    - if: $ON_MR
+      changes:
+        paths:
+          - docker/scripts/**/*
+          - docker/Dockerfile
+          - docker/docker-compose.yml
+      when: manual
+      allow_failure: true
+    - if: $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Weekly/
+  script:
+    - *get_cpu_jobs
+    - |
+      ENT_DIR=/etc/pki/entitlement
+      ENT_CERT=$(ls "$ENT_DIR"/*.pem 2>/dev/null | grep -v -- '-key.pem' | head -n1 || true)
+      ENT_KEY=$(ls "$ENT_DIR"/*-key.pem 2>/dev/null | head -n1 || true)
+      SECRET_ARGS=""
+      if [ -n "$ENT_CERT" ] && [ -n "$ENT_KEY" ] && [ -f /etc/rhsm/rhsm.conf ] && [ -f /etc/rhsm/ca/redhat-uep.pem ]; then
+        SECRET_ARGS="--secret id=rh_entitlement_cert,src=${ENT_CERT} --secret id=rh_entitlement_key,src=${ENT_KEY} --secret id=rh_rhsm_conf,src=/etc/rhsm/rhsm.conf --secret id=rh_rhsm_ca,src=/etc/rhsm/ca/redhat-uep.pem"
+      else
+        echo "WARNING: No RH entitlement certs found at $ENT_DIR, subscription repos unavailable"
+      fi
+      export DOCKER_BUILDKIT=1
+      # Unquoted $SECRET_ARGS expands to zero or more BuildKit --secret flags.
+      docker build \
+        -f docker/Dockerfile \
+        $SECRET_ARGS \
+        --build-arg "OS=${OS}" \
+        --build-arg "OS_VERSION=${OS_VERSION}" \
+        --build-arg "RUNTIME_OS=${RUNTIME_OS}" \
+        --build-arg "RUNTIME_OS_VERSION=${RUNTIME_OS_VERSION}" \
+        --build-arg "RUNTIME_INSTALL_MODE=${RUNTIME_INSTALL_MODE}" \
+        --build-arg "NUM_JOBS=${CPU_JOBS}" \
+        --build-arg "UHD_VERSION=${DOCKER_UHD_VERSION}" \
+        --build-arg "DPDK_VERSION=${DOCKER_DPDK_VERSION}" \
+        -t ocudu/gnb \
+        .
+    - !reference [.gnb docker compose smoke, script]
 
 # Manual only: validates gNB image on quay.io/centos/centos:stream10 (dnf, EPEL/CRB). Run from the child pipeline when docker CI is included.
 gnb docker compose centos stream10 manual:

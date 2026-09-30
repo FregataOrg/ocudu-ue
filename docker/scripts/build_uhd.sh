@@ -7,6 +7,9 @@
 
 set -e # stop executing after error
 
+# shellcheck source=common.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
+
 main() {
     # Check number of args
     if [ $# -lt 1 ] || [ $# -gt 3 ]; then
@@ -43,6 +46,9 @@ main() {
         -DCMAKE_CXX_FLAGS="${arch}" ..
     cmake --build . -- -j"${ncores}"
     cmake --install .
+
+    # Bake default FPGA/firmware images into the UHD prefix so runtime needs no Python.
+    PATH="/opt/uhd/${uhd_version}/bin:${PATH}" download_uhd_images
 
     rm -Rf /tmp/uhd*"${uhd_version}"
 

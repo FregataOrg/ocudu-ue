@@ -233,7 +233,7 @@ Use a UBI 10 base such as **`registry.access.redhat.com/ubi10:latest`** (or **`r
 a Red Hat Registry login). The image reports **`ID=rhel`** with **`PLATFORM_ID=platform:el10`**; the install scripts
 detect that via **`is_ubi10`** and enable el10 CRB/EPEL. UBI 9 / RHEL 9 bases are not supported.
 
-**UBI minimal** (`registry.access.redhat.com/ubi10-minimal:latest`) is also supported. That image ships **`microdnf`**
+**UBI minimal** (`registry.access.redhat.com/ubi10-minimal:10.2`) is also supported. That image ships **`microdnf`**
 instead of **`dnf`** (see
 [Understanding the UBI minimal images](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/building_running_and_managing_containers/index#con_understanding-the-ubi-minimal-images_assembly_types-of-container-images)).
 The helpers select the tool with
@@ -241,6 +241,21 @@ The helpers select the tool with
 and run `${DNF} -y install …` / `${DNF} clean all`. UBI repos are enabled by default;
 `--enablerepo=codeready-builder-for-rhel-10-*-rpms` is folded into `DNF` only when that host CRB repo is present
 (subscribed build). The same RHEL entitlement requirements below still apply.
+
+**UBI micro** (`registry.access.redhat.com/ubi10-micro:10.2`) has no package manager. Build with
+**`ubi10-minimal:10.2`** as **`OS`**, **`ubi10-micro:10.2`** as **`RUNTIME_OS`**, and **`RUNTIME_INSTALL_MODE=copy`** so
+RPMs are installed on the minimal builder OS and overlaid into micro. Example:
+
+```bash
+podman build -f docker/Dockerfile \
+  --build-arg OS=registry.access.redhat.com/ubi10-minimal \
+  --build-arg OS_VERSION=10.2 \
+  --build-arg RUNTIME_OS=registry.access.redhat.com/ubi10-micro \
+  --build-arg RUNTIME_OS_VERSION=10.2 \
+  --build-arg RUNTIME_INSTALL_MODE=copy \
+  --build-arg COMPONENT=gnb \
+  -t ocudu/gnb:ubi10-micro .
+```
 
 **RHEL entitlement is required.** Several packages used at build and runtime (notably individual **`boost-*`** libraries
 for UHD) live in subscribed **RHEL 10 AppStream**, not in the free UBI-only repos. The build host must present a valid

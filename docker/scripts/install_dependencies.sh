@@ -193,8 +193,11 @@ install_dependencies_redhat() {
     local -a build_pkgs=(
         cmake make libatomic fftw-devel lksctp-tools-devel yaml-cpp-devel mbedtls-devel gtest-devel
     )
+    # libstdc++/libgcc/libcap are on ubi-minimal but missing from ubi-micro; list them
+    # so RUNTIME_INSTALL_MODE=copy records their files in the runtime manifest.
     local -a run_pkgs=(
-        fftw-libs-single lksctp-tools yaml-cpp mbedtls libcap libatomic
+        libstdc++ libgcc libcap libatomic
+        fftw-libs-single lksctp-tools yaml-cpp mbedtls
         boost-program-options boost-test
     )
     local -a extra_pkgs=(

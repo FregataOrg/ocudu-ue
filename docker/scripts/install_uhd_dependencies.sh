@@ -84,7 +84,7 @@ install_uhd_dependencies_debian_ubuntu() {
     fi
 
     if [[ "$mode" == "all" || "$mode" == "run" ]]; then
-        uhd_images_downloader
+        download_uhd_images
     fi
 }
 
@@ -124,7 +124,7 @@ install_uhd_dependencies_arch() {
     install_arch_pkgs "${pkgs[@]}"
 
     if [[ "$mode" == "all" || "$mode" == "run" ]]; then
-        uhd_images_downloader
+        download_uhd_images
     fi
 }
 
@@ -137,10 +137,11 @@ install_uhd_dependencies_rpm() {
         curl-minimal ca-certificates xz tar gzip cmake make boost-devel libusb1-devel
         python3-mako python3-numpy python3-setuptools python3-requests
     )
+    # FPGA images are baked in build_uhd.sh; runtime needs no Python downloader.
     local -a run_pkgs=(
         boost-atomic boost-chrono boost-container boost-date-time
         boost-filesystem boost-serialization boost-thread
-        libusb1 python3-requests
+        libusb1
     )
     local -a extra_pkgs=(
         kernel-tools iputils ncurses-devel libusb1-devel python3-devel
@@ -169,10 +170,9 @@ install_uhd_dependencies_rpm() {
         install_rpm_pkgs "${pkgs[@]}"
     fi
 
-    if [[ "$mode" == "all" || "$mode" == "run" ]]; then
-        if command -v uhd_images_downloader >/dev/null 2>&1; then
-            uhd_images_downloader
-        fi
+    # "all" covers non-Docker installs; Docker runtime copies images from the builder.
+    if [[ "$mode" == "all" ]]; then
+        download_uhd_images
     fi
 }
 

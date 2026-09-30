@@ -136,10 +136,6 @@ install_dpdk_dependencies_centos() {
 install_dpdk_dependencies_redhat() {
     local mode="${1:?}"
 
-    if [[ "$mode" == "run" ]] && rpm -q libfdt >/dev/null 2>&1; then
-        return 0
-    fi
-
     local -a pkgs=()
 
     local -a build_pkgs=(
@@ -149,9 +145,18 @@ install_dpdk_dependencies_redhat() {
     local -a extra_pkgs=(
         libatomic iproute
     )
+    # systemd-libs provides libudev.so.1 (DT_NEEDED by libusb1 / DPDK); required on ubi-micro.
     local -a run_pkgs=(
-        numactl-libs pciutils libfdt libatomic iproute libibverbs
+        numactl-libs pciutils libfdt libatomic iproute libibverbs systemd-libs
     )
+
+    # Packages may already be on ubi-minimal; still record them for ubi-micro copy mode.
+    if [[ "$mode" == "run" ]] && rpm -q libfdt >/dev/null 2>&1; then
+        if [[ -f /var/lib/ocudu-runtime-files.txt ]]; then
+            append_rpm_packages_to_manifest /var/lib/ocudu-runtime-files.txt "${run_pkgs[@]}"
+        fi
+        return 0
+    fi
 
     case "$mode" in
         all)

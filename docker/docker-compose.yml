@@ -41,6 +41,11 @@ services:
       args:
         OS: ${OS:-ubuntu}
         OS_VERSION: ${OS_VERSION:-26.04}
+        RUNTIME_OS: ${RUNTIME_OS:-${OS:-ubuntu}}
+        RUNTIME_OS_VERSION: ${RUNTIME_OS_VERSION:-${OS_VERSION:-26.04}}
+        RUNTIME_INSTALL_MODE: ${RUNTIME_INSTALL_MODE:-install}
+        RUNTIME_USER: ${RUNTIME_USER:-1001}
+        COMPONENT: ${COMPONENT:-}
     # privileged mode is requred only for accessing usb devices
     privileged: true
     # Extra capabilities always required

@@ -1622,6 +1622,12 @@ INSTANTIATE_TEST_SUITE_P(
         // Maximum-bandwidth, rank-4 profile. This requires more than 52 LDPC codeblocks and guards the resident
         // transport-block encoder's preallocated buffers.
         pdsch_gpu_e2e_params{pdsch_mcs_table::qam256, sch_mcs_index(27), 273, 4, 0, dmrs_profile::double_symbol, 2},
+        // The same profile at every retransmission RV. With the default TBS_LBRM this transport block has enough
+        // codeblocks for N_ref to fall below the codeblock length, so the limited circular buffer sets k0 and the
+        // wrap-around point.
+        pdsch_gpu_e2e_params{pdsch_mcs_table::qam256, sch_mcs_index(27), 273, 4, 1, dmrs_profile::double_symbol, 2},
+        pdsch_gpu_e2e_params{pdsch_mcs_table::qam256, sch_mcs_index(27), 273, 4, 2, dmrs_profile::double_symbol, 2},
+        pdsch_gpu_e2e_params{pdsch_mcs_table::qam256, sch_mcs_index(27), 273, 4, 3, dmrs_profile::double_symbol, 2},
         pdsch_gpu_e2e_params{pdsch_mcs_table::qam64,
                              sch_mcs_index(10),
                              273,

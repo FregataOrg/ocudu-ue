@@ -435,6 +435,13 @@ pdsch_tb_encoder_gpu::config pdsch_block_processor_gpu_impl::make_encoder_config
   cfg.nof_short_segments = nof_short;
   cfg.E_short            = E_short;
   cfg.E_long             = E_long;
+  // Limited-buffer rate matching, as in the host rate matcher. N_ref is capped at the maximum codeblock size, so it is
+  // normally non-zero; pass it only when it actually shortens the circular buffer, so that transport blocks using the
+  // full buffer keep matching the resident encoder shapes that the warm-up prepared.
+  // The codeblock length after shortening is 66 Z for BG1 and 50 Z for BG2.
+  const unsigned N_cb_full = ((cb_meta.tb_common.base_graph == ldpc_base_graph_type::BG1) ? 66U : 50U) *
+                             static_cast<unsigned>(cb_meta.tb_common.lifting_size);
+  cfg.n_ref                = (cb_meta.tb_common.Nref < N_cb_full) ? cb_meta.tb_common.Nref : 0;
 
   full_nof_symbols = G / mod_order;
   return cfg;

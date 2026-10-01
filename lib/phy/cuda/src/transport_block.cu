@@ -1624,11 +1624,21 @@ void tb_encoder_lock_rt(tb_encoder_handle_t handle)
     }
 }
 
+// The rate matcher behind tb_encoder_encode(), tb_encoder_encode_bits() and
+// tb_encoder_encode_to_unpacked_bits() always uses the full circular buffer.
+// Refuse a limited-buffer configuration there rather than emit bits the
+// receiver cannot combine; the symbol and grid paths support it.
+static bool uses_limited_buffer(const tb_encoder_ctx* handle) {
+    int Z = handle->tb_cfg.ldpc_cfg.lifting_size;
+    int N = ((handle->tb_cfg.ldpc_cfg.base_graph == 1) ? 66 : 50) * Z;
+    return (handle->config.N_ref > 0) && (handle->config.N_ref < N);
+}
+
 nr_ldpc_status_t tb_encoder_encode(tb_encoder_handle_t handle,
                                    const uint8_t* d_tb_input,
                                    uint8_t* d_output,
                                    cudaStream_t stream) {
-    if (!handle || !d_tb_input || !d_output) {
+    if (!handle || !d_tb_input || !d_output || uses_limited_buffer(handle)) {
         return NR_LDPC_ERROR_INVALID_CONFIG;
     }
 
@@ -1986,7 +1996,7 @@ nr_ldpc_status_t tb_encoder_encode_bits(tb_encoder_handle_t handle,
                                         const uint8_t* d_tb_input,
                                         uint8_t* d_output,
                                         cudaStream_t stream) {
-    if (!handle || !d_tb_input || !d_output) {
+    if (!handle || !d_tb_input || !d_output || uses_limited_buffer(handle)) {
         return NR_LDPC_ERROR_INVALID_CONFIG;
     }
 
@@ -2242,7 +2252,7 @@ nr_ldpc_status_t tb_encoder_encode_to_unpacked_bits(tb_encoder_handle_t handle,
                                                      uint8_t* d_output,
                                                      bool enable_interleaving,
                                                      cudaStream_t stream) {
-    if (!handle || !d_tb_input || !d_output) {
+    if (!handle || !d_tb_input || !d_output || uses_limited_buffer(handle)) {
         return NR_LDPC_ERROR_INVALID_CONFIG;
     }
 
@@ -2537,12 +2547,20 @@ static nr_ldpc_status_t tb_encoder_encode_uncaptured(tb_encoder_handle_t handle,
     int N_cols = (handle->tb_cfg.ldpc_cfg.base_graph == 1) ? 68 : 52;
     int N_full = N_cols * Z;
     int N_cb = N_full - 2 * Z;
+    // Limited-buffer rate matching: N_cb = min(N, N_ref), which sets both k0 and the wrap-around point.
+    if ((handle->config.N_ref > 0) && (handle->config.N_ref < N_cb)) {
+        N_cb = handle->config.N_ref;
+    }
     int F = handle->tb_cfg.ldpc_cfg.num_filler_bits;
     // Kd = position where filler bits start in circular buffer
     // CPU filler range is [K - F, K) where K = (Kb-2)*Z
     // GPU's fused_rate_match_index skips [Kd, Kd+F), so Kd must be K - F
     int Kd = Kb * Z - 2 * Z - F;
     int puncture_offset = 2 * Z;
+    // The filler bits must lie inside the circular buffer, as in the host rate matcher.
+    if (N_cb <= Kd + F) {
+        return NR_LDPC_ERROR_INVALID_CONFIG;
+    }
 
     // Compute k0 from RV per 3GPP TS 38.212 Table 5.4.2.1-2
     int bg = handle->tb_cfg.ldpc_cfg.base_graph;

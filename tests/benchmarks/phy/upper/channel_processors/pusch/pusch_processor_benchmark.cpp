@@ -142,6 +142,8 @@ static std::unique_ptr<task_worker_pool<queue_policy>>          worker_pool     
 static std::unique_ptr<task_worker_pool_executor<queue_policy>> executor                  = nullptr;
 static inline_task_executor                                     ch_est_executor;
 
+static channel_state_information::sinr_type sinr_calc_method = channel_state_information::sinr_type::channel_estimator;
+
 // Thread shared variables.
 static std::atomic<bool>     thread_quit   = {};
 static std::atomic<int>      pending_count = {0};
@@ -276,7 +278,8 @@ static void usage(const char* prog)
   fmt::print("Usage: {} [-m benchmark mode] [-R repetitions] [-B Batch size per thread] [-T number of threads] [-C "
              "number of cells] [-D "
              "LDPC type] [-M rate "
-             "dematcher type] [-I iterations] [-P profile] [--mcs-index N] [--mcs-table T] [-u HARQ bits] "
+             "dematcher type] [-I iterations] [-P profile] [--mcs-index N] [--mcs-table T] [--sinr-method M] "
+             "[-u HARQ bits] "
              "[-q CSI Part 1 bits] [-w] [-x] [-y] [-z error|warning|info|debug] [-h] [eal_args ...]\n",
              prog);
   fmt::print("\t-m Benchmark mode. [Default {}]\n", to_string(benchmark_mode));
@@ -307,6 +310,8 @@ static void usage(const char* prog)
   fmt::print("\t--mcs-index N Override profile MCS set with PUSCH MCS index N (0-31).\n");
   fmt::print("\t--mcs-table T  PUSCH MCS table for --mcs-index: qam64, qam256, or qam64LowSe. [Default {}]\n",
              pusch_mcs_table_to_string(selected_mcs_table));
+  fmt::print("\t--sinr-method M PUSCH SINR reported in the CSI: channel_estimator, post_equalization, or evm. "
+             "[Default channel_estimator]\n");
   fmt::print("\t-G Enable full GPU pipeline (demodulator + LDPC decoder, requires CUDA) [Default {}]\n",
              use_gpu_pipeline ? "enabled" : "disabled");
 #ifdef HWACC_PUSCH_ENABLED
@@ -358,8 +363,10 @@ static int parse_args(int argc, char** argv)
 {
   static constexpr int opt_mcs_index  = 1000;
   static constexpr int opt_mcs_table  = 1001;
+  static constexpr int opt_sinr       = 1002;
   static const option  long_options[] = {{"mcs-index", required_argument, nullptr, opt_mcs_index},
                                          {"mcs-table", required_argument, nullptr, opt_mcs_table},
+                                         {"sinr-method", required_argument, nullptr, opt_sinr},
                                          {nullptr, 0, nullptr, 0}};
 
   int opt = 0;
@@ -432,6 +439,17 @@ static int parse_args(int argc, char** argv)
         }
         selected_mcs_index = mcs_index;
         mcs_index_override = true;
+        break;
+      }
+      case opt_sinr: {
+        std::string method(optarg);
+        if ((method != "channel_estimator") && (method != "post_equalization") && (method != "evm")) {
+          fmt::print(
+              stderr, "Invalid SINR method '{}'. Expected channel_estimator, post_equalization, or evm.\n", optarg);
+          usage(argv[0]);
+          return -1;
+        }
+        sinr_calc_method = channel_state_information::sinr_type_from_string(method);
         break;
       }
       case opt_mcs_table:
@@ -803,6 +821,7 @@ static std::shared_ptr<pusch_processor_factory> create_pusch_processor_factory()
       *std::max_element(selected_profile.nof_layers_set.begin(), selected_profile.nof_layers_set.end());
   pusch_proc_factory_config.dec_nof_iterations         = dec_nof_iterations;
   pusch_proc_factory_config.dec_enable_early_stop      = true;
+  pusch_proc_factory_config.csi_sinr_calc_method       = sinr_calc_method;
   pusch_proc_factory_config.max_nof_concurrent_threads = nof_threads;
   std::shared_ptr<pusch_processor_factory> pusch_proc_factory =
       create_pusch_processor_factory_sw(pusch_proc_factory_config);

@@ -281,6 +281,20 @@ void pusch_e2e_sinr_async_launch(pusch_e2e_handle_t handle, cudaStream_t stream)
 float pusch_e2e_sinr_get_result(pusch_e2e_handle_t handle);
 
 /**
+ * Read the DMRS channel-estimator SINR from previously launched async D2H transfer.
+ *
+ * Returns the SINR measured on the DMRS pilots, from the residual between the
+ * received pilots and the channel estimate, before equalization. Unlike
+ * pusch_e2e_sinr_get_result(), it never substitutes another estimate.
+ * Must be called after pusch_e2e_sinr_async_launch() and after the stream
+ * has been synchronized.
+ *
+ * @param handle Handle
+ * @return SINR in dB, or -INFINITY if no valid data
+ */
+float pusch_e2e_dmrs_sinr_get_result(pusch_e2e_handle_t handle);
+
+/**
  * Read EPRE from previously launched async D2H transfer.
  *
  * Returns the Energy Per Resource Element computed from DMRS received symbols.

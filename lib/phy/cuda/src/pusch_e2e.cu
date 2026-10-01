@@ -336,6 +336,21 @@ __device__ __forceinline__ cuFloatComplex cuConjf_fast(cuFloatComplex a) {
  * finite equalizer noise variances. The GPU uses EQ_NOISE_VAR_DEEP_FADE as
  * its infinity-equivalent erasure value, so only that exact sentinel is
  * excluded from the average. */
+/**
+ * DMRS channel-estimator SINR in dB, defined as the host DM-RS estimator reports it
+ * (channel_estimate::get_layer_average_snr()): the signal power summed over Rx ports
+ * divided by the noise variance summed over Rx ports, with the signal taken at the
+ * DMRS power level. total_signal is at data scale, so the DMRS power scaling is
+ * applied to it. Returns -INFINITY when no noise was measured.
+ */
+__device__ __forceinline__ float pusch_dmrs_estimator_sinr_db(float total_signal, float total_noise, float dmrs_scaling)
+{
+    if (!(total_noise > 0.0f) || !(total_signal > 0.0f)) {
+        return -INFINITY;
+    }
+    return 10.0f * log10f(total_signal * dmrs_scaling * dmrs_scaling / total_noise);
+}
+
 __device__ __forceinline__ bool sinr_noise_var_is_valid(float eq_noise_var)
 {
     return isfinite(eq_noise_var) && (eq_noise_var != EQ_NOISE_VAR_DEEP_FADE);
@@ -1074,6 +1089,7 @@ __global__ void kernel_gather_dmrs_pilot_bits_reset(
         d_sinr_epre_result[2] = -INFINITY; /* RSRP */
         d_sinr_epre_result[3] = NAN;       /* TA */
         d_sinr_epre_result[4] = NAN;       /* CFO */
+        d_sinr_epre_result[5] = -INFINITY; /* Channel-estimator SINR */
     }
     int word = threadIdx.x;
     if (word >= words_per_sym) return;
@@ -1536,6 +1552,8 @@ __global__ void kernel_cross_validation_noise_variance(
                 float mean_noise = total_noise / nof_ports;
                 d_sinr_epre_result[0] = (mean_noise > 1e-10f)
                     ? 10.0f * log10f(total_signal / mean_noise) : 60.0f;
+                d_sinr_epre_result[5] = pusch_dmrs_estimator_sinr_db(
+                    total_signal, total_noise, dmrs_scaling);
                 float mean_epre = total_epre / nof_ports;
                 d_sinr_epre_result[1] = (mean_epre > 1e-10f)
                     ? 10.0f * log10f(mean_epre) : -INFINITY;
@@ -1900,6 +1918,7 @@ __global__ void kernel_finalize_sinr_epre(
     float mean_noise = total_noise / nof_ports;
     d_sinr_epre_result[0] = (mean_noise > 1e-10f)
         ? 10.0f * log10f(total_signal / mean_noise) : 60.0f;
+    d_sinr_epre_result[5] = pusch_dmrs_estimator_sinr_db(total_signal, total_noise, dmrs_scaling);
     float mean_epre = total_epre / nof_ports;
     d_sinr_epre_result[1] = (mean_epre > 1e-10f)
         ? 10.0f * log10f(mean_epre) : -INFINITY;
@@ -1921,6 +1940,7 @@ __global__ void kernel_reset_sinr_epre_result(float* __restrict__ d_sinr_epre_re
     d_sinr_epre_result[2] = -INFINITY; /* RSRP */
     d_sinr_epre_result[3] = NAN;       /* TA */
     d_sinr_epre_result[4] = NAN;       /* CFO */
+    d_sinr_epre_result[5] = -INFINITY; /* Channel-estimator SINR */
 }
 
 __device__ __forceinline__ float2 pusch_phasor_mul(float2 a, float2 b)

@@ -54,7 +54,7 @@ static constexpr unsigned           nof_ofdm_symbols            = 14;
 static const symbol_slot_mask       dmrs_symbols_mask           = {0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0};
 static constexpr unsigned           nof_ldpc_iterations         = 10;
 static constexpr dmrs_config_type   dmrs                        = dmrs_config_type::type1;
-static constexpr unsigned           nof_cdm_groups_without_data = 2;
+static unsigned                     nof_cdm_groups_without_data = 2;
 static constexpr cyclic_prefix      cy_prefix                   = cyclic_prefix::NORMAL;
 static constexpr unsigned           rv                          = 0;
 static unsigned           n_id                        = 0;
@@ -67,6 +67,12 @@ static unsigned              max_nof_threads = std::min(8U, std::thread::hardwar
 static unsigned              nof_repetitions = 100;
 static bool live_cfo_regression = false;
 static bool sync_sinr_regression = false;
+static bool                  channel_estimator_sinr = false;
+static std::string           delay_profile          = "single-tap";
+// Process exit code that CTest reports as a skipped test (SKIP_RETURN_CODE).
+static constexpr int skip_return_code = 77;
+// Maximum difference between the mean GPU and CPU channel-estimator SINR, in dB.
+static constexpr float       max_estimator_sinr_delta_dB = 0.5F;
 static std::vector<unsigned> prb_allocations = {3, 4, 5, 6};
 static std::vector<float>    sinr_values_dB  = {5.0F, 10.0F, 15.0F, 20.0F, 25.0F, 30.0F};
 static std::vector<unsigned> rx_port_counts  = {1, 2};
@@ -147,6 +153,28 @@ public:
       }
       fmt::print("CFO interpolation regression: PASS (CPU/GPU CRC and payload parity)\n");
     }
+    if (channel_estimator_sinr) {
+      if (gpu_unavailable) {
+        fmt::print("Channel-estimator SINR regression: SKIP (GPU PUSCH processor not available)\n");
+        std::exit(skip_return_code);
+      }
+      report_error_if_not(!all_results.empty(), "Channel-estimator SINR regression has no results");
+      for (const auto& r : all_results) {
+        report_error_if_not(r.cpu_sinr_stats.get_nof_observations() == nof_repetitions &&
+                                r.gpu_sinr_stats.get_nof_observations() == nof_repetitions,
+                            "Channel-estimator SINR missing at {} dB: CPU {} and GPU {} of {} observations",
+                            r.target_sinr_dB,
+                            r.cpu_sinr_stats.get_nof_observations(),
+                            r.gpu_sinr_stats.get_nof_observations(),
+                            nof_repetitions);
+        float delta_dB = r.gpu_sinr_stats.get_mean() - r.cpu_sinr_stats.get_mean();
+        report_error_if_not(std::abs(delta_dB) <= max_estimator_sinr_delta_dB,
+                            "GPU channel-estimator SINR differs from CPU by {:+.2f} dB at {} dB",
+                            delta_dB,
+                            r.target_sinr_dB);
+      }
+      fmt::print("Channel-estimator SINR regression: PASS (GPU within {} dB of CPU)\n", max_estimator_sinr_delta_dB);
+    }
   }
 
 private:
@@ -214,6 +242,12 @@ private:
     std::condition_variable        cvar;
   };
 
+  static channel_state_information::sinr_type get_sinr_calc_method()
+  {
+    return channel_estimator_sinr ? channel_state_information::sinr_type::channel_estimator
+                                  : channel_state_information::sinr_type::post_equalization;
+  }
+
   comparison_results run_comparison(unsigned nof_prb, float sinr_dB, unsigned nof_rx_ports)
   {
     comparison_results results;
@@ -259,27 +293,32 @@ private:
     report_fatal_error_if_not(pdsch_proc_factory, "Failed to create PDSCH processor factory.");
 
     // Create CPU PUSCH processor factory
-    std::shared_ptr<pusch_processor_factory> cpu_pusch_proc_factory =
-        create_sw_pusch_processor_factory(*executor,
-                                          max_nof_threads + 1,
-                                          nof_ldpc_iterations,
-                                          use_early_stop,
-                                          "auto",
-                                          live_cfo_regression ? port_channel_estimator_td_interpolation_strategy::interpolate : port_channel_estimator_td_interpolation_strategy::average,
-                                          live_cfo_regression ? channel_equalizer_algorithm_type::mmse : channel_equalizer_algorithm_type::zf);
+    std::shared_ptr<pusch_processor_factory> cpu_pusch_proc_factory = create_sw_pusch_processor_factory(
+        *executor,
+        max_nof_threads + 1,
+        nof_ldpc_iterations,
+        use_early_stop,
+        "auto",
+        live_cfo_regression ? port_channel_estimator_td_interpolation_strategy::interpolate
+                            : port_channel_estimator_td_interpolation_strategy::average,
+        live_cfo_regression ? channel_equalizer_algorithm_type::mmse : channel_equalizer_algorithm_type::zf,
+        get_sinr_calc_method());
     report_fatal_error_if_not(cpu_pusch_proc_factory, "Failed to create CPU PUSCH processor factory.");
 
     // Create GPU PUSCH processor factory
-    std::shared_ptr<pusch_processor_factory> gpu_pusch_proc_factory =
-        create_sw_pusch_processor_factory(*executor,
-                                          max_nof_threads + 1,
-                                          nof_ldpc_iterations,
-                                          use_early_stop,
-                                          sync_sinr_regression ? "gpu-demod" : "gpu",
-                                          live_cfo_regression ? port_channel_estimator_td_interpolation_strategy::interpolate : port_channel_estimator_td_interpolation_strategy::average,
-                                          live_cfo_regression ? channel_equalizer_algorithm_type::mmse : channel_equalizer_algorithm_type::zf);
+    std::shared_ptr<pusch_processor_factory> gpu_pusch_proc_factory = create_sw_pusch_processor_factory(
+        *executor,
+        max_nof_threads + 1,
+        nof_ldpc_iterations,
+        use_early_stop,
+        sync_sinr_regression ? "gpu-demod" : "gpu",
+        live_cfo_regression ? port_channel_estimator_td_interpolation_strategy::interpolate
+                            : port_channel_estimator_td_interpolation_strategy::average,
+        live_cfo_regression ? channel_equalizer_algorithm_type::mmse : channel_equalizer_algorithm_type::zf,
+        get_sinr_calc_method());
     if (!gpu_pusch_proc_factory) {
       fmt::print("  [SKIP] GPU PUSCH processor not available\n");
+      gpu_unavailable = true;
       worker_pool->stop();
       return results;
     }
@@ -379,11 +418,11 @@ private:
     std::vector<uint8_t> gpu_rx_data(tbs / 8);
 
     // Create channel emulator
-    auto emulator = std::make_unique<channel_emulator>("single-tap",
-                                                       "uniform-phase",
+    auto emulator = std::make_unique<channel_emulator>(delay_profile,
+                                                       (delay_profile == "single-tap") ? "uniform-phase" : "rayleigh",
                                                        sinr_dB,
                                                        live_cfo_regression ? 400.0F : 0.0F, // CFO
-                                                       0,    // corrupted RE
+                                                       0,                                   // corrupted RE
                                                        nof_layers,
                                                        nof_rx_ports,
                                                        MAX_NOF_SUBCARRIERS,
@@ -605,6 +644,8 @@ private:
   }
 
   std::vector<comparison_results> all_results;
+
+  bool gpu_unavailable = false;
 };
 
 } // namespace
@@ -618,6 +659,9 @@ static void usage(std::string_view prog)
   fmt::print("\t-N       Comma-separated list of Rx port counts. [Default 1,2]\n");
   fmt::print("\t-H       Exercise synchronous GPU SINR reporting with host-visible decoding (requires -L).\n");
   fmt::print("\t-L       Live-style CFO decoding regression (15 kHz, offset PRB, interpolation, MMSE).\n");
+  fmt::print("\t-C       Compare the DM-RS channel-estimator SINR instead of the post-equalization SINR.\n");
+  fmt::print("\t-D       Number of DM-RS CDM groups without data: 1 or 2. [Default {}]\n", nof_cdm_groups_without_data);
+  fmt::print("\t-F       Delay profile: single-tap, TDLA, TDLB, or TDLC (Rayleigh fading). [Default single-tap]\n");
   fmt::print("\t-h       Print this message.\n");
 }
 
@@ -648,10 +692,19 @@ static std::vector<float> parse_float_list(const char* str)
 static void parse_args(int argc, char** argv)
 {
   int opt = 0;
-  while ((opt = getopt(argc, argv, "R:P:S:N:LHh")) != -1) {
+  while ((opt = getopt(argc, argv, "R:P:S:N:F:D:CLHh")) != -1) {
     switch (opt) {
       case 'H':
         sync_sinr_regression = true;
+        break;
+      case 'C':
+        channel_estimator_sinr = true;
+        break;
+      case 'F':
+        delay_profile = optarg;
+        break;
+      case 'D':
+        nof_cdm_groups_without_data = std::strtoul(optarg, nullptr, 10);
         break;
       case 'L':
         live_cfo_regression = true;

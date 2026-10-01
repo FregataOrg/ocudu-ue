@@ -22,6 +22,13 @@ target_include_directories(pusch_processor_unittest PRIVATE ${CMAKE_SOURCE_DIR}/
 target_link_libraries(pusch_processor_unittest ocudu_channel_processors ocudulog GTest::gtest GTest::gtest_main)
 add_test(pusch_processor_unittest pusch_processor_unittest)
 
+add_executable(pusch_processor_sinr_source_test pusch_processor_sinr_source_test.cpp)
+target_include_directories(pusch_processor_sinr_source_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/tests/unittests
+        ${PROJECT_SOURCE_DIR}/lib/phy/upper/channel_processors/pusch)
+target_link_libraries(pusch_processor_sinr_source_test ocudu_channel_processors ocudulog GTest::gtest GTest::gtest_main)
+gtest_discover_tests(pusch_processor_sinr_source_test)
+
 add_executable(pusch_acceleration_runtime_options_test pusch_acceleration_runtime_options_test.cpp)
 target_include_directories(pusch_acceleration_runtime_options_test PRIVATE
         ${PROJECT_SOURCE_DIR}/lib/phy/upper/channel_processors/pusch)

@@ -16,6 +16,11 @@ public:
   struct demodulation_stats {
     /// Estimated Signal-to-Interference-plus-Noise Ratio (SINR) at the output of the equalizer.
     std::optional<float> sinr_dB;
+    /// \brief SINR measured by the DM-RS channel estimator, in dB.
+    ///
+    /// Set only by demodulators that estimate the channel themselves, so that the estimator SINR can be reported
+    /// when no separate DM-RS channel estimator ran.
+    std::optional<float> channel_estimator_sinr_dB;
     /// Measured EVM.
     std::optional<float> evm;
     /// Energy Per Resource Element (EPRE) in dB.

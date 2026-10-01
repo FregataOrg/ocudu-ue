@@ -45,6 +45,12 @@ target_link_libraries(pusch_gpu_cpu_comparison_test ocudu_pxsch_bler_test_helper
 add_test(pusch_gpu_cpu_comparison_test pusch_gpu_cpu_comparison_test -R 10)
 add_test(pusch_gpu_cpu_cfo_interpolation_test pusch_gpu_cpu_comparison_test -L -P 27 -R 10 -S 30 -N 1)
 add_test(pusch_gpu_cpu_sync_sinr_test pusch_gpu_cpu_comparison_test -L -H -P 27 -R 10 -S 30 -N 1)
+# Resident GPU DM-RS SINR against the host channel estimator, with and without the DM-RS power boost.
+add_test(pusch_gpu_cpu_estimator_sinr_test pusch_gpu_cpu_comparison_test -C -F TDLA -P 52 -R 10 -S 10,25 -N 1,2,4)
+add_test(pusch_gpu_cpu_estimator_sinr_no_boost_test
+         pusch_gpu_cpu_comparison_test -C -D 1 -P 52 -R 10 -S 10,25 -N 1,2,4)
+set_tests_properties(pusch_gpu_cpu_estimator_sinr_test pusch_gpu_cpu_estimator_sinr_no_boost_test
+                     PROPERTIES SKIP_RETURN_CODE 77)
 
 add_executable(pdsch_gpu_e2e_test pdsch_gpu_e2e_test.cpp)
 target_link_libraries(pdsch_gpu_e2e_test

@@ -159,6 +159,14 @@ inline void sanitize_stats_in_place(pusch_demodulator_notifier::demodulation_sta
       stats.sinr_dB = v;
     }
   }
+  if (stats.channel_estimator_sinr_dB.has_value()) {
+    float v = sanitize_sinr_db(stats.channel_estimator_sinr_dB.value(), rnti);
+    if (std::isnan(v)) {
+      stats.channel_estimator_sinr_dB.reset();
+    } else {
+      stats.channel_estimator_sinr_dB = v;
+    }
+  }
   if (stats.rsrp_dB.has_value()) {
     float v = sanitize_rsrp_db(stats.rsrp_dB.value(), rnti);
     if (std::isnan(v)) {
@@ -178,6 +186,7 @@ inline void sanitize_stats_in_place(pusch_demodulator_notifier::demodulation_sta
 }
 
 inline pusch_demodulator_notifier::demodulation_stats build_e2e_final_stats(float gpu_sinr_db,
+                                                                            float gpu_dmrs_sinr_db,
                                                                             float gpu_epre_db,
                                                                             float gpu_rsrp_db,
                                                                             float gpu_ta_s,
@@ -194,6 +203,10 @@ inline pusch_demodulator_notifier::demodulation_stats build_e2e_final_stats(floa
     stats.sinr_dB.emplace(gpu_sinr_db);
   } else {
     stats.sinr_dB.emplace(MAX_SINR_DB);
+  }
+  // The DM-RS SINR is left empty when it was not measured, rather than replaced.
+  if (std::isfinite(gpu_dmrs_sinr_db)) {
+    stats.channel_estimator_sinr_dB.emplace(gpu_dmrs_sinr_db);
   }
   if (std::isfinite(gpu_evm)) {
     stats.evm.emplace(gpu_evm);
@@ -2925,15 +2938,16 @@ void pusch_demodulator_gpu_impl::process_gpu_e2e(pusch_codeword_buffer&         
     }
 
     // Read SINR/EPRE/RSRP/TA from pinned memory (async D2H already complete after event sync).
-    float gpu_sinr_db = pusch_e2e_sinr_get_result(e2e_handle_);
-    float gpu_epre_db = pusch_e2e_epre_get_result(e2e_handle_);
-    float gpu_rsrp_db = pusch_e2e_rsrp_get_result(e2e_handle_);
-    float gpu_ta_s    = pusch_e2e_ta_get_result(e2e_handle_);
-    float gpu_cfo_hz  = pusch_e2e_cfo_get_result(e2e_handle_);
-    float gpu_evm     = pusch_e2e_evm_get_result(e2e_handle_);
+    float gpu_sinr_db      = pusch_e2e_sinr_get_result(e2e_handle_);
+    float gpu_dmrs_sinr_db = pusch_e2e_dmrs_sinr_get_result(e2e_handle_);
+    float gpu_epre_db      = pusch_e2e_epre_get_result(e2e_handle_);
+    float gpu_rsrp_db      = pusch_e2e_rsrp_get_result(e2e_handle_);
+    float gpu_ta_s         = pusch_e2e_ta_get_result(e2e_handle_);
+    float gpu_cfo_hz       = pusch_e2e_cfo_get_result(e2e_handle_);
+    float gpu_evm          = pusch_e2e_evm_get_result(e2e_handle_);
 
     pusch_demodulator_notifier::demodulation_stats stats =
-        build_e2e_final_stats(gpu_sinr_db, gpu_epre_db, gpu_rsrp_db, gpu_ta_s, gpu_cfo_hz, gpu_evm);
+        build_e2e_final_stats(gpu_sinr_db, gpu_dmrs_sinr_db, gpu_epre_db, gpu_rsrp_db, gpu_ta_s, gpu_cfo_hz, gpu_evm);
     sanitize_stats_in_place(stats, static_cast<uint16_t>(config.rnti));
     notifier.on_end_stats(stats);
   }
@@ -3297,18 +3311,22 @@ float pusch_demodulator_gpu_impl::report_deferred_sinr(pusch_demodulator_notifie
   if (last_sinr_on_side_stream_ && (last_buf_ >= 0) && d2h_complete_[last_buf_]) {
     cudaEventSynchronizeYielding(d2h_complete_[last_buf_]);
   }
-  float gpu_sinr_db = pusch_e2e_sinr_get_result(e2e_handle_);
-  float gpu_epre_db = pusch_e2e_epre_get_result(e2e_handle_);
-  float gpu_rsrp_db = pusch_e2e_rsrp_get_result(e2e_handle_);
-  float gpu_ta_s    = pusch_e2e_ta_get_result(e2e_handle_);
-  float gpu_cfo_hz  = pusch_e2e_cfo_get_result(e2e_handle_);
-  float gpu_evm     = pusch_e2e_evm_get_result(e2e_handle_);
+  float gpu_sinr_db      = pusch_e2e_sinr_get_result(e2e_handle_);
+  float gpu_dmrs_sinr_db = pusch_e2e_dmrs_sinr_get_result(e2e_handle_);
+  float gpu_epre_db      = pusch_e2e_epre_get_result(e2e_handle_);
+  float gpu_rsrp_db      = pusch_e2e_rsrp_get_result(e2e_handle_);
+  float gpu_ta_s         = pusch_e2e_ta_get_result(e2e_handle_);
+  float gpu_cfo_hz       = pusch_e2e_cfo_get_result(e2e_handle_);
+  float gpu_evm          = pusch_e2e_evm_get_result(e2e_handle_);
 
   pusch_demodulator_notifier::demodulation_stats stats;
   if (std::isfinite(gpu_sinr_db)) {
     stats.sinr_dB.emplace(gpu_sinr_db);
   } else {
     stats.sinr_dB.emplace(MAX_SINR_DB);
+  }
+  if (std::isfinite(gpu_dmrs_sinr_db)) {
+    stats.channel_estimator_sinr_dB.emplace(gpu_dmrs_sinr_db);
   }
   if (std::isfinite(gpu_evm)) {
     stats.evm.emplace(gpu_evm);

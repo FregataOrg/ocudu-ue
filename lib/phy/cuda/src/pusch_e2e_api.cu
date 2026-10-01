@@ -31,6 +31,11 @@
 #include <cstdlib>
 #ifdef OCUDU_PHY_CUDA_ENABLE_VKFFT
     #include "vkFFT.h"
+
+/* d_sinr_epre_result layout: [0] DMRS pilot SINR summed over Rx ports (fallback of
+ * pusch_e2e_sinr_get_result), [1] EPRE, [2] RSRP, [3] TA, [4] CFO, [5] DMRS channel-
+ * estimator SINR normalized as the host DM-RS estimator reports it. */
+static constexpr int NOF_SINR_EPRE_RESULTS = 6;
 #endif
 
 /* Forward decls: defined later in this TU, used by pusch_e2e_create(). */
@@ -455,17 +460,17 @@ nr_ldpc_status_t pusch_e2e_create(pusch_e2e_handle_t* handle)
         }
     }
 
-    err = ctx->sinr_managed ? cudaMallocManaged(&ctx->d_sinr_epre_result, 5 * sizeof(float))
-                            : cudaMalloc(&ctx->d_sinr_epre_result, 5 * sizeof(float));
+    err = ctx->sinr_managed ? cudaMallocManaged(&ctx->d_sinr_epre_result, NOF_SINR_EPRE_RESULTS * sizeof(float))
+                            : cudaMalloc(&ctx->d_sinr_epre_result, NOF_SINR_EPRE_RESULTS * sizeof(float));
     if (err != cudaSuccess) { ctx->d_sinr_epre_result = nullptr; }
     if (ctx->sinr_managed) {
         ctx->h_sinr_epre_result = ctx->d_sinr_epre_result;
     } else {
-        err = cudaMallocHost(&ctx->h_sinr_epre_result, 5 * sizeof(float));
+        err = cudaMallocHost(&ctx->h_sinr_epre_result, NOF_SINR_EPRE_RESULTS * sizeof(float));
         if (err != cudaSuccess) { ctx->h_sinr_epre_result = nullptr; }
     }
     if (ctx->h_sinr_epre_result) {
-        for (int i = 0; i < 5; i++) ctx->h_sinr_epre_result[i] = -INFINITY;
+        for (int i = 0; i < NOF_SINR_EPRE_RESULTS; i++) ctx->h_sinr_epre_result[i] = -INFINITY;
     }
 
     /* Allocate OFDM symbol start times for CFO compensation */
@@ -1490,10 +1495,10 @@ void pusch_e2e_sinr_async_launch(pusch_e2e_handle_t handle, cudaStream_t stream)
     cudaMemcpyAsync(handle->h_sinr_eq_block, handle->d_eq_noise_var_sum,
                     2 * sizeof(float) + 2 * sizeof(unsigned int), cudaMemcpyDeviceToHost, stream);
 
-    /* Launch async D2H copy of DMRS-based SINR/EPRE/RSRP/TA/CFO result (20 bytes) */
+    /* Launch async D2H copy of DMRS-based SINR/EPRE/RSRP/TA/CFO/estimator-SINR result */
     if (handle->d_sinr_epre_result && handle->h_sinr_epre_result) {
         cudaMemcpyAsync(handle->h_sinr_epre_result, handle->d_sinr_epre_result,
-                        5 * sizeof(float), cudaMemcpyDeviceToHost, stream);
+                        NOF_SINR_EPRE_RESULTS * sizeof(float), cudaMemcpyDeviceToHost, stream);
     }
 }
 
@@ -1521,6 +1526,14 @@ float pusch_e2e_sinr_get_result(pusch_e2e_handle_t handle)
     }
 
     return -INFINITY;
+}
+
+float pusch_e2e_dmrs_sinr_get_result(pusch_e2e_handle_t handle)
+{
+    if (!handle || !handle->h_sinr_epre_result) {
+        return -INFINITY;
+    }
+    return handle->h_sinr_epre_result[5];
 }
 
 float pusch_e2e_epre_get_result(pusch_e2e_handle_t handle)

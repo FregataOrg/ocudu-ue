@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
 #include "radio_difi_udp_socket.h"
+#include <algorithm>
 #include <arpa/inet.h>
 #include <cerrno>
 #include <cstring>
+#include <limits>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -45,7 +47,7 @@ bool radio_difi_udp_socket::open_tx(const std::string& ip, uint16_t port)
   return true;
 }
 
-bool radio_difi_udp_socket::open_rx(const std::string& ip, uint16_t port)
+bool radio_difi_udp_socket::open_rx(const std::string& ip, uint16_t port, size_t rx_buffer_bytes)
 {
   fd = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
   if (fd < 0) {
@@ -53,12 +55,17 @@ bool radio_difi_udp_socket::open_rx(const std::string& ip, uint16_t port)
     return false;
   }
 
-  // Large receive buffer to absorb bursts without dropping packets.
-  const int buf_size = static_cast<int>(RX_SOCKET_BUFFER_BYTES);
+  // Large receive buffer to absorb bursts without dropping packets. SO_RCVBUF takes an int.
+  const int buf_size = static_cast<int>(std::min<size_t>(rx_buffer_bytes, std::numeric_limits<int>::max()));
   if (::setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &buf_size, sizeof(buf_size)) < 0) {
     logger.error("failed to set SO_RCVBUF: {}", std::strerror(errno));
     close();
     return false;
+  }
+  int       granted_size = 0;
+  socklen_t granted_len  = sizeof(granted_size);
+  if (::getsockopt(fd, SOL_SOCKET, SO_RCVBUF, &granted_size, &granted_len) == 0) {
+    logger.info("DIFI receive buffer: requested {} bytes, granted {} bytes", buf_size, granted_size);
   }
 
   // 100 ms receive timeout so recv() unblocks periodically for stop checks.

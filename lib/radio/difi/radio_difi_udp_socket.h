@@ -18,7 +18,7 @@ namespace ocudu {
 class radio_difi_udp_socket
 {
 public:
-  /// Receive buffer size applied via SO_RCVBUF.
+  /// Default receive buffer size applied via SO_RCVBUF.
   static constexpr unsigned RX_SOCKET_BUFFER_BYTES = 2 * 1024 * 1024;
   /// Receive timeout in milliseconds, bounding how long recv() blocks with no data available.
   static constexpr unsigned RX_TIMEOUT_MS = 100;
@@ -31,8 +31,11 @@ public:
   /// Opens a transmit socket sending to \p ip : \p port. Returns true on success.
   bool open_tx(const std::string& ip, uint16_t port);
 
-  /// Opens a receive socket bound to \p ip : \p port, "0.0.0.0" for any interface. True on success.
-  bool open_rx(const std::string& ip, uint16_t port);
+  /// \brief Opens a receive socket bound to \p ip : \p port, "0.0.0.0" for any interface. True on success.
+  ///
+  /// \p rx_buffer_bytes is requested via SO_RCVBUF. The kernel caps it at net.core.rmem_max, so the size it
+  /// actually granted is logged.
+  bool open_rx(const std::string& ip, uint16_t port, size_t rx_buffer_bytes = RX_SOCKET_BUFFER_BYTES);
 
   /// Closes the socket. Safe to call if already closed.
   void close();

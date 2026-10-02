@@ -14,6 +14,12 @@ using namespace ocudu;
 /// Maximum UDP payload size in bytes.
 static constexpr size_t MAX_UDP_PAYLOAD = 65507;
 
+/// \brief Span of samples the receive socket buffer holds.
+///
+/// The socket is the only slack while the lower physical layer is busy, so it is sized in time rather than
+/// bytes: 50 ms covers a stall of many slots at any bandwidth, about 98 MB at 491.52 Msps.
+static constexpr std::chrono::milliseconds RX_SOCKET_BUFFER_DURATION{50};
+
 /// Largest number of IQ samples one datagram can carry, reached at 8-bit depth (2 bytes per sample).
 static constexpr size_t MAX_SAMPLES_PER_DATAGRAM = (MAX_UDP_PAYLOAD - DIFI_DATA_HEADER_SIZE) / 2;
 
@@ -292,7 +298,12 @@ void radio_difi_rx_stream::start(baseband_gateway_timestamp init_time, int64_t e
   clock_anchor_ts             = 0;
   clock_anchor_locked_to_peer = false;
 
-  socket.open_rx(config.ip, config.port);
+  const double bytes_per_sample = (config.bit_depth == 8) ? 2.0 : 4.0;
+  const double buffer_duration_s =
+      std::chrono::duration_cast<std::chrono::duration<double>>(RX_SOCKET_BUFFER_DURATION).count();
+  const auto rx_buffer_bytes = static_cast<size_t>(config.sample_rate_Hz * bytes_per_sample * buffer_duration_s);
+  socket.open_rx(
+      config.ip, config.port, std::max<size_t>(rx_buffer_bytes, radio_difi_udp_socket::RX_SOCKET_BUFFER_BYTES));
 }
 
 void radio_difi_rx_stream::stop()

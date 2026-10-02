@@ -21,6 +21,81 @@ using namespace ocudu;
 
 namespace {
 
+bool is_same_real_weight_one_layer(const precoding_weight_matrix& prg_weights, float& weight_real)
+{
+  if (prg_weights.get_nof_layers() != 1) {
+    return false;
+  }
+
+  cf_t first_weight = prg_weights.get_coefficient(0, 0);
+  if (first_weight.imag() != 0.0F) {
+    return false;
+  }
+
+  for (unsigned i_port = 1, nof_ports = prg_weights.get_nof_ports(); i_port != nof_ports; ++i_port) {
+    if (prg_weights.get_coefficient(0, i_port) != first_weight) {
+      return false;
+    }
+  }
+
+  weight_real = first_weight.real();
+  return true;
+}
+
+bool is_same_real_weight_diagonal(const precoding_weight_matrix& prg_weights, float& weight_real)
+{
+  unsigned nof_layers = prg_weights.get_nof_layers();
+  if ((nof_layers < 2) || (nof_layers != prg_weights.get_nof_ports())) {
+    return false;
+  }
+
+  cf_t first_weight = prg_weights.get_coefficient(0, 0);
+  if (first_weight.imag() != 0.0F) {
+    return false;
+  }
+
+  for (unsigned i_layer = 0; i_layer != nof_layers; ++i_layer) {
+    for (unsigned i_port = 0; i_port != nof_layers; ++i_port) {
+      cf_t coefficient = prg_weights.get_coefficient(i_layer, i_port);
+      if (i_layer == i_port) {
+        if (coefficient != first_weight) {
+          return false;
+        }
+      } else if (coefficient != cf_t()) {
+        return false;
+      }
+    }
+  }
+
+  weight_real = first_weight.real();
+  return true;
+}
+
+/// \brief Gets the single real weight of a matrix that the scalar device mappers apply.
+///
+/// That is one layer with the same real weight on every port, or a diagonal matrix with one real weight. Any other
+/// matrix needs the precoded device mappers.
+bool get_scalar_weight(const precoding_weight_matrix& weights, float& weight_real)
+{
+  return is_same_real_weight_one_layer(weights, weight_real) || is_same_real_weight_diagonal(weights, weight_real);
+}
+
+/// Converts a precoding matrix to the device mapper layout.
+pdsch_precoding_weights_t to_device_weights(const precoding_weight_matrix& weights)
+{
+  pdsch_precoding_weights_t device_weights = {};
+  device_weights.nof_layers                = static_cast<int>(weights.get_nof_layers());
+  device_weights.nof_ports                 = static_cast<int>(weights.get_nof_ports());
+  for (unsigned i_port = 0, nof_ports = weights.get_nof_ports(); i_port != nof_ports; ++i_port) {
+    for (unsigned i_layer = 0, nof_layers = weights.get_nof_layers(); i_layer != nof_layers; ++i_layer) {
+      cf_t weight                        = weights.get_coefficient(i_layer, i_port);
+      device_weights.re[i_port][i_layer] = weight.real();
+      device_weights.im[i_port][i_layer] = weight.imag();
+    }
+  }
+  return device_weights;
+}
+
 bool is_encode_cache_disabled()
 {
   static const bool disabled = []() {
@@ -195,20 +270,30 @@ bool pdsch_block_processor_gpu_impl::can_reuse_cached_encode(const pdsch_tb_enco
 
 bool pdsch_block_processor_gpu_impl::supports_device_grid_mapping() const
 {
-  return !is_gpu_mapper_disabled(device_id_) && (nof_layers >= 1) && (nof_layers <= 4) &&
-         ((nof_layers == 1) || (nof_layers == nof_ports));
+  // The precoded device mappers take any matrix with no more layers than ports.
+  return !is_gpu_mapper_disabled(device_id_) && (nof_layers >= 1) && (nof_layers <= PDSCH_PRECODING_MAX_LAYERS) &&
+         (nof_layers <= nof_ports) && (nof_ports <= PDSCH_PRECODING_MAX_PORTS);
 }
 
-bool pdsch_block_processor_gpu_impl::map_to_device_grid(span<const uint32_t> re_offsets,
-                                                        void*                d_grid_bf16,
-                                                        unsigned             mapped_nof_ports,
-                                                        unsigned             mapped_nof_layers,
-                                                        unsigned             nof_grid_re_per_port,
-                                                        float                weight_real)
+bool pdsch_block_processor_gpu_impl::map_to_device_grid(span<const uint32_t>           re_offsets,
+                                                        void*                          d_grid_bf16,
+                                                        unsigned                       mapped_nof_ports,
+                                                        unsigned                       mapped_nof_layers,
+                                                        unsigned                       nof_grid_re_per_port,
+                                                        const precoding_weight_matrix& weights)
 {
   if (!supports_device_grid_mapping() || re_offsets.empty() || (mapped_nof_ports != nof_ports) ||
-      (mapped_nof_layers != nof_layers)) {
+      (mapped_nof_layers != nof_layers) || (weights.get_nof_ports() != nof_ports) ||
+      (weights.get_nof_layers() != nof_layers)) {
     return false;
+  }
+
+  // A single real weight keeps the scalar mappers. Any other matrix is applied in full, as the host precoder does.
+  float                     weight_real    = 0.0F;
+  bool                      scalar_weight  = get_scalar_weight(weights, weight_real);
+  pdsch_precoding_weights_t device_weights = {};
+  if (!scalar_weight) {
+    device_weights = to_device_weights(weights);
   }
   if ((nof_layers > 1) && ((start_i_cb != 0) || (last_i_cb + 1 != segment_buffer->get_nof_codeblocks()))) {
     return false;
@@ -282,16 +367,25 @@ bool pdsch_block_processor_gpu_impl::map_to_device_grid(span<const uint32_t> re_
                        (last_i_cb + 1 == segment_buffer->get_nof_codeblocks());
   if (!batch_processed && full_tb_slice && is_direct_grid_encode_enabled()) {
     tb_encoder->set_defer_symbol_download(true);
-    unsigned result_symbols = tb_encoder->encode_to_device_grid(transport_block,
-                                                                cfg,
-                                                                static_cast<const uint32_t*>(d_mapper_re_offsets),
-                                                                static_cast<uint16_t*>(d_grid_bf16_dest),
-                                                                first_symbol_offset,
-                                                                re_offsets.size(),
-                                                                nof_ports,
-                                                                nof_layers,
-                                                                nof_grid_re_per_port,
-                                                                weight_real);
+    unsigned result_symbols =
+        scalar_weight ? tb_encoder->encode_to_device_grid(transport_block,
+                                                          cfg,
+                                                          static_cast<const uint32_t*>(d_mapper_re_offsets),
+                                                          static_cast<uint16_t*>(d_grid_bf16_dest),
+                                                          first_symbol_offset,
+                                                          re_offsets.size(),
+                                                          nof_ports,
+                                                          nof_layers,
+                                                          nof_grid_re_per_port,
+                                                          weight_real)
+                      : tb_encoder->encode_to_device_grid_precoded(transport_block,
+                                                                   cfg,
+                                                                   static_cast<const uint32_t*>(d_mapper_re_offsets),
+                                                                   static_cast<uint16_t*>(d_grid_bf16_dest),
+                                                                   first_symbol_offset,
+                                                                   re_offsets.size(),
+                                                                   nof_grid_re_per_port,
+                                                                   device_weights);
     if (result_symbols == 0) {
       return false;
     }
@@ -352,15 +446,23 @@ bool pdsch_block_processor_gpu_impl::map_to_device_grid(span<const uint32_t> re_
   if (timing_enabled) {
     cudaEventRecord(static_cast<cudaEvent_t>(gpu_mapper_start_event), stream);
   }
-  bool launch_ok = pdsch_map_layers_int8_to_bf16_real_grid(d_symbols + current_slice_symbol_offset * 2U,
-                                                           static_cast<const uint32_t*>(d_mapper_re_offsets),
-                                                           static_cast<uint16_t*>(d_grid_bf16_dest),
-                                                           re_offsets.size(),
-                                                           nof_ports,
-                                                           nof_layers,
-                                                           nof_grid_re_per_port,
-                                                           weight_real,
-                                                           stream);
+  bool launch_ok = scalar_weight
+                       ? pdsch_map_layers_int8_to_bf16_real_grid(d_symbols + current_slice_symbol_offset * 2U,
+                                                                 static_cast<const uint32_t*>(d_mapper_re_offsets),
+                                                                 static_cast<uint16_t*>(d_grid_bf16_dest),
+                                                                 re_offsets.size(),
+                                                                 nof_ports,
+                                                                 nof_layers,
+                                                                 nof_grid_re_per_port,
+                                                                 weight_real,
+                                                                 stream)
+                       : pdsch_map_layers_int8_to_bf16_precoded_grid(d_symbols + current_slice_symbol_offset * 2U,
+                                                                     static_cast<const uint32_t*>(d_mapper_re_offsets),
+                                                                     static_cast<uint16_t*>(d_grid_bf16_dest),
+                                                                     re_offsets.size(),
+                                                                     nof_grid_re_per_port,
+                                                                     device_weights,
+                                                                     stream);
   if (!launch_ok) {
     return false;
   }

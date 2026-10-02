@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "pdsch_fused.h"
 #include <cstdint>
 
 namespace ocudu {
@@ -85,5 +86,27 @@ bool pdsch_map_layers_int8_to_bf16_real_grid(const int8_t*   d_symbols_int8,
                                              unsigned        nof_grid_re_per_port,
                                              float           weight_real,
                                              void*           stream);
+
+/// \brief Maps INT8 PDSCH symbols into real device resource-grid coordinates with a complex precoding matrix.
+///
+/// Each port receives the sum over layers of the layer symbol times its weight, computed and rounded to BF16 as the
+/// host channel precoder does. The matrix sets the number of layers, which can be lower than the number of ports. Input
+/// symbols are RE-major and layer interleaved: `symbols[re * nof_layers + layer]`.
+///
+/// \param[in]  d_symbols_int8       Device pointer to interleaved INT8 IQ symbols.
+/// \param[in]  d_re_offsets         Device pointer to linear RE offsets within one port.
+/// \param[out] d_grid_bf16          Device pointer to full BF16 IQ grid.
+/// \param[in]  nof_re               Number of data RE to map.
+/// \param[in]  nof_grid_re_per_port Number of RE in one full port grid.
+/// \param[in]  weights              Precoding matrix, including the modulation and power scaling.
+/// \param[in]  stream               Opaque cudaStream_t. If null, CUDA default stream is used.
+/// \return True if the CUDA launch was accepted.
+bool pdsch_map_layers_int8_to_bf16_precoded_grid(const int8_t*                    d_symbols_int8,
+                                                 const uint32_t*                  d_re_offsets,
+                                                 uint16_t*                        d_grid_bf16,
+                                                 unsigned                         nof_re,
+                                                 unsigned                         nof_grid_re_per_port,
+                                                 const pdsch_precoding_weights_t& weights,
+                                                 void*                            stream);
 
 } // namespace ocudu

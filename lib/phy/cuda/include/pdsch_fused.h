@@ -87,6 +87,24 @@ typedef struct {
   int total_symbols;   ///< Total output symbols
 } pdsch_fused_tx_config_t;
 
+/// Maximum number of output ports of a PDSCH precoding matrix mapped on the device.
+#define PDSCH_PRECODING_MAX_PORTS 8
+/// Maximum number of layers of a PDSCH precoding matrix mapped on the device.
+#define PDSCH_PRECODING_MAX_LAYERS 4
+
+/**
+ * @brief Wideband PDSCH precoding matrix for device-grid mapping.
+ *
+ * Weight of layer l on port p is (re[p][l], im[p][l]). The weights already
+ * include the modulation and power scaling, as the host precoder receives them.
+ */
+typedef struct {
+  int   nof_layers;
+  int   nof_ports;
+  float re[PDSCH_PRECODING_MAX_PORTS][PDSCH_PRECODING_MAX_LAYERS];
+  float im[PDSCH_PRECODING_MAX_PORTS][PDSCH_PRECODING_MAX_LAYERS];
+} pdsch_precoding_weights_t;
+
 /**
  * @brief Fused LDPC encoded → Rate Match → Interleave → Scramble → INT8 Symbols
  *
@@ -172,6 +190,27 @@ int pdsch_fused_encode_to_bf16_grid_precomputed(const uint32_t*                d
                                                 int                            nof_grid_re_per_port,
                                                 float                          weight_real,
                                                 cudaStream_t                   stream);
+
+/**
+ * @brief Variant of pdsch_fused_encode_to_bf16_grid_precomputed() with a complex precoding matrix.
+ *
+ * Each port receives the sum over layers of the layer symbol times its weight,
+ * computed and rounded to BF16 as the host channel precoder does. Any number of
+ * layers up to the number of ports is supported.
+ *
+ * @param weights Precoding matrix, nof_layers by nof_ports
+ * @return 0 on success, -1 on error
+ */
+int pdsch_fused_encode_to_bf16_grid_precoded(const uint32_t*                  d_encoded,
+                                             const uint32_t*                  d_scramble_seq,
+                                             const uint32_t*                  d_re_offsets,
+                                             uint16_t*                        d_grid_bf16,
+                                             const pdsch_fused_tx_config_t*   cfg,
+                                             int                              symbol_offset,
+                                             int                              nof_re,
+                                             int                              nof_grid_re_per_port,
+                                             const pdsch_precoding_weights_t* weights,
+                                             cudaStream_t                     stream);
 
 /**
  * @brief Batched variant of pdsch_fused_encode_to_symbols_int8_precomputed().

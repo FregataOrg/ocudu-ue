@@ -716,6 +716,65 @@ public:
       return 0;
     }
 
+    return encode_to_device_grid_common(
+        tb_bytes, cfg, symbol_offset, nof_re, nof_layers, [&](tb_encoder_handle_t tb_encoder) {
+          return tb_encoder_encode_to_bf16_grid(tb_encoder,
+                                                d_tb_input_,
+                                                d_re_offsets,
+                                                d_grid_bf16,
+                                                static_cast<int>(symbol_offset),
+                                                static_cast<int>(nof_re),
+                                                static_cast<int>(nof_ports),
+                                                static_cast<int>(nof_layers),
+                                                static_cast<int>(nof_grid_re_per_port),
+                                                weight_real,
+                                                stream_);
+        });
+  }
+
+  unsigned encode_to_device_grid_precoded(span<const uint8_t>              tb_bytes,
+                                          const config&                    cfg,
+                                          const uint32_t*                  d_re_offsets,
+                                          uint16_t*                        d_grid_bf16,
+                                          unsigned                         symbol_offset,
+                                          unsigned                         nof_re,
+                                          unsigned                         nof_grid_re_per_port,
+                                          const pdsch_precoding_weights_t& weights) override
+  {
+    if (!gpu_available_ || (d_re_offsets == nullptr) || (d_grid_bf16 == nullptr) || (nof_re == 0) ||
+        (nof_grid_re_per_port == 0) || (weights.nof_layers <= 0)) {
+      return 0;
+    }
+
+    return encode_to_device_grid_common(tb_bytes,
+                                        cfg,
+                                        symbol_offset,
+                                        nof_re,
+                                        static_cast<unsigned>(weights.nof_layers),
+                                        [&](tb_encoder_handle_t tb_encoder) {
+                                          return tb_encoder_encode_to_bf16_grid_precoded(
+                                              tb_encoder,
+                                              d_tb_input_,
+                                              d_re_offsets,
+                                              d_grid_bf16,
+                                              static_cast<int>(symbol_offset),
+                                              static_cast<int>(nof_re),
+                                              static_cast<int>(nof_grid_re_per_port),
+                                              &weights,
+                                              stream_);
+                                        });
+  }
+
+private:
+  /// Stages the transport block and runs \c encode_to_grid, which enqueues the grid encode on the encoder stream.
+  template <typename EncodeToGrid>
+  unsigned encode_to_device_grid_common(span<const uint8_t> tb_bytes,
+                                        const config&       cfg,
+                                        unsigned            symbol_offset,
+                                        unsigned            nof_re,
+                                        unsigned            nof_layers,
+                                        EncodeToGrid&&      encode_to_grid)
+  {
     last_modulation_order_ = cfg.modulation_order;
 
     tb_encoder_config_t tb_cfg     = make_tb_encoder_config(cfg);
@@ -748,17 +807,7 @@ public:
       cudaEventRecord(timing_h2d_event_, stream_);
     }
 
-    nr_ldpc_status_t status = tb_encoder_encode_to_bf16_grid(tb_encoder,
-                                                             d_tb_input_,
-                                                             d_re_offsets,
-                                                             d_grid_bf16,
-                                                             static_cast<int>(symbol_offset),
-                                                             static_cast<int>(nof_re),
-                                                             static_cast<int>(nof_ports),
-                                                             static_cast<int>(nof_layers),
-                                                             static_cast<int>(nof_grid_re_per_port),
-                                                             weight_real,
-                                                             stream_);
+    nr_ldpc_status_t status = encode_to_grid(tb_encoder);
     if (status != NR_LDPC_SUCCESS) {
       return 0;
     }
@@ -776,6 +825,7 @@ public:
     return num_symbols;
   }
 
+public:
   void get_symbols(span<ci8_t> symbols, unsigned offset, unsigned count) override
   {
     if (!gpu_available_ || count == 0) {

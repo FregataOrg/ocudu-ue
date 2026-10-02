@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include "pdsch_fused.h"
 #include "ocudu/adt/complex.h"
 #include "ocudu/adt/span.h"
 #include <cstdint>
@@ -137,6 +138,29 @@ public:
                                          unsigned            nof_layers,
                                          unsigned            nof_grid_re_per_port,
                                          float               weight_real) = 0;
+
+  /// \brief Encode transport block and map it into a BF16 device grid with a complex precoding matrix.
+  ///
+  /// As \ref encode_to_device_grid, but each port receives the precoded sum of the layer symbols of every RE, as the
+  /// host channel precoder computes it. The matrix sets the number of layers and ports.
+  ///
+  /// \param[in] tb_bytes Raw transport block bytes.
+  /// \param[in] cfg Encoding configuration.
+  /// \param[in] d_re_offsets Device pointer to one-port linear RE offsets.
+  /// \param[out] d_grid_bf16 Device pointer to BF16 IQ grid.
+  /// \param[in] symbol_offset First encoded symbol to map.
+  /// \param[in] nof_re Number of REs to map.
+  /// \param[in] nof_grid_re_per_port Number of REs in one full port grid.
+  /// \param[in] weights Precoding matrix, including the modulation and power scaling.
+  /// \return Number of output symbols in the full encoded TB.
+  virtual unsigned encode_to_device_grid_precoded(span<const uint8_t>              tb_bytes,
+                                                  const config&                    cfg,
+                                                  const uint32_t*                  d_re_offsets,
+                                                  uint16_t*                        d_grid_bf16,
+                                                  unsigned                         symbol_offset,
+                                                  unsigned                         nof_re,
+                                                  unsigned                         nof_grid_re_per_port,
+                                                  const pdsch_precoding_weights_t& weights) = 0;
 
   /// \brief Get modulated symbols from GPU as ci8_t (quantized).
   ///

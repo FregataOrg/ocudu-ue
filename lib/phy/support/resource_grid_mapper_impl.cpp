@@ -16,56 +16,6 @@ using namespace ocudu;
 namespace {
 using precoding_buffer_type = static_re_buffer<precoding_constants::MAX_NOF_PORTS, MAX_NOF_SUBCARRIERS, cbf16_t>;
 
-static bool is_same_real_weight_one_layer(const precoding_weight_matrix& prg_weights, float& weight_real)
-{
-  if (prg_weights.get_nof_layers() != 1) {
-    return false;
-  }
-
-  cf_t first_weight = prg_weights.get_coefficient(0, 0);
-  if (first_weight.imag() != 0.0F) {
-    return false;
-  }
-
-  for (unsigned i_port = 1, nof_ports = prg_weights.get_nof_ports(); i_port != nof_ports; ++i_port) {
-    if (prg_weights.get_coefficient(0, i_port) != first_weight) {
-      return false;
-    }
-  }
-
-  weight_real = first_weight.real();
-  return true;
-}
-
-static bool is_same_real_weight_diagonal(const precoding_weight_matrix& prg_weights, float& weight_real)
-{
-  unsigned nof_layers = prg_weights.get_nof_layers();
-  if ((nof_layers < 2) || (nof_layers != prg_weights.get_nof_ports())) {
-    return false;
-  }
-
-  cf_t first_weight = prg_weights.get_coefficient(0, 0);
-  if (first_weight.imag() != 0.0F) {
-    return false;
-  }
-
-  for (unsigned i_layer = 0; i_layer != nof_layers; ++i_layer) {
-    for (unsigned i_port = 0; i_port != nof_layers; ++i_port) {
-      cf_t coefficient = prg_weights.get_coefficient(i_layer, i_port);
-      if (i_layer == i_port) {
-        if (coefficient != first_weight) {
-          return false;
-        }
-      } else if (coefficient != cf_t()) {
-        return false;
-      }
-    }
-  }
-
-  weight_real = first_weight.real();
-  return true;
-}
-
 static bool skip_host_mapping_after_device_grid_mapping()
 {
   static const bool skip = []() {
@@ -406,13 +356,7 @@ static bool try_map_device_grid(resource_grid_mapper::symbol_buffer&            
     return false;
   }
 
-  float    weight_real = 0.0F;
-  unsigned nof_layers  = prg_weights.get_nof_layers();
-  if (!is_same_real_weight_one_layer(prg_weights, weight_real) &&
-      !is_same_real_weight_diagonal(prg_weights, weight_real)) {
-    return false;
-  }
-
+  unsigned nof_layers = prg_weights.get_nof_layers();
   if ((nof_layers == 0) || ((buffer.get_max_block_size() % nof_layers) != 0)) {
     return false;
   }
@@ -455,7 +399,7 @@ static bool try_map_device_grid(resource_grid_mapper::symbol_buffer&            
                                  nof_ports,
                                  nof_layers,
                                  nof_grid_symbols * nof_grid_subc,
-                                 weight_real)) {
+                                 prg_weights)) {
     if (writer_device_mapping_prepared) {
       writer.cancel_device_grid_mapping();
     }
@@ -662,8 +606,8 @@ void resource_grid_mapper_impl::map(resource_grid_writer&           writer,
 
   // The device-grid mapping fast path maps onto ports [0, nof_antennas) implicitly and does not honor an arbitrary
   // 'ports' remapping. All current callers pass an identity port list (ports[i] == i), so this is equivalent.
-  if ((use_single_layer_direct_map || use_diagonal_direct_map) && should_try_device_grid_mapping(writer) &&
-      (precoding.get_nof_prg() == 1) &&
+  // The device mapping applies one wideband precoding matrix, so it needs a single PRG.
+  if (should_try_device_grid_mapping(writer) && (precoding.get_nof_prg() == 1) &&
       try_map_device_grid(buffer,
                           writer,
                           allocation,

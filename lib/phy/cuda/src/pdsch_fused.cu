@@ -14,6 +14,7 @@
  */
 
 #include "../include/pdsch_fused.h"
+#include "../include/pdsch_precoding_device.cuh"
 #include <cuda_fp16.h>
 #include <cuComplex.h>
 #include <cstdio>
@@ -909,41 +910,26 @@ __global__ void __launch_bounds__(256, 4) fused_rm_interleave_scramble_precomput
     }
 }
 
+/**
+ * Rate-match, interleave, scramble and modulate the PDSCH symbol sym_idx of the
+ * transport block into an INT8 IQ pair.
+ */
 template <int Q_M>
-__global__ void __launch_bounds__(256, 4) fused_rm_interleave_scramble_precomputed_bf16_grid_kernel(
-    const uint32_t* __restrict__ d_encoded,
-    const uint32_t* __restrict__ d_scramble_seq,
-    const uint32_t* __restrict__ d_re_offsets,
-    uint16_t* __restrict__ d_grid_bf16,
-    int N_cb,
-    int N_full,
-    int k0,
-    int E,
-    int Kd,
-    int F,
-    int puncture_offset,
-    int num_cbs,
-    int encoded_stride,
-    int nof_short,
-    int E_short,
-    int E_long,
-    int total_symbols,
-    int symbol_offset,
-    int nof_re,
-    int nof_ports,
-    int nof_layers,
-    int nof_grid_re_per_port,
-    float weight_real)
+__device__ __forceinline__ void pdsch_fused_symbol_i8(const uint32_t* __restrict__ d_encoded,
+                                                      const uint32_t* __restrict__ d_scramble_seq,
+                                                      int sym_idx,
+                                                      int N_cb,
+                                                      int k0,
+                                                      int Kd,
+                                                      int F,
+                                                      int puncture_offset,
+                                                      int encoded_stride,
+                                                      int nof_short,
+                                                      int E_short,
+                                                      int E_long,
+                                                      int8_t& real_i8,
+                                                      int8_t& imag_i8)
 {
-    int mapped_symbol_idx = blockIdx.x * blockDim.x + threadIdx.x;
-    int mapped_symbols = nof_re * nof_layers;
-    if (mapped_symbol_idx >= mapped_symbols) return;
-
-    int i_re = mapped_symbol_idx / nof_layers;
-    int i_layer = mapped_symbol_idx - i_re * nof_layers;
-    int sym_idx = symbol_offset + mapped_symbol_idx;
-    if (sym_idx >= total_symbols) return;
-
     int out_bit_base = sym_idx * Q_M;
     int short_cb_total = nof_short * E_short;
     int cb_idx, local_base, bits_this_cb;
@@ -985,9 +971,48 @@ __global__ void __launch_bounds__(256, 4) fused_rm_interleave_scramble_precomput
         scrambled_bits |= ((bit ^ scr_bit) << b);
     }
 
+    pdsch_modulate_i8(scrambled_bits, Q_M, real_i8, imag_i8);
+}
+
+template <int Q_M>
+__global__ void __launch_bounds__(256, 4) fused_rm_interleave_scramble_precomputed_bf16_grid_kernel(
+    const uint32_t* __restrict__ d_encoded,
+    const uint32_t* __restrict__ d_scramble_seq,
+    const uint32_t* __restrict__ d_re_offsets,
+    uint16_t* __restrict__ d_grid_bf16,
+    int N_cb,
+    int N_full,
+    int k0,
+    int E,
+    int Kd,
+    int F,
+    int puncture_offset,
+    int num_cbs,
+    int encoded_stride,
+    int nof_short,
+    int E_short,
+    int E_long,
+    int total_symbols,
+    int symbol_offset,
+    int nof_re,
+    int nof_ports,
+    int nof_layers,
+    int nof_grid_re_per_port,
+    float weight_real)
+{
+    int mapped_symbol_idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int mapped_symbols = nof_re * nof_layers;
+    if (mapped_symbol_idx >= mapped_symbols) return;
+
+    int i_re = mapped_symbol_idx / nof_layers;
+    int i_layer = mapped_symbol_idx - i_re * nof_layers;
+    int sym_idx = symbol_offset + mapped_symbol_idx;
+    if (sym_idx >= total_symbols) return;
+
     int8_t real_i8 = 0;
     int8_t imag_i8 = 0;
-    pdsch_modulate_i8(scrambled_bits, Q_M, real_i8, imag_i8);
+    pdsch_fused_symbol_i8<Q_M>(d_encoded, d_scramble_seq, sym_idx, N_cb, k0, Kd, F, puncture_offset,
+                               encoded_stride, nof_short, E_short, E_long, real_i8, imag_i8);
     uint16_t real_bf16 = pdsch_float_to_bf16_bits(static_cast<float>(real_i8) * weight_real);
     uint16_t imag_bf16 = pdsch_float_to_bf16_bits(static_cast<float>(imag_i8) * weight_real);
     uint32_t re_offset = d_re_offsets[i_re];
@@ -1003,6 +1028,49 @@ __global__ void __launch_bounds__(256, 4) fused_rm_interleave_scramble_precomput
         d_grid_bf16[out_index] = real_bf16;
         d_grid_bf16[out_index + 1] = imag_bf16;
     }
+}
+
+
+/**
+ * One thread per mapped RE: generates the RE's layer symbols and writes every
+ * port with the complex precoding matrix applied.
+ */
+template <int Q_M>
+__global__ void __launch_bounds__(256, 4) fused_rm_interleave_scramble_precoded_bf16_grid_kernel(
+    const uint32_t* __restrict__ d_encoded,
+    const uint32_t* __restrict__ d_scramble_seq,
+    const uint32_t* __restrict__ d_re_offsets,
+    uint16_t* __restrict__ d_grid_bf16,
+    int N_cb,
+    int k0,
+    int Kd,
+    int F,
+    int puncture_offset,
+    int encoded_stride,
+    int nof_short,
+    int E_short,
+    int E_long,
+    int symbol_offset,
+    int nof_re,
+    int nof_grid_re_per_port,
+    const pdsch_precoding_weights_t weights)
+{
+    int i_re = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i_re >= nof_re) return;
+
+    float layer_re[PDSCH_PRECODING_MAX_LAYERS];
+    float layer_im[PDSCH_PRECODING_MAX_LAYERS];
+    for (int i_layer = 0; i_layer != weights.nof_layers; ++i_layer) {
+        int8_t real_i8 = 0;
+        int8_t imag_i8 = 0;
+        pdsch_fused_symbol_i8<Q_M>(d_encoded, d_scramble_seq, symbol_offset + i_re * weights.nof_layers + i_layer,
+                                   N_cb, k0, Kd, F, puncture_offset, encoded_stride, nof_short, E_short, E_long,
+                                   real_i8, imag_i8);
+        layer_re[i_layer] = static_cast<float>(real_i8);
+        layer_im[i_layer] = static_cast<float>(imag_i8);
+    }
+
+    pdsch_precode_re_to_bf16_grid(layer_re, layer_im, weights, d_re_offsets[i_re], nof_grid_re_per_port, d_grid_bf16);
 }
 
 template <int Q_M>
@@ -1352,6 +1420,53 @@ int pdsch_fused_encode_to_bf16_grid_precomputed(
     }
 
     return 0;
+}
+
+int pdsch_fused_encode_to_bf16_grid_precoded(
+    const uint32_t* d_encoded,
+    const uint32_t* d_scramble_seq,
+    const uint32_t* d_re_offsets,
+    uint16_t* d_grid_bf16,
+    const pdsch_fused_tx_config_t* cfg,
+    int symbol_offset,
+    int nof_re,
+    int nof_grid_re_per_port,
+    const pdsch_precoding_weights_t* weights,
+    cudaStream_t stream)
+{
+    if (!d_encoded || !d_scramble_seq || !d_re_offsets || !d_grid_bf16 || !cfg) return -1;
+    if (!pdsch_precoding_weights_are_valid(weights)) return -1;
+    if (cfg->total_symbols <= 0 || symbol_offset < 0 || nof_re <= 0 || nof_grid_re_per_port <= 0) return -1;
+    if (symbol_offset + nof_re * weights->nof_layers > cfg->total_symbols) return -1;
+
+    int block_size = 256;
+    int num_blocks = (nof_re + block_size - 1) / block_size;
+
+#define PDSCH_LAUNCH_PRECODED(QM)                                                                              \
+    fused_rm_interleave_scramble_precoded_bf16_grid_kernel<QM><<<num_blocks, block_size, 0, stream>>>(          \
+        d_encoded, d_scramble_seq, d_re_offsets, d_grid_bf16, cfg->N_cb, cfg->k0, cfg->Kd, cfg->F,             \
+        cfg->puncture_offset, cfg->encoded_stride, cfg->nof_short, cfg->E_short, cfg->E_long, symbol_offset,   \
+        nof_re, nof_grid_re_per_port, *weights)
+
+    switch (cfg->mod_order) {
+        case 2:
+            PDSCH_LAUNCH_PRECODED(2);
+            break;
+        case 4:
+            PDSCH_LAUNCH_PRECODED(4);
+            break;
+        case 6:
+            PDSCH_LAUNCH_PRECODED(6);
+            break;
+        case 8:
+            PDSCH_LAUNCH_PRECODED(8);
+            break;
+        default:
+            return -1;
+    }
+#undef PDSCH_LAUNCH_PRECODED
+
+    return (cudaGetLastError() == cudaSuccess) ? 0 : -1;
 }
 
 int pdsch_fused_encode_to_symbols_int8_precomputed_batch(

@@ -59,12 +59,12 @@ private:
   bool supports_device_grid_mapping() const override;
 
   // See interface for documentation.
-  bool map_to_device_grid(span<const uint32_t> re_offsets,
-                          void*                d_grid_bf16,
-                          unsigned             nof_ports,
-                          unsigned             nof_layers,
-                          unsigned             nof_grid_re_per_port,
-                          float                weight_real) override;
+  bool map_to_device_grid(span<const uint32_t>           re_offsets,
+                          void*                          d_grid_bf16,
+                          unsigned                       nof_ports,
+                          unsigned                       nof_layers,
+                          unsigned                       nof_grid_re_per_port,
+                          const precoding_weight_matrix& weights) override;
 
   // See interface for documentation.
   void* get_device_grid_mapping_stream() const override;

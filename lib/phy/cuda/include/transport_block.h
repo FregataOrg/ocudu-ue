@@ -16,6 +16,7 @@
 #include "ldpc_decoder.h"
 #include "ldpc_encoder.h"
 #include "nr_ldpc_defs.h"
+#include "pdsch_fused.h"
 #include "rate_matching.h"
 #include <cuda_runtime.h>
 
@@ -334,6 +335,25 @@ nr_ldpc_status_t tb_encoder_encode_to_bf16_grid(tb_encoder_handle_t handle,
                                                 int                 nof_grid_re_per_port,
                                                 float               weight_real,
                                                 cudaStream_t        stream);
+
+/**
+ * @brief Variant of tb_encoder_encode_to_bf16_grid() with a complex precoding matrix.
+ *
+ * Each port receives the precoded sum of the RE's layer symbols, computed as the
+ * host channel precoder does. The matrix sets the number of layers and ports.
+ *
+ * @param weights Precoding matrix, copied before the call returns
+ * @return Status code
+ */
+nr_ldpc_status_t tb_encoder_encode_to_bf16_grid_precoded(tb_encoder_handle_t              handle,
+                                                         const uint8_t*                   d_tb_input,
+                                                         const uint32_t*                  d_re_offsets,
+                                                         uint16_t*                        d_grid_bf16,
+                                                         int                              symbol_offset,
+                                                         int                              nof_re,
+                                                         int                              nof_grid_re_per_port,
+                                                         const pdsch_precoding_weights_t* weights,
+                                                         cudaStream_t                     stream);
 
 // ============================================================================
 // Batch Transport Block Encoder Functions

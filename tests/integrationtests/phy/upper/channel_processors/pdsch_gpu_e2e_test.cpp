@@ -9,6 +9,7 @@
 #include "ocudu/ofh/compression/compression_factory.h"
 #include "ocudu/ofh/compression/compression_properties.h"
 #include "ocudu/phy/antenna_ports.h"
+#include "ocudu/phy/generic_functions/precoding/precoding_factories.h"
 #include "ocudu/phy/support/resource_grid.h"
 #include "ocudu/phy/support/resource_grid_reader.h"
 #include "ocudu/phy/support/support_factories.h"
@@ -1038,33 +1039,38 @@ TEST(PdschGpuIssueProfile, BackToBackManagedGridSubmissionsPreserveEveryTranspor
   }
 }
 
-class PdschGpuDeviceGridWriter : public ::testing::TestWithParam<unsigned>
-{};
-
-TEST_P(PdschGpuDeviceGridWriter, MapsDataToWriterDeviceGrid)
+/// \brief Maps one PDSCH transmission into a writer device grid and checks its data REs against the host mapping.
+///
+/// The host copy of the GPU grid is left untouched by the device mapping, so a transmission that falls back to host
+/// mapping leaves the device grid empty and fails the comparison.
+void check_device_grid_writer_matches_host(unsigned                               nof_layers,
+                                           unsigned                               nof_ports,
+                                           unsigned                               nof_prb,
+                                           sch_mcs_index                          mcs_index,
+                                           std::optional<precoding_weight_matrix> precoding)
 {
-  if (!is_pdsch_block_processor_acceleration_available()) {
-    GTEST_SKIP() << "CUDA PDSCH GPU block processor is not available in this build/runtime.";
-  }
-
+  // Discrete GPUs keep the device mapper off unless the direct device grid is requested. The choice is made once per
+  // process, so this only takes effect if no earlier test made it; the CTest entries running these tests on their own
+  // set the variable for the whole process.
+  env_var_guard direct_grid_guard("OCUDU_PDSCH_DIRECT_DEVICE_GRID");
+  setenv("OCUDU_PDSCH_DIRECT_DEVICE_GRID", "1", 1);
   env_var_guard skip_host_guard("OCUDU_PDSCH_DEVICE_MAP_SKIP_HOST");
   unsetenv("OCUDU_PDSCH_DEVICE_MAP_SKIP_HOST");
 
-  const unsigned     nof_layers           = GetParam();
-  const unsigned     nof_prb              = (nof_layers == 3) ? 52 : 106;
-  const unsigned     nof_ports            = (nof_layers == 1) ? 4 : nof_layers;
   constexpr unsigned nof_cdm_groups       = 2;
   constexpr unsigned nof_grid_re_per_port = MAX_NSYMB_PER_SLOT * MAX_NOF_SUBCARRIERS;
 
   symbol_slot_mask           dmrs_symbol_mask = make_dmrs_symbol_mask(dmrs_profile::double_symbol);
   constexpr dmrs_config_type dmrs_cfg_type    = dmrs_config_type::type1;
-  const sch_mcs_index        mcs_index        = (nof_layers == 3) ? sch_mcs_index(10) : sch_mcs_index(20);
   sch_mcs_description        mcs_descr        = pdsch_mcs_get_config(pdsch_mcs_table::qam64, mcs_index);
   unsigned tbs = calculate_tbs(mcs_descr, nof_prb, nof_layers, dmrs_cfg_type, dmrs_symbol_mask, nof_cdm_groups);
   ASSERT_EQ(tbs % 8, 0U);
 
   pdsch_processor::pdu_t pdu = build_pdsch_pdu(
       mcs_descr, nof_prb, nof_layers, nof_ports, 0, dmrs_cfg_type, dmrs_symbol_mask, nof_cdm_groups, tbs);
+  if (precoding.has_value()) {
+    pdu.precoding = precoding_configuration::make_wideband(*precoding);
+  }
 
   std::vector<uint8_t> tx_data(tbs / 8);
   std::mt19937 rgen(0x5eed1234U + nof_prb * 17U + mcs_index.value() * 101U + nof_layers * 1009U + nof_ports * 127U);
@@ -1125,6 +1131,254 @@ TEST_P(PdschGpuDeviceGridWriter, MapsDataToWriterDeviceGrid)
                                         nof_grid_re_per_port,
                                         MAX_NOF_SUBCARRIERS);
 }
+
+class PdschGpuDeviceGridWriter : public ::testing::TestWithParam<unsigned>
+{};
+
+TEST_P(PdschGpuDeviceGridWriter, MapsDataToWriterDeviceGrid)
+{
+  if (!is_pdsch_block_processor_acceleration_available()) {
+    GTEST_SKIP() << "CUDA PDSCH GPU block processor is not available in this build/runtime.";
+  }
+
+  const unsigned nof_layers = GetParam();
+  check_device_grid_writer_matches_host(nof_layers,
+                                        (nof_layers == 1) ? 4 : nof_layers,
+                                        (nof_layers == 3) ? 52 : 106,
+                                        (nof_layers == 3) ? sch_mcs_index(10) : sch_mcs_index(20),
+                                        std::nullopt);
+}
+
+/// Type I single-panel PMI on four ports: rank, \f$i_{1,1}\f$ and \f$i_2\f$.
+using pmi_test_params = std::tuple<unsigned, unsigned, unsigned>;
+
+class PdschGpuDeviceGridWriterPmi : public ::testing::TestWithParam<pmi_test_params>
+{};
+
+// Codebook precoding as the scheduler requests it for four ports. Odd i_1_1 values select DFT beams with
+// exp(j*pi/4) phases, whose complex products exercise the same rounding as the host precoder.
+TEST_P(PdschGpuDeviceGridWriterPmi, MapsCodebookPrecodedDataToWriterDeviceGrid)
+{
+  if (!is_pdsch_block_processor_acceleration_available()) {
+    GTEST_SKIP() << "CUDA PDSCH GPU block processor is not available in this build/runtime.";
+  }
+
+  const auto [nof_layers, i_1_1, i_2] = GetParam();
+  pmi_typeI_single_panel pmi          = {
+      .panel_config = {pmi_codebook_single_panel_config::two_one, pmi_codebook_typeI_mode::one},
+      .i_1_1        = i_1_1,
+      .i_1_2        = std::nullopt,
+      .i_1_3        = (nof_layers == 1) ? std::nullopt : std::optional<unsigned>(0),
+      .i_2          = i_2};
+  precoding_weight_matrix weights = make_type1_sp_mode1(pmi, nof_layers);
+  ASSERT_EQ(weights.get_nof_layers(), nof_layers);
+  ASSERT_EQ(weights.get_nof_ports(), 4U);
+
+  // As in MapsDataToWriterDeviceGrid, three layers use a smaller allocation: larger ones span several codeblock
+  // batches, and multi-layer device mapping needs the whole transport block in one.
+  check_device_grid_writer_matches_host(
+      nof_layers, 4, (nof_layers == 3) ? 52 : 106, (nof_layers == 3) ? sch_mcs_index(10) : sch_mcs_index(20), weights);
+}
+
+INSTANTIATE_TEST_SUITE_P(PdschGpuDeviceGridWriterPmiSweep,
+                         PdschGpuDeviceGridWriterPmi,
+                         ::testing::Combine(::testing::Values(1U, 2U, 3U, 4U),
+                                            ::testing::Values(0U, 1U, 3U),
+                                            ::testing::Values(0U, 1U)));
+
+// One processor and one device grid serve consecutive transmissions that differ only in their PMI. With CUDA graphs
+// enabled, the repeated first PMI is captured as a graph; a transmission with another PMI must not replay it.
+TEST(PdschGpuDeviceGridWriterPmi, ReusedProcessorAppliesEachTransmissionPrecoding)
+{
+  if (!is_pdsch_block_processor_acceleration_available()) {
+    GTEST_SKIP() << "CUDA PDSCH GPU block processor is not available in this build/runtime.";
+  }
+
+  env_var_guard direct_grid_guard("OCUDU_PDSCH_DIRECT_DEVICE_GRID");
+  setenv("OCUDU_PDSCH_DIRECT_DEVICE_GRID", "1", 1);
+  env_var_guard skip_host_guard("OCUDU_PDSCH_DEVICE_MAP_SKIP_HOST");
+  unsetenv("OCUDU_PDSCH_DEVICE_MAP_SKIP_HOST");
+
+  constexpr unsigned nof_layers           = 4;
+  constexpr unsigned nof_ports            = 4;
+  constexpr unsigned nof_prb              = 106;
+  constexpr unsigned nof_cdm_groups       = 2;
+  constexpr unsigned nof_grid_re_per_port = MAX_NSYMB_PER_SLOT * MAX_NOF_SUBCARRIERS;
+
+  symbol_slot_mask           dmrs_symbol_mask = make_dmrs_symbol_mask(dmrs_profile::double_symbol);
+  constexpr dmrs_config_type dmrs_cfg_type    = dmrs_config_type::type1;
+  sch_mcs_description        mcs_descr        = pdsch_mcs_get_config(pdsch_mcs_table::qam64, sch_mcs_index(20));
+  unsigned tbs = calculate_tbs(mcs_descr, nof_prb, nof_layers, dmrs_cfg_type, dmrs_symbol_mask, nof_cdm_groups);
+  ASSERT_EQ(tbs % 8, 0U);
+
+  std::vector<uint8_t> tx_data(tbs / 8);
+  std::mt19937         rgen(0x51ab1e00U);
+  std::generate(tx_data.begin(), tx_data.end(), [&rgen]() { return static_cast<uint8_t>(rgen() & 0xff); });
+
+  inline_task_executor                     executor;
+  std::shared_ptr<pdsch_processor_factory> cpu_proc_factory =
+      create_test_pdsch_processor_factory(create_cpu_pdsch_block_processor_factory(), executor);
+  std::shared_ptr<pdsch_processor_factory> gpu_proc_factory = create_test_pdsch_processor_factory(
+      create_pdsch_block_processor_factory_accelerated(), executor, std::numeric_limits<unsigned>::max());
+  ASSERT_NE(cpu_proc_factory, nullptr);
+  ASSERT_NE(gpu_proc_factory, nullptr);
+  std::shared_ptr<resource_grid_factory> grid_factory = create_resource_grid_factory();
+  ASSERT_NE(grid_factory, nullptr);
+  std::unique_ptr<resource_grid> cpu_grid = grid_factory->create(nof_ports, MAX_NSYMB_PER_SLOT, MAX_NOF_SUBCARRIERS);
+  std::unique_ptr<resource_grid> gpu_grid = grid_factory->create(nof_ports, MAX_NSYMB_PER_SLOT, MAX_NOF_SUBCARRIERS);
+  ASSERT_NE(cpu_grid, nullptr);
+  ASSERT_NE(gpu_grid, nullptr);
+  gpu_grid->set_all_zero();
+  pdsch_device_grid_writer_cuda device_writer(gpu_grid->get_writer());
+  ASSERT_TRUE(device_writer.supports_device_grid_mapping());
+
+  std::unique_ptr<pdsch_processor> cpu_proc = cpu_proc_factory->create();
+  std::unique_ptr<pdsch_processor> gpu_proc = gpu_proc_factory->create();
+  ASSERT_NE(cpu_proc, nullptr);
+  ASSERT_NE(gpu_proc, nullptr);
+
+  resource_grid_mapper::allocation_configuration allocation = {.bwp = crb_interval{0, nof_prb},
+                                                               .freq_alloc =
+                                                                   rb_allocation::make_type1(0, nof_prb, std::nullopt),
+                                                               .time_alloc = {0, nof_ofdm_symbols}};
+  re_pattern_list reserved(get_dmrs_pattern(dmrs_cfg_type, bwp_start_rb, nof_prb, nof_cdm_groups, dmrs_symbol_mask));
+  std::vector<uint32_t> re_offsets = generate_data_re_offsets(allocation, reserved, MAX_NOF_SUBCARRIERS);
+  ASSERT_FALSE(re_offsets.empty());
+
+  // PMI A twice, so that it is captured, then PMI B with the same shape, then A again.
+  for (unsigned i_1_1 : {1U, 1U, 3U, 1U}) {
+    SCOPED_TRACE("i_1_1=" + std::to_string(i_1_1));
+    pmi_typeI_single_panel pmi = {
+        .panel_config = {pmi_codebook_single_panel_config::two_one, pmi_codebook_typeI_mode::one},
+        .i_1_1        = i_1_1,
+        .i_1_2        = std::nullopt,
+        .i_1_3        = 0,
+        .i_2          = 0};
+    pdsch_processor::pdu_t pdu = build_pdsch_pdu(
+        mcs_descr, nof_prb, nof_layers, nof_ports, 0, dmrs_cfg_type, dmrs_symbol_mask, nof_cdm_groups, tbs);
+    pdu.precoding = precoding_configuration::make_wideband(make_type1_sp_mode1(pmi, nof_layers));
+
+    cpu_grid->set_all_zero();
+    pdsch_processor_notifier_adaptor cpu_notifier;
+    cpu_proc->process(cpu_grid->get_writer(), cpu_notifier, {shared_transport_block(tx_data)}, pdu);
+    cpu_notifier.wait_for_completion();
+
+    ASSERT_TRUE(device_writer.clear_device_grid_async());
+    ASSERT_EQ(cudaDeviceSynchronize(), cudaSuccess);
+    pdsch_processor_notifier_adaptor gpu_notifier;
+    gpu_proc->process(device_writer, gpu_notifier, {shared_transport_block(tx_data)}, pdu);
+    gpu_notifier.wait_for_completion();
+    ASSERT_EQ(cudaDeviceSynchronize(), cudaSuccess);
+
+    std::vector<uint16_t> device_grid_bf16(device_writer.get_device_grid_size_bytes() / sizeof(uint16_t));
+    ASSERT_TRUE(device_writer.copy_device_grid_to_host(span<uint16_t>(device_grid_bf16)));
+    assert_real_grid_data_re_matches_host(device_grid_bf16,
+                                          cpu_grid->get_reader(),
+                                          span<const uint32_t>(re_offsets),
+                                          nof_ports,
+                                          nof_grid_re_per_port,
+                                          MAX_NOF_SUBCARRIERS);
+  }
+}
+
+/// \brief Counts the BF16 values where the precoded device mapper differs from a host channel precoder.
+///
+/// Random INT8 layer symbols are precoded on the host and mapped on the device with the same scaled matrix. The number
+/// of RE is not a multiple of any SIMD width, so the host remainder loop is compared too.
+unsigned count_precoded_mapper_mismatches(const precoding_weight_matrix& weights, const std::string& precoder_type)
+{
+  constexpr unsigned nof_re     = 1237;
+  const unsigned     nof_layers = weights.get_nof_layers();
+  const unsigned     nof_ports  = weights.get_nof_ports();
+
+  std::vector<ci8_t>                 symbols(nof_re * nof_layers);
+  std::mt19937                       rgen(0x9e3779b9U + nof_layers);
+  std::uniform_int_distribution<int> dist(-127, 127);
+  for (ci8_t& symbol : symbols) {
+    symbol = ci8_t(static_cast<int8_t>(dist(rgen)), static_cast<int8_t>(dist(rgen)));
+  }
+
+  std::shared_ptr<channel_precoder_factory> precoder_factory = create_channel_precoder_factory(precoder_type);
+  EXPECT_NE(precoder_factory, nullptr);
+  std::unique_ptr<channel_precoder> precoder = precoder_factory->create();
+  dynamic_re_buffer<cbf16_t>        host_output(nof_ports, nof_re);
+  host_output.resize(nof_ports, nof_re);
+  precoder->apply_layer_map_and_precoding(host_output, symbols, weights);
+
+  pdsch_precoding_weights_t device_weights = {};
+  device_weights.nof_layers                = static_cast<int>(nof_layers);
+  device_weights.nof_ports                 = static_cast<int>(nof_ports);
+  for (unsigned i_port = 0; i_port != nof_ports; ++i_port) {
+    for (unsigned i_layer = 0; i_layer != nof_layers; ++i_layer) {
+      device_weights.re[i_port][i_layer] = weights.get_coefficient(i_layer, i_port).real();
+      device_weights.im[i_port][i_layer] = weights.get_coefficient(i_layer, i_port).imag();
+    }
+  }
+
+  std::vector<uint32_t> re_offsets(nof_re);
+  std::iota(re_offsets.begin(), re_offsets.end(), 0U);
+  int8_t*   d_symbols    = nullptr;
+  uint32_t* d_re_offsets = nullptr;
+  uint16_t* d_grid       = nullptr;
+  size_t    grid_bytes   = static_cast<size_t>(nof_ports) * nof_re * 2U * sizeof(uint16_t);
+  EXPECT_EQ(cudaMalloc(&d_symbols, symbols.size() * sizeof(ci8_t)), cudaSuccess);
+  EXPECT_EQ(cudaMalloc(&d_re_offsets, nof_re * sizeof(uint32_t)), cudaSuccess);
+  EXPECT_EQ(cudaMalloc(&d_grid, grid_bytes), cudaSuccess);
+  EXPECT_EQ(cudaMemcpy(d_symbols, symbols.data(), symbols.size() * sizeof(ci8_t), cudaMemcpyHostToDevice), cudaSuccess);
+  EXPECT_EQ(cudaMemcpy(d_re_offsets, re_offsets.data(), nof_re * sizeof(uint32_t), cudaMemcpyHostToDevice),
+            cudaSuccess);
+  EXPECT_TRUE(pdsch_map_layers_int8_to_bf16_precoded_grid(
+      d_symbols, d_re_offsets, d_grid, nof_re, nof_re, device_weights, nullptr));
+  std::vector<uint16_t> device_grid(grid_bytes / sizeof(uint16_t));
+  EXPECT_EQ(cudaMemcpy(device_grid.data(), d_grid, grid_bytes, cudaMemcpyDeviceToHost), cudaSuccess);
+  cudaFree(d_symbols);
+  cudaFree(d_re_offsets);
+  cudaFree(d_grid);
+
+  unsigned nof_mismatches = 0;
+  for (unsigned i_port = 0; i_port != nof_ports; ++i_port) {
+    span<const cbf16_t> host_port = host_output.get_slice(i_port);
+    for (unsigned i_re = 0; i_re != nof_re; ++i_re) {
+      unsigned index = 2U * (i_port * nof_re + i_re);
+      nof_mismatches += (device_grid[index] != host_port[i_re].real.value()) ? 1U : 0U;
+      nof_mismatches += (device_grid[index + 1U] != host_port[i_re].imag.value()) ? 1U : 0U;
+    }
+  }
+  return nof_mismatches;
+}
+
+class PdschGpuPrecodedMapper : public ::testing::TestWithParam<pmi_test_params>
+{};
+
+TEST_P(PdschGpuPrecodedMapper, MatchesHostChannelPrecoder)
+{
+  int nof_devices = 0;
+  if ((cudaGetDeviceCount(&nof_devices) != cudaSuccess) || (nof_devices == 0)) {
+    GTEST_SKIP() << "CUDA is not available in this build/runtime.";
+  }
+
+  const auto [nof_layers, i_1_1, i_2] = GetParam();
+  pmi_typeI_single_panel pmi          = {
+      .panel_config = {pmi_codebook_single_panel_config::two_one, pmi_codebook_typeI_mode::one},
+      .i_1_1        = i_1_1,
+      .i_1_2        = std::nullopt,
+      .i_1_3        = (nof_layers == 1) ? std::nullopt : std::optional<unsigned>(0),
+      .i_2          = i_2};
+  precoding_weight_matrix weights = make_type1_sp_mode1(pmi, nof_layers);
+  // Scale as the PDSCH processor does, by the 64-QAM modulation scaling for INT8 symbols.
+  weights *= 1.0F / std::sqrt(42.0F) / 16.0F;
+
+  // The device result must be bit-exact with the host precoder selected at run time and with the generic one.
+  for (const char* precoder_type : {"auto", "generic"}) {
+    EXPECT_EQ(count_precoded_mapper_mismatches(weights, precoder_type), 0U) << "host precoder " << precoder_type;
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(PdschGpuPrecodedMapperSweep,
+                         PdschGpuPrecodedMapper,
+                         ::testing::Combine(::testing::Values(1U, 2U, 3U, 4U),
+                                            ::testing::Values(0U, 1U, 3U),
+                                            ::testing::Values(0U, 1U)));
 
 TEST(PdschGpuDeviceGridWriter, WideBandwidthResidentMappingsMatchHost)
 {

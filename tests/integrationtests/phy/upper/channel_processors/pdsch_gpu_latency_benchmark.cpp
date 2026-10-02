@@ -376,18 +376,26 @@ public:
 
   bool supports_device_grid_mapping() const override { return d_symbols != nullptr; }
 
-  bool map_to_device_grid(span<const uint32_t> re_offsets,
-                          void*                d_grid_bf16,
-                          unsigned             mapped_nof_ports,
-                          unsigned             mapped_nof_layers,
-                          unsigned             nof_grid_re_per_port,
-                          float                weight_real) override
+  bool map_to_device_grid(span<const uint32_t>           re_offsets,
+                          void*                          d_grid_bf16,
+                          unsigned                       mapped_nof_ports,
+                          unsigned                       mapped_nof_layers,
+                          unsigned                       nof_grid_re_per_port,
+                          const precoding_weight_matrix& weights) override
   {
     if (consumed || (d_symbols == nullptr) || (d_grid_bf16 == nullptr) || re_offsets.empty() ||
         (mapped_nof_ports != nof_ports) || (mapped_nof_layers != nof_layers) ||
         (re_offsets.size() * nof_layers != nof_symbols)) {
       return false;
     }
+
+    // The benchmark maps with identity or one-layer-all-ports precoding, which the scalar mapper applies with the
+    // single real weight of the matrix.
+    cf_t first_weight = weights.get_coefficient(0, 0);
+    if (first_weight.imag() != 0.0F) {
+      return false;
+    }
+    float weight_real = first_weight.real();
 
     size_t offsets_bytes = re_offsets.size() * sizeof(uint32_t);
     if (offsets_bytes > d_re_offsets_capacity) {

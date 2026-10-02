@@ -376,6 +376,9 @@ struct tb_symbol_graph_key {
     int nof_grid_re_per_port = 0;
     uint32_t weight_real_bits = 0;
     bool output_bf16_grid = false;
+    // A precoded grid output replaces weight_real by a complex matrix, held by value so a captured graph replays it.
+    bool precoded = false;
+    pdsch_precoding_weights_t weights = {};
 };
 
 struct tb_symbol_graph_entry {
@@ -392,7 +395,9 @@ static bool operator==(const tb_symbol_graph_key& lhs, const tb_symbol_graph_key
            lhs.symbol_offset == rhs.symbol_offset && lhs.nof_re == rhs.nof_re &&
            lhs.nof_ports == rhs.nof_ports && lhs.nof_layers == rhs.nof_layers &&
            lhs.nof_grid_re_per_port == rhs.nof_grid_re_per_port &&
-           lhs.weight_real_bits == rhs.weight_real_bits && lhs.output_bf16_grid == rhs.output_bf16_grid;
+           lhs.weight_real_bits == rhs.weight_real_bits && lhs.output_bf16_grid == rhs.output_bf16_grid &&
+           lhs.precoded == rhs.precoded &&
+           (!lhs.precoded || (std::memcmp(&lhs.weights, &rhs.weights, sizeof(lhs.weights)) == 0));
 }
 
 static uint32_t float_to_bits(float value) {
@@ -2442,6 +2447,9 @@ struct tb_bf16_grid_output {
     int nof_layers = 0;
     int nof_grid_re_per_port = 0;
     float weight_real = 0.0f;
+    // When set, weights replaces weight_real and sets the number of layers and ports.
+    bool precoded = false;
+    pdsch_precoding_weights_t weights = {};
 };
 
 static nr_ldpc_status_t tb_encoder_encode_uncaptured(tb_encoder_handle_t handle,
@@ -2461,7 +2469,8 @@ static nr_ldpc_status_t tb_encoder_encode_uncaptured(tb_encoder_handle_t handle,
          (grid_output->symbol_offset < 0) || (grid_output->nof_re <= 0) ||
          (grid_output->nof_ports <= 0) || (grid_output->nof_layers <= 0) ||
          (grid_output->nof_grid_re_per_port <= 0) ||
-         ((grid_output->nof_layers > 1) && (grid_output->nof_layers != grid_output->nof_ports)))) {
+         (!grid_output->precoded && (grid_output->nof_layers > 1) &&
+          (grid_output->nof_layers != grid_output->nof_ports)))) {
         return NR_LDPC_ERROR_INVALID_CONFIG;
     }
 
@@ -2593,7 +2602,18 @@ static nr_ldpc_status_t tb_encoder_encode_uncaptured(tb_encoder_handle_t handle,
     fused_cfg.total_symbols = num_symbols;
 
     int ret = 0;
-    if (grid_output != nullptr) {
+    if ((grid_output != nullptr) && grid_output->precoded) {
+        ret = pdsch_fused_encode_to_bf16_grid_precoded(handle->d_encoded_bits,
+                                                       d_scramble_seq,
+                                                       grid_output->d_re_offsets,
+                                                       grid_output->d_grid_bf16,
+                                                       &fused_cfg,
+                                                       grid_output->symbol_offset,
+                                                       grid_output->nof_re,
+                                                       grid_output->nof_grid_re_per_port,
+                                                       &grid_output->weights,
+                                                       stream);
+    } else if (grid_output != nullptr) {
         ret = pdsch_fused_encode_to_bf16_grid_precomputed(handle->d_encoded_bits,
                                                           d_scramble_seq,
                                                           grid_output->d_re_offsets,
@@ -2634,6 +2654,8 @@ static nr_ldpc_status_t tb_encoder_encode_uncaptured_from_key(tb_encoder_handle_
         grid_output.nof_layers = key.nof_layers;
         grid_output.nof_grid_re_per_port = key.nof_grid_re_per_port;
         grid_output.weight_real = weight_real;
+        grid_output.precoded = key.precoded;
+        grid_output.weights = key.weights;
         grid_output_ptr = &grid_output;
     }
     return tb_encoder_encode_uncaptured(
@@ -2810,6 +2832,50 @@ nr_ldpc_status_t tb_encoder_encode_to_symbols_int8_precomputed_crc(tb_encoder_ha
         handle, d_tb_input, d_tb_crc, d_symbols_int8, stream);
 }
 
+/* Encodes into the BF16 grid described by grid_output, through a cached CUDA graph when enabled. */
+static nr_ldpc_status_t tb_encoder_encode_to_bf16_grid_common(tb_encoder_handle_t handle,
+                                                              const uint8_t* d_tb_input,
+                                                              const tb_bf16_grid_output& grid_output,
+                                                              cudaStream_t stream) {
+    cudaStreamCaptureStatus capture_status = cudaStreamCaptureStatusNone;
+    if ((stream != nullptr) && (cudaStreamIsCapturing(stream, &capture_status) == cudaSuccess) &&
+        (capture_status != cudaStreamCaptureStatusNone)) {
+        return tb_encoder_encode_uncaptured(handle, d_tb_input, nullptr, nullptr, &grid_output, stream);
+    }
+    if (!pdsch_cuda_graphs_enabled() || stream == nullptr) {
+        return tb_encoder_encode_uncaptured(handle, d_tb_input, nullptr, nullptr, &grid_output, stream);
+    }
+
+    tb_symbol_graph_key key = {};
+    key.d_tb_input = d_tb_input;
+    key.d_re_offsets = grid_output.d_re_offsets;
+    key.d_grid_bf16 = grid_output.d_grid_bf16;
+    key.stream = stream;
+    key.symbol_offset = grid_output.symbol_offset;
+    key.nof_re = grid_output.nof_re;
+    key.nof_ports = grid_output.nof_ports;
+    key.nof_layers = grid_output.nof_layers;
+    key.nof_grid_re_per_port = grid_output.nof_grid_re_per_port;
+    key.weight_real_bits = float_to_bits(grid_output.weight_real);
+    key.output_bf16_grid = true;
+    key.precoded = grid_output.precoded;
+    key.weights = grid_output.weights;
+
+    if (launch_cached_tb_symbol_graph(handle, key)) {
+        return NR_LDPC_SUCCESS;
+    }
+
+    if (!should_capture_tb_symbol_graph(handle, key)) {
+        return tb_encoder_encode_uncaptured(handle, d_tb_input, nullptr, nullptr, &grid_output, stream);
+    }
+
+    std::lock_guard<std::mutex> capture_lock(pdsch_cuda_graph_capture_mutex());
+    if (launch_cached_tb_symbol_graph(handle, key)) {
+        return NR_LDPC_SUCCESS;
+    }
+    return capture_and_launch_tb_symbol_graph(handle, key);
+}
+
 nr_ldpc_status_t tb_encoder_encode_to_bf16_grid(tb_encoder_handle_t handle,
                                                  const uint8_t* d_tb_input,
                                                  const uint32_t* d_re_offsets,
@@ -2836,42 +2902,36 @@ nr_ldpc_status_t tb_encoder_encode_to_bf16_grid(tb_encoder_handle_t handle,
     grid_output.nof_layers = nof_layers;
     grid_output.nof_grid_re_per_port = nof_grid_re_per_port;
     grid_output.weight_real = weight_real;
+    return tb_encoder_encode_to_bf16_grid_common(handle, d_tb_input, grid_output, stream);
+}
 
-    cudaStreamCaptureStatus capture_status = cudaStreamCaptureStatusNone;
-    if ((stream != nullptr) && (cudaStreamIsCapturing(stream, &capture_status) == cudaSuccess) &&
-        (capture_status != cudaStreamCaptureStatusNone)) {
-        return tb_encoder_encode_uncaptured(handle, d_tb_input, nullptr, nullptr, &grid_output, stream);
-    }
-    if (!pdsch_cuda_graphs_enabled() || stream == nullptr) {
-        return tb_encoder_encode_uncaptured(handle, d_tb_input, nullptr, nullptr, &grid_output, stream);
-    }
-
-    tb_symbol_graph_key key = {};
-    key.d_tb_input = d_tb_input;
-    key.d_re_offsets = d_re_offsets;
-    key.d_grid_bf16 = d_grid_bf16;
-    key.stream = stream;
-    key.symbol_offset = symbol_offset;
-    key.nof_re = nof_re;
-    key.nof_ports = nof_ports;
-    key.nof_layers = nof_layers;
-    key.nof_grid_re_per_port = nof_grid_re_per_port;
-    key.weight_real_bits = float_to_bits(weight_real);
-    key.output_bf16_grid = true;
-
-    if (launch_cached_tb_symbol_graph(handle, key)) {
-        return NR_LDPC_SUCCESS;
+nr_ldpc_status_t tb_encoder_encode_to_bf16_grid_precoded(tb_encoder_handle_t handle,
+                                                          const uint8_t* d_tb_input,
+                                                          const uint32_t* d_re_offsets,
+                                                          uint16_t* d_grid_bf16,
+                                                          int symbol_offset,
+                                                          int nof_re,
+                                                          int nof_grid_re_per_port,
+                                                          const pdsch_precoding_weights_t* weights,
+                                                          cudaStream_t stream) {
+    if (!handle || !d_tb_input || !d_re_offsets || !d_grid_bf16 || symbol_offset < 0 || nof_re <= 0 ||
+        nof_grid_re_per_port <= 0 || (weights == nullptr) || (weights->nof_layers < 1) ||
+        (weights->nof_layers > PDSCH_PRECODING_MAX_LAYERS) || (weights->nof_ports < weights->nof_layers) ||
+        (weights->nof_ports > PDSCH_PRECODING_MAX_PORTS)) {
+        return NR_LDPC_ERROR_INVALID_CONFIG;
     }
 
-    if (!should_capture_tb_symbol_graph(handle, key)) {
-        return tb_encoder_encode_uncaptured(handle, d_tb_input, nullptr, nullptr, &grid_output, stream);
-    }
-
-    std::lock_guard<std::mutex> capture_lock(pdsch_cuda_graph_capture_mutex());
-    if (launch_cached_tb_symbol_graph(handle, key)) {
-        return NR_LDPC_SUCCESS;
-    }
-    return capture_and_launch_tb_symbol_graph(handle, key);
+    tb_bf16_grid_output grid_output = {};
+    grid_output.d_re_offsets = d_re_offsets;
+    grid_output.d_grid_bf16 = d_grid_bf16;
+    grid_output.symbol_offset = symbol_offset;
+    grid_output.nof_re = nof_re;
+    grid_output.nof_ports = weights->nof_ports;
+    grid_output.nof_layers = weights->nof_layers;
+    grid_output.nof_grid_re_per_port = nof_grid_re_per_port;
+    grid_output.precoded = true;
+    grid_output.weights = *weights;
+    return tb_encoder_encode_to_bf16_grid_common(handle, d_tb_input, grid_output, stream);
 }
 
 nr_ldpc_status_t tb_encoder_warmup(tb_encoder_handle_t handle, cudaStream_t stream) {

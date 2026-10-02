@@ -79,5 +79,9 @@ bool radio_config_difi_validator::is_configuration_valid(const radio_configurati
     return false;
   }
 
+  if (!parse_difi_iq_byte_order(config.args).has_value()) {
+    return false;
+  }
+
   return true;
 }

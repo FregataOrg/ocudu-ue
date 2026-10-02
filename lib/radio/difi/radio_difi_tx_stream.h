@@ -30,6 +30,8 @@ public:
     uint32_t stream_id;
     /// IQ sample bit depth: 8 or 16.
     unsigned bit_depth;
+    /// Byte order of 16-bit IQ components in transmitted packets.
+    difi_iq_byte_order iq_byte_order = difi_iq_byte_order::big;
     /// Sample rate in Hz, used for timestamp conversion (sample ticks <-> seconds).
     double sample_rate_Hz;
     /// RF centre frequency in Hz, encoded in the DIFI context packet rf_ref_freq field.

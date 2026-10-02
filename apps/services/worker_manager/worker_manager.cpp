@@ -274,7 +274,7 @@ static unsigned get_default_nof_workers(const worker_manager_config& worker_cfg)
   }
   report_fatal_error_if_not(avail_cpus > 0, "Unable to derive the number of available CPUs");
   // Allow some spare CPUs for, e.g. processing of packets by the kernel, RU timing, etc.
-  const unsigned spare_cpus = std::min(avail_cpus, 2U);
+  const unsigned spare_cpus = 0;
 
   unsigned nof_workers = 0;
   if (worker_cfg.nof_main_pool_threads.has_value()) {

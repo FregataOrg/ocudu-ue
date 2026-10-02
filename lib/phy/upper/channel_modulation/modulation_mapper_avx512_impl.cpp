@@ -61,6 +61,39 @@ void generic_modulator(ci8_t* output, __m512i input)
   _mm512_storeu_si512(output + 32, s2);
 }
 
+/// \brief Implements a generic QAM modulator for 16-bit symbol indices using AVX512 instruction sets.
+///
+/// It modulates 32 symbols in every call. Each 16-bit lane in \c input corresponds to a symbol. The real part is
+/// computed in the low byte and the imaginary part in the high byte of each lane, so the result is directly laid out
+/// as 32 consecutive \c ci8_t symbols.
+///
+/// \tparam QM Modulation order.
+/// \param[in] input Data to modulate. Only the QM least significant bits of each 16-bit lane contain information.
+/// \return The 32 modulated symbols.
+template <unsigned QM>
+__m512i generic_modulator_epi16(__m512i input)
+{
+  static_assert((QM % 2 == 0) && (QM <= 14), "The amplitude must fit in a signed 8-bit integer.");
+
+  const __m512i zero = _mm512_setzero_si512();
+  __m512i       real = zero;
+  // The imaginary part is accumulated pre-shifted by 8 bits, as negation commutes with the shift modulo 2^16.
+  __m512i imag = zero;
+  for (unsigned j = 0, j_end = QM / 2; j != j_end; ++j) {
+    real = _mm512_add_epi16(real, _mm512_set1_epi16(static_cast<int16_t>(-(1 << j))));
+    imag = _mm512_add_epi16(imag, _mm512_set1_epi16(static_cast<int16_t>(-(1 << (j + 8)))));
+
+    __mmask32 real_mask = _mm512_testn_epi16_mask(input, _mm512_set1_epi16(static_cast<int16_t>(1U << (2U * j + 1U))));
+    __mmask32 imag_mask = _mm512_testn_epi16_mask(input, _mm512_set1_epi16(static_cast<int16_t>(1U << (2U * j + 0U))));
+
+    real = _mm512_mask_sub_epi16(real, real_mask, zero, real);
+    imag = _mm512_mask_sub_epi16(imag, imag_mask, zero, imag);
+  }
+
+  // Take the low byte of every lane from the real part and the high byte from the imaginary part.
+  return _mm512_mask_blend_epi8(0xaaaaaaaaaaaaaaaaUL, real, imag);
+}
+
 float modulation_mapper_avx512_impl::modulate_qam64(span<ci8_t> symbols, const bit_buffer& input)
 {
   // Permute indices for the different permutations.
@@ -158,6 +191,45 @@ float modulation_mapper_avx512_impl::modulate_qam256(span<ci8_t> symbols, const 
   return lut_modulator.modulate(symbols.last(remainder), input.last(8 * remainder), modulation_scheme::QAM256);
 }
 
+float modulation_mapper_avx512_impl::modulate_qam1024(span<ci8_t> symbols, const bit_buffer& input)
+{
+  // Number of symbols modulated per iteration.
+  static constexpr unsigned block_size = 32;
+  // Number of input bytes consumed per iteration.
+  static constexpr unsigned block_nof_bytes = (block_size * 10) / 8;
+
+  // Every four symbols span five bytes. Each 16-bit lane selects the two bytes containing the bits of its symbol, in
+  // little-endian order:
+  // | 1 | 0 | 2 | 1 | 3 | 2 | 4 | 3 | 6 | 5 | ...
+  static constexpr int8_t gather_idx_[64] = {1,  0,  2,  1,  3,  2,  4,  3,  6,  5,  7,  6,  8,  7,  9,  8,
+                                             11, 10, 12, 11, 13, 12, 14, 13, 16, 15, 17, 16, 18, 17, 19, 18,
+                                             21, 20, 22, 21, 23, 22, 24, 23, 26, 25, 27, 26, 28, 27, 29, 28,
+                                             31, 30, 32, 31, 33, 32, 34, 33, 36, 35, 37, 36, 38, 37, 39, 38};
+  // Right shift of each 16-bit lane that aligns the symbol bits to the LSB.
+  static constexpr int16_t shift_[32] = {6, 4, 2, 0, 6, 4, 2, 0, 6, 4, 2, 0, 6, 4, 2, 0,
+                                         6, 4, 2, 0, 6, 4, 2, 0, 6, 4, 2, 0, 6, 4, 2, 0};
+
+  __m512i                    gather_idx      = _mm512_loadu_si512(gather_idx_);
+  __m512i                    shift           = _mm512_loadu_si512(shift_);
+  __m512i                    bit_mask        = _mm512_set1_epi16(0x3ff);
+  static constexpr __mmask64 block_load_mask = (__mmask64)((1ULL << block_nof_bytes) - 1);
+
+  const uint8_t* input_ptr    = input.get_buffer().data();
+  ci8_t*         symbols_ptr  = symbols.data();
+  unsigned       i_symbol     = 0;
+  unsigned       i_symbol_end = (symbols.size() / block_size) * block_size;
+  for (; i_symbol != i_symbol_end; i_symbol += block_size) {
+    __m512i avx_in = _mm512_maskz_loadu_epi8(block_load_mask, input_ptr + (i_symbol * 10) / 8);
+    avx_in         = _mm512_permutexvar_epi8(gather_idx, avx_in);
+    avx_in         = _mm512_srlv_epi16(avx_in, shift);
+    avx_in         = _mm512_and_si512(avx_in, bit_mask);
+    _mm512_storeu_si512(symbols_ptr + i_symbol, generic_modulator_epi16<10>(avx_in));
+  }
+
+  unsigned remainder = symbols.size() - i_symbol;
+  return lut_modulator.modulate(symbols.last(remainder), input.last(10 * remainder), modulation_scheme::QAM1024);
+}
+
 void modulation_mapper_avx512_impl::modulate(span<cf_t> symbols, const bit_buffer& input, modulation_scheme scheme)
 {
   return lut_modulator.modulate(symbols, input, scheme);
@@ -165,6 +237,10 @@ void modulation_mapper_avx512_impl::modulate(span<cf_t> symbols, const bit_buffe
 
 float modulation_mapper_avx512_impl::modulate(span<ci8_t> symbols, const bit_buffer& input, modulation_scheme scheme)
 {
+  if (scheme == modulation_scheme::QAM1024) {
+    return modulate_qam1024(symbols, input);
+  }
+
   if (scheme == modulation_scheme::QAM256) {
     return modulate_qam256(symbols, input);
   }

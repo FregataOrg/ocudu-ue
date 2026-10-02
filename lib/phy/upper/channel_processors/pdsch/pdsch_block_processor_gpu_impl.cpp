@@ -12,6 +12,8 @@
 #include "ocudu/ran/cyclic_prefix.h"
 #include "ocudu/ran/resource_block.h"
 #include "ocudu/support/ocudu_assert.h"
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -166,7 +168,15 @@ bool is_direct_grid_encode_enabled()
   return enabled;
 }
 
+/// CB batches produced by the host fallback after the GPU encoder rejected them, over all instances.
+std::atomic<uint64_t> nof_host_fallbacks = {0};
+
 } // namespace
+
+uint64_t pdsch_block_processor_gpu_impl::get_nof_host_fallbacks()
+{
+  return nof_host_fallbacks.load(std::memory_order_relaxed);
+}
 
 pdsch_block_processor_gpu_impl::pdsch_block_processor_gpu_impl(std::unique_ptr<pdsch_tb_encoder_gpu>  tb_encoder_,
                                                                int                                    nvcuda_device_id,
@@ -245,6 +255,7 @@ pdsch_block_processor_gpu_impl::configure_new_transmission(span<const uint8_t>  
                                                            unsigned                     cb_batch_len)
 {
   // Store configuration for deferred processing.
+  current_config  = config;
   transport_block = data;
   segment_buffer  = &segment_buffer_;
   modulation      = config.modulation;
@@ -279,6 +290,7 @@ pdsch_block_processor_gpu_impl::configure_new_transmission(span<const uint8_t>  
   current_slice_symbol_offset     = 0;
   current_slice_uses_symbol_cache = false;
   device_grid_mapping_requested   = false;
+  host_fallback_active            = false;
 
   const unsigned mod_order = get_bits_per_symbol(modulation);
   for (unsigned cb = start_i_cb; cb <= last_i_cb; ++cb) {
@@ -317,10 +329,58 @@ void pdsch_block_processor_gpu_impl::drop_transmission(const char* reason)
   symbols_buffer.assign(total_symbols, ci8_t());
 }
 
+void pdsch_block_processor_gpu_impl::reject_transmission(const char* reason)
+{
+  if (host_fallback) {
+    process_batch_host_fallback();
+    return;
+  }
+  drop_transmission(reason);
+}
+
+void pdsch_block_processor_gpu_impl::process_batch_host_fallback()
+{
+  nof_host_fallbacks.fetch_add(1, std::memory_order_relaxed);
+
+  static std::atomic<bool> warned = {false};
+  if (!warned.exchange(true, std::memory_order_relaxed)) {
+    ocudulog::fetch_basic_logger("PHY").warning(
+        "CUDA PDSCH: the GPU encoder rejected a transmission (modulation={}, tbs={} bytes, layers={}), its symbols are "
+        "produced on the host; further fallbacks are not logged",
+        to_string(modulation),
+        transport_block.size(),
+        nof_layers);
+  }
+
+  resource_grid_mapper::symbol_buffer& host_symbols = host_fallback->configure_new_transmission(
+      transport_block, codeword_index, current_config, *segment_buffer, start_i_cb, last_i_cb - start_i_cb + 1);
+
+  total_symbols = batch_nof_symbols;
+  symbols_buffer.resize(total_symbols);
+  unsigned offset = 0;
+  while ((offset != total_symbols) && !host_symbols.empty()) {
+    unsigned          block_size = std::min(host_symbols.get_max_block_size(), total_symbols - offset);
+    span<const ci8_t> block      = host_symbols.pop_symbols(block_size);
+    std::copy(block.begin(), block.end(), symbols_buffer.begin() + offset);
+    offset += block_size;
+  }
+  ocudu_assert(offset == total_symbols,
+               "The host fallback produced {} symbols, but the CB batch has {}.",
+               offset,
+               total_symbols);
+
+  host_fallback_active            = true;
+  batch_processed                 = true;
+  current_slice_symbol_offset     = 0;
+  current_slice_uses_symbol_cache = false;
+  cached_encode_valid             = false;
+  cached_symbols_left             = 0;
+}
+
 bool pdsch_block_processor_gpu_impl::supports_device_grid_mapping() const
 {
-  // A dropped transmission maps its zero symbols on the host.
-  if (dropped) {
+  // A dropped transmission maps its zero symbols on the host, and the symbols of the host fallback are on the host.
+  if (dropped || host_fallback_active) {
     return false;
   }
   // The precoded device mappers take any matrix with no more layers than ports.
@@ -455,8 +515,8 @@ bool pdsch_block_processor_gpu_impl::map_to_device_grid(span<const uint32_t>    
                                                                    nof_grid_re_per_port,
                                                                    device_weights);
     if (result_symbols == 0) {
-      // The host mapping then maps the zero symbols of the dropped transmission.
-      drop_transmission("the GPU encode into the device grid failed");
+      // The host mapping then maps the symbols of the host fallback, or the zero symbols of the dropped transmission.
+      reject_transmission("the GPU encode into the device grid failed");
       return false;
     }
 
@@ -622,7 +682,7 @@ pdsch_tb_encoder_gpu::config pdsch_block_processor_gpu_impl::make_encoder_config
 bool pdsch_block_processor_gpu_impl::process_batch_gpu()
 {
   if (batch_processed) {
-    return !dropped;
+    return !dropped && !host_fallback_active;
   }
   if (!tb_encoder->is_gpu_usable()) {
     drop_transmission("the GPU is out of use after a GPU wait timed out");
@@ -644,7 +704,7 @@ bool pdsch_block_processor_gpu_impl::process_batch_gpu()
     // An encode that failed returns no symbols. The assertion is not evaluated in every build, so the check must not
     // rely on it.
     if (first_symbol_offset + total_symbols > result_symbols) {
-      drop_transmission("the GPU encode failed");
+      reject_transmission("the GPU encode failed");
       return false;
     }
 
@@ -666,7 +726,7 @@ bool pdsch_block_processor_gpu_impl::process_batch_gpu()
     tb_encoder->set_defer_symbol_download(device_grid_mapping_requested);
     result_symbols = tb_encoder->encode(transport_block, cfg);
     if (first_symbol_offset + total_symbols > result_symbols) {
-      drop_transmission("the GPU encode failed");
+      reject_transmission("the GPU encode failed");
       return false;
     }
 
@@ -690,7 +750,7 @@ bool pdsch_block_processor_gpu_impl::process_batch_gpu()
   }
 
   if (first_symbol_offset + total_symbols > result_symbols) {
-    drop_transmission("the cached GPU encode does not cover the codeblock batch");
+    reject_transmission("the cached GPU encode does not cover the codeblock batch");
     return false;
   }
   current_slice_uses_symbol_cache = true;
@@ -708,7 +768,8 @@ bool pdsch_block_processor_gpu_impl::process_batch_gpu()
 
 span<const ci8_t> pdsch_block_processor_gpu_impl::pop_symbols(unsigned block_size)
 {
-  // Process batch on first call. A failure drops the transmission, which then serves zero symbols.
+  // Process batch on first call. A rejected batch serves the symbols of the host fallback; any other failure drops the
+  // transmission, which then serves zero symbols.
   if (!batch_processed) {
     process_batch_gpu();
   }

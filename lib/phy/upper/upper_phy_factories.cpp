@@ -1436,7 +1436,8 @@ ocudu::create_downlink_processor_factory_sw(const downlink_processor_factory_sw_
 
     if (use_pdsch_acceleration) {
       // In the auto mode, host block processors take the transmissions while the GPU is out of use after a GPU wait
-      // timed out. The forced mode has no host path: those transmissions are dropped.
+      // timed out, and those the GPU encoder rejects. The forced mode has no host path: those transmissions are
+      // dropped.
       std::shared_ptr<pdsch_block_processor_factory> host_fallback_factory;
       if (!pdsch_acceleration_requested) {
         host_fallback_factory = create_pdsch_block_processor_factory_sw(

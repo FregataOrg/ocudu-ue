@@ -22,6 +22,7 @@
 #include "cuda/pdsch_tb_encoder_cuda.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/ldpc_segmenter_tx.h"
 #include "ocudu/phy/upper/channel_processors/pdsch/pdsch_block_processor.h"
+#include <cstdint>
 #include <vector>
 
 namespace ocudu {
@@ -34,7 +35,9 @@ public:
   ///
   /// \param tb_encoder_    GPU-accelerated transport block encoder.
   /// \param host_fallback_ Host block processor that takes the transmissions while the GPU is out of use, after a GPU
-  ///                       wait timed out. Without it, as in the forced GPU mode, those transmissions are dropped.
+  ///                       wait timed out, and produces the CB batches the GPU encoder rejects (for example a
+  ///                       transport block above its preallocated capacity). Without it, as in the forced GPU mode,
+  ///                       those transmissions are dropped.
   /// \param device_grid_mapping True to map the modulated symbols into device grids on the GPU (the downlink grids are
   ///                            CUDA-visible managed grids). False leaves it to the platform: integrated GPUs map on
   ///                            the device, discrete GPUs on the host. Environment overrides apply in both cases.
@@ -45,6 +48,9 @@ public:
 
   /// Gets the number of transmissions dropped because the GPU did not produce their symbols.
   unsigned get_nof_dropped_transmissions() const { return nof_dropped_transmissions; }
+
+  /// Gets the number of CB batches the host fallback produced after the GPU encoder rejected them, over all instances.
+  static uint64_t get_nof_host_fallbacks();
 
   /// Frees GPU device-mapper scratch buffers.
   ~pdsch_block_processor_gpu_impl() override;
@@ -90,6 +96,14 @@ private:
   /// Logged on the first drop and whenever the count doubles.
   void drop_transmission(const char* reason);
 
+  /// \brief Handles a CB batch the GPU encoder rejected.
+  ///
+  /// The host fallback produces its symbols when there is one; otherwise the transmission is dropped.
+  void reject_transmission(const char* reason);
+
+  /// Produces the symbols of the current CB batch with the host fallback processor.
+  void process_batch_host_fallback();
+
   /// Builds the full-TB encoder configuration and reports this CB batch's first symbol.
   pdsch_tb_encoder_gpu::config make_encoder_config(unsigned& first_symbol_offset, unsigned& full_nof_symbols) const;
 
@@ -99,8 +113,15 @@ private:
   /// GPU-accelerated transport block encoder.
   std::unique_ptr<pdsch_tb_encoder_gpu> tb_encoder;
 
-  /// Host block processor used while the GPU is out of use, or nullptr to drop those transmissions.
+  /// \brief Host block processor used while the GPU is out of use and for CB batches the GPU encoder rejects, or
+  /// nullptr to drop those transmissions.
   std::unique_ptr<pdsch_block_processor> host_fallback;
+
+  /// Configuration of the current transmission, kept for the host fallback.
+  configuration current_config = {};
+
+  /// True when the symbols of the current CB batch come from the host fallback (none of them is on the device).
+  bool host_fallback_active = false;
 
   /// True if the current transmission is dropped.
   bool dropped = false;

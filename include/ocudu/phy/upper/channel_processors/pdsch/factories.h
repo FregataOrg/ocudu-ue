@@ -117,8 +117,8 @@ create_pdsch_processor_pool(std::shared_ptr<pdsch_processor_factory> pdsch_proc_
 /// \brief Creates an accelerated PDSCH block processor factory.
 /// \param[in] nvcuda_device_id      CUDA device index.
 /// \param[in] host_fallback_factory Host block processors that take the transmissions while the GPU is out of use,
-///                                  after a GPU wait timed out. Without it, as in the forced GPU mode, those
-///                                  transmissions are dropped.
+///                                  after a GPU wait timed out, and produce the transmissions the GPU encoder rejects.
+///                                  Without it, as in the forced GPU mode, those transmissions are dropped.
 /// \param[in] device_grid_mapping   True to map the modulated symbols into device grids on the GPU (the downlink grids
 ///                                  are CUDA-visible managed grids); false leaves it to the platform (integrated GPUs
 ///                                  only).

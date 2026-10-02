@@ -14,6 +14,9 @@ using namespace ocudu;
 /// Maximum UDP payload size in bytes.
 static constexpr size_t MAX_UDP_PAYLOAD = 65507;
 
+/// Largest number of IQ samples one datagram can carry, reached at 8-bit depth (2 bytes per sample).
+static constexpr size_t MAX_SAMPLES_PER_DATAGRAM = (MAX_UDP_PAYLOAD - DIFI_DATA_HEADER_SIZE) / 2;
+
 /// DIFI packet type for IF data with stream identifier.
 static constexpr uint8_t DIFI_PKT_TYPE_DATA = 0x1U;
 
@@ -74,6 +77,7 @@ radio_difi_rx_stream::radio_difi_rx_stream(const stream_description& config_, ra
   rx_buf(MAX_UDP_PAYLOAD)
 {
   logger.set_level(config.log_level);
+  carry_samples.reserve(MAX_SAMPLES_PER_DATAGRAM);
   successful = true;
 }
 

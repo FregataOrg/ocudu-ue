@@ -79,7 +79,8 @@ private:
   std::optional<int64_t> ts_offset;
   /// \brief Samples of a packet that ran past the end of the previous buffer.
   ///
-  /// A transmitter packet size need not divide the buffer size; holding the tail avoids losing it.
+  /// A transmitter packet size need not divide the buffer size; holding the tail avoids losing it. Capacity for
+  /// a whole datagram is reserved at construction, so the receive path never allocates for it.
   std::vector<ci16_t> carry_samples;
   /// Timestamp of the first sample in \ref carry_samples.
   uint64_t carry_ts = 0;

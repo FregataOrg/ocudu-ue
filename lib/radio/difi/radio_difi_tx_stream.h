@@ -10,9 +10,9 @@
 #include "ocudu/gateways/baseband/baseband_gateway_transmitter.h"
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/radio/radio_event_notifier.h"
+#include <array>
 #include <cstdint>
 #include <string>
-#include <vector>
 
 namespace ocudu {
 
@@ -75,8 +75,14 @@ public:
   void set_gain(double rf_gain_dB, double if_gain_dB);
 
 private:
-  /// Holds a whole transmit buffer with its silent regions zero-filled, avoiding a per-slot allocation.
-  std::vector<ci16_t> tx_scratch;
+  /// Largest data packet, at the widest sample format (16-bit, 4 bytes per IQ sample).
+  static constexpr size_t MAX_PKT_BYTES = DIFI_DATA_HEADER_SIZE + MAX_PKT_SAMPLES * 4;
+
+  /// \brief Holds one fragment whose span is only partly active, with the silent part zero-filled.
+  ///
+  /// Fragments that are entirely active are packed straight from the caller's buffer, so the transmit
+  /// path never copies or allocates a whole buffer.
+  std::array<ci16_t, MAX_PKT_SAMPLES> fragment_scratch;
 
   /// Build and send a context packet with the supplied timestamp.
   void send_context_packet(uint32_t full_secs, uint64_t frac_ps);
@@ -98,8 +104,8 @@ private:
   /// Initialised to 1 so the first transmit() does not immediately re-send the
   /// context packet that start() already sent.
   unsigned pkts_since_ctx = 1;
-  /// Reusable packet buffer — grown on demand, never shrunk.
-  std::vector<uint8_t> tx_buf;
+  /// Packet buffer, sized for the largest data packet so the transmit path never allocates.
+  std::array<uint8_t, MAX_PKT_BYTES> tx_buf;
   /// Timestamp of the most recently sent context packet — reused by set_freq/set_gain.
   uint32_t last_ctx_full_secs = 0;
   uint64_t last_ctx_frac_ps   = 0;

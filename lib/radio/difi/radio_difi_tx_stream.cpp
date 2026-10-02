@@ -4,6 +4,7 @@
 #include "radio_difi_tx_stream.h"
 #include "ocudu/adt/span.h"
 #include "ocudu/gateways/baseband/buffer/baseband_gateway_buffer_reader.h"
+#include "ocudu/support/ocudu_assert.h"
 #include <algorithm>
 
 using namespace ocudu;
@@ -43,23 +44,31 @@ void radio_difi_tx_stream::transmit(const baseband_gateway_buffer_reader&       
 
   // Transmit the whole buffer, silence included: DIFI is a continuous timestamped stream, so omitting
   // the silence a hardware DAC would idle through leaves holes in it. The caller does not guarantee
-  // those regions are zeroed, so they are filled here in a scratch buffer reused across calls.
-  const unsigned sample_start = metadata.is_empty ? 0 : metadata.tx_start.value_or(0);
-  const unsigned sample_end   = metadata.is_empty ? 0 : metadata.tx_end.value_or(nof_samples);
-
-  tx_scratch.assign(nof_samples, ci16_t(0, 0));
-  if (sample_start < sample_end) {
-    const span<const ci16_t> channel = data[0];
-    std::copy(channel.begin() + sample_start, channel.begin() + sample_end, tx_scratch.begin() + sample_start);
-  }
-
-  const span<const ci16_t> active     = span<const ci16_t>(tx_scratch);
-  const unsigned           nof_active = nof_samples;
+  // those regions are zeroed, so samples outside [sample_start, sample_end) are sent as zeros.
+  const unsigned           sample_start = metadata.is_empty ? 0 : metadata.tx_start.value_or(0);
+  const unsigned           sample_end   = metadata.is_empty ? 0 : metadata.tx_end.value_or(nof_samples);
+  const span<const ci16_t> channel      = data[0];
 
   // Fragment across consecutive data packets of at most MAX_PKT_SAMPLES each: a whole slot exceeds both
   // the maximum UDP payload and the receive buffer of typical DIFI implementations.
-  for (unsigned offset = 0; offset != nof_active;) {
-    const unsigned nof_chunk = std::min(MAX_PKT_SAMPLES, nof_active - offset);
+  for (unsigned offset = 0; offset != nof_samples;) {
+    const unsigned nof_chunk = std::min(MAX_PKT_SAMPLES, nof_samples - offset);
+    const unsigned chunk_end = offset + nof_chunk;
+
+    // A fully active fragment is packed straight from the caller's buffer. Only a fragment that overlaps
+    // silence goes through the fixed scratch array, so no fragment costs an allocation or an extra copy.
+    span<const ci16_t> fragment;
+    if ((sample_start <= offset) && (chunk_end <= sample_end)) {
+      fragment = channel.subspan(offset, nof_chunk);
+    } else {
+      const span<ci16_t> scratch      = span<ci16_t>(fragment_scratch).first(nof_chunk);
+      const unsigned     active_start = std::clamp(sample_start, offset, chunk_end);
+      const unsigned     active_end   = std::clamp(sample_end, active_start, chunk_end);
+      std::fill(scratch.begin(), scratch.end(), ci16_t(0, 0));
+      std::copy(
+          channel.begin() + active_start, channel.begin() + active_end, scratch.begin() + (active_start - offset));
+      fragment = scratch;
+    }
     // Each fragment carries the timestamp of its own first sample.
     const uint64_t chunk_ts = metadata.ts + offset;
 
@@ -84,11 +93,12 @@ void radio_difi_tx_stream::transmit(const baseband_gateway_buffer_reader&       
     p.pkt_n     = data_pkt_n;
 
     const size_t pkt_bytes = difi_data_packet_size(config.bit_depth, nof_chunk);
-    if (tx_buf.size() < pkt_bytes) {
-      tx_buf.resize(pkt_bytes);
-    }
+    ocudu_assert(pkt_bytes <= tx_buf.size(),
+                 "Data packet of {} bytes exceeds the fixed packet buffer of {} bytes.",
+                 pkt_bytes,
+                 tx_buf.size());
 
-    build_difi_data_packet(tx_buf.data(), p, active.subspan(offset, nof_chunk));
+    build_difi_data_packet(tx_buf.data(), p, fragment);
 
     if (!socket.send(tx_buf.data(), pkt_bytes)) {
       // Drop the rest of this buffer. The receiver detects the timestamp gap and zero-fills.

@@ -48,6 +48,12 @@ public:
   /// Receives up to \p max_len bytes. Returns the byte count, 0 on timeout, or -1 on error.
   ssize_t recv(uint8_t* buf, size_t max_len);
 
+  /// \brief Receives up to \p max_len bytes without blocking.
+  ///
+  /// Returns the byte count, 0 when no datagram is queued, or -1 on error. Lets a receiver drain a backlog
+  /// with one system call per datagram, polling only when the queue is empty.
+  ssize_t try_recv(uint8_t* buf, size_t max_len);
+
   /// \brief Waits for a readable datagram or \p timeout, zero polling without blocking.
   ///
   /// Lets the caller pace itself against wall-clock time rather than the fixed socket timeout.

@@ -120,6 +120,19 @@ ssize_t radio_difi_udp_socket::recv(uint8_t* buf, size_t max_len)
   return n;
 }
 
+ssize_t radio_difi_udp_socket::try_recv(uint8_t* buf, size_t max_len)
+{
+  const ssize_t n = ::recvfrom(fd, buf, max_len, MSG_DONTWAIT, nullptr, nullptr);
+  if (n < 0) {
+    if (errno == EAGAIN || errno == EWOULDBLOCK) {
+      return 0;
+    }
+    logger.error("recvfrom error: {}", std::strerror(errno));
+    return -1;
+  }
+  return n;
+}
+
 bool radio_difi_udp_socket::wait_readable(std::chrono::microseconds timeout)
 {
   if (fd < 0) {

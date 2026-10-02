@@ -183,19 +183,22 @@ baseband_gateway_receiver::metadata radio_difi_rx_stream::receive(baseband_gatew
   }
 
   while (filled != nof_requested) {
-    // The deadline bounds the whole call. Past it the wait drops to zero, which still drains anything
-    // already queued, so a receiver that has fallen behind catches up instead of discarding a backlog.
-    const auto now  = std::chrono::steady_clock::now();
-    auto       wait = std::chrono::microseconds(0);
-    if (now < deadline) {
-      wait = std::chrono::duration_cast<std::chrono::microseconds>(deadline - now);
+    // Take a queued datagram first and poll only when the queue is empty: under load the queue is rarely
+    // empty, so this halves the system calls per datagram.
+    ssize_t n = socket.try_recv(rx_buf.data(), rx_buf.size());
+    if (n == 0) {
+      // The deadline bounds the whole call. Past it the wait drops to zero, so a receiver that has fallen
+      // behind drains what is queued and stops, instead of waiting for more.
+      const auto now  = std::chrono::steady_clock::now();
+      auto       wait = std::chrono::microseconds(0);
+      if (now < deadline) {
+        wait = std::chrono::duration_cast<std::chrono::microseconds>(deadline - now);
+      }
+      if (!socket.wait_readable(wait)) {
+        break;
+      }
+      n = socket.try_recv(rx_buf.data(), rx_buf.size());
     }
-
-    if (!socket.wait_readable(wait)) {
-      break;
-    }
-
-    const ssize_t n = socket.recv(rx_buf.data(), rx_buf.size());
     if (n <= 0) {
       break;
     }

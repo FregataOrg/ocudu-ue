@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 
 using namespace ocudu;
 
@@ -279,6 +280,14 @@ baseband_gateway_receiver::metadata radio_difi_rx_stream::receive(baseband_gatew
   // Zero-fill whatever the transmitter did not supply, so the caller always sees a full buffer.
   if (filled != nof_requested) {
     std::fill_n(channel.begin() + filled, nof_requested - filled, ci16_t(0, 0));
+  }
+
+  // Never hand a buffer over before the wall-clock time its last sample stands for. A peer that is sample-locked to
+  // this gNB would otherwise let the pair run faster than real time, shrinking every processing deadline measured
+  // in slots, and building a lead that a later stall of the peer repays as a freeze. The deadline is anchored, so
+  // sleep overshoot is absorbed by the next call rather than accumulating.
+  if (clock_anchor.has_value()) {
+    std::this_thread::sleep_until(deadline);
   }
 
   // The timeline advances by the whole buffer regardless of how much arrived, matching how the caller

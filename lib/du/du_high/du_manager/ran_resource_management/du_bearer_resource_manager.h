@@ -49,6 +49,15 @@ private:
                                                           std::optional<ul_harq_mode>  allowed_harq_mode,
                                                           lcid_t                       lcid) const;
 
+  /// \brief Restricts the SRBs of the UE to UL HARQ mode A, when that restriction selects anything.
+  ///
+  /// An unrestricted logical channel is multiplexed by the UE into any grant, as per TS 38.321, Section 5.4.3.1.2, and
+  /// the grants of a RAN slice carrying data take a mode B process whenever the UE has one. The SRBs would ride those,
+  /// where mode B carries no HARQ retransmission and leaves their RLC to recover every corrupted PDU on its own. The
+  /// UE only takes the mode B processes of the cell once it has reported the capability, so the restriction is
+  /// resolved again on every update. The DRBs are created after the capabilities, so theirs is resolved at setup.
+  void restrict_srbs_to_mode_a(du_ue_resource_config& ue_cfg) const;
+
   void                  setup_srbs(du_ue_resource_config& ue_cfg, const du_ue_bearer_resource_update_request& request);
   std::vector<drb_id_t> setup_drbs(du_ue_resource_config& ue_cfg, const du_ue_bearer_resource_update_request& request);
   std::vector<drb_id_t> modify_drbs(du_ue_resource_config& ue_cfg, const du_ue_bearer_resource_update_request& request);

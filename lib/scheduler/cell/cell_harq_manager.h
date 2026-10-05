@@ -62,6 +62,12 @@ enum class harq_mode_t : uint8_t {
   feedback_disabled_or_mode_b // Re-use allowed before RTT elapses (NTN: DL Feedback Disabled, UL Mode B)
 };
 
+/// Returns the mode of the HARQ process that a grant serving the given UL HARQ mode is built on.
+inline harq_mode_t to_harq_mode(ul_harq_mode mode)
+{
+  return mode == ul_harq_mode::mode_a ? harq_mode_t::normal : harq_mode_t::feedback_disabled_or_mode_b;
+}
+
 struct pending_retx_list_tag;
 
 /// Parameters that are common to DL and UL HARQ processes.
@@ -640,11 +646,12 @@ public:
                    const harq_ul_mode_mask&              ul_harq_mode_mask,
                    unsigned                              nof_cg_reserved_harqs);
 
-  /// Checks whether there are free HARQ processes.
-  bool   has_empty_dl_harqs(bool select_normal_mode_only = false) const;
-  bool   has_empty_ul_harqs(bool select_normal_mode_only = false) const;
-  size_t nof_empty_dl_harqs(bool select_normal_mode_only = false) const;
-  size_t nof_empty_ul_harqs(bool select_normal_mode_only = false) const;
+  /// \brief Checks whether there are free HARQ processes.
+  /// \param[in] mode When set, only the free processes a grant in this mode can be built on are considered.
+  bool   has_empty_dl_harqs(std::optional<harq_utils::harq_mode_t> mode = std::nullopt) const;
+  bool   has_empty_ul_harqs(std::optional<harq_utils::harq_mode_t> mode = std::nullopt) const;
+  size_t nof_empty_dl_harqs(std::optional<harq_utils::harq_mode_t> mode = std::nullopt) const;
+  size_t nof_empty_ul_harqs(std::optional<harq_utils::harq_mode_t> mode = std::nullopt) const;
 
   /// Check the last HARQ allocations for the given UE.
   slot_point last_pdsch_slot() const { return get_dl_ue().last_slot_tx; }
@@ -736,6 +743,10 @@ public:
 
   /// Determines the sum of the number of bytes that are in active UL HARQ processes.
   units::bytes total_ul_bytes_waiting_ack() const;
+
+  /// Checks whether \c alloc_harq() picks a free process by its mode.
+  bool is_dl_harq_mode_selective() const;
+  bool is_ul_harq_mode_selective() const;
 
 private:
   dl_harq_ent_impl&       get_dl_ue() { return *cell_harq_mgr->dl.ues[ue_index]; }

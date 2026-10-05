@@ -1313,6 +1313,28 @@ TEST_F(single_ntn_ue_ul_harq_mode_b_process_test, when_every_process_of_the_requ
   ASSERT_FALSE(harq_ent.alloc_ul_harq(current_slot + k2 + ntn_cs_koffset, max_retxs, std::nullopt, true).has_value());
 }
 
+/// The free processes reported for a mode are those an allocation in that mode can take.
+TEST_F(single_ntn_ue_ul_harq_mode_b_process_test, empty_harqs_of_a_mode_are_the_ones_an_allocation_can_take)
+{
+  // The fixture already holds one of the mode B processes.
+  const unsigned nof_free_mode_b_harqs = nof_harqs - nof_normal_mode_harqs - 1;
+
+  for (unsigned i = 0; i != nof_normal_mode_harqs; ++i) {
+    ASSERT_TRUE(harq_ent.alloc_ul_harq(current_slot + k2 + ntn_cs_koffset, max_retxs, std::nullopt, true).has_value());
+  }
+  ASSERT_TRUE(harq_ent.has_empty_ul_harqs()) << "the mode B processes are still free";
+  ASSERT_FALSE(harq_ent.has_empty_ul_harqs(harq_utils::harq_mode_t::normal));
+  ASSERT_EQ(harq_ent.nof_empty_ul_harqs(harq_utils::harq_mode_t::normal), 0);
+  ASSERT_TRUE(harq_ent.has_empty_ul_harqs(harq_utils::harq_mode_t::feedback_disabled_or_mode_b));
+  ASSERT_EQ(harq_ent.nof_empty_ul_harqs(harq_utils::harq_mode_t::feedback_disabled_or_mode_b), nof_free_mode_b_harqs);
+
+  for (unsigned i = 0; i != nof_free_mode_b_harqs; ++i) {
+    ASSERT_TRUE(harq_ent.alloc_ul_harq(current_slot + k2 + ntn_cs_koffset, max_retxs, std::nullopt, false).has_value());
+  }
+  ASSERT_FALSE(harq_ent.has_empty_ul_harqs(harq_utils::harq_mode_t::feedback_disabled_or_mode_b));
+  ASSERT_FALSE(harq_ent.alloc_ul_harq(current_slot + k2 + ntn_cs_koffset, max_retxs, std::nullopt, false).has_value());
+}
+
 TEST_F(single_ntn_ue_ul_harq_mode_b_process_test, ul_harq_history_is_reachable_after_harq_release)
 {
   OCUDU_TEST_REQUIREMENTS("DU-NTN-HARQ-2");

@@ -4,3 +4,5 @@
 
 
 add_subdirectory(adt)
+add_subdirectory(pdsch)
+add_subdirectory(uci)

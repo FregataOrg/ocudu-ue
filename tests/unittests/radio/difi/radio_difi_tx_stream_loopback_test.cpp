@@ -12,10 +12,13 @@
 #include "ocudu/gateways/baseband/buffer/baseband_gateway_buffer_reader.h"
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/radio/radio_event_notifier.h"
+#include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <gtest/gtest.h>
+#include <memory>
 #include <vector>
 
 using namespace ocudu;
@@ -768,4 +771,116 @@ TEST(TxStreamEvents, UnderflowFiredOnTimestampGap)
 
   tx_stream.stop();
   drain_sock.close();
+}
+
+// ---- Multiple channels ------------------------------------------------------
+//
+// Each channel of a buffer is a DIFI stream of its own, on its own port and with its own stream identifier, while
+// every channel carries the same timestamps.
+
+/// In-memory buffer reader holding one vector of samples per channel.
+class multi_channel_buffer_reader : public baseband_gateway_buffer_reader
+{
+public:
+  explicit multi_channel_buffer_reader(std::vector<std::vector<ci16_t>> channels_) : channels(std::move(channels_)) {}
+
+  unsigned           get_nof_channels() const override { return channels.size(); }
+  unsigned           get_nof_samples() const override { return channels.front().size(); }
+  span<const ci16_t> get_channel_buffer(unsigned channel_idx) const override { return channels[channel_idx]; }
+
+private:
+  std::vector<std::vector<ci16_t>> channels;
+};
+
+TEST(TxStreamMultiChannel, EachChannelIsItsOwnDifiStream)
+{
+  static constexpr unsigned                           NOF_CHANNELS    = 2;
+  static constexpr std::array<uint16_t, NOF_CHANNELS> PORTS           = {15040, 15041};
+  static constexpr std::array<uint32_t, NOF_CHANNELS> DIFI_STREAM_IDS = {4, 5};
+  static constexpr std::array<double, NOF_CHANNELS>   RF_GAINS_dB     = {10.0, 20.0};
+  static constexpr double                             NEW_RF_GAIN_dB  = 30.0;
+  static constexpr double                             SRATE           = 1920000.0;
+  static constexpr unsigned                           NOF_SAMPLES     = 8;
+  // Offsets of the fields checked below, in bytes from the start of a packet.
+  static constexpr size_t STREAM_ID_OFFSET = 4;
+  static constexpr size_t TIMESTAMP_OFFSET = 16;
+  static constexpr size_t TIMESTAMP_SIZE   = 12;
+  static constexpr size_t GAINS_OFFSET     = 72;
+  // Context packet gains are in units of 1/128 dB.
+  static constexpr double GAIN_SCALE = 128.0;
+
+  std::array<std::unique_ptr<radio_difi_udp_socket>, NOF_CHANNELS> rx_socks;
+  for (unsigned channel_id = 0; channel_id != NOF_CHANNELS; ++channel_id) {
+    rx_socks[channel_id] = std::make_unique<radio_difi_udp_socket>(test_socket_logger());
+    ASSERT_TRUE(rx_socks[channel_id]->open_rx("127.0.0.1", PORTS[channel_id]));
+  }
+
+  auto recv_packet = [&rx_socks](unsigned channel_id) {
+    std::vector<uint8_t> buf(65536);
+    const ssize_t        n = rx_socks[channel_id]->recv(buf.data(), buf.size());
+    buf.resize(std::max<ssize_t>(n, 0));
+    return buf;
+  };
+
+  null_notifier                            notifier;
+  radio_difi_tx_stream::stream_description desc;
+  desc.ip = "127.0.0.1";
+  for (unsigned channel_id = 0; channel_id != NOF_CHANNELS; ++channel_id) {
+    desc.channels.push_back({PORTS[channel_id], DIFI_STREAM_IDS[channel_id], RF_GAINS_dB[channel_id]});
+  }
+  desc.stream_id      = 0;
+  desc.bit_depth      = 16;
+  desc.sample_rate_Hz = SRATE;
+  desc.center_freq_Hz = 3.5e9;
+  desc.stream_id_str  = "test:multi:tx";
+  radio_difi_tx_stream tx(desc, notifier);
+  ASSERT_TRUE(tx.is_successful());
+
+  // Every channel announces itself with a context packet carrying its own identifier and gain.
+  tx.start(0);
+  for (unsigned channel_id = 0; channel_id != NOF_CHANNELS; ++channel_id) {
+    const std::vector<uint8_t> ctx = recv_packet(channel_id);
+    ASSERT_EQ(ctx.size(), DIFI_CONTEXT_PACKET_SIZE) << "Channel " << channel_id;
+    EXPECT_EQ(read_u32_be(ctx.data() + STREAM_ID_OFFSET), DIFI_STREAM_IDS[channel_id]);
+    const auto rf_gain = static_cast<int16_t>(read_u32_be(ctx.data() + GAINS_OFFSET) & 0xffffU);
+    EXPECT_EQ(rf_gain, static_cast<int16_t>(RF_GAINS_dB[channel_id] * GAIN_SCALE));
+  }
+
+  // Channel c carries the constant sample (c + 1, -(c + 1)), so a crossed channel shows in the payload.
+  std::vector<std::vector<ci16_t>> samples;
+  for (unsigned channel_id = 0; channel_id != NOF_CHANNELS; ++channel_id) {
+    const auto value = static_cast<int16_t>(channel_id + 1);
+    samples.emplace_back(NOF_SAMPLES, ci16_t(value, -value));
+  }
+  multi_channel_buffer_reader           buf(samples);
+  baseband_gateway_transmitter_metadata meta{};
+  meta.is_empty = false;
+  meta.ts       = 0;
+  tx.transmit(buf, meta);
+
+  std::array<std::vector<uint8_t>, NOF_CHANNELS> pkts;
+  for (unsigned channel_id = 0; channel_id != NOF_CHANNELS; ++channel_id) {
+    pkts[channel_id] = recv_packet(channel_id);
+    ASSERT_EQ(pkts[channel_id].size(), DIFI_DATA_HEADER_SIZE + NOF_SAMPLES * 4) << "Channel " << channel_id;
+    EXPECT_EQ(read_u32_be(pkts[channel_id].data() + STREAM_ID_OFFSET), DIFI_STREAM_IDS[channel_id]);
+    const auto value = static_cast<int16_t>(channel_id + 1);
+    EXPECT_EQ(read_i16_iq(pkts[channel_id].data() + DIFI_DATA_HEADER_SIZE), value);
+    EXPECT_EQ(read_i16_iq(pkts[channel_id].data() + DIFI_DATA_HEADER_SIZE + 2), -value);
+  }
+  EXPECT_TRUE(std::equal(pkts[0].begin() + TIMESTAMP_OFFSET,
+                         pkts[0].begin() + TIMESTAMP_OFFSET + TIMESTAMP_SIZE,
+                         pkts[1].begin() + TIMESTAMP_OFFSET))
+      << "Every channel must carry the same timestamp";
+
+  // A gain change goes to its own channel only.
+  ASSERT_TRUE(tx.set_gain(1, NEW_RF_GAIN_dB, 0.0));
+  const std::vector<uint8_t> ctx = recv_packet(1);
+  ASSERT_EQ(ctx.size(), DIFI_CONTEXT_PACKET_SIZE);
+  EXPECT_EQ(static_cast<int16_t>(read_u32_be(ctx.data() + GAINS_OFFSET) & 0xffffU),
+            static_cast<int16_t>(NEW_RF_GAIN_dB * GAIN_SCALE));
+  std::vector<uint8_t> none(65536);
+  EXPECT_EQ(rx_socks[0]->try_recv(none.data(), none.size()), 0) << "Channel 0 must not resend its context packet";
+  EXPECT_FALSE(tx.set_gain(NOF_CHANNELS, NEW_RF_GAIN_dB, 0.0));
+
+  tx.stop();
 }

@@ -47,6 +47,20 @@ static bool validate_rx_stream_args(const std::string& args)
   return parse_difi_stream_args(args, "0.0.0.0", 4992).has_value();
 }
 
+static bool validate_addresses(const std::string& device_args)
+{
+  // Every port of the radio shares one address per direction and differs only by UDP port.
+  for (std::string_view key : {"tx_addr", "rx_addr"}) {
+    const unsigned nof_addr = count_difi_device_args(device_args, key);
+    if (nof_addr > 1) {
+      fmt::print("DIFI takes at most one {} for all ports, but {} were given.\n", key, nof_addr);
+      return false;
+    }
+  }
+
+  return true;
+}
+
 bool radio_config_difi_validator::is_configuration_valid(const radio_configuration::radio& config) const
 {
   if (config.tx_streams.size() != config.rx_streams.size()) {
@@ -80,6 +94,10 @@ bool radio_config_difi_validator::is_configuration_valid(const radio_configurati
   }
 
   if (!parse_difi_iq_byte_order(config.args).has_value()) {
+    return false;
+  }
+
+  if (!validate_addresses(config.args)) {
     return false;
   }
 

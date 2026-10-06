@@ -219,6 +219,27 @@ const std::vector<test_case_t> radio_difi_validator_test_data = {
        return config;
      },
      "Invalid DIFI iq_byte_order 'middle'. Valid values are 'big' and 'little'.\n"},
+    // One address per direction, the indexed spelling included.
+    {[] {
+       radio_configuration::radio config = radio_base_config;
+       config.args                       = "tx_addr0=127.0.0.1,tx_port=4991,rx_addr=0.0.0.0,rx_port=4992";
+       return config;
+     },
+     ""},
+    // A second transmit address would be silently ignored, so it is rejected.
+    {[] {
+       radio_configuration::radio config = radio_base_config;
+       config.args                       = "tx_addr0=127.0.0.1,tx_addr1=127.0.0.2,tx_port0=4991,tx_port1=4993";
+       return config;
+     },
+     "DIFI takes at most one tx_addr for all ports, but 2 were given.\n"},
+    // Likewise a second receive address.
+    {[] {
+       radio_configuration::radio config = radio_base_config;
+       config.args                       = "rx_addr=0.0.0.0, rx_addr=127.0.0.1";
+       return config;
+     },
+     "DIFI takes at most one rx_addr for all ports, but 2 were given.\n"},
 };
 
 class RadioDifiValidatorFixture : public ::testing::TestWithParam<test_case_t>

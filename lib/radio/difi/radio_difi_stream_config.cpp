@@ -7,6 +7,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 
 using namespace ocudu;
 
@@ -74,30 +75,40 @@ ocudu::parse_difi_stream_args(const std::string& args, const std::string& defaul
   return config;
 }
 
+/// \brief Splits a device argument token into its key and value, with surrounding whitespace removed.
+///
+/// Device arguments may be folded across lines in the configuration file. Returns std::nullopt if the token has no '='.
+static std::optional<std::pair<std::string, std::string>> split_device_arg(const std::string& token)
+{
+  static constexpr std::string_view WHITESPACE = " \t\n";
+
+  const auto eq = token.find('=');
+  if (eq == std::string::npos) {
+    return std::nullopt;
+  }
+
+  std::string key   = token.substr(0, eq);
+  std::string value = token.substr(eq + 1);
+  key.erase(0, key.find_first_not_of(WHITESPACE));
+  key.erase(key.find_last_not_of(WHITESPACE) + 1);
+  value.erase(0, value.find_first_not_of(WHITESPACE));
+  value.erase(value.find_last_not_of(WHITESPACE) + 1);
+  return std::make_pair(std::move(key), std::move(value));
+}
+
 std::optional<difi_iq_byte_order> ocudu::parse_difi_iq_byte_order(const std::string& device_args)
 {
   static constexpr std::string_view IQ_BYTE_ORDER_KEY = "iq_byte_order";
-  static constexpr std::string_view WHITESPACE        = " \t\n";
 
   std::istringstream ss(device_args);
   std::string        token;
   while (std::getline(ss, token, ',')) {
-    const auto eq = token.find('=');
-    if (eq == std::string::npos) {
+    const auto arg = split_device_arg(token);
+    if (!arg.has_value() || (arg->first != IQ_BYTE_ORDER_KEY)) {
       continue;
     }
 
-    // Device arguments may be folded across lines in the configuration file, so surrounding whitespace is ignored.
-    std::string key   = token.substr(0, eq);
-    std::string value = token.substr(eq + 1);
-    key.erase(0, key.find_first_not_of(WHITESPACE));
-    key.erase(key.find_last_not_of(WHITESPACE) + 1);
-    value.erase(0, value.find_first_not_of(WHITESPACE));
-    value.erase(value.find_last_not_of(WHITESPACE) + 1);
-    if (key != IQ_BYTE_ORDER_KEY) {
-      continue;
-    }
-
+    const std::string& value = arg->second;
     if (value == "big") {
       return difi_iq_byte_order::big;
     }
@@ -109,4 +120,20 @@ std::optional<difi_iq_byte_order> ocudu::parse_difi_iq_byte_order(const std::str
   }
 
   return difi_iq_byte_order::big;
+}
+
+unsigned ocudu::count_difi_device_args(const std::string& device_args, std::string_view key_prefix)
+{
+  unsigned count = 0;
+
+  std::istringstream ss(device_args);
+  std::string        token;
+  while (std::getline(ss, token, ',')) {
+    const auto arg = split_device_arg(token);
+    if (arg.has_value() && (std::string_view(arg->first).substr(0, key_prefix.size()) == key_prefix)) {
+      ++count;
+    }
+  }
+
+  return count;
 }

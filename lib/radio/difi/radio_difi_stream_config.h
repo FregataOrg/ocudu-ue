@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace ocudu {
 
@@ -34,5 +35,10 @@ std::optional<radio_difi_stream_config> parse_difi_stream_args(const std::string
 ///
 /// \return The byte order, or std::nullopt if the key has any other value.
 std::optional<difi_iq_byte_order> parse_difi_iq_byte_order(const std::string& device_args);
+
+/// \brief Counts the radio device arguments whose key starts with \p key_prefix.
+///
+/// Matches by prefix because per-port keys carry an index, as in \c tx_port0 and \c tx_port1.
+unsigned count_difi_device_args(const std::string& device_args, std::string_view key_prefix);
 
 } // namespace ocudu

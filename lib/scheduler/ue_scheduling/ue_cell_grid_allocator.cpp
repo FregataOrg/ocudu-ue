@@ -648,7 +648,7 @@ ue_cell_grid_allocator::allocate_ul_grant(const ue_newtx_ul_grant_request& reque
   }
 
   // Set up a UL grant.
-  auto result = setup_ul_grant_builder(request.user, *sched_ctxt, std::nullopt, reps);
+  auto result = setup_ul_grant_builder(request.user, *sched_ctxt, std::nullopt, reps, request.required_harq_mode);
   if (not result.has_value()) {
     return make_unexpected(result.error());
   }
@@ -905,7 +905,8 @@ expected<ue_cell_grid_allocator::ul_grant_info, alloc_status>
 ue_cell_grid_allocator::setup_ul_grant_builder(const slice_ue&                       user,
                                                const sched_helper::ul_sched_context& params,
                                                std::optional<ul_harq_process_handle> h_ul,
-                                               std::optional<ul_repetition_info>     reps) const
+                                               std::optional<ul_repetition_info>     reps,
+                                               std::optional<ul_harq_mode>           required_harq_mode) const
 {
   // Derive remaining parameters from \c ul_grant_params.
   ue&                                          u                  = ues[user.ue_index()];
@@ -980,7 +981,7 @@ ue_cell_grid_allocator::setup_ul_grant_builder(const slice_ue&                  
     h_ul = ue_cc.harqs.alloc_ul_harq(pusch_alloc.slot,
                                      expert_cfg.max_nof_ul_harq_retxs,
                                      /* cg_params */ std::nullopt,
-                                     user.select_normal_ul_harq_mode(),
+                                     select_normal_ul_harq_mode(required_harq_mode, user.ran_slice_id()),
                                      harq_slot_span);
     if (not h_ul.has_value()) {
       // No free HARQ process is in the requested mode, and the grant was sized for that mode. Skip the UE.

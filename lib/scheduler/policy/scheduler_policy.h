@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "ocudu/ran/harq_id.h"
 #include "ocudu/scheduler/result/pdsch_info.h"
 #include "ocudu/scheduler/result/pusch_info.h"
 #include "ocudu/support/units.h"
@@ -31,6 +32,8 @@ struct ue_newtx_candidate {
   const slice_ue*   ue;
   ue_sched_priority priority;
   units::bytes      pending_bytes;
+  /// UL HARQ mode the pending bytes were measured in, if the pending data restricts it. Unused in DL.
+  std::optional<ul_harq_mode> required_ul_harq_mode;
 };
 
 /// Interface of data scheduler that is used to allocate UE DL and UL grants in a given slot

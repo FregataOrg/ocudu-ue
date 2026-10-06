@@ -12,6 +12,7 @@
 #include "../ue_context/ue_repository.h"
 #include "grant_params_selector.h"
 #include "ocudu/adt/noop_functor.h"
+#include "ocudu/ran/harq_id.h"
 
 namespace ocudu {
 
@@ -55,6 +56,8 @@ struct ue_newtx_ul_grant_request {
   units::bytes pending_bytes;
   /// Symbols that can be used for PUSCH allocation.
   ofdm_symbol_range allowed_symbols;
+  /// UL HARQ mode the pending bytes were measured in, if the pending data restricts it.
+  std::optional<ul_harq_mode> required_harq_mode;
 };
 
 /// Request for a reTx UL grant allocation.
@@ -320,7 +323,8 @@ private:
   setup_ul_grant_builder(const slice_ue&                       user,
                          const sched_helper::ul_sched_context& params,
                          std::optional<ul_harq_process_handle> h_ul,
-                         std::optional<ul_repetition_info>     reps = std::nullopt) const;
+                         std::optional<ul_repetition_info>     reps               = std::nullopt,
+                         std::optional<ul_harq_mode>           required_harq_mode = std::nullopt) const;
 
   // Set final PDSCH parameters and allocate remaining DL grant resources. Returns the slots of any PDSCH repetition
   // occasions actually committed to the resource grid.

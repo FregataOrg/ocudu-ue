@@ -618,8 +618,11 @@ unsigned intra_slice_scheduler::schedule_ul_newtx_candidates(ul_ran_slice_candid
     // Create UL grant builder.
     // NOTE: the symbols passed to the grant are the symbols that are available for PUSCH and for which the used VRBs
     // have been computed.
-    auto result = ue_alloc.allocate_ul_grant(ue_newtx_ul_grant_request{
-        *ue_candidate.ue, pusch_slot, ue_candidate.pending_bytes, ofdm_symbol_range{0, min_srs_symbol}});
+    auto result = ue_alloc.allocate_ul_grant(ue_newtx_ul_grant_request{*ue_candidate.ue,
+                                                                       pusch_slot,
+                                                                       ue_candidate.pending_bytes,
+                                                                       ofdm_symbol_range{0, min_srs_symbol},
+                                                                       ue_candidate.required_ul_harq_mode});
 
     if (result.has_value()) {
       // Allocation was successful. Move grant builder to list of pending newTx grants.
@@ -758,30 +761,72 @@ std::optional<ue_newtx_candidate> intra_slice_scheduler::create_newtx_ul_candida
   const ue_cell& ue_cc = u.get_cc();
   ocudu_assert(ue_cc.is_active() and not ue_cc.is_in_fallback_mode(), "Invalid slice UE state");
 
-  units::bytes pending_bytes{u.pending_ul_newtx_bytes()};
-  if (pending_bytes.value() == 0) {
-    return std::nullopt;
-  }
-
   if (not can_allocate_pusch(u, ue_cc)) {
     return std::nullopt;
   }
 
-  if (not ue_cc.harqs.has_empty_ul_harqs()) {
-    // No available HARQs.
-    if (not ue_cc.harqs.find_pending_ul_retx().has_value()) {
-      // All HARQs are waiting for their respective CRC. This may be a symptom of a slow PUSCH processing chain.
-      logger.info("ue={} rnti={} PUSCH allocation skipped. Cause: All the UE HARQs are busy waiting for "
-                  "their respective CRC result. Check if any CRC PDU went missing in the lower layers or is "
-                  "arriving too late to the scheduler.",
-                  ue_cc.ue_index,
-                  ue_cc.rnti());
-      cell_metrics.handle_late_ul_harqs();
+  // The mode is chosen here and carried to the allocation, so that the bytes the grant fetches and the process it is
+  // built on agree. Mode A goes first: its processes are held a full round trip, so few enough are outstanding that
+  // serving it first cannot starve mode B. A mode is taken only while it has a free process and bytes left to fetch.
+  std::optional<ul_harq_mode> required_harq_mode;
+  units::bytes                pending_bytes{0};
+  const auto                  has_free_harq = [&ue_cc](std::optional<ul_harq_mode> mode) {
+    std::optional<harq_utils::harq_mode_t> harq_mode;
+    if (mode.has_value()) {
+      harq_mode = harq_utils::to_harq_mode(*mode);
+    }
+    return ue_cc.harqs.has_empty_ul_harqs(harq_mode);
+  };
+
+  // A UE with processes in one mode only takes any of them and carries no restriction, so no mode narrows its grant.
+  if (not ue_cc.harqs.is_ul_harq_mode_selective()) {
+    pending_bytes = units::bytes{u.pending_ul_newtx_bytes()};
+  } else {
+    const ul_slice_pending_bytes pending = u.pending_ul_newtx_bytes_per_mode();
+    // The data no restriction binds comes last, in the mode of the slice.
+    const ul_harq_mode slice_mode = u.ran_slice_id() == SRB_RAN_SLICE_ID ? ul_harq_mode::mode_a : ul_harq_mode::mode_b;
+    // A mode serves the UE while a group restricted to it has data that a grant can still fetch, and a process of it
+    // is free.
+    if (pending.mode_a_only > 0 and pending.of(ul_harq_mode::mode_a) > 0 and has_free_harq(ul_harq_mode::mode_a)) {
+      required_harq_mode = ul_harq_mode::mode_a;
+    } else if (pending.mode_b_only > 0 and pending.of(ul_harq_mode::mode_b) > 0 and
+               has_free_harq(ul_harq_mode::mode_b)) {
+      required_harq_mode = ul_harq_mode::mode_b;
+    } else if (pending.of(slice_mode) > 0 and has_free_harq(slice_mode)) {
+      required_harq_mode = slice_mode;
+    }
+    if (required_harq_mode.has_value()) {
+      pending_bytes = units::bytes{pending.of(*required_harq_mode)};
+    }
+  }
+
+  if (pending_bytes.value() == 0) {
+    if (u.pending_ul_newtx_bytes() == 0) {
+      // Nothing left to send.
+      return std::nullopt;
+    }
+    if (not ue_cc.harqs.has_empty_ul_harqs()) {
+      // No available HARQs.
+      if (not ue_cc.harqs.find_pending_ul_retx().has_value()) {
+        // All HARQs are waiting for their respective CRC. This may be a symptom of a slow PUSCH processing chain.
+        logger.info("ue={} rnti={} PUSCH allocation skipped. Cause: All the UE HARQs are busy waiting for "
+                    "their respective CRC result. Check if any CRC PDU went missing in the lower layers or is "
+                    "arriving too late to the scheduler.",
+                    ue_cc.ue_index,
+                    ue_cc.rnti());
+        cell_metrics.handle_late_ul_harqs();
+      }
+    } else {
+      // Skipping the UE here saves the PDCCH that the allocation would take and cancel.
+      logger.debug("ue={} rnti={} PUSCH allocation skipped. Cause: no UL HARQ mode the pending data allows has both a "
+                   "free process and bytes to fetch",
+                   ue_cc.ue_index,
+                   ue_cc.rnti());
     }
     return std::nullopt;
   }
 
-  return ue_newtx_candidate{&u, forbid_sched_priority, pending_bytes};
+  return ue_newtx_candidate{&u, forbid_sched_priority, pending_bytes, required_harq_mode};
 }
 
 unsigned intra_slice_scheduler::max_pdschs_to_alloc(const dl_ran_slice_candidate& slice) const

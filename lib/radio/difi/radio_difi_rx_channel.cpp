@@ -3,6 +3,7 @@
 
 #include "radio_difi_rx_channel.h"
 #include <algorithm>
+#include <chrono>
 
 using namespace ocudu;
 
@@ -95,10 +96,11 @@ unsigned radio_difi_rx_channel::position_block(int64_t local_ts, unsigned nof_bl
     std::fill_n(current_buffer.begin() + nof_filled, gap, ci16_t(0, 0));
     if (!gap_reported) {
       radio_event_notifier::event_description ev;
-      ev.stream_id = config.stream_id;
-      ev.source    = radio_event_source::RECEIVE;
-      ev.type      = radio_event_type::OVERFLOW;
-      ev.timestamp = buffer_ts + nof_filled;
+      ev.stream_id  = config.stream_id;
+      ev.channel_id = config.channel_id;
+      ev.source     = radio_event_source::RECEIVE;
+      ev.type       = radio_event_type::OVERFLOW;
+      ev.timestamp  = buffer_ts + nof_filled;
       notifier.on_radio_rt_event(ev);
       gap_reported = true;
     }

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "ocudu/adt/span.h"
 #include "ocudu/ocudulog/ocudulog.h"
 #include <chrono>
 #include <cstdint>
@@ -58,6 +59,12 @@ public:
   ///
   /// Lets the caller pace itself against wall-clock time rather than the fixed socket timeout.
   bool wait_readable(std::chrono::microseconds timeout);
+
+  /// \brief Waits until any of \p sockets has a readable datagram, or \p timeout elapses.
+  ///
+  /// Lets one thread service several receive sockets without favouring any of them. Closed sockets are skipped.
+  /// \return True if at least one socket is readable.
+  static bool wait_any_readable(span<radio_difi_udp_socket* const> sockets, std::chrono::microseconds timeout);
 
 private:
   /// Logger, owned by the stream that created this socket.

@@ -9,7 +9,6 @@
 #include "ocudu/adt/span.h"
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/radio/radio_event_notifier.h"
-#include <chrono>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -35,6 +34,8 @@ public:
     uint32_t difi_stream_id;
     /// Radio stream identifier reported in radio events.
     unsigned stream_id;
+    /// Channel identifier within the radio stream, reported in radio events.
+    unsigned channel_id;
     /// IQ sample bit depth, either 8 or 16.
     unsigned bit_depth;
     /// Byte order of 16-bit IQ components in received packets.
@@ -91,8 +92,8 @@ public:
   /// \param[out] packet Receives the data packet when the result is read_status::data.
   read_status try_read(data_packet& packet);
 
-  /// Waits until a datagram is queued or \p timeout elapses. Returns true if a datagram is queued.
-  bool wait_readable(std::chrono::microseconds timeout) { return socket.wait_readable(timeout); }
+  /// Gives access to the receive socket, so the owning stream can wait on the sockets of all its channels at once.
+  radio_difi_udp_socket& get_socket() { return socket; }
 
   /// \brief Writes \p packet, whose first sample stands for \p local_ts on the baseband timeline.
   ///

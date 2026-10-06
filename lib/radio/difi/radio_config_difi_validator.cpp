@@ -35,20 +35,32 @@ static bool validate_otw_format(radio_configuration::over_the_wire_format otw_fo
   return true;
 }
 
-static bool validate_tx_streams(span<const radio_configuration::stream> tx_streams)
+/// \brief Validates the streams of one direction and the ports of their channels.
+///
+/// \p default_ip and \p default_port apply where the stream arguments leave them out. \p direction, "transmit" or
+/// "receive", labels the error messages.
+static bool validate_streams(span<const radio_configuration::stream> streams,
+                             const std::string&                      default_ip,
+                             uint16_t                                default_port,
+                             std::string_view                        direction)
 {
   static_vector<uint16_t, RADIO_MAX_NOF_PORTS> ports;
 
-  for (unsigned stream_id = 0, nof_streams = tx_streams.size(); stream_id != nof_streams; ++stream_id) {
-    const radio_configuration::stream& tx_stream = tx_streams[stream_id];
+  for (unsigned stream_id = 0, nof_streams = streams.size(); stream_id != nof_streams; ++stream_id) {
+    const radio_configuration::stream& stream = streams[stream_id];
 
-    // Default Tx: send to localhost:4991.
-    const std::optional<radio_difi_stream_config> parsed = parse_difi_stream_args(tx_stream.args, "127.0.0.1", 4991);
+    if (stream.channels.empty()) {
+      fmt::print("Every DIFI {} stream needs at least one channel.\n", direction);
+      return false;
+    }
+
+    const std::optional<radio_difi_stream_config> parsed =
+        parse_difi_stream_args(stream.args, default_ip, default_port);
     if (!parsed.has_value()) {
       return false;
     }
 
-    const auto channel_ports = resolve_difi_channel_ports(tx_stream, parsed->port, stream_id);
+    const auto channel_ports = resolve_difi_channel_ports(stream, parsed->port, stream_id);
     if (!channel_ports.has_value()) {
       return false;
     }
@@ -57,13 +69,7 @@ static bool validate_tx_streams(span<const radio_configuration::stream> tx_strea
     }
   }
 
-  return has_unique_difi_ports(ports, "transmit");
-}
-
-static bool validate_rx_stream_args(const std::string& args)
-{
-  // Default Rx: bind on all interfaces, port 4992.
-  return parse_difi_stream_args(args, "0.0.0.0", 4992).has_value();
+  return has_unique_difi_ports(ports, direction);
 }
 
 static bool validate_addresses(const std::string& device_args)
@@ -92,21 +98,14 @@ bool radio_config_difi_validator::is_configuration_valid(const radio_configurati
     return false;
   }
 
-  for (const radio_configuration::stream& stream : config.tx_streams) {
-    if (stream.channels.empty()) {
-      fmt::print("Every DIFI transmit stream needs at least one channel.\n");
-      return false;
-    }
-  }
-
-  if (!validate_tx_streams(config.tx_streams)) {
+  // Default Tx: send to localhost:4991.
+  if (!validate_streams(config.tx_streams, "127.0.0.1", 4991, "transmit")) {
     return false;
   }
 
-  for (const radio_configuration::stream& rx_stream : config.rx_streams) {
-    if (!validate_rx_stream_args(rx_stream.args)) {
-      return false;
-    }
+  // Default Rx: bind on all interfaces, port 4992.
+  if (!validate_streams(config.rx_streams, "0.0.0.0", 4992, "receive")) {
+    return false;
   }
 
   if (!validate_sampling_rate(config.sampling_rate_Hz)) {

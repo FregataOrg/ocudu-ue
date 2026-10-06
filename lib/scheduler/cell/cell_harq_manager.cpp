@@ -1275,12 +1275,12 @@ std::optional<ul_harq_process_handle> unique_ue_harq_entity::find_ul_harq_waitin
   return std::nullopt;
 }
 
-units::bytes unique_ue_harq_entity::total_ul_bytes_waiting_ack() const
+units::bytes unique_ue_harq_entity::total_ul_bytes_waiting_ack(harq_mode_t mode) const
 {
-  units::bytes ntn_mode_b_ul_bytes{0};
-  if (cell_harq_mgr->ul.is_ntn_harq_mode_b_enabled()) {
-    // Note: HARQs in alloc_hist are still pending ACK.
-    ntn_mode_b_ul_bytes = cell_harq_mgr->ul.alloc_hist->sum_pending_ul_tbs(ue_index);
+  if (mode != harq_mode_t::normal) {
+    // A mode B process is released before its CRC arrives, so its bytes are held by the allocation history instead.
+    return cell_harq_mgr->ul.is_ntn_harq_mode_b_enabled() ? cell_harq_mgr->ul.alloc_hist->sum_pending_ul_tbs(ue_index)
+                                                          : units::bytes{0};
   }
 
   units::bytes harq_bytes{0};
@@ -1290,6 +1290,11 @@ units::bytes unique_ue_harq_entity::total_ul_bytes_waiting_ack() const
       harq_bytes += get_ul_ue().harqs[i].prev_tx_params.tbs;
     }
   }
+  return harq_bytes;
+}
 
-  return harq_bytes + ntn_mode_b_ul_bytes;
+units::bytes unique_ue_harq_entity::total_ul_bytes_waiting_ack() const
+{
+  return total_ul_bytes_waiting_ack(harq_mode_t::normal) +
+         total_ul_bytes_waiting_ack(harq_mode_t::feedback_disabled_or_mode_b);
 }

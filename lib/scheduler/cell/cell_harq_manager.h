@@ -744,6 +744,9 @@ public:
   /// Determines the sum of the number of bytes that are in active UL HARQ processes.
   units::bytes total_ul_bytes_waiting_ack() const;
 
+  /// Determines the number of bytes that are in active UL HARQ processes operating in the given mode.
+  units::bytes total_ul_bytes_waiting_ack(harq_utils::harq_mode_t mode) const;
+
   /// Checks whether \c alloc_harq() picks a free process by its mode.
   bool is_dl_harq_mode_selective() const;
   bool is_ul_harq_mode_selective() const;

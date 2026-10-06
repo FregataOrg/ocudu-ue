@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdint>
 #include <netinet/in.h>
+#include <optional>
 #include <string>
 #include <sys/types.h>
 
@@ -54,6 +55,11 @@ public:
   /// Returns the byte count, 0 when no datagram is queued, or -1 on error. Lets a receiver drain a backlog
   /// with one system call per datagram, polling only when the queue is empty.
   ssize_t try_recv(uint8_t* buf, size_t max_len);
+
+  /// \brief Same as try_recv(), and also reports when the kernel received the datagram.
+  ///
+  /// \p arrival is left empty if the kernel attached no receive timestamp.
+  ssize_t try_recv(std::optional<std::chrono::system_clock::time_point>& arrival, uint8_t* buf, size_t max_len);
 
   /// \brief Waits for a readable datagram or \p timeout, zero polling without blocking.
   ///

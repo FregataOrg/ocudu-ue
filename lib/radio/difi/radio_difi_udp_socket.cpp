@@ -13,6 +13,7 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <sys/uio.h>
 #include <unistd.h>
 
 using namespace ocudu;
@@ -60,6 +61,13 @@ bool radio_difi_udp_socket::open_rx(const std::string& ip, uint16_t port, size_t
 
   // Large receive buffer to absorb bursts without dropping packets. SO_RCVBUF takes an int.
   const int buf_size = static_cast<int>(std::min<size_t>(rx_buffer_bytes, std::numeric_limits<int>::max()));
+  // Have the kernel stamp each datagram on arrival, so a receiver can tell how early it came in rather than when it
+  // got around to reading it.
+  const int timestamp_on = 1;
+  if (::setsockopt(fd, SOL_SOCKET, SO_TIMESTAMPNS, &timestamp_on, sizeof(timestamp_on)) < 0) {
+    logger.warning("setsockopt(SO_TIMESTAMPNS) failed: {}", std::strerror(errno));
+  }
+
   if (::setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &buf_size, sizeof(buf_size)) < 0) {
     logger.error("failed to set SO_RCVBUF: {}", std::strerror(errno));
     close();
@@ -119,6 +127,44 @@ ssize_t radio_difi_udp_socket::recv(uint8_t* buf, size_t max_len)
     }
     logger.error("recvfrom error: {}", std::strerror(errno));
     return -1;
+  }
+  return n;
+}
+
+ssize_t radio_difi_udp_socket::try_recv(std::optional<std::chrono::system_clock::time_point>& arrival,
+                                        uint8_t*                                              buf,
+                                        size_t                                                max_len)
+{
+  arrival.reset();
+
+  struct iovec iov = {};
+  iov.iov_base     = buf;
+  iov.iov_len      = max_len;
+  // Room for the one receive timestamp the socket is set up to attach.
+  alignas(struct cmsghdr) uint8_t control[CMSG_SPACE(sizeof(struct timespec))];
+  struct msghdr                   msg = {};
+  msg.msg_iov                         = &iov;
+  msg.msg_iovlen                      = 1;
+  msg.msg_control                     = control;
+  msg.msg_controllen                  = sizeof(control);
+
+  const ssize_t n = ::recvmsg(fd, &msg, MSG_DONTWAIT);
+  if (n < 0) {
+    if (errno == EAGAIN || errno == EWOULDBLOCK) {
+      return 0;
+    }
+    logger.error("recvmsg error: {}", std::strerror(errno));
+    return -1;
+  }
+
+  for (struct cmsghdr* cmsg = CMSG_FIRSTHDR(&msg); cmsg != nullptr; cmsg = CMSG_NXTHDR(&msg, cmsg)) {
+    if ((cmsg->cmsg_level != SOL_SOCKET) || (cmsg->cmsg_type != SCM_TIMESTAMPNS)) {
+      continue;
+    }
+    struct timespec ts = {};
+    std::memcpy(&ts, CMSG_DATA(cmsg), sizeof(ts));
+    arrival = std::chrono::system_clock::time_point(std::chrono::duration_cast<std::chrono::system_clock::duration>(
+        std::chrono::seconds(ts.tv_sec) + std::chrono::nanoseconds(ts.tv_nsec)));
   }
   return n;
 }

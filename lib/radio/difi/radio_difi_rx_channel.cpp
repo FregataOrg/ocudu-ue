@@ -139,7 +139,7 @@ void radio_difi_rx_channel::begin_buffer(span<ci16_t> buffer, uint64_t base_ts)
 
 radio_difi_rx_channel::read_status radio_difi_rx_channel::try_read(data_packet& packet)
 {
-  const ssize_t n = socket.try_recv(rx_buf.data(), rx_buf.size());
+  const ssize_t n = socket.try_recv(packet.arrival, rx_buf.data(), rx_buf.size());
   if (n == 0) {
     return read_status::empty;
   }

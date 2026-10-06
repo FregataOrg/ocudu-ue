@@ -6,6 +6,7 @@
 #include "gtest/gtest.h"
 #include <chrono>
 #include <cstring>
+#include <optional>
 #include <thread>
 
 using namespace ocudu;
@@ -91,6 +92,34 @@ TEST(RadioDifiUdpSocketTest, MultiplePacketsArrivedInOrder)
     ASSERT_EQ(n, 1);
     EXPECT_EQ(val, i);
   }
+}
+
+// The kernel stamps each datagram on arrival, so a receiver can tell how early it came in rather than when it read it.
+TEST(RadioDifiUdpSocketTest, TimestampedReceiveReportsArrival)
+{
+  static constexpr std::chrono::milliseconds HOLD{20};
+
+  radio_difi_udp_socket rx(test_socket_logger());
+  radio_difi_udp_socket tx(test_socket_logger());
+  ASSERT_TRUE(rx.open_rx("127.0.0.1", TEST_PORT + 9));
+  ASSERT_TRUE(tx.open_tx("127.0.0.1", TEST_PORT + 9));
+
+  const uint8_t tx_buf[] = {0x01, 0x02, 0x03, 0x04};
+  const auto    sent     = std::chrono::system_clock::now();
+  ASSERT_TRUE(tx.send(tx_buf, sizeof(tx_buf)));
+
+  // Read it well after it arrived: the stamp must still say when it came in.
+  std::this_thread::sleep_for(HOLD);
+  std::optional<std::chrono::system_clock::time_point> arrival;
+  uint8_t                                              rx_buf[64] = {};
+  ASSERT_EQ(rx.try_recv(arrival, rx_buf, sizeof(rx_buf)), static_cast<ssize_t>(sizeof(tx_buf)));
+  ASSERT_TRUE(arrival.has_value());
+  EXPECT_GE(*arrival, sent - std::chrono::milliseconds(1));
+  EXPECT_LT(*arrival - sent, HOLD / 2) << "The stamp must be the arrival, not the read";
+
+  // An empty queue reports nothing, and no stamp.
+  EXPECT_EQ(rx.try_recv(arrival, rx_buf, sizeof(rx_buf)), 0);
+  EXPECT_FALSE(arrival.has_value());
 }
 
 } // namespace

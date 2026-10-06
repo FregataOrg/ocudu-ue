@@ -8,8 +8,14 @@
 using namespace ocudu;
 
 radio_difi_tx_channel::radio_difi_tx_channel(const channel_description& config_, ocudulog::basic_logger& logger_) :
-  config(config_), socket(logger_)
+  fragment_scratch(config_.pkt_samples),
+  config(config_),
+  socket(logger_),
+  tx_buf(DIFI_DATA_HEADER_SIZE + config_.pkt_samples * DIFI_BYTES_PER_IQ16_SAMPLE)
 {
+  ocudu_assert((config.pkt_samples > 0) && (config.pkt_samples <= DIFI_MAX_PKT_SAMPLES),
+               "Invalid number of samples per DIFI packet, i.e., {}.",
+               config.pkt_samples);
 }
 
 void radio_difi_tx_channel::transmit(span<const ci16_t> samples,
@@ -23,10 +29,10 @@ void radio_difi_tx_channel::transmit(span<const ci16_t> samples,
 
   const auto nof_samples = static_cast<unsigned>(samples.size());
 
-  // Fragment across consecutive data packets of at most MAX_PKT_SAMPLES each: a whole slot exceeds both
+  // Fragment across consecutive data packets of at most pkt_samples each: a whole slot exceeds both
   // the maximum UDP payload and the receive buffer of typical DIFI implementations.
   for (unsigned offset = 0; offset != nof_samples;) {
-    const unsigned nof_chunk = std::min(MAX_PKT_SAMPLES, nof_samples - offset);
+    const unsigned nof_chunk = std::min(config.pkt_samples, nof_samples - offset);
     const unsigned chunk_end = offset + nof_chunk;
 
     // A fully active fragment is packed straight from the caller's buffer. Only a fragment that overlaps

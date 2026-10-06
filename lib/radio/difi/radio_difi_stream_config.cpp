@@ -132,6 +132,35 @@ std::optional<difi_iq_byte_order> ocudu::parse_difi_iq_byte_order(const std::str
   return difi_iq_byte_order::big;
 }
 
+std::optional<unsigned> ocudu::parse_difi_pkt_samples(const std::string& device_args)
+{
+  static constexpr std::string_view PKT_SAMPLES_KEY = "pkt_samples";
+
+  std::istringstream ss(device_args);
+  std::string        token;
+  while (std::getline(ss, token, ',')) {
+    const auto arg = split_device_arg(token);
+    if (!arg.has_value() || (arg->first != PKT_SAMPLES_KEY)) {
+      continue;
+    }
+
+    const std::string& value = arg->second;
+    unsigned           nof   = 0;
+    const auto         end   = value.data() + value.size();
+    const auto [ptr, ec]     = std::from_chars(value.data(), end, nof);
+    if ((ec != std::errc()) || (ptr != end) || (nof == 0) || (nof > DIFI_MAX_PKT_SAMPLES)) {
+      fmt::print("Invalid DIFI {} '{}'. Valid values are integers from 1 to {}.\n",
+                 PKT_SAMPLES_KEY,
+                 value,
+                 DIFI_MAX_PKT_SAMPLES);
+      return std::nullopt;
+    }
+    return nof;
+  }
+
+  return DIFI_DEFAULT_PKT_SAMPLES;
+}
+
 unsigned ocudu::count_difi_device_args(const std::string& device_args, std::string_view key_prefix)
 {
   unsigned count = 0;

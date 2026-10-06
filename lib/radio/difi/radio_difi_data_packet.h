@@ -16,6 +16,18 @@ static constexpr size_t DIFI_DATA_HEADER_SIZE = 28;
 /// Number of payload bytes per 16-bit IQ sample, two per component.
 static constexpr size_t DIFI_BYTES_PER_IQ16_SAMPLE = 4;
 
+/// Largest UDP payload, and so the largest DIFI packet, in bytes.
+static constexpr size_t DIFI_MAX_UDP_PAYLOAD = 65507;
+
+/// \brief Default number of IQ samples per transmitted data packet.
+///
+/// 7708 bytes at 16-bit: inside gr-difi's 9000-byte receive buffer and a jumbo frame, and divides every slot.
+static constexpr unsigned DIFI_DEFAULT_PKT_SAMPLES = 1920;
+
+/// Largest number of IQ samples a transmitted data packet may carry, at the widest (16-bit) sample format.
+static constexpr unsigned DIFI_MAX_PKT_SAMPLES =
+    (DIFI_MAX_UDP_PAYLOAD - DIFI_DATA_HEADER_SIZE) / DIFI_BYTES_PER_IQ16_SAMPLE;
+
 /// \brief Byte order of the 16-bit IQ components in a DIFI data packet payload.
 enum class difi_iq_byte_order { big, little };
 

@@ -10,9 +10,9 @@
 #include "ocudu/adt/span.h"
 #include "ocudu/gateways/baseband/baseband_gateway_timestamp.h"
 #include "ocudu/ocudulog/ocudulog.h"
-#include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace ocudu {
 
@@ -43,12 +43,9 @@ public:
     double rf_gain_dB;
     /// IF gain in dB, encoded in the upper 16 bits of the context packet gains field.
     double if_gain_dB;
+    /// IQ samples per data packet, at most DIFI_MAX_PKT_SAMPLES; larger transmit buffers are fragmented.
+    unsigned pkt_samples = DIFI_DEFAULT_PKT_SAMPLES;
   };
-
-  /// \brief Maximum IQ samples per data packet; larger transmit buffers are fragmented.
-  ///
-  /// 7708 bytes at 16-bit: inside one datagram and gr-difi's 9000-byte buffer, and divides every slot.
-  static constexpr unsigned MAX_PKT_SAMPLES = 1920;
 
   radio_difi_tx_channel(const channel_description& config_, ocudulog::basic_logger& logger_);
 
@@ -74,9 +71,6 @@ public:
   void set_gain(double rf_gain_dB, double if_gain_dB);
 
 private:
-  /// Largest data packet, at the widest sample format (16-bit, 4 bytes per IQ sample).
-  static constexpr size_t MAX_PKT_BYTES = DIFI_DATA_HEADER_SIZE + MAX_PKT_SAMPLES * 4;
-
   /// How often (in data packets) to re-send the context packet.
   static constexpr unsigned CTX_INTERVAL = 100;
 
@@ -86,8 +80,8 @@ private:
   /// \brief Holds one fragment whose span is only partly active, with the silent part zero-filled.
   ///
   /// Fragments that are entirely active are packed straight from the caller's buffer, so the transmit
-  /// path never copies or allocates a whole buffer.
-  std::array<ci16_t, MAX_PKT_SAMPLES> fragment_scratch;
+  /// path never copies or allocates a whole buffer. Sized for one packet at construction.
+  std::vector<ci16_t> fragment_scratch;
 
   channel_description   config;
   radio_difi_udp_socket socket;
@@ -99,8 +93,8 @@ private:
   /// Initialised to 1 so the first transmit() does not immediately re-send the
   /// context packet that start() already sent.
   unsigned pkts_since_ctx = 1;
-  /// Packet buffer, sized for the largest data packet so the transmit path never allocates.
-  std::array<uint8_t, MAX_PKT_BYTES> tx_buf;
+  /// Packet buffer, sized at construction for a whole data packet so the transmit path never allocates.
+  std::vector<uint8_t> tx_buf;
   /// Timestamp of the most recently sent context packet — reused by set_freq/set_gain.
   uint32_t last_ctx_full_secs = 0;
   uint64_t last_ctx_frac_ps   = 0;

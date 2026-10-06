@@ -298,6 +298,41 @@ const std::vector<test_case_t> radio_difi_validator_test_data = {
        return config;
      },
      "Channel argument '4993' is malformed, expected key=value.\n"},
+    // A larger transmit packet size.
+    {[] {
+       radio_configuration::radio config = radio_base_config;
+       config.args                       = "tx_port=4991,pkt_samples=7680";
+       return config;
+     },
+     ""},
+    // The largest transmit packet that fits a UDP datagram.
+    {[] {
+       radio_configuration::radio config = radio_base_config;
+       config.args                       = "pkt_samples=16369";
+       return config;
+     },
+     ""},
+    // One sample past the UDP limit.
+    {[] {
+       radio_configuration::radio config = radio_base_config;
+       config.args                       = "pkt_samples=16370";
+       return config;
+     },
+     "Invalid DIFI pkt_samples '16370'. Valid values are integers from 1 to 16369.\n"},
+    // A packet without samples.
+    {[] {
+       radio_configuration::radio config = radio_base_config;
+       config.args                       = "pkt_samples=0";
+       return config;
+     },
+     "Invalid DIFI pkt_samples '0'. Valid values are integers from 1 to 16369.\n"},
+    // Not a number.
+    {[] {
+       radio_configuration::radio config = radio_base_config;
+       config.args                       = "pkt_samples=lots";
+       return config;
+     },
+     "Invalid DIFI pkt_samples 'lots'. Valid values are integers from 1 to 16369.\n"},
     // Two receive channels, each on its own port.
     {[] {
        radio_configuration::radio config = radio_base_config;

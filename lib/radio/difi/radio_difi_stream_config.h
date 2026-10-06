@@ -56,6 +56,15 @@ bool has_unique_difi_ports(span<const uint16_t> ports, std::string_view directio
 /// \return The byte order, or std::nullopt if the key has any other value.
 std::optional<difi_iq_byte_order> parse_difi_iq_byte_order(const std::string& device_args);
 
+/// \brief Parses the number of IQ samples per transmitted data packet from the radio device arguments.
+///
+/// Looks for \c pkt_samples=N in the comma-separated \p device_args, ignoring every other key. Absent means
+/// DIFI_DEFAULT_PKT_SAMPLES. Larger packets cut the per-packet cost of sending at high sample rates, but a peer must
+/// accept datagrams that large, and over a network they need jumbo frames or IP fragmentation.
+///
+/// \return The number of samples, or std::nullopt if the value is not an integer in [1, DIFI_MAX_PKT_SAMPLES].
+std::optional<unsigned> parse_difi_pkt_samples(const std::string& device_args);
+
 /// \brief Counts the radio device arguments whose key starts with \p key_prefix.
 ///
 /// Matches by prefix because per-port keys carry an index, as in \c tx_port0 and \c tx_port1.

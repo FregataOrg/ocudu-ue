@@ -15,11 +15,39 @@
 #include "ocudu/scheduler/result/pdsch_info.h"
 #include "ocudu/support/math/exponential_averager.h"
 #include "ocudu/support/units.h"
+#include <algorithm>
 
 namespace ocudu {
 
 class ue_logical_channel_repository;
 struct ul_bsr_indication_message;
+
+/// UL pending bytes of a RAN slice, split by the restriction that binds them.
+struct ul_slice_pending_bytes {
+  /// Bytes of the groups restricted to UL HARQ mode A, which only a grant in that mode fetches.
+  unsigned mode_a_only = 0;
+  /// Bytes of the groups restricted to UL HARQ mode B.
+  unsigned mode_b_only = 0;
+  /// Bytes of the groups no restriction binds, which any grant fetches.
+  unsigned unrestricted = 0;
+
+  /// Bytes already granted in each mode, which a further grant in that mode must not fetch again.
+  unsigned in_flight_mode_a = 0;
+  unsigned in_flight_mode_b = 0;
+
+  /// \brief Returns the bytes a grant in the given mode can still fetch.
+  ///
+  /// A grant of a mode fetches the groups restricted to it and the unrestricted ones, so what it already carries comes
+  /// off exactly that total. The two modes share the unrestricted bytes, so their results are alternatives rather than
+  /// terms of a sum.
+  unsigned of(ul_harq_mode mode) const
+  {
+    const bool     normal_mode = mode == ul_harq_mode::mode_a;
+    const unsigned total       = unrestricted + (normal_mode ? mode_a_only : mode_b_only);
+    const unsigned in_flight   = normal_mode ? in_flight_mode_a : in_flight_mode_b;
+    return total - std::min(total, in_flight);
+  }
+};
 
 namespace logical_channel_system_utils {
 
@@ -788,6 +816,49 @@ public:
       return 0;
     }
     return slice_it->second;
+  }
+
+  /// \brief Calculates the UL pending bytes of a RAN slice, split by the restriction that binds them.
+  ///
+  /// The UE leaves the groups restricted to another mode out of a grant, so sizing it from the whole slice would have
+  /// the UE pad the difference.
+  [[nodiscard]] ul_slice_pending_bytes ul_pending_bytes_per_mode(ran_slice_id_t slice_id) const
+  {
+    ul_slice_pending_bytes pending;
+    if (get_ue_row().at<ue_context>().fallback_state) {
+      return pending;
+    }
+
+    // The buffer status is reported per group, so a group is served, or left out, as a whole: it is restricted as soon
+    // as one of its channels is. The channels of a group agree on the mode, as the restricted ones are given groups of
+    // their own.
+    std::array<std::optional<ul_harq_mode>, MAX_NOF_LCGS> group_mode = {};
+    std::array<std::optional<soa::row_id>, MAX_NOF_LCGS>  group_rid  = {};
+    for (const logical_channel_config_ptr& lc_cfg : cfg()) {
+      const std::optional<soa::row_id> lcg_rid = parent->lc_mapper.find_row_id(ue_index, lc_cfg->lc_group);
+      if (not lcg_rid.has_value() or parent->lc_mapper.ul_slice_id(*lcg_rid) != slice_id) {
+        continue;
+      }
+      group_rid[lc_cfg->lc_group] = lcg_rid;
+      if (lc_cfg->allowed_harq_mode.has_value()) {
+        group_mode[lc_cfg->lc_group] = lc_cfg->allowed_harq_mode;
+      }
+    }
+
+    for (unsigned lcg = 0; lcg != MAX_NOF_LCGS; ++lcg) {
+      if (not group_rid[lcg].has_value()) {
+        continue;
+      }
+      const unsigned bytes = parent->ul_pending_bytes(uint_to_lcg_id(lcg), *group_rid[lcg]);
+      if (not group_mode[lcg].has_value()) {
+        pending.unrestricted += bytes;
+      } else if (*group_mode[lcg] == ul_harq_mode::mode_a) {
+        pending.mode_a_only += bytes;
+      } else {
+        pending.mode_b_only += bytes;
+      }
+    }
+    return pending;
   }
 
   /// \brief Returns the UE pending CEs' bytes to be scheduled, if any.

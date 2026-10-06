@@ -1080,7 +1080,10 @@ TEST_F(ul_harq_mode_logical_channel_system_test, unrestricted_channels_require_n
   create_ue(std::nullopt, std::nullopt);
   ue_lchs.handle_bsr_indication(make_sbsr(srb_lcg, 100));
 
-  ASSERT_FALSE(ue_lchs.required_ul_harq_mode(srb_slice).has_value());
+  const ul_slice_pending_bytes pending = ue_lchs.ul_pending_bytes_per_mode(srb_slice);
+  EXPECT_EQ(pending.mode_a_only, 0);
+  EXPECT_EQ(pending.mode_b_only, 0);
+  EXPECT_GT(pending.unrestricted, 0);
 }
 
 /// The restriction only applies to a group the UE has data in, since a grant is scheduled against the buffer status.
@@ -1089,16 +1092,16 @@ TEST_F(ul_harq_mode_logical_channel_system_test, a_restricted_group_with_pending
   create_ue(ul_harq_mode::mode_a, std::nullopt);
   ue_lchs.handle_bsr_indication(make_sbsr(srb_lcg, 100));
 
-  ASSERT_TRUE(ue_lchs.required_ul_harq_mode(srb_slice).has_value());
-  EXPECT_EQ(*ue_lchs.required_ul_harq_mode(srb_slice), ul_harq_mode::mode_a);
-  EXPECT_FALSE(ue_lchs.required_ul_harq_mode(drb_slice).has_value()) << "the other slice has no restricted data";
+  EXPECT_GT(ue_lchs.ul_pending_bytes_per_mode(srb_slice).mode_a_only, 0);
+  EXPECT_EQ(ue_lchs.ul_pending_bytes_per_mode(srb_slice).mode_b_only, 0);
+  EXPECT_EQ(ue_lchs.ul_pending_bytes_per_mode(drb_slice).mode_a_only, 0) << "the other slice has no restricted data";
 }
 
 TEST_F(ul_harq_mode_logical_channel_system_test, a_restricted_group_without_pending_data_requires_no_mode)
 {
   create_ue(ul_harq_mode::mode_a, std::nullopt);
 
-  ASSERT_FALSE(ue_lchs.required_ul_harq_mode(srb_slice).has_value());
+  ASSERT_EQ(ue_lchs.ul_pending_bytes_per_mode(srb_slice).mode_a_only, 0);
 }
 
 TEST_F(ul_harq_mode_logical_channel_system_test, mode_b_is_required_the_same_way_as_mode_a)
@@ -1106,19 +1109,36 @@ TEST_F(ul_harq_mode_logical_channel_system_test, mode_b_is_required_the_same_way
   create_ue(std::nullopt, ul_harq_mode::mode_b);
   ue_lchs.handle_bsr_indication(make_sbsr(drb_lcg, 100));
 
-  ASSERT_TRUE(ue_lchs.required_ul_harq_mode(drb_slice).has_value());
-  EXPECT_EQ(*ue_lchs.required_ul_harq_mode(drb_slice), ul_harq_mode::mode_b);
+  EXPECT_GT(ue_lchs.ul_pending_bytes_per_mode(drb_slice).mode_b_only, 0);
+  EXPECT_EQ(ue_lchs.ul_pending_bytes_per_mode(drb_slice).mode_a_only, 0);
 }
 
-/// No single grant serves two groups that ask for different modes, so the larger pending volume is served first.
-TEST_F(ul_harq_mode_logical_channel_system_test, groups_of_one_slice_that_disagree_require_the_mode_of_the_larger_one)
+/// A grant carries one UL HARQ mode, so sizing it from the whole slice would have the UE pad what the other mode holds.
+TEST_F(ul_harq_mode_logical_channel_system_test, the_pending_bytes_of_a_mode_exclude_the_groups_of_the_other_one)
 {
   create_ue(ul_harq_mode::mode_a, ul_harq_mode::mode_b, /* one_slice */ true);
   ue_lchs.handle_bsr_indication(make_sbsr(srb_lcg, 100));
   ue_lchs.handle_bsr_indication(make_sbsr(drb_lcg, 200));
 
-  ASSERT_TRUE(ue_lchs.required_ul_harq_mode(srb_slice).has_value());
-  EXPECT_EQ(*ue_lchs.required_ul_harq_mode(srb_slice), ul_harq_mode::mode_b);
+  const unsigned               whole_slice = ue_lchs.ul_pending_bytes(srb_slice);
+  const ul_slice_pending_bytes pending     = ue_lchs.ul_pending_bytes_per_mode(srb_slice);
+
+  EXPECT_GT(pending.mode_a_only, 0);
+  EXPECT_GT(pending.mode_b_only, pending.mode_a_only) << "the mode B group holds the larger buffer";
+  EXPECT_EQ(pending.unrestricted, 0) << "every group of this slice is restricted";
+  EXPECT_EQ(pending.of(ul_harq_mode::mode_a) + pending.of(ul_harq_mode::mode_b), whole_slice);
+}
+
+/// No single grant serves two groups that ask for different modes, so both are reported and the caller picks one.
+TEST_F(ul_harq_mode_logical_channel_system_test, groups_of_one_slice_that_disagree_ask_for_both_modes)
+{
+  create_ue(ul_harq_mode::mode_a, ul_harq_mode::mode_b, /* one_slice */ true);
+  ue_lchs.handle_bsr_indication(make_sbsr(srb_lcg, 100));
+  ue_lchs.handle_bsr_indication(make_sbsr(drb_lcg, 200));
+
+  const ul_slice_pending_bytes pending = ue_lchs.ul_pending_bytes_per_mode(srb_slice);
+  EXPECT_GT(pending.mode_a_only, 0) << "the smaller buffer is reported just the same";
+  EXPECT_GT(pending.mode_b_only, 0);
 }
 
 /// A grant serves the whole group, so an unrestricted channel sharing it does not lift the restriction.
@@ -1127,8 +1147,7 @@ TEST_F(ul_harq_mode_logical_channel_system_test, an_unrestricted_channel_does_no
   create_ue_with_one_lcg(ul_harq_mode::mode_a, std::nullopt);
   ue_lchs.handle_bsr_indication(make_sbsr(drb_lcg, 100));
 
-  ASSERT_TRUE(ue_lchs.required_ul_harq_mode(drb_slice).has_value());
-  EXPECT_EQ(*ue_lchs.required_ul_harq_mode(drb_slice), ul_harq_mode::mode_a);
+  EXPECT_GT(ue_lchs.ul_pending_bytes_per_mode(drb_slice).mode_a_only, 0);
 }
 
 /// The order in which the channels of a group are configured does not decide the mode the group requires.
@@ -1137,6 +1156,5 @@ TEST_F(ul_harq_mode_logical_channel_system_test, the_restriction_of_a_group_does
   create_ue_with_one_lcg(std::nullopt, ul_harq_mode::mode_b);
   ue_lchs.handle_bsr_indication(make_sbsr(drb_lcg, 100));
 
-  ASSERT_TRUE(ue_lchs.required_ul_harq_mode(drb_slice).has_value());
-  EXPECT_EQ(*ue_lchs.required_ul_harq_mode(drb_slice), ul_harq_mode::mode_b);
+  EXPECT_GT(ue_lchs.ul_pending_bytes_per_mode(drb_slice).mode_b_only, 0);
 }

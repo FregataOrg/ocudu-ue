@@ -87,6 +87,11 @@ public:
   /// in a UL HARQ.
   unsigned pending_ul_newtx_bytes() const;
 
+  /// \brief Computes the UL pending newTx bytes of this slice, split by the restriction that binds them.
+  ///
+  /// A grant fetches the bytes of the groups restricted to its own mode and those of the unrestricted ones.
+  ul_slice_pending_bytes pending_ul_newtx_bytes_per_mode() const;
+
   /// \brief Computes the number of UL bytes that are yet to be received by the scheduler. This includes the UL bytes
   /// of grants not yet scheduled and the UL bytes of already scheduled grants whose CRC has not reached the scheduled.
   unsigned pending_ul_unacked_bytes(lcg_id_t lcg_id) const

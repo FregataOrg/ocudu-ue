@@ -209,8 +209,8 @@ TEST(select_normal_ul_harq_mode_test, a_restricted_ue_follows_its_allowed_harq_m
   EXPECT_FALSE(select_normal_ul_harq_mode(ul_harq_mode::mode_b, SRB_RAN_SLICE_ID));
 }
 
-/// A restricted logical channel with pending data decides the UL HARQ mode of the grants of its slice.
-TEST_F(slice_ue_repository_test, restricted_logical_channel_decides_the_ul_harq_mode_of_its_slice)
+/// A restricted logical channel with pending data asks the grants of its slice for its mode.
+TEST_F(slice_ue_repository_test, restricted_logical_channel_asks_for_its_mode_in_its_slice)
 {
   const du_ue_index_t               ue_idx = to_du_ue_index(0);
   const std::vector<test_lc_ch_cfg> lc_chs = {
@@ -220,9 +220,9 @@ TEST_F(slice_ue_repository_test, restricted_logical_channel_decides_the_ul_harq_
   ue_db[ue_idx].handle_bsr_indication(create_short_bsr(ue_idx, ul_bsr_lcg_report_list{{lcg_id_t{1}, 1000}}));
 
   const slice_ue& u = (*slices[DEFAULT_DRB_RAN_SLICE_ID.value()])[ue_idx];
-  ASSERT_TRUE(u.required_ul_harq_mode().has_value());
-  ASSERT_EQ(*u.required_ul_harq_mode(), ul_harq_mode::mode_a);
-  ASSERT_TRUE(u.select_normal_ul_harq_mode());
+  ASSERT_GT(u.pending_ul_newtx_bytes_per_mode().mode_a_only, 0);
+  ASSERT_EQ(u.pending_ul_newtx_bytes_per_mode().mode_b_only, 0);
+  ASSERT_TRUE(select_normal_ul_harq_mode(ul_harq_mode::mode_a, DEFAULT_DRB_RAN_SLICE_ID));
 }
 
 /// With no restricted channel holding data, the RAN slice keeps deciding the UL HARQ mode.
@@ -232,7 +232,11 @@ TEST_F(slice_ue_repository_test, unrestricted_slice_keeps_deciding_the_ul_harq_m
   add_ue(ue_idx);
   ue_db[ue_idx].handle_bsr_indication(create_short_bsr(ue_idx, ul_bsr_lcg_report_list{{lcg_id_t{1}, 1000}}));
 
-  ASSERT_FALSE((*slices[DEFAULT_DRB_RAN_SLICE_ID.value()])[ue_idx].required_ul_harq_mode().has_value());
-  ASSERT_FALSE((*slices[DEFAULT_DRB_RAN_SLICE_ID.value()])[ue_idx].select_normal_ul_harq_mode());
-  ASSERT_TRUE((*slices[SRB_RAN_SLICE_ID.value()])[ue_idx].select_normal_ul_harq_mode());
+  const slice_ue& drb_ue = (*slices[DEFAULT_DRB_RAN_SLICE_ID.value()])[ue_idx];
+  const slice_ue& srb_ue = (*slices[SRB_RAN_SLICE_ID.value()])[ue_idx];
+  ASSERT_EQ(drb_ue.pending_ul_newtx_bytes_per_mode().mode_a_only, 0);
+  ASSERT_EQ(drb_ue.pending_ul_newtx_bytes_per_mode().mode_b_only, 0);
+  ASSERT_EQ(srb_ue.pending_ul_newtx_bytes_per_mode().mode_a_only, 0);
+  ASSERT_FALSE(select_normal_ul_harq_mode(std::nullopt, DEFAULT_DRB_RAN_SLICE_ID));
+  ASSERT_TRUE(select_normal_ul_harq_mode(std::nullopt, SRB_RAN_SLICE_ID));
 }

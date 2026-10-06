@@ -5,15 +5,21 @@
 
 #pragma once
 
+#include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/support/async/manual_event.h"
+#include "ocudu/support/executors/task_executor.h"
 #include "ocudu/support/ocudu_assert.h"
+#include <thread>
 
 namespace ocudu {
 
 class pdcp_crypto_token_manager
 {
 public:
-  explicit pdcp_crypto_token_manager() = default;
+  explicit pdcp_crypto_token_manager(task_executor& ue_executor_) :
+    logger(ocudulog::fetch_basic_logger("PDCP")), ue_executor(ue_executor_)
+  {
+  }
 
   manual_event_flag& get_awaitable() { return pending_crypto; }
 
@@ -34,15 +40,28 @@ private:
     ocudu_assert(prev_token != UINT32_MAX,
                  "Error counting crypto tokens. There are less tokens available then the ones granted.");
 
-    // If there is one less token then the ones granted, the stop() has been called,
+    // If there is one less token than the ones granted, the stop() has been called,
     // and all tokens have been returned.
     if (prev_token == 0) {
       set_once();
     }
   }
 
-  void set_once() { pending_crypto.set(); }
+  void set_once()
+  {
+    // Dispatch pending_crypto.set() onto the UE strand so it is never called concurrently
+    // with the coroutine awaiting it. manual_event_flag::state is non-atomic, so both
+    // await_suspend and set/flush must run on the same thread.
+    while (not ue_executor.defer([this]() { pending_crypto.set(); })) {
+      // Note: This set cannot fail. Keep trying.
+      logger.warning("Failed to dispatch setting of pending crypto flag. Cause: Task queue is full. Retrying...");
+      std::this_thread::sleep_for(std::chrono::microseconds{10});
+    }
+  }
 
+  ocudulog::basic_logger& logger;
+
+  task_executor&    ue_executor;
   manual_event_flag pending_crypto;
 
   std::atomic<uint32_t> tokens = 0;

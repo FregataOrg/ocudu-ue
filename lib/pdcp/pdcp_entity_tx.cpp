@@ -37,6 +37,7 @@ pdcp_entity_tx::pdcp_entity_tx(uint32_t                        ue_index,
   crypto_executor(crypto_executor_),
   max_nof_crypto_workers(max_nof_crypto_workers_),
   rohc_comp_factory(rohc_comp_factory_),
+  token_mngr(ue_dl_executor_),
   tx_window(cfg.rb_type, cfg.rlc_mode, cfg.sn_size, logger),
   metrics(metrics_agg_.get_metrics_period().count()),
   metrics_agg(metrics_agg_)

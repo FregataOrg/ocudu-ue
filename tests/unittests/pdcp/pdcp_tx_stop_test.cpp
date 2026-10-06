@@ -26,6 +26,9 @@ TEST_P(pdcp_tx_stop_test, stop_when_there_are_no_pending_pdus)
 
   pdcp_tx->stop();
 
+  // Flush the UE executor so the deferred pending_crypto.set() runs.
+  worker.run_pending_tasks();
+
   // Awaitable is now set.
   FLUSH_AND_ASSERT_TRUE(awaitable.is_set());
 }
@@ -145,6 +148,9 @@ TEST_P(pdcp_tx_stop_test, full_crypto_engine_does_not_stall)
 
   pdcp_tx->stop();
 
+  // Flush the UE executor so the deferred pending_crypto.set() runs.
+  worker.run_pending_tasks();
+
   // Awaitable is now set.
   FLUSH_AND_ASSERT_TRUE(awaitable.is_set());
 }
@@ -175,6 +181,9 @@ TEST_P(pdcp_tx_stop_test, full_dl_worker_does_not_stall)
   wait_pending_dl();
 
   pdcp_tx->stop();
+
+  // Flush the UE executor so the deferred pending_crypto.set() runs.
+  worker.run_pending_tasks();
 
   // Awaitable is now set.
   FLUSH_AND_ASSERT_TRUE(awaitable.is_set());

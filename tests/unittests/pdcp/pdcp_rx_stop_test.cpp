@@ -27,6 +27,9 @@ TEST_P(pdcp_rx_stop_test, stop_when_there_are_no_pending_pdus)
 
   pdcp_rx->stop();
 
+  // Flush the UE executor so the deferred pending_crypto.set() runs.
+  worker.run_pending_tasks();
+
   // Awaitable is now set.
   ASSERT_TRUE(awaitable.is_set());
 }

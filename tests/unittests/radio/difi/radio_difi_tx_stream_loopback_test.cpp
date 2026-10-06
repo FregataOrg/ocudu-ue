@@ -91,7 +91,7 @@ protected:
   {
     radio_difi_tx_stream::stream_description desc;
     desc.ip             = "127.0.0.1";
-    desc.port           = TEST_PORT;
+    desc.channels       = {{TEST_PORT, STREAM_ID}};
     desc.stream_id      = STREAM_ID;
     desc.bit_depth      = 16;
     desc.iq_byte_order  = order;
@@ -350,7 +350,7 @@ protected:
 
     radio_difi_tx_stream::stream_description desc;
     desc.ip             = "127.0.0.1";
-    desc.port           = port;
+    desc.channels       = {{port, STREAM_ID}};
     desc.stream_id      = STREAM_ID;
     desc.bit_depth      = 16;
     desc.sample_rate_Hz = SRATE;
@@ -636,7 +636,7 @@ TEST_F(TxStreamLoopback, SetGainSendsUpdatedContextPacket)
   ASSERT_GT(recv_packet(ctx), 0);
 
   // Set RF gain to 6 dB, IF gain to 3 dB.
-  tx->set_gain(6.0, 3.0);
+  ASSERT_TRUE(tx->set_gain(0, 6.0, 3.0));
 
   std::vector<uint8_t> pkt;
   ASSERT_GT(recv_packet(pkt), 0);
@@ -729,7 +729,7 @@ TEST(TxStreamEvents, UnderflowFiredOnTimestampGap)
 
   radio_difi_tx_stream::stream_description tx_desc;
   tx_desc.ip             = "127.0.0.1";
-  tx_desc.port           = PORT;
+  tx_desc.channels       = {{PORT, STREAM}};
   tx_desc.stream_id      = STREAM;
   tx_desc.bit_depth      = 16;
   tx_desc.sample_rate_Hz = SRATE;

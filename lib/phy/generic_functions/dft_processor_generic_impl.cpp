@@ -4,6 +4,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "dft_processor_generic_impl.h"
+#include "dft_last_stage.h"
 #include "ocudu/ocuduvec/simd.h"
 #include "ocudu/support/math/math_utils.h"
 #include <cmath>
@@ -12,9 +13,21 @@ using namespace ocudu;
 
 namespace {
 
+// Implements the 16-bit integer output of a DFT of size N by converting the full single-precision DFT output.
+template <unsigned N>
+class generic_dft_leaf : public generic_dft_N
+{
+public:
+  void run_ci16(ci16_t* out, const cf_t* in, cf_t* scratch) const override
+  {
+    run(scratch, in);
+    dft_last_stage::convert(span<ci16_t>(out, N), span<const cf_t>(scratch, N));
+  }
+};
+
 // Implements a DFT of any arbitrary size.
 template <unsigned N, typename Enable = void>
-class generic_dft_dit : public generic_dft_N
+class generic_dft_dit : public generic_dft_leaf<N>
 {
 private:
   unsigned                stride;
@@ -61,186 +74,76 @@ public:
   }
 };
 
-// Implements a DFT of size N multiple of 2, but not of 3 or 5.
+// Implements a DFT of size N multiple of R following a decimation-in-time algorithm.
 //
-// The implementation follows a radix-2 decimation-in-time algorithm that rearranges the DFT equation into two parts: a
-// sum over the even-numbered discrete-time indices n={0,2,4,...,N−2} and a sum over the odd-numbered indices
-// n={1,3,5,...,N−1}
+// The DFT equation is rearranged into R sub-DFTs of size N / R over the discrete-time indices n = {r, r + R, r + 2R,
+// ...}, with r = {0, 1, ..., R - 1}. The last stage weights the sub-DFTs with twiddle factors and combines them with an
+// R-point butterfly.
 //
 // It relies on templates for optimization purposes.
-template <unsigned N>
-class generic_dft_dit<N, std::enable_if_t<((N % 2 == 0) && (N % 3 != 0) && (N % 5 != 0))>> : public generic_dft_N
+template <unsigned N, unsigned R>
+class generic_dft_radix : public generic_dft_N
 {
 private:
-  unsigned               stride;
-  generic_dft_dit<N / 2> radix2;
-  std::array<cf_t, N>    table;
+  static constexpr unsigned M = N / R;
+  unsigned                  stride;
+  generic_dft_dit<M>        sub_dft;
+  dft_last_stage            last_stage;
+
+  // Computes the sub-DFTs and stores them consecutively in out.
+  void run_sub_dfts(cf_t* out, const cf_t* in) const
+  {
+    for (unsigned r = 0; r != R; ++r) {
+      sub_dft.run(&out[r * M], &in[r * stride]);
+    }
+  }
 
 public:
-  generic_dft_dit(float sign, unsigned stride_) : stride(stride_), radix2(sign, 2 * stride)
+  generic_dft_radix(float sign, unsigned stride_) : stride(stride_), sub_dft(sign, R * stride), last_stage(N, R, sign)
   {
-    for (unsigned idx = 0; idx != N; ++idx) {
-      table[idx] = std::polar(1.0F, sign * TWOPI * static_cast<float>(idx) / static_cast<float>(N));
-    }
   }
 
   void run(cf_t* out, const cf_t* in) const override
   {
-    // Radix 2.
-    radix2.run(&out[0], in);
-    radix2.run(&out[N / 2], &in[stride]);
-
-    unsigned k = 0;
-
-#if OCUDU_SIMD_CF_SIZE
-    if (N / 2 >= OCUDU_SIMD_CF_SIZE) {
-      for (; k != ((N / 2) / OCUDU_SIMD_CF_SIZE) * OCUDU_SIMD_CF_SIZE; k += OCUDU_SIMD_CF_SIZE) {
-        simd_cf_t p = ocudu_simd_loadu(&out[k]);
-        simd_cf_t q = ocudu_simd_cf_prod(ocudu_simd_loadu(&table[k]), ocudu_simd_loadu(&out[k + N / 2]));
-        ocudu_simd_storeu(&out[k], ocudu_simd_cf_add(p, q));
-        ocudu_simd_storeu(&out[k + N / 2], ocudu_simd_cf_sub(p, q));
-      }
-    }
-#endif // OCUDU_SIMD_CF_SIZE
-
-    for (; k != N / 2; ++k) {
-      cf_t p         = out[k];
-      cf_t q         = table[k] * out[k + N / 2];
-      out[k]         = p + q;
-      out[k + N / 2] = p - q;
-    }
+    run_sub_dfts(out, in);
+    last_stage.run(span<cf_t>(out, N), span<const cf_t>(out, N));
   }
+
+  void run_ci16(ci16_t* out, const cf_t* in, cf_t* scratch) const override
+  {
+    run_sub_dfts(scratch, in);
+    last_stage.run(span<ci16_t>(out, N), span<const cf_t>(scratch, N));
+  }
+};
+
+// Implements a DFT of size N multiple of 2, but not of 3 or 5.
+template <unsigned N>
+class generic_dft_dit<N, std::enable_if_t<((N % 2 == 0) && (N % 3 != 0) && (N % 5 != 0))>>
+  : public generic_dft_radix<N, 2>
+{
+public:
+  using generic_dft_radix<N, 2>::generic_dft_radix;
 };
 
 // Implements a DFT of size N multiple of 3, but not of 5.
 template <unsigned N>
-class generic_dft_dit<N, std::enable_if_t<((N % 3 == 0) && (N % 5 != 0))>> : public generic_dft_N
+class generic_dft_dit<N, std::enable_if_t<((N % 3 == 0) && (N % 5 != 0))>> : public generic_dft_radix<N, 3>
 {
-private:
-  static constexpr unsigned N_3 = N / 3;
-  unsigned                  stride;
-  generic_dft_dit<N_3>      radix3;
-  std::array<cf_t, N>       table;
-  std::array<float, N>      table_re;
-  std::array<float, N>      table_im;
-  std::array<cf_t, N>       table2;
-  std::array<float, N>      table2_re;
-  std::array<float, N>      table2_im;
-  const cf_t                w1;
-  const cf_t                w2;
-
 public:
-  generic_dft_dit(float sign, unsigned stride_) :
-    stride(stride_),
-    radix3(sign, 3 * stride),
-    w1(std::polar(1.0f, sign * 2.0f * static_cast<float>(M_PI) / 3.0f)),
-    w2(std::polar(1.0f, sign * 4.0f * static_cast<float>(M_PI) / 3.0f))
-  {
-    for (unsigned idx = 0; idx != N_3; ++idx) {
-      table[idx]     = std::polar(1.0F, sign * TWOPI * static_cast<float>(idx) / static_cast<float>(N));
-      table_re[idx]  = table[idx].real();
-      table_im[idx]  = table[idx].imag();
-      table2[idx]    = std::polar(1.0F, 2 * sign * TWOPI * static_cast<float>(idx) / static_cast<float>(N));
-      table2_re[idx] = table2[idx].real();
-      table2_im[idx] = table2[idx].imag();
-    }
-  }
-
-  void run(cf_t* out, const cf_t* in) const override
-  {
-    // Radix 3.
-    radix3.run(&out[0], in);
-    radix3.run(&out[N_3], &in[stride]);
-    radix3.run(&out[2 * N_3], &in[2 * stride]);
-
-    unsigned k = 0;
-
-#if OCUDU_SIMD_CF_SIZE
-    simd_cf_t w1_simd = ocudu_simd_cf_set1(w1);
-    simd_cf_t w2_simd = ocudu_simd_cf_set1(w2);
-    for (; k != (N_3 / OCUDU_SIMD_CF_SIZE) * OCUDU_SIMD_CF_SIZE; k += OCUDU_SIMD_CF_SIZE) {
-      simd_cf_t p_simd = ocudu_simd_loadu(&out[k]);
-      simd_cf_t q_simd = ocudu_simd_loadu(&table_re[k], &table_im[k]) * ocudu_simd_loadu(&out[k + N_3]);
-      simd_cf_t r_simd = ocudu_simd_loadu(&table2_re[k], &table2_im[k]) * ocudu_simd_loadu(&out[k + 2 * N_3]);
-
-      // Radix-3 butterfly (like a 3-point DFT).
-      ocudu_simd_storeu(&out[k], p_simd + q_simd + r_simd);
-      ocudu_simd_storeu(&out[k + N_3], p_simd + q_simd * w1_simd + r_simd * w2_simd);
-      ocudu_simd_storeu(&out[k + 2 * N_3], p_simd + q_simd * w2_simd + r_simd * w1_simd);
-    }
-#endif // OCUDU_SIMD_CF_SIZE
-
-    for (; k != N_3; ++k) {
-      cf_t p = out[k];
-      cf_t q = table[k] * out[k + N_3];
-      cf_t r = table2[k] * out[k + 2 * N_3];
-
-      // Radix-3 butterfly (like a 3-point DFT).
-      out[k]           = p + q + r;
-      out[k + N_3]     = p + q * w1 + r * w2;
-      out[k + 2 * N_3] = p + q * w2 + r * w1;
-    }
-  }
+  using generic_dft_radix<N, 3>::generic_dft_radix;
 };
 
 // Implements a DFT of size N multiple of 5.
 template <unsigned N>
-class generic_dft_dit<N, std::enable_if_t<(N % 5 == 0)>> : public generic_dft_N
+class generic_dft_dit<N, std::enable_if_t<(N % 5 == 0)>> : public generic_dft_radix<N, 5>
 {
-private:
-  unsigned               stride;
-  generic_dft_dit<N / 5> radix5;
-  std::array<cf_t, N>    table;
-  const cf_t             w1;
-  const cf_t             w2;
-  const cf_t             w3;
-  const cf_t             w4;
-
 public:
-  generic_dft_dit(float sign, unsigned stride_) :
-    stride(stride_),
-    radix5(sign, 5 * stride),
-    w1(std::polar(1.0f, sign * 2.0f * static_cast<float>(M_PI) / 5.0f)),
-    w2(std::polar(1.0f, sign * 4.0f * static_cast<float>(M_PI) / 5.0f)),
-    w3(std::polar(1.0f, sign * 6.0f * static_cast<float>(M_PI) / 5.0f)),
-    w4(std::polar(1.0f, sign * 8.0f * static_cast<float>(M_PI) / 5.0f))
-  {
-    for (unsigned idx = 0; idx != N; ++idx) {
-      table[idx] = std::polar(1.0F, sign * TWOPI * static_cast<float>(idx) / static_cast<float>(N));
-    }
-  }
-
-  void run(cf_t* out, const cf_t* in) const override
-  {
-    // Radix 5.
-    radix5.run(&out[0], in);
-    radix5.run(&out[N / 5], in + stride);
-    radix5.run(&out[2 * N / 5], in + 2 * stride);
-    radix5.run(&out[3 * N / 5], in + 3 * stride);
-    radix5.run(&out[4 * N / 5], in + 4 * stride);
-
-    unsigned k = 0;
-
-    for (; k != N / 5; ++k) {
-      cf_t a0 = out[k];
-      cf_t a1 = table[k] * out[k + N / 5];
-      cf_t a2 = table[2 * k % N] * out[k + 2 * N / 5];
-      cf_t a3 = table[3 * k % N] * out[k + 3 * N / 5];
-      cf_t a4 = table[4 * k % N] * out[k + 4 * N / 5];
-
-      // Radix-5 butterfly (like a 5-point DFT).
-      out[k]             = a0 + a1 + a2 + a3 + a4;
-      out[k + N / 5]     = a0 + a1 * w1 + a2 * w2 + a3 * w3 + a4 * w4;
-      out[k + 2 * N / 5] = a0 + a1 * w2 + a2 * w4 + a3 * w1 + a4 * w3;
-      out[k + 3 * N / 5] = a0 + a1 * w3 + a2 * w1 + a3 * w4 + a4 * w2;
-      out[k + 4 * N / 5] = a0 + a1 * w4 + a2 * w3 + a3 * w2 + a4 * w1;
-    }
-  }
+  using generic_dft_radix<N, 5>::generic_dft_radix;
 };
 
 // Implements a DFT of size 3.
 template <>
-class generic_dft_dit<3> : public generic_dft_N
+class generic_dft_dit<3> : public generic_dft_leaf<3>
 {
 private:
   unsigned stride;
@@ -273,7 +176,7 @@ public:
 
 // Implements a DFT of size 4.
 template <>
-class generic_dft_dit<4, void> : public generic_dft_N
+class generic_dft_dit<4, void> : public generic_dft_leaf<4>
 {
 private:
   float    sign;
@@ -308,7 +211,7 @@ public:
 
 // Implements a DFT of size OCUDU_SIMD_CF_SIZE.
 template <>
-class generic_dft_dit<OCUDU_SIMD_CF_SIZE> : public generic_dft_N
+class generic_dft_dit<OCUDU_SIMD_CF_SIZE> : public generic_dft_leaf<OCUDU_SIMD_CF_SIZE>
 {
 private:
   static constexpr unsigned N = OCUDU_SIMD_CF_SIZE;
@@ -353,7 +256,7 @@ public:
 
 // Implements a DFT of size 2 * OCUDU_SIMD_CF_SIZE.
 template <>
-class generic_dft_dit<2 * OCUDU_SIMD_CF_SIZE> : public generic_dft_N
+class generic_dft_dit<2 * OCUDU_SIMD_CF_SIZE> : public generic_dft_leaf<2 * OCUDU_SIMD_CF_SIZE>
 {
 private:
   static constexpr unsigned N = OCUDU_SIMD_CF_SIZE;
@@ -412,7 +315,7 @@ public:
 
 // Implements a DFT of size 9.
 template <>
-class generic_dft_dit<9, void> : public generic_dft_N
+class generic_dft_dit<9, void> : public generic_dft_leaf<9>
 {
 private:
   unsigned             stride;
@@ -558,4 +461,12 @@ span<const cf_t> dft_processor_generic_impl::run()
 
   // Return the view of the output data.
   return output;
+}
+
+void dft_processor_generic_impl::run(span<ci16_t> out)
+{
+  ocudu_assert(generic_dft, "DFT was not created.");
+  ocudu_assert(out.size() == output.size(), "Output size {} does not match DFT size {}.", out.size(), output.size());
+
+  generic_dft->run_ci16(out.data(), input.data(), output.data());
 }

@@ -14,8 +14,9 @@ class dft_processor_spy : public dft_processor
 {
 public:
   struct entry {
-    std::vector<cf_t> input;
-    std::vector<cf_t> output;
+    std::vector<cf_t>   input;
+    std::vector<cf_t>   output;
+    std::vector<ci16_t> output_ci16;
   };
 
   dft_processor_spy(unsigned seed, const configuration& config) :
@@ -39,6 +40,17 @@ public:
     e.output = output_buffer;
 
     return e.output;
+  }
+  void run(span<ci16_t> out) override
+  {
+    // Generate some random output.
+    std::uniform_int_distribution<int16_t> dist_i16;
+    std::generate(out.begin(), out.end(), [this, &dist_i16]() { return ci16_t{dist_i16(rgen), dist_i16(rgen)}; });
+
+    entries.emplace_back();
+    entry& e      = entries.back();
+    e.input       = input_buffer;
+    e.output_ci16 = std::vector<ci16_t>(out.begin(), out.end());
   }
 
   void clear_entries() { entries.clear(); }

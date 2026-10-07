@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "dft_last_stage.h"
 #include "ocudu/phy/generic_functions/dft_processor.h"
 #include <cstring>
 #include <fftw3.h>
@@ -89,6 +90,10 @@ private:
   std::vector<cf_t> output;
   /// FFTW actual plan.
   fftwf_plan plan;
+  /// FFTW plan computing the sub-DFTs of the last stage. It is null if the last stage radix is one.
+  fftwf_plan plan_split = nullptr;
+  /// Last stage of the DFT.
+  dft_last_stage last_stage;
 
 public:
   /// \brief Constructs a DFT processor based on the FFTW library.
@@ -112,6 +117,9 @@ public:
 
   // See interface for documentation.
   span<const cf_t> run() override;
+
+  // See interface for documentation.
+  void run(span<ci16_t> out) override;
 };
 
 } // namespace ocudu

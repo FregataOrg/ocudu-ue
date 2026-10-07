@@ -148,6 +148,33 @@ dft_processor_fftw_impl::dft_processor_fftw_impl(const dft_processor_fftw_config
                fftw_size,
                dft_processor::direction_to_string(dir).c_str());
 
+  // Create the plan for the sub-DFTs of the last stage. The input of sub-DFT r is the decimated sequence starting at r
+  // with stride R, and the sub-DFTs are stored consecutively in the output buffer.
+  unsigned radix = dft_last_stage::select_radix(dft_config.size);
+  last_stage     = dft_last_stage(dft_config.size, radix, (dir == direction::DIRECT) ? -1.0F : +1.0F);
+  if (radix > 1) {
+    int sub_size = fftw_size / static_cast<int>(radix);
+    plan_split   = fftwf_plan_many_dft(1,
+                                     &sub_size,
+                                     static_cast<int>(radix),
+                                     fftw_input,
+                                     nullptr,
+                                     static_cast<int>(radix),
+                                     1,
+                                     fftw_output,
+                                     nullptr,
+                                     1,
+                                     sub_size,
+                                     fftw_sign,
+                                     fftw_flags);
+
+    ocudu_assert(plan_split != nullptr,
+                 "FFTW split plan creation for size={} radix={} dir={} failed.",
+                 fftw_size,
+                 radix,
+                 dft_processor::direction_to_string(dir).c_str());
+  }
+
   // Count as another successful instance.
   ++fftw_count;
 }
@@ -166,8 +193,11 @@ dft_processor_fftw_impl::~dft_processor_fftw_impl()
     wisdom_filename.clear();
   }
 
-  // Destroy FFTW plan.
+  // Destroy FFTW plans.
   fftwf_destroy_plan(plan);
+  if (plan_split != nullptr) {
+    fftwf_destroy_plan(plan_split);
+  }
 
   // Decrease FFTW instance counter.
   --fftw_count;
@@ -185,4 +215,15 @@ span<const cf_t> dft_processor_fftw_impl::run()
 
   // Return the view of the output data.
   return output;
+}
+
+void dft_processor_fftw_impl::run(span<ci16_t> out)
+{
+  ocudu_assert(out.size() == output.size(), "Output size {} does not match DFT size {}.", out.size(), output.size());
+
+  // Execute the sub-DFTs, or the full DFT if the last stage radix is one.
+  fftwf_execute((plan_split != nullptr) ? plan_split : plan);
+
+  // Combine the sub-DFTs and convert to 16-bit integer.
+  last_stage.run(out, output);
 }

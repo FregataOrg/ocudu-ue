@@ -12,6 +12,7 @@
 #include <cmath>
 #include <gtest/gtest.h>
 #include <memory>
+#include <optional>
 #include <random>
 
 using namespace ocudu;
@@ -39,6 +40,12 @@ static std::set<unsigned> dft_required_sizes = []() {
 
 // Maximum allowed peak error.
 static float ASSERT_MAX_ERROR = 1e-3;
+
+// Maximum allowed peak error per component, in 16-bit integer units, for the 16-bit integer output.
+static float ASSERT_MAX_ERROR_CI16 = 1.0F;
+
+// Average output amplitude for the 16-bit integer output.
+static constexpr float ci16_amplitude = 2000.0F;
 
 namespace ocudu {
 
@@ -176,6 +183,109 @@ TEST_P(DFTprocessorFixture, DFTProcessorUnittest)
         },
         ASSERT_MAX_ERROR);
     ASSERT_TRUE(compare_result.has_value()) << compare_result.error();
+  }
+}
+
+TEST_P(DFTprocessorFixture, DFTProcessorCi16Unittest)
+{
+  unsigned                 dft_size  = std::get<1>(GetParam());
+  dft_processor::direction direction = std::get<2>(GetParam());
+
+  // Make sure the factory is valid.
+  ASSERT_NE(dft_factory, nullptr);
+
+  // Create processor.
+  std::unique_ptr<dft_processor> dft = dft_factory->create({.size = dft_size, .dir = direction});
+
+  // Skip test case silently if the DFT processor is not available.
+  if (dft == nullptr) {
+    GTEST_SKIP();
+  }
+
+  // Get DFT input buffer
+  span<cf_t> input = dft->get_input();
+
+  // Allocate output buffers.
+  std::vector<cf_t>   expected_output(dft_size);
+  std::vector<ci16_t> output(dft_size);
+  std::vector<cf_t>   output_cf(dft_size);
+
+  // For each repetition...
+  for (unsigned repetition = 0; repetition != nof_repetitions; ++repetition) {
+    // Generate input random data, with an amplitude that keeps the output within the 16-bit integer range.
+    float amplitude = ci16_amplitude / std::sqrt(static_cast<float>(dft_size));
+    for (cf_t& value : input) {
+      value = std::polar(amplitude, dist(rgen));
+    }
+
+    // Run expected DFT
+    run_expected_dft(expected_output, direction, input);
+
+    // Run DFT.
+    dft->run(output);
+    std::transform(output.begin(), output.end(), output_cf.begin(), [](ci16_t value) { return to_cf(value); });
+
+    // Make sure the output matches the expected within the tolerances.
+    error_type<std::string> compare_result = compare_sequences(
+        span<const cf_t>(output_cf),
+        span<const cf_t>(expected_output),
+        [](const cf_t& output_val, const cf_t& expected_val) {
+          return std::max(std::abs(output_val.real() - expected_val.real()),
+                          std::abs(output_val.imag() - expected_val.imag()));
+        },
+        ASSERT_MAX_ERROR_CI16);
+    ASSERT_TRUE(compare_result.has_value()) << compare_result.error();
+  }
+}
+
+TEST_P(DFTprocessorFixture, DFTProcessorCi16Saturation)
+{
+  unsigned                 dft_size  = std::get<1>(GetParam());
+  dft_processor::direction direction = std::get<2>(GetParam());
+
+  // Make sure the factory is valid.
+  ASSERT_NE(dft_factory, nullptr);
+
+  // Create processor.
+  std::unique_ptr<dft_processor> dft = dft_factory->create({.size = dft_size, .dir = direction});
+
+  // Skip test case silently if the DFT processor is not available.
+  if (dft == nullptr) {
+    GTEST_SKIP();
+  }
+
+  // Generate input random data with an amplitude that exceeds the 16-bit integer range for most of the output samples.
+  static constexpr float amplitude = 1e6;
+  span<cf_t>             input     = dft->get_input();
+  for (cf_t& value : input) {
+    value = std::polar(amplitude, dist(rgen));
+  }
+
+  // Run expected DFT
+  std::vector<cf_t> expected_output(dft_size);
+  run_expected_dft(expected_output, direction, input);
+
+  // Run DFT.
+  std::vector<ci16_t> output(dft_size);
+  dft->run(output);
+
+  // Every component far beyond the 16-bit integer range must be saturated with the right sign.
+  auto expected_component = [](float expected) -> std::optional<int16_t> {
+    if (expected > 2.0F * std::numeric_limits<int16_t>::max()) {
+      return std::numeric_limits<int16_t>::max();
+    }
+    if (expected < 2.0F * std::numeric_limits<int16_t>::min()) {
+      return std::numeric_limits<int16_t>::min();
+    }
+    return std::nullopt;
+  };
+  for (unsigned i = 0; i != dft_size; ++i) {
+    if (std::optional<int16_t> re = expected_component(expected_output[i].real())) {
+      ASSERT_EQ(output[i].real(), *re) << "index " << i;
+    }
+    if (std::optional<int16_t> im = expected_component(expected_output[i].imag())) {
+      ASSERT_EQ(output[i].imag(), *im) << "index " << i;
+    }
   }
 }
 

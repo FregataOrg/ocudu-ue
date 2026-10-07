@@ -18,6 +18,10 @@ public:
   virtual ~generic_dft_N() = default;
   /// Computes the N-point of \c in and writes the result in \c out.
   virtual void run(cf_t* out, const cf_t* in) const = 0;
+  /// \brief Computes the N-point DFT of \c in and writes the result in \c out as 16-bit integers.
+  ///
+  /// The output is rounded to the nearest integer and saturated. \c scratch holds N intermediate values.
+  virtual void run_ci16(ci16_t* out, const cf_t* in, cf_t* scratch) const = 0;
 };
 
 /// Describes a DFT processor class configuration based on the FFTW library.
@@ -52,6 +56,9 @@ public:
 
   // See interface for documentation.
   span<const cf_t> run() override;
+
+  // See interface for documentation.
+  void run(span<ci16_t> out) override;
 };
 
 } // namespace ocudu

@@ -53,6 +53,14 @@ public:
   /// \brief Executes the DFT from the internal input data.
   /// \return A view of the internal output DFT buffer.
   virtual span<const cf_t> run() = 0;
+
+  /// \brief Executes the DFT from the internal input data and converts the result to 16-bit complex integers.
+  ///
+  /// The DFT result is rounded to the nearest integer and saturated.
+  ///
+  /// \param[out] out Output DFT. Its size must be equal to the DFT size.
+  /// \remark The internal output buffer is overwritten. Views returned by a previous call to run() become invalid.
+  virtual void run(span<ci16_t> out) = 0;
 };
 
 } // namespace ocudu

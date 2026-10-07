@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "dft_last_stage.h"
 #include "ocudu/phy/generic_functions/dft_processor.h"
 #include <aoclfftz.h>
 #include <array>
@@ -41,6 +42,10 @@ private:
   std::vector<cf_t> output;
   // FFTZ handle.
   void* handle = nullptr;
+  /// FFTZ handle computing the sub-DFTs of the last stage. It is null if the last stage radix is one.
+  void* handle_split = nullptr;
+  /// Last stage of the DFT.
+  dft_last_stage last_stage;
 
 public:
   /// \brief Constructs a DFT processor based on the AOCL-FFTZ library.
@@ -62,6 +67,9 @@ public:
 
   // See interface for documentation.
   span<const cf_t> run() override;
+
+  // See interface for documentation.
+  void run(span<ci16_t> out) override;
 };
 
 } // namespace ocudu

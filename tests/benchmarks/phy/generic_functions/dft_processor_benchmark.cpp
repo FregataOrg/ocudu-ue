@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
+#include "ocudu/ocuduvec/conversion.h"
 #include "ocudu/phy/generic_functions/generic_functions_factories.h"
 #include "ocudu/support/benchmark_utils.h"
 #include "ocudu/support/ocudu_assert.h"
@@ -74,6 +75,44 @@ int main(int argc, char** argv)
 
   benchmarker perf_meas("DFT", nof_repetitions);
 
+  // Output buffer for the 16-bit integer output.
+  std::vector<ci16_t> output_ci16;
+
+  // Measures the single-precision output, the single-precision output followed by a conversion to 16-bit integer, and
+  // the 16-bit integer output of a DFT processor.
+  auto benchmark_dft = [&](const std::string&                            name,
+                           const std::shared_ptr<dft_processor_factory>& factory,
+                           const dft_processor::configuration&           config) {
+    if (!factory) {
+      return;
+    }
+
+    std::unique_ptr<dft_processor> dft = factory->create(config);
+    if (dft == nullptr) {
+      return;
+    }
+
+    // Get DFT input buffer
+    span<cf_t> input = dft->get_input();
+
+    // Generate input random data.
+    for (cf_t& value : input) {
+      value = {dist(rgen), dist(rgen)};
+    }
+
+    output_ci16.resize(config.size);
+    std::string direction_str = dft_processor::direction_to_string(config.dir);
+
+    // Measure performance.
+    perf_meas.new_measure(
+        fmt::format("{} {} {}", name, config.size, direction_str), config.size, [&dft]() { dft->run(); });
+    perf_meas.new_measure(fmt::format("{}+convert {} {}", name, config.size, direction_str), config.size, [&]() {
+      ocuduvec::convert(output_ci16, dft->run(), 1.0F);
+    });
+    perf_meas.new_measure(
+        fmt::format("{}+ci16 {} {}", name, config.size, direction_str), config.size, [&]() { dft->run(output_ci16); });
+  };
+
   // Test for the most common DFT sizes
   for (unsigned size : {128,  256,  384,  512,  768,   1024,  1536,  2048,  3072,  4096,
                         4608, 6144, 8192, 9216, 12288, 16384, 18432, 24576, 36864, 49152}) {
@@ -83,62 +122,10 @@ int main(int argc, char** argv)
       config.size = size;
       config.dir  = direction;
 
-      // Benchmark generic DFT if available.
-      {
-        std::unique_ptr<dft_processor> dft = generic_dft_factory->create(config);
-        if (dft != nullptr) {
-          // Get DFT input buffer
-          span<cf_t> input = dft->get_input();
-
-          // Generate input random data.
-          for (cf_t& value : input) {
-            value = {dist(rgen), dist(rgen)};
-          }
-
-          // Measure performance.
-          perf_meas.new_measure(fmt::format("generic {} {}", size, dft_processor::direction_to_string(direction)),
-                                size,
-                                [&dft]() { dft->run(); });
-        }
-      }
-
-      // Benchmark FFTW DFT if available.
-      if (fftw_dft_factory) {
-        std::unique_ptr<dft_processor> dft = fftw_dft_factory->create(config);
-        if (dft != nullptr) {
-          // Get DFT input buffer
-          span<cf_t> input = dft->get_input();
-
-          // Generate input random data.
-          for (cf_t& value : input) {
-            value = {dist(rgen), dist(rgen)};
-          }
-
-          // Measure performance.
-          perf_meas.new_measure(fmt::format("fftw {} {}", size, dft_processor::direction_to_string(direction)),
-                                size,
-                                [&dft]() { dft->run(); });
-        }
-      }
-
-      // Benchmark FFTZ DFT if available.
-      if (fftz_dft_factory) {
-        std::unique_ptr<dft_processor> dft = fftz_dft_factory->create(config);
-        if (dft != nullptr) {
-          // Get DFT input buffer
-          span<cf_t> input = dft->get_input();
-
-          // Generate input random data.
-          for (cf_t& value : input) {
-            value = {dist(rgen), dist(rgen)};
-          }
-
-          // Measure performance.
-          perf_meas.new_measure(fmt::format("fftz {} {}", size, dft_processor::direction_to_string(direction)),
-                                size,
-                                [&dft]() { dft->run(); });
-        }
-      }
+      // Benchmark the DFT processors that are available.
+      benchmark_dft("generic", generic_dft_factory, config);
+      benchmark_dft("fftw", fftw_dft_factory, config);
+      benchmark_dft("fftz", fftz_dft_factory, config);
 
       // Benchmark CI16 DFT if available.
       if (dft_ci16_factory) {
@@ -150,7 +137,7 @@ int main(int argc, char** argv)
         std::unique_ptr<dft_processor_ci16> dft = dft_ci16_factory->create(config_ci16);
         if (dft != nullptr) {
           std::vector<ci16_t> input_ci16(size);
-          std::vector<ci16_t> output_ci16(size);
+          output_ci16.resize(size);
 
           for (ci16_t& value : input_ci16) {
             value = to_ci16({dist(rgen), dist(rgen)});

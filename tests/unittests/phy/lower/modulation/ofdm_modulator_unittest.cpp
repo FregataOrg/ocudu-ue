@@ -66,10 +66,8 @@ protected:
   static constexpr unsigned nsubc = 11 * NOF_SUBCARRIERS_PER_RB;
   /// Fix scaling factor different than one.
   static constexpr float scale = M_SQRT1_2;
-  /// Maximum allowed error at the DFT input.
+  /// Maximum allowed error at the DFT input, relative to the OFDM symbol scaling.
   static constexpr float ASSERT_MAX_ERROR = 1e-6f;
-  /// Maximum allowed error at the OFDM modulator output, in units of the least significant bit of the 16-bit integer.
-  static constexpr float ASSERT_MAX_ERROR_LSB = 1.0f;
 
   static void SetUpTestCase()
   {
@@ -140,11 +138,12 @@ protected:
     return rg;
   }
 
-  /// Get the expected DFT input for a given resource grid, port weights, and OFDM symbol .
+  /// Get the expected DFT input for a given resource grid, port weights, OFDM symbol and OFDM symbol scaling.
   std::vector<cf_t> get_expected_dft_input(const resource_grid_reader& rg,
                                            span<const cf_t>            port_weights,
                                            span<const unsigned>        port_allocations,
-                                           unsigned                    i_symbol)
+                                           unsigned                    i_symbol,
+                                           cf_t                        symbol_scale)
   {
     // Get data from RG and combine it using the port weights.
     std::vector<cf_t> rg_data_symbol(nsubc);
@@ -158,7 +157,7 @@ protected:
                      rg_data_symbol.end(),
                      combined_rg_data_symbol.begin(),
                      combined_rg_data_symbol.begin(),
-                     [port_weight = port_weights[i_port]](cf_t rg_data, cf_t combined_rg_data) {
+                     [port_weight = port_weights[i_port] * symbol_scale](cf_t rg_data, cf_t combined_rg_data) {
                        return rg_data * port_weight + combined_rg_data;
                      });
     }
@@ -245,51 +244,35 @@ TEST_P(OfdmModulatorFixture, ModulatesCorrectly)
           cf_t(std::polar(static_cast<double>(scale),
                           -2.0 * M_PI * center_freq_Hz * (offset_sf + cp_len) / static_cast<double>(sampling_rate_Hz)));
 
-      // Get the expected DFT input for this OFDM symbol.
+      // Get the expected DFT input for this OFDM symbol. The phase compensation, the amplitude scaling and the 16-bit
+      // integer full scale are applied before the DFT.
+      cf_t        symbol_scale = amplitude_phase_compensation * ocuduvec::scaling_factor_cf_to_ci16;
       std::vector expected_dft_input =
-          get_expected_dft_input(rg, params.port_weights, params.allocated_ports, i_symbol);
+          get_expected_dft_input(rg, params.port_weights, params.allocated_ports, i_symbol, symbol_scale);
 
       // Verify DFT input matches with the expected.
       {
         error_type<std::string> compare_result = compare_sequences(
             span<const cf_t>(dft_entries[i_symbol].input),
             span<const cf_t>(expected_dft_input),
-            [length = static_cast<float>(dft_size)](const cf_t& actual, const cf_t& expected) {
-              return std::abs(actual - expected) / std::sqrt(length);
-            },
+            [norm = std::abs(symbol_scale) * std::sqrt(static_cast<float>(dft_size))](
+                const cf_t& actual, const cf_t& expected) { return std::abs(actual - expected) / norm; },
             ASSERT_MAX_ERROR);
         ASSERT_TRUE(compare_result.has_value()) << compare_result.error();
       }
 
-      // Generate expected time domain output, scaled to the 16-bit integer full scale.
-      std::vector<cf_t> expected_output_data(dft_size + cp_len);
-      span<cf_t>        expected_output = expected_output_data;
-      ocuduvec::sc_prod(expected_output.last(dft_size),
-                        dft_entries[i_symbol].output,
-                        amplitude_phase_compensation * ocuduvec::scaling_factor_cf_to_ci16);
+      // Generate expected time domain output from the DFT output, including the cyclic prefix.
+      std::vector<ci16_t> expected_output_data(dft_size + cp_len);
+      span<ci16_t>        expected_output = expected_output_data;
+      ocuduvec::copy(expected_output.last(dft_size), dft_entries[i_symbol].output_ci16);
       ocuduvec::copy(expected_output.first(cp_len), expected_output.last(cp_len));
 
       // Select a view of the OFDM modulator output.
       span<const ci16_t> output_symbol(output);
       output_symbol = output_symbol.subspan(offset_slot, dft_size + cp_len);
 
-      // Assert generated symbol matches ideal, allowing the rounding and saturation of the 16-bit integer conversion.
-      {
-        error_type<std::string> compare_result = compare_sequences(
-            output_symbol,
-            span<const cf_t>(expected_output),
-            [](const ci16_t& actual, const cf_t& expected) {
-              auto saturate = [](float value) {
-                return std::clamp(value,
-                                  static_cast<float>(std::numeric_limits<int16_t>::min()),
-                                  static_cast<float>(std::numeric_limits<int16_t>::max()));
-              };
-              return std::max(std::abs(static_cast<float>(actual.real()) - saturate(expected.real())),
-                              std::abs(static_cast<float>(actual.imag()) - saturate(expected.imag())));
-            },
-            ASSERT_MAX_ERROR_LSB);
-        ASSERT_TRUE(compare_result.has_value()) << compare_result.error();
-      }
+      // Assert generated symbol matches the expected.
+      ASSERT_TRUE(std::equal(output_symbol.begin(), output_symbol.end(), expected_output.begin()));
 
       // Increment OFDM symbol offset.
       offset_slot += symbol_len;

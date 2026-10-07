@@ -75,18 +75,23 @@ void ofdm_symbol_modulator_impl::modulate(span<ci16_t>                output,
                cp_len + dft_size,
                scs_to_khz(scs));
 
+  // Combine the phase compensation (TS38.211, Section 5.4), the amplitude scaling and the 16-bit integer full scale. As
+  // the DFT is linear, applying them to the port weights is equivalent to applying them to the DFT output.
+  cf_t symbol_scale =
+      phase_compensation_table.get_coefficient(i_symbol_sf) * scale * ocuduvec::scaling_factor_cf_to_ci16;
+
   span<cf_t> lower_dft_input = dft->get_input().last(rg_size / 2);
   span<cf_t> upper_dft_input = dft->get_input().first(rg_size / 2);
 
   bool is_empty = true;
   for (unsigned i_port = 0, nof_ports = port_weights.size(); i_port != nof_ports; ++i_port) {
-    // Select port weights.
-    cf_t port_weight = port_weights[i_port];
-
     // Skip port if the coefficient is zero, nan or infinity.
-    if (!std::isnormal(std::norm(port_weight))) {
+    if (!std::isnormal(std::norm(port_weights[i_port]))) {
       continue;
     }
+
+    // Select port weight, including the OFDM symbol scaling.
+    cf_t port_weight = port_weights[i_port] * symbol_scale;
 
     // Extract resource allocation for the selected port and OFDM symbol.
     crb_interval       allocation           = grid.get_allocation_range(i_port, i_symbol);
@@ -138,14 +143,7 @@ void ofdm_symbol_modulator_impl::modulate(span<ci16_t>                output,
   }
 
   // Execute DFT.
-  span<const cf_t> dft_output = dft->run();
-
-  // Get phase correction (TS138.211, Section 5.4)
-  cf_t phase_compensation = phase_compensation_table.get_coefficient(i_symbol_sf);
-
-  // Apply scaling and phase compensation, including the conversion from cf to ci16.
-  ocuduvec::sc_prod(
-      output.last(dft_size), dft_output, phase_compensation * scale * ocuduvec::scaling_factor_cf_to_ci16);
+  dft->run(output.last(dft_size));
 
   // Copy cyclic prefix.
   ocuduvec::copy(output.first(cp_len), output.last(cp_len));

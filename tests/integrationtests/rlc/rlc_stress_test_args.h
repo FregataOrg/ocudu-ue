@@ -297,7 +297,8 @@ inline pdcp_config get_pdcp_config_from_args(uint32_t id, const stress_test_args
     cnfg.tx.direction = ocudu::pdcp_security_direction::uplink;
     cnfg.rx.direction = ocudu::pdcp_security_direction::downlink;
   }
-  cnfg.rx.t_reordering = static_cast<pdcp_t_reordering>(args.pdcp_t_reordering);
+  cnfg.rx.t_reordering  = static_cast<pdcp_t_reordering>(args.pdcp_t_reordering);
+  cnfg.tx.discard_timer = pdcp_discard_timer::infinity;
   return cnfg;
 }
 

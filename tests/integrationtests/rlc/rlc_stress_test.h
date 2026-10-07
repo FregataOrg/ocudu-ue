@@ -20,6 +20,7 @@
 #include "ocudu/rlc/rlc_window_seg_pools.h"
 #include "ocudu/support/executors/inline_task_executor.h"
 #include "ocudu/support/executors/task_worker.h"
+#include "ocudu/support/executors/task_worker_pool.h"
 #include <condition_variable>
 #include <mutex>
 
@@ -81,14 +82,18 @@ private:
   const stress_test_args& args;
 
   // Executors
-  uint16_t                       task_worker_queue_size = 15000;
-  std::string                    ue_name;
-  std::string                    pcell_name;
-  task_worker                    ue_worker;
-  task_worker                    pcell_worker;
-  std::unique_ptr<task_executor> ue_executor;
-  std::unique_ptr<task_executor> pcell_executor;
-  mock_pdcp_metrics_notifier     pdcp_metrics_notifier;
+  static constexpr uint32_t                                         nof_crypto_workers     = 2;
+  static constexpr uint32_t                                         crypto_worker_qsize    = 256;
+  uint16_t                                                          task_worker_queue_size = 15000;
+  std::string                                                       ue_name;
+  std::string                                                       pcell_name;
+  task_worker                                                       ue_worker;
+  task_worker                                                       pcell_worker;
+  task_worker_pool<concurrent_queue_policy::lockfree_mpmc>          crypto_pool;
+  task_worker_pool_executor<concurrent_queue_policy::lockfree_mpmc> crypto_exec;
+  std::unique_ptr<task_executor>                                    ue_executor;
+  std::unique_ptr<task_executor>                                    pcell_executor;
+  mock_pdcp_metrics_notifier                                        pdcp_metrics_notifier;
 
   // Security
   security::sec_128_as_config sec_cfg;

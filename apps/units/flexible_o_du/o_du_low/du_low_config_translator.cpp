@@ -171,7 +171,8 @@ static odu::du_low_config generate_du_low_config(const du_low_unit_config&      
 
     // Determine processing downlink pipeline depth. Make sure the number of slots per system frame is divisible by the
     // pipeline depth.
-    unsigned dl_pipeline_depth = 4 * du_low.expert_phy_cfg.max_processing_delay_slots;
+    unsigned dl_pipeline_depth =
+        du_low.expert_phy_cfg.dl_pipeline_depth.value_or(4 * du_low.expert_phy_cfg.max_processing_delay_slots);
     while (nof_slots_per_hyper_system_frame % dl_pipeline_depth != 0) {
       ++dl_pipeline_depth;
     }

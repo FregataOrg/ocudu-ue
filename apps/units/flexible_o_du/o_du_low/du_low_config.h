@@ -20,6 +20,12 @@ struct du_low_unit_expert_upper_phy_config {
   /// demanding cell configurations, such as using large bandwidths or higher order MIMO. Higher values also increase
   /// the round trip latency of the radio link.
   unsigned max_processing_delay_slots = 5U;
+  /// \brief Overrides the downlink processing pipeline depth.
+  ///
+  /// The pipeline depth sets the number of downlink processors, and the number of downlink resource grids is the
+  /// pipeline depth plus two. It defaults to four times the maximum processing delay. It is rounded up so that it
+  /// divides the number of slots in a hyper system frame.
+  std::optional<unsigned> dl_pipeline_depth;
   /// \brief Correction factor for the PRACH detection threshold.
   ///
   /// Scales the default PRACH detection threshold for the current configuration by the given value. For instance,

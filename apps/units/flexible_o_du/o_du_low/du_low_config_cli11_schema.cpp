@@ -207,6 +207,11 @@ static void configure_cli11_expert_phy_args(CLI::App& app, du_low_unit_expert_up
       ->capture_default_str()
       ->range(1, 30);
   add_option(app,
+             "--dl_pipeline_depth",
+             expert_phy_params.dl_pipeline_depth,
+             "Downlink processing pipeline depth in slots. Defaults to four times the maximum processing delay")
+      ->check(CLI::Range(1, 1024));
+  add_option(app,
              "--prach_th_correction_factor",
              expert_phy_params.prach_th_correction_factor,
              "Correction factor of the PRACH detection threshold")

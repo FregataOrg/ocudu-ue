@@ -70,6 +70,9 @@ static void fill_du_low_expert_execution_section(YAML::Node node, const du_low_u
 static void fill_du_low_expert_section(YAML::Node node, const du_low_unit_expert_upper_phy_config& config)
 {
   node["max_proc_delay"]                           = config.max_processing_delay_slots;
+  if (config.dl_pipeline_depth.has_value()) {
+    node["dl_pipeline_depth"] = config.dl_pipeline_depth.value();
+  }
   node["prach_th_correction_factor"]               = config.prach_th_correction_factor;
   node["pusch_dec_max_iterations"]                 = config.pusch_decoder_max_iterations;
   node["pusch_dec_enable_early_stop"]              = config.pusch_decoder_early_stop;

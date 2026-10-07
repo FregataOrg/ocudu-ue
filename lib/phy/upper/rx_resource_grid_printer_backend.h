@@ -52,7 +52,7 @@ public:
                                    unsigned                nof_rb,
                                    interval<unsigned>      ul_print_ports) :
     logger(logger_),
-    worker(async_worker_name, async_worker_queue_size),
+    worker(async_worker_name, async_worker_queue_size, std::chrono::microseconds{0}),
     temp_buffer(nof_rb * NOF_SUBCARRIERS_PER_RB),
     temp_prach_buffer(prach_constants::LONG_SEQUENCE_LENGTH),
     start_port(ul_print_ports.start()),
@@ -379,7 +379,8 @@ private:
   /// Binary output file stream.
   std::ofstream file;
   /// Background task worker (4 threads) for deferred I/O.
-  task_worker worker;
+  // task_worker worker;
+  general_task_worker<concurrent_queue_policy::lockfree_mpmc, concurrent_queue_wait_policy::sleep> worker;
   /// Scratch buffer: one resource block × subcarriers in complex-float format.
   std::vector<cf_t> temp_buffer;
   /// Scratch buffer: PRACH long-sequence length in complex-float format.

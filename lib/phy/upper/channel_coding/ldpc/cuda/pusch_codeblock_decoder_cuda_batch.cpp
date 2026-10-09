@@ -7,6 +7,7 @@
 #include "../ldpc_graph_impl.h"
 #include "../ldpc_luts_impl.h"
 #include "cuda_rt_utils.h"
+#include "pusch_codeblock_information_cuda.h"
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/support/ocudu_assert.h"
 #include <algorithm>
@@ -261,6 +262,20 @@ pusch_codeblock_decoder_cuda_batch::pusch_codeblock_decoder_cuda_batch(
   ocudu_assert(
       cuda_status == cudaSuccess, "Failed to allocate pinned CB CRC results: {}", cudaGetErrorString(cuda_status));
 
+  // Allocate the per-CB soft-bit ranges and information flags of the resident decode.
+  cuda_status = cudaMallocHost(&h_cb_ranges_pinned_, MAX_BATCH_SIZE * sizeof(uint2));
+  if (cuda_status == cudaSuccess) {
+    cuda_status = cudaMalloc(&d_cb_ranges_, MAX_BATCH_SIZE * sizeof(uint2));
+  }
+  if (cuda_status == cudaSuccess) {
+    cuda_status = cudaMalloc(&d_cb_has_info_, MAX_BATCH_SIZE * sizeof(int));
+  }
+  if (cuda_status == cudaSuccess) {
+    cuda_status = cudaMallocHost(&h_cb_has_info_pinned_, MAX_BATCH_SIZE * sizeof(int));
+  }
+  ocudu_assert(
+      cuda_status == cudaSuccess, "Failed to allocate CB information flags: {}", cudaGetErrorString(cuda_status));
+
   // Allocate pinned host memory for TB output staging (required for true async D2H).
   // Without this, cudaMemcpyAsync to unpinned memory blocks internally, defeating async.
   cuda_status = cudaMallocHost(&h_tb_output_pinned_, MAX_TB_BYTES);
@@ -457,6 +472,18 @@ pusch_codeblock_decoder_cuda_batch::~pusch_codeblock_decoder_cuda_batch()
   }
   if (h_crc_results_pinned_) {
     cudaFreeHost(h_crc_results_pinned_);
+  }
+  if (h_cb_ranges_pinned_) {
+    cudaFreeHost(h_cb_ranges_pinned_);
+  }
+  if (d_cb_ranges_) {
+    cudaFree(d_cb_ranges_);
+  }
+  if (d_cb_has_info_) {
+    cudaFree(d_cb_has_info_);
+  }
+  if (h_cb_has_info_pinned_) {
+    cudaFreeHost(h_cb_has_info_pinned_);
   }
 
   // Free pinned TB output staging buffer.
@@ -1101,10 +1128,17 @@ pusch_codeblock_decoder_cuda_batch::decode_batch(span<const described_rx_codeblo
     // Extract decoded bits.
     extract_decoded_bits(cb_data_buffers[cb_idx], cb_idx, msg_length);
 
-    // Check CRC.
+    // Check CRC. A codeblock made only of erasures fails whatever its CRC says: the decoder converges to the
+    // all-zero codeword, whose CRC is zero, without any information. The GPU dematcher decodes the received soft bits
+    // directly; otherwise the decoder input is the soft buffer, which includes earlier transmissions.
+    span<const log_likelihood_ratio> decoder_input =
+        can_use_gpu_dematch ? span<const log_likelihood_ratio>(codeblock_llrs[cb_idx].first)
+                            : span<const log_likelihood_ratio>(rm_buffers[cb_idx]);
+    bool has_information = std::any_of(
+        decoder_input.begin(), decoder_input.end(), [](log_likelihood_ratio llr) { return llr.to_value_type() != 0; });
     unsigned nof_significant_bits = msg_length - cb_meta.cb_specific.nof_filler_bits;
     unsigned host_crc_val         = crc->calculate(cb_data_buffers[cb_idx].first(nof_significant_bits));
-    if (host_crc_val == 0) {
+    if (has_information && (host_crc_val == 0)) {
       results[cb_idx].crc_ok         = true;
       results[cb_idx].nof_iterations = actual_iters;
     } else {
@@ -1268,6 +1302,23 @@ pusch_codeblock_decoder_cuda_batch::tb_decode_result pusch_codeblock_decoder_cud
     if (cumulative_offset != num_llrs) {
       direct_rm_ldpc_path = false;
     }
+  }
+
+  // Flag the codeblocks that carry information. The codeblocks are back to back in the soft-bit buffer.
+  {
+    unsigned cb_offset = 0;
+    for (unsigned cb_idx = 0; cb_idx != nof_cbs; ++cb_idx) {
+      h_cb_ranges_pinned_[cb_idx] = make_uint2(cb_offset, cb_specific[cb_idx].rm_length);
+      cb_offset += cb_specific[cb_idx].rm_length;
+    }
+    ocudu_assert(cb_offset <= num_llrs, "Codeblocks span {} soft bits, but only {} were provided", cb_offset, num_llrs);
+    cudaError_t cuda_status =
+        cudaMemcpyAsync(d_cb_ranges_, h_cb_ranges_pinned_, nof_cbs * sizeof(uint2), cudaMemcpyHostToDevice, stream);
+    ocudu_assert(cuda_status == cudaSuccess, "Failed to copy CB soft-bit ranges: {}", cudaGetErrorString(cuda_status));
+    // The launch stays outside the assertion, which is not evaluated in every build.
+    bool flag_launched =
+        pusch_flag_codeblocks_with_information_half(d_llrs_half, d_cb_ranges_, nof_cbs, d_cb_has_info_, stream);
+    ocudu_assert(flag_launched, "Failed to flag the codeblocks that carry information");
   }
 
   // Phase 2: GPU batch rate dematching + LDPC decode.
@@ -1565,6 +1616,7 @@ pusch_codeblock_decoder_cuda_batch::tb_decode_result pusch_codeblock_decoder_cud
   }
 
   cudaMemcpyAsync(h_tb_crc_result_pinned_, d_tb_crc_result_, sizeof(int), cudaMemcpyDeviceToHost, stream);
+  cudaMemcpyAsync(h_cb_has_info_pinned_, d_cb_has_info_, nof_cbs * sizeof(int), cudaMemcpyDeviceToHost, stream);
 
   if (timing_enabled_) {
     cudaEventRecord(timing_events_[5], stream); // End D2H
@@ -1616,10 +1668,11 @@ pusch_codeblock_decoder_cuda_batch::tb_decode_result pusch_codeblock_decoder_cud
     }
   }
 
-  // Read GPU-computed CB CRC results (kernel convention: 0 = pass).
+  // Read GPU-computed CB CRC results (kernel convention: 0 = pass). A codeblock made only of erasures fails whatever
+  // its CRC says: the decoder converges to the all-zero codeword, whose CRC is zero, without any information.
   bool all_cb_crcs_ok = true;
   for (unsigned cb_idx = 0; cb_idx < nof_cbs; ++cb_idx) {
-    if (h_crc_results_pinned_[cb_idx] != 0) {
+    if ((h_crc_results_pinned_[cb_idx] != 0) || (h_cb_has_info_pinned_[cb_idx] == 0)) {
       all_cb_crcs_ok = false;
       break;
     }

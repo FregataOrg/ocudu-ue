@@ -233,6 +233,13 @@ private:
   /// Pinned host memory for per-CB CRC results.
   int* h_crc_results_pinned_ = nullptr;
 
+  /// Soft-bit range of each codeblock in the resident LLR buffer, as {offset, length}: pinned host and device copies.
+  uint2* h_cb_ranges_pinned_ = nullptr;
+  uint2* d_cb_ranges_        = nullptr;
+  /// Whether each codeblock has a non-zero soft bit: device flags and their pinned host copy.
+  int* d_cb_has_info_        = nullptr;
+  int* h_cb_has_info_pinned_ = nullptr;
+
   /// Device memory for received (rate-matched) LLRs before dematching (fp32).
   float* d_received_llr_batch_ = nullptr;
 

@@ -18,6 +18,7 @@ if(CUDA_ACCEL_FOUND)
         pseudo_random_generator_cuda.cpp
         pusch_codeblock_decoder_cuda_batch.cpp
         pusch_device_grid_reader_cuda.cpp
+        pusch_codeblock_information_cuda.cu
         pusch_sch_llr_compactor.cu
         pusch_uci_short_block_decoder.cu
         # TX-side components (PDSCH)

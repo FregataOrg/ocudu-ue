@@ -12,6 +12,7 @@
 /// rate dematcher would have written (layout, scale, saturation) so that the subsequent combination is exact.
 
 #include "pusch_codeblock_decoder_cuda_batch.h"
+#include "ocudu/adt/bit_buffer.h"
 #include "ocudu/phy/upper/channel_coding/channel_coding_factories.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/ldpc.h"
 #include "ocudu/phy/upper/codeblock_metadata.h"
@@ -165,6 +166,66 @@ TEST_P(PuschCodeblockDecoderCudaBatchExportTest, ExportMatchesHostDematcherAndCo
   EXPECT_EQ(combine_mismatches, 0U);
 
   cudaFree(d_llrs);
+}
+
+// A codeblock made only of erasures, as when nothing was received, carries no information. The decoder converges to the
+// all-zero codeword, whose CRC is zero, so the CRC alone would report it as decoded.
+TEST_P(PuschCodeblockDecoderCudaBatchExportTest, AllErasureCodeblockIsNotDecoded)
+{
+  const export_test_params& params = GetParam();
+
+  auto decoder = make_decoder();
+  ASSERT_NE(decoder, nullptr);
+
+  const unsigned bg_K        = (params.bg == ldpc_base_graph_type::BG1) ? 22 : 10;
+  const unsigned K           = bg_K * params.Z;
+  const unsigned N_full      = ldpc::compute_full_codeblock_size(params.bg, units::bits(K)).value();
+  const unsigned N_short     = N_full - 2 * params.Z;
+  const unsigned Qm          = get_bits_per_symbol(params.mod);
+  unsigned       E           = (N_short * params.E_percent) / 100;
+  E                          = (E / Qm) * Qm;
+  const unsigned tb_crc_bits = (K - 24 > 3824) ? 24 : 16;
+  const unsigned tbs_bits    = K - tb_crc_bits;
+  ASSERT_EQ(tbs_bits % 8, 0U);
+
+  codeblock_metadata cfg            = {};
+  cfg.tb_common.base_graph          = params.bg;
+  cfg.tb_common.lifting_size        = static_cast<ldpc::lifting_size_t>(params.Z);
+  cfg.tb_common.rv                  = 0;
+  cfg.tb_common.mod                 = params.mod;
+  cfg.tb_common.Nref                = 0;
+  cfg.tb_common.cw_length           = E;
+  cfg.cb_specific.full_length       = N_full;
+  cfg.cb_specific.rm_length         = E;
+  cfg.cb_specific.nof_filler_bits   = 0;
+  cfg.cb_specific.cw_offset         = 0;
+  cfg.cb_specific.nof_crc_bits      = tb_crc_bits;
+  const crc_generator_poly crc_poly = (tb_crc_bits == 24) ? crc_generator_poly::CRC24A : crc_generator_poly::CRC16;
+
+  std::vector<log_likelihood_ratio> erasures(E, log_likelihood_ratio(0));
+
+  // Resident decode of a first transmission.
+  void* d_llrs = upload_as_half(erasures);
+  ASSERT_NE(d_llrs, nullptr);
+  std::vector<uint8_t>                                  tb(tbs_bits / 8);
+  std::vector<codeblock_metadata::cb_specific_metadata> cb_specific = {cfg.cb_specific};
+  auto                                                  resident =
+      decoder->decode_resident_softbits(d_llrs, E, nullptr, cfg.tb_common, cb_specific, tb, crc_poly, 6, nullptr, -1);
+  cudaFree(d_llrs);
+  EXPECT_FALSE(resident.tb_crc_ok) << "resident decode reported an all-erasure codeblock as decoded";
+
+  // Host-visible batch decode, of a new transmission and of a retransmission onto an empty soft buffer.
+  for (bool new_data : {true, false}) {
+    SCOPED_TRACE(new_data ? "new transmission" : "retransmission");
+    std::vector<log_likelihood_ratio>       soft_buffer(N_full, log_likelihood_ratio(0));
+    std::vector<span<log_likelihood_ratio>> rm_buffers = {soft_buffer};
+    dynamic_bit_buffer                      cb_data(K);
+    std::vector<bit_buffer>                 cb_data_buffers = {cb_data};
+    std::vector<described_rx_codeblock>     codeblocks      = {{erasures, cfg}};
+    auto results = decoder->decode_batch(codeblocks, cb_data_buffers, rm_buffers, new_data, crc_poly, true, 6);
+    ASSERT_EQ(results.size(), 1U);
+    EXPECT_FALSE(results.front().crc_ok) << "batch decode reported an all-erasure codeblock as decoded";
+  }
 }
 
 INSTANTIATE_TEST_SUITE_P(

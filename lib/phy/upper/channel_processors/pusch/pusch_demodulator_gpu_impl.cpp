@@ -8,6 +8,7 @@
 #include "../../phy_acceleration_runtime_options.h"
 #include "cuda/pusch_sch_llr_compactor.h"
 #include "pusch_acceleration_runtime_options.h"
+#include "pusch_demodulator_gpu_stats.h"
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/phy/upper/channel_processors/pusch/pusch_codeword_buffer.h"
 #include "ocudu/phy/upper/channel_processors/pusch/pusch_demodulator_notifier.h"
@@ -34,10 +35,6 @@
 using namespace ocudu;
 
 namespace {
-
-/// Maximum SINR value to report when actual SINR cannot be computed.
-/// This is above the highest MCS requirement (~22 dB for 256QAM) but finite to avoid scheduler issues.
-constexpr float MAX_SINR_DB = 30.0f;
 
 /// Sanitization bounds for stats reported out of the GPU path.
 ///
@@ -183,48 +180,6 @@ inline void sanitize_stats_in_place(pusch_demodulator_notifier::demodulation_sta
       stats.epre_dB = v;
     }
   }
-}
-
-inline pusch_demodulator_notifier::demodulation_stats build_e2e_final_stats(float gpu_sinr_db,
-                                                                            float gpu_dmrs_sinr_db,
-                                                                            float gpu_epre_db,
-                                                                            float gpu_rsrp_db,
-                                                                            float gpu_ta_s,
-                                                                            float gpu_cfo_hz,
-                                                                            float gpu_evm)
-{
-  pusch_demodulator_notifier::demodulation_stats stats;
-
-  // Report the post-equalization noise-variance SINR, as the CPU path and the deferred resident
-  // path both do. EVM is a separate quantity and travels in stats.evm; substituting it here made
-  // this path disagree with the other three by over 12 dB on the same link, while CRC stayed clean,
-  // so nothing downstream could detect it.
-  if (std::isfinite(gpu_sinr_db)) {
-    stats.sinr_dB.emplace(gpu_sinr_db);
-  } else {
-    stats.sinr_dB.emplace(MAX_SINR_DB);
-  }
-  // The DM-RS SINR is left empty when it was not measured, rather than replaced.
-  if (std::isfinite(gpu_dmrs_sinr_db)) {
-    stats.channel_estimator_sinr_dB.emplace(gpu_dmrs_sinr_db);
-  }
-  if (std::isfinite(gpu_evm)) {
-    stats.evm.emplace(gpu_evm);
-  }
-  if (std::isfinite(gpu_epre_db)) {
-    stats.epre_dB.emplace(gpu_epre_db);
-  }
-  if (std::isfinite(gpu_rsrp_db)) {
-    stats.rsrp_dB.emplace(gpu_rsrp_db);
-  }
-  if (std::isfinite(gpu_ta_s)) {
-    stats.time_alignment_s.emplace(gpu_ta_s);
-  }
-  if (std::isfinite(gpu_cfo_hz)) {
-    stats.cfo_Hz.emplace(gpu_cfo_hz);
-  }
-
-  return stats;
 }
 
 static unsigned pusch_gpu_e2e_timing_warn_us()
@@ -1557,11 +1512,8 @@ void pusch_demodulator_gpu_impl::demodulate(pusch_codeword_buffer&              
 
             if (count_re_symbol == nof_re_symbol) {
               pusch_demodulator_notifier::demodulation_stats stats;
-              if (compute_post_eq_sinr && (total_sinr_softbit_count != 0) && (total_noise_var_accumulate > 0.0)) {
-                stats.sinr_dB.emplace(
-                    -convert_power_to_dB(total_noise_var_accumulate / static_cast<float>(total_sinr_softbit_count)));
-              } else {
-                stats.sinr_dB.emplace(std::numeric_limits<float>::infinity());
+              if (compute_post_eq_sinr) {
+                stats.sinr_dB = get_post_equalization_sinr_dB(total_noise_var_accumulate, total_sinr_softbit_count);
               }
               if (symbol_evm_symbol_count != 0) {
                 stats.evm.emplace(symbol_evm_accumulate / static_cast<float>(symbol_evm_symbol_count));
@@ -1673,17 +1625,9 @@ void pusch_demodulator_gpu_impl::demodulate(pusch_codeword_buffer&              
   // Report final stats (only for CPU equalization paths).
   if (!(can_use_gpu_eq && raw_accumulated_re_ > 0)) {
     pusch_demodulator_notifier::demodulation_stats stats;
-    if ((total_sinr_softbit_count != 0) && (total_noise_var_accumulate > 0.0)) {
-      float mean_noise_var = total_noise_var_accumulate / static_cast<float>(total_sinr_softbit_count);
-      float sinr_db        = -convert_power_to_dB(mean_noise_var);
-      stats.sinr_dB.emplace(sinr_db);
-    } else {
-      stats.sinr_dB.emplace(MAX_SINR_DB);
-    }
+    stats.sinr_dB = get_post_equalization_sinr_dB(total_noise_var_accumulate, total_sinr_softbit_count);
     if (total_evm_symbol_count != 0) {
       stats.evm.emplace(total_evm_accumulate / static_cast<float>(total_evm_symbol_count));
-    } else {
-      stats.evm.emplace(0.0f);
     }
     sanitize_stats_in_place(stats, static_cast<uint16_t>(config.rnti));
     notifier.on_end_stats(stats);
@@ -1791,13 +1735,7 @@ void pusch_demodulator_gpu_impl::process_gpu_batch(pusch_codeword_buffer&      c
         stats.sinr_dB.emplace(sinr_db);
         // Approximate EVM from SINR: EVM_rms = 10^(-SINR_dB/20) for normalized constellations.
         stats.evm.emplace(std::pow(10.0f, -sinr_db / 20.0f));
-      } else {
-        stats.sinr_dB.emplace(MAX_SINR_DB);
-        stats.evm.emplace(0.0f);
       }
-    } else {
-      stats.sinr_dB.emplace(MAX_SINR_DB);
-      stats.evm.emplace(0.0f);
     }
     sanitize_stats_in_place(stats, static_cast<uint16_t>(config.rnti));
     notifier.on_end_stats(stats);
@@ -3112,11 +3050,8 @@ void pusch_demodulator_gpu_impl::process_cpu_grid_fallback(pusch_codeword_buffer
   process_cpu_fallback(codeword_buffer, notifier, config);
 
   pusch_demodulator_notifier::demodulation_stats stats;
-  if (compute_post_eq_sinr && (total_sinr_softbit_count != 0) && (total_noise_var_accumulate > 0.0F)) {
-    stats.sinr_dB.emplace(
-        -convert_power_to_dB(total_noise_var_accumulate / static_cast<float>(total_sinr_softbit_count)));
-  } else {
-    stats.sinr_dB.emplace(MAX_SINR_DB);
+  if (compute_post_eq_sinr) {
+    stats.sinr_dB = get_post_equalization_sinr_dB(total_noise_var_accumulate, total_sinr_softbit_count);
   }
   sanitize_stats_in_place(stats, static_cast<uint16_t>(config.rnti));
   notifier.on_end_stats(stats);
@@ -3319,30 +3254,8 @@ float pusch_demodulator_gpu_impl::report_deferred_sinr(pusch_demodulator_notifie
   float gpu_cfo_hz       = pusch_e2e_cfo_get_result(e2e_handle_);
   float gpu_evm          = pusch_e2e_evm_get_result(e2e_handle_);
 
-  pusch_demodulator_notifier::demodulation_stats stats;
-  if (std::isfinite(gpu_sinr_db)) {
-    stats.sinr_dB.emplace(gpu_sinr_db);
-  } else {
-    stats.sinr_dB.emplace(MAX_SINR_DB);
-  }
-  if (std::isfinite(gpu_dmrs_sinr_db)) {
-    stats.channel_estimator_sinr_dB.emplace(gpu_dmrs_sinr_db);
-  }
-  if (std::isfinite(gpu_evm)) {
-    stats.evm.emplace(gpu_evm);
-  }
-  if (std::isfinite(gpu_epre_db)) {
-    stats.epre_dB.emplace(gpu_epre_db);
-  }
-  if (std::isfinite(gpu_rsrp_db)) {
-    stats.rsrp_dB.emplace(gpu_rsrp_db);
-  }
-  if (std::isfinite(gpu_ta_s)) {
-    stats.time_alignment_s.emplace(gpu_ta_s);
-  }
-  if (std::isfinite(gpu_cfo_hz)) {
-    stats.cfo_Hz.emplace(gpu_cfo_hz);
-  }
+  pusch_demodulator_notifier::demodulation_stats stats =
+      build_e2e_final_stats(gpu_sinr_db, gpu_dmrs_sinr_db, gpu_epre_db, gpu_rsrp_db, gpu_ta_s, gpu_cfo_hz, gpu_evm);
   sanitize_stats_in_place(stats, last_rnti_);
   notifier.on_end_stats(stats);
 

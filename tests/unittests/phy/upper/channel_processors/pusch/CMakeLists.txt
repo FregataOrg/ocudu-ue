@@ -29,6 +29,12 @@ target_include_directories(pusch_processor_sinr_source_test PRIVATE
 target_link_libraries(pusch_processor_sinr_source_test ocudu_channel_processors ocudulog GTest::gtest GTest::gtest_main)
 gtest_discover_tests(pusch_processor_sinr_source_test)
 
+add_executable(pusch_demodulator_gpu_stats_test pusch_demodulator_gpu_stats_test.cpp)
+target_include_directories(pusch_demodulator_gpu_stats_test PRIVATE
+        ${PROJECT_SOURCE_DIR}/lib/phy/upper/channel_processors/pusch)
+target_link_libraries(pusch_demodulator_gpu_stats_test GTest::gtest GTest::gtest_main)
+gtest_discover_tests(pusch_demodulator_gpu_stats_test)
+
 add_executable(pusch_acceleration_runtime_options_test pusch_acceleration_runtime_options_test.cpp)
 target_include_directories(pusch_acceleration_runtime_options_test PRIVATE
         ${PROJECT_SOURCE_DIR}/lib/phy/upper/channel_processors/pusch)

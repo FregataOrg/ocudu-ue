@@ -8,6 +8,7 @@ set(SOURCES
         ofh_data_flow_uplane_uplink_data_impl.cpp
         ofh_data_flow_uplane_uplink_prach_impl.cpp
         ofh_message_receiver_impl.cpp
+        ofh_multi_sector_frame_dispatcher.cpp
         ofh_receiver_controller.cpp
         ofh_receiver_factories.cpp
         ofh_receiver_impl.cpp

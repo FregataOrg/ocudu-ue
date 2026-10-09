@@ -16,6 +16,9 @@ enum class message_type { control_plane, user_plane, num_ofh_types };
 /// Maximum number of supported eAxC. Implementation defined.
 constexpr unsigned MAX_NOF_SUPPORTED_EAXC = 16;
 
+/// Maximum number of cells sharing one network interface. Implementation defined.
+constexpr unsigned MAX_NOF_CELLS_SHARING_INTERFACE = 4;
+
 /// \brief Maximum number of beamforming weights of a beam, one per O-RU TRX.
 ///
 /// The beamforming weights are derived from the configured antenna topology, hence the number of O-RU TRXs is bounded

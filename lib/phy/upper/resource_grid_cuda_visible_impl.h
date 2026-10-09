@@ -35,6 +35,7 @@
 #include <numeric>
 #include <optional>
 #include <sched.h>
+#include <string>
 #include <vector>
 
 namespace ocudu {
@@ -237,6 +238,9 @@ public:
 
   bool is_valid() const { return managed_data != nullptr; }
 
+  /// Gets the number of host reads served from the host shadow instead of the grid.
+  unsigned get_nof_host_shadow_reads() const { return host_shadow_reads.load(std::memory_order_relaxed); }
+
   void set_all_zero() override
   {
     if (!reader) {
@@ -246,6 +250,7 @@ public:
     owned_snapshot_ready_ok         = false;
     owned_snapshot_pusch_compatible = false;
     host_pinned_valid               = false;
+    clear_host_shadow();
 
     if (alloc_mask.is_empty()) {
       return;
@@ -782,6 +787,7 @@ private:
   {
     wait_for_active_device_mapping_locked(lock);
     if (!wait_for_device_read_holds_locked(lock)) {
+      host_access_refusal = "a device reader still held the grid after the wait";
       return false;
     }
     if (!wait_for_pending_grid_events_locked()) {
@@ -793,6 +799,7 @@ private:
     // load page-faults the PTEs home and the next fade/PUSCH GPU load
     // Xid 31's FAULT_PTE @ 0x140000.
     if (uplink_no_host_migrate && !host_reads_device_memory_directly) {
+      host_access_refusal = "the uplink grid is never migrated to the host";
       return false;
     }
     if (pages_device_resident && !host_reads_device_memory_directly) {
@@ -882,6 +889,36 @@ private:
 
   bool use_host_shadow() const { return (cuda_context_poisoned || host_shadow_valid) && !host_shadow.empty(); }
 
+  /// \brief Empties the host shadow for a new slot.
+  ///
+  /// Writes that could not reach the grid land in the host shadow. Without clearing it, a later host read that falls
+  /// back to the shadow would return those writes in place of the new slot.
+  void clear_host_shadow() const
+  {
+    if (host_shadow_valid && !host_shadow.empty()) {
+      std::fill(host_shadow.begin(), host_shadow.end(), cbf16_t{});
+    }
+    host_shadow_valid = false;
+  }
+
+  /// \brief Accounts for a host read served from the host shadow instead of the grid.
+  ///
+  /// The shadow holds only the writes that could not reach the grid, so a reader gets blank data where the grid has
+  /// content. A downlink reader transmits it. The warning is printed on the first such read and then whenever the
+  /// count doubles, so a persistent failure stays visible without flooding the log.
+  void note_host_shadow_read() const
+  {
+    const unsigned count = host_shadow_reads.fetch_add(1, std::memory_order_relaxed) + 1;
+    if ((count & (count - 1)) != 0) {
+      return;
+    }
+    fmt::print(stderr,
+               "OCUDU WARNING: CUDA-visible resource grid read served from its host shadow, not from the grid "
+               "({} reads so far): the data is blank where the grid has content. Host access failed: {}.\n",
+               count,
+               describe_host_access_failure());
+  }
+
   bool allocate_host_pinned() const
   {
     if (managed_bytes == 0) {
@@ -951,6 +988,7 @@ private:
       auto* p = static_cast<const cbf16_t*>(host_pinned[host_pinned_index]);
       return span<const cbf16_t>(p + (static_cast<size_t>(port) * nof_symbols + l) * nof_subc, nof_subc);
     }
+    note_host_shadow_read();
     return host_shadow_symbol(port, l);
   }
 
@@ -963,6 +1001,7 @@ private:
       auto* p = static_cast<const cbf16_t*>(host_pinned[host_pinned_index]);
       return span<const cbf16_t>(p, static_cast<size_t>(nof_ports) * nof_symbols * nof_subc);
     }
+    note_host_shadow_read();
     return host_shadow_all();
   }
 
@@ -991,14 +1030,29 @@ private:
       return;
     }
     fmt::print(stderr,
-               "OCUDU WARNING: Failed to prepare CUDA-visible resource grid {} ({}): {} failed: {} ({}). CUDA "
-               "errors are sticky per context -- the faulting kernel is probably an earlier one; check dmesg "
-               "for an Xid.\n",
+               "OCUDU WARNING: Failed to prepare CUDA-visible resource grid {} ({}): {}.\n",
                what,
                k,
-               host_access_failure_stage(),
-               host_access_failure_name(),
-               host_access_failure_text());
+               describe_host_access_failure());
+  }
+
+  /// \brief Describes why host access to the grid failed.
+  ///
+  /// A CUDA error takes precedence: it is sticky per context and usually points at an earlier faulting kernel. Without
+  /// one, host access was refused on purpose, for the recorded reason.
+  std::string describe_host_access_failure() const
+  {
+    if (host_access_error != cudaSuccess) {
+      return fmt::format("{} failed: {} ({}). CUDA errors are sticky per context -- the faulting kernel is probably "
+                         "an earlier one; check dmesg for an Xid",
+                         host_access_failure_stage(),
+                         host_access_failure_name(),
+                         host_access_failure_text());
+    }
+    if (host_access_refusal != nullptr) {
+      return host_access_refusal;
+    }
+    return "no reason was recorded";
   }
 
   void* get_next_grid_ready_event() const
@@ -1065,6 +1119,10 @@ private:
   mutable cudaError_t           host_access_error{cudaSuccess};
   mutable const char*           host_access_stage{nullptr};
   mutable std::atomic<unsigned> host_access_failure_logs{0};
+  /// Reason for the latest refusal of host access that involved no CUDA error.
+  mutable const char* host_access_refusal = nullptr;
+  /// Number of host reads served from the host shadow instead of the grid.
+  mutable std::atomic<unsigned> host_shadow_reads{0};
   mutable bool                  cuda_context_poisoned{false};
   mutable bool                  host_shadow_valid{false};
   mutable bool                  host_pinned_valid{false};

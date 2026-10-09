@@ -7,6 +7,7 @@
 
 #include "phy_acceleration_prach_buffer_factory.h"
 #include "phy_acceleration_resource_grid_factory.h"
+#include "resource_grid_cuda_visible_impl.h"
 #include "ocudu/phy/support/resource_grid.h"
 #include "ocudu/phy/support/resource_grid_reader.h"
 #include "ocudu/phy/support/resource_grid_writer.h"
@@ -424,6 +425,54 @@ TEST(cuda_visible_phy_support_test, resource_grid_host_writer_obeys_platform_dev
   ASSERT_TRUE(reader.synchronize_device_grid_reading());
 
   EXPECT_EQ(copied, expected);
+}
+
+// A device reader that keeps its hold makes host access fail, so host writes and reads fall back to the host shadow.
+// A fallback read must be reported, and must not return what a previous slot wrote into the shadow.
+TEST(cuda_visible_phy_support_test, host_shadow_reads_are_counted_and_do_not_return_a_previous_slot)
+{
+  testing::AssertionResult cuda_available = cuda_managed_memory_available();
+  if (!cuda_available) {
+    GTEST_SKIP() << cuda_available.message();
+  }
+
+  // Lets the device read take its hold whatever the residency of the pages.
+  scoped_env_var force_device_read("OCUDU_CUDA_VISIBLE_GRID_FORCE_DEVICE_READ");
+  ASSERT_TRUE(force_device_read.set("1"));
+
+  static constexpr unsigned nof_ports   = 2;
+  static constexpr unsigned nof_symbols = 4;
+  static constexpr unsigned nof_subc    = 24;
+  static constexpr unsigned port        = 1;
+  static constexpr unsigned symbol      = 2;
+
+  // Concurrent downlink writes are disabled so host writes need host access on every platform.
+  cuda_visible_resource_grid grid(nof_ports, nof_symbols, nof_subc, 0, false, false);
+  ASSERT_TRUE(grid.is_valid());
+  resource_grid_writer&       writer = grid.get_writer();
+  const resource_grid_reader& reader = grid.get_reader();
+
+  cuda_stream_guard stream;
+  ASSERT_TRUE(stream.create());
+  ASSERT_TRUE(reader.prepare_device_grid_reading(stream.get()));
+
+  // Previous slot: the write cannot reach the grid and lands in the host shadow.
+  span<cbf16_t> previous_slot = writer.get_view(port, symbol);
+  ASSERT_EQ(previous_slot.size(), nof_subc);
+  std::vector<cbf16_t> payload = generate_symbol_payload(nof_subc, 0.005F);
+  std::copy(payload.begin(), payload.end(), previous_slot.begin());
+
+  // New slot, read while the device reader still holds the grid.
+  grid.set_all_zero();
+  unsigned             nof_shadow_reads = grid.get_nof_host_shadow_reads();
+  std::vector<cbf16_t> read_back(nof_subc, to_cbf16(cf_t(1.0F, 1.0F)));
+  reader.get(span<cbf16_t>(read_back), port, symbol, 0);
+
+  EXPECT_EQ(grid.get_nof_host_shadow_reads(), nof_shadow_reads + 1);
+  EXPECT_TRUE(std::all_of(read_back.begin(), read_back.end(), [](cbf16_t value) { return value == cbf16_t{}; }))
+      << "a read served from the host shadow returned data written in a previous slot";
+
+  reader.release_device_grid_reading();
 }
 
 TEST(cuda_visible_phy_support_test, downlink_host_writer_does_not_wait_for_disjoint_device_mapping)

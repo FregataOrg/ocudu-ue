@@ -269,8 +269,9 @@ void pusch_e2e_sinr_async_launch(pusch_e2e_handle_t handle, cudaStream_t stream)
  * Read SINR from previously launched async D2H transfer.
  *
  * Returns post-equalization SINR from averaged equalizer noise variance,
- * matching the CPU demodulator SINR. Falls back to DMRS pilot-ratio SINR only
- * when no post-equalization accumulator is available.
+ * matching the CPU demodulator SINR. Without a post-equalization measurement it
+ * returns -INFINITY rather than another kind of SINR; the DMRS SINR is read with
+ * pusch_e2e_dmrs_sinr_get_result().
  *
  * Must be called after pusch_e2e_sinr_async_launch() and after the stream
  * has been synchronized (or an event on the stream has been waited on).

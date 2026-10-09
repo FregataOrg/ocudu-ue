@@ -69,6 +69,7 @@ static bool live_cfo_regression = false;
 static bool sync_sinr_regression = false;
 static bool                  channel_estimator_sinr = false;
 static std::string           delay_profile          = "single-tap";
+static bool                  empty_grid             = false;
 // Process exit code that CTest reports as a skipped test (SKIP_RETURN_CODE).
 static constexpr int skip_return_code = 77;
 // Maximum difference between the mean GPU and CPU channel-estimator SINR, in dB.
@@ -152,6 +153,19 @@ public:
         fmt::print("Synchronous SINR regression: PASS (GPU demodulation, host-visible decode)\n");
       }
       fmt::print("CFO interpolation regression: PASS (CPU/GPU CRC and payload parity)\n");
+    }
+    if (empty_grid) {
+      if (gpu_unavailable) {
+        fmt::print("Empty-grid SINR regression: SKIP (GPU PUSCH processor not available)\n");
+        std::exit(skip_return_code);
+      }
+      report_error_if_not(!all_results.empty(), "Empty-grid SINR regression has no results");
+      for (const auto& r : all_results) {
+        report_error_if_not(r.gpu_sinr_stats.get_nof_observations() == 0,
+                            "GPU reported a SINR of {:.1f} dB for a slot in which nothing was received",
+                            r.gpu_sinr_stats.get_mean());
+      }
+      fmt::print("Empty-grid SINR regression: PASS (GPU reports no SINR)\n");
     }
     if (channel_estimator_sinr) {
       if (gpu_unavailable) {
@@ -448,8 +462,12 @@ private:
       transmitter->process(tx_grid->get_writer(), tx_notifier, {shared_transport_block(tx_data)}, pdsch_config);
       tx_notifier.wait_for_completion();
 
-      // Apply channel
-      emulator->run(rx_grid->get_writer(), tx_grid->get_reader());
+      // Apply channel, or receive nothing at all as when the UE does not transmit.
+      if (empty_grid) {
+        rx_grid->set_all_zero();
+      } else {
+        emulator->run(rx_grid->get_writer(), tx_grid->get_reader());
+      }
 
       // Get CPU receive buffer
       unique_rx_buffer cpu_buffer = cpu_buffer_pool->get_pool().reserve(
@@ -660,6 +678,7 @@ static void usage(std::string_view prog)
   fmt::print("\t-H       Exercise synchronous GPU SINR reporting with host-visible decoding (requires -L).\n");
   fmt::print("\t-L       Live-style CFO decoding regression (15 kHz, offset PRB, interpolation, MMSE).\n");
   fmt::print("\t-C       Compare the DM-RS channel-estimator SINR instead of the post-equalization SINR.\n");
+  fmt::print("\t-Z       Receive an empty grid, as when the UE does not transmit; the GPU must report no SINR.\n");
   fmt::print("\t-D       Number of DM-RS CDM groups without data: 1 or 2. [Default {}]\n", nof_cdm_groups_without_data);
   fmt::print("\t-F       Delay profile: single-tap, TDLA, TDLB, or TDLC (Rayleigh fading). [Default single-tap]\n");
   fmt::print("\t-h       Print this message.\n");
@@ -692,13 +711,16 @@ static std::vector<float> parse_float_list(const char* str)
 static void parse_args(int argc, char** argv)
 {
   int opt = 0;
-  while ((opt = getopt(argc, argv, "R:P:S:N:F:D:CLHh")) != -1) {
+  while ((opt = getopt(argc, argv, "R:P:S:N:F:D:CZLHh")) != -1) {
     switch (opt) {
       case 'H':
         sync_sinr_regression = true;
         break;
       case 'C':
         channel_estimator_sinr = true;
+        break;
+      case 'Z':
+        empty_grid = true;
         break;
       case 'F':
         delay_profile = optarg;

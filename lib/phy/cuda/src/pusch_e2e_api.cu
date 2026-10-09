@@ -1504,24 +1504,21 @@ void pusch_e2e_sinr_async_launch(pusch_e2e_handle_t handle, cudaStream_t stream)
 
 float pusch_e2e_sinr_get_result(pusch_e2e_handle_t handle)
 {
-    /* Primary: post-equalization SINR = -10*log10(mean(eq_noise_var))
-     * Matches CPU demodulator SINR. Per-RE eq_noise_var captures both
-     * thermal noise and channel estimation error at data positions,
-     * giving accurate SINR under frequency-selective fading. */
+    /* Post-equalization SINR = -10*log10(mean(eq_noise_var)), as the CPU
+     * demodulator reports it. Per-RE eq_noise_var captures both thermal noise
+     * and channel estimation error at data positions, giving accurate SINR
+     * under frequency-selective fading.
+     *
+     * Without a post-equalization measurement, report none. The DMRS pilot
+     * SINR is a different quantity, read by pusch_e2e_dmrs_sinr_get_result();
+     * passing it off as post-equalization SINR reported 60 dB for a slot in
+     * which nothing was received. */
     if (handle && handle->h_sinr_noise_var_sum && handle->h_sinr_count) {
         float noise_var_sum = *handle->h_sinr_noise_var_sum;
         unsigned int count = *handle->h_sinr_count;
         if (count > 0 && noise_var_sum > 0.0f) {
             float mean_noise_var = noise_var_sum / static_cast<float>(count);
             return -10.0f * log10f(mean_noise_var);
-        }
-    }
-
-    /* Fallback: DMRS pilot-ratio SINR (may over-report under fading) */
-    if (handle && handle->h_sinr_epre_result) {
-        float sinr_db = handle->h_sinr_epre_result[0];
-        if (std::isfinite(sinr_db)) {
-            return sinr_db;
         }
     }
 

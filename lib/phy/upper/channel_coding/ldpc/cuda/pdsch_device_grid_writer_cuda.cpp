@@ -10,15 +10,23 @@
 
 using namespace ocudu;
 
+/// Number of device grid allocations made by all writers of the process.
+static std::atomic<unsigned> nof_device_grid_allocations{0};
+
+unsigned pdsch_device_grid_writer_cuda::get_nof_device_grid_allocations()
+{
+  return nof_device_grid_allocations.load(std::memory_order_relaxed);
+}
+
 pdsch_device_grid_writer_cuda::pdsch_device_grid_writer_cuda(resource_grid_writer& host_writer_,
                                                              grid_allocation_mode  allocation_mode_) :
-  host_writer(host_writer_), allocation_mode(allocation_mode_)
+  host_writer(&host_writer_), allocation_mode(allocation_mode_)
 {
   cudaEvent_t event = nullptr;
   if (cudaEventCreateWithFlags(&event, cudaEventDisableTiming) == cudaSuccess) {
     clear_event = event;
   }
-  resize(host_writer.get_nof_ports(), host_writer.get_nof_symbols(), host_writer.get_nof_subc());
+  resize(host_writer->get_nof_ports(), host_writer->get_nof_symbols(), host_writer->get_nof_subc());
 }
 
 pdsch_device_grid_writer_cuda::~pdsch_device_grid_writer_cuda()
@@ -37,6 +45,13 @@ pdsch_device_grid_writer_cuda::~pdsch_device_grid_writer_cuda()
     cudaFree(d_grid_bf16);
     d_grid_bf16 = nullptr;
   }
+}
+
+void pdsch_device_grid_writer_cuda::rebind(resource_grid_writer& host_writer_)
+{
+  (void)synchronize_device_grid_ready();
+  host_writer = &host_writer_;
+  resize(host_writer->get_nof_ports(), host_writer->get_nof_symbols(), host_writer->get_nof_subc());
 }
 
 bool pdsch_device_grid_writer_cuda::resize(unsigned nof_ports_, unsigned nof_symbols_, unsigned nof_subc_)
@@ -60,6 +75,7 @@ bool pdsch_device_grid_writer_cuda::resize(unsigned nof_ports_, unsigned nof_sym
       return false;
     }
     device_grid_capacity = required_bytes;
+    nof_device_grid_allocations.fetch_add(1, std::memory_order_relaxed);
   }
 
   device_grid_bytes       = required_bytes;
@@ -219,7 +235,7 @@ bool pdsch_device_grid_writer_cuda::materialize_nonzero_device_grid_to_host()
   const unsigned nof_re_per_port = device_grid_nof_symbols * device_grid_nof_subc;
   for (unsigned port = 0; port != device_grid_nof_ports; ++port) {
     for (unsigned symbol = 0; symbol != device_grid_nof_symbols; ++symbol) {
-      span<cbf16_t> host_symbol = host_writer.get_view(port, symbol);
+      span<cbf16_t> host_symbol = host_writer->get_view(port, symbol);
       unsigned      symbol_base = (port * nof_re_per_port + symbol * device_grid_nof_subc) * 2U;
       for (unsigned subc = 0; subc != device_grid_nof_subc; ++subc) {
         unsigned word_index = symbol_base + subc * 2U;
@@ -263,7 +279,7 @@ span<const cf_t> pdsch_device_grid_writer_cuda::put(unsigned                    
                                                     const bounded_bitset<MAX_NOF_SUBCARRIERS>& mask,
                                                     span<const cf_t>                           symbols)
 {
-  return host_writer.put(port, l, k_init, mask, symbols);
+  return host_writer->put(port, l, k_init, mask, symbols);
 }
 
 span<const cbf16_t> pdsch_device_grid_writer_cuda::put(unsigned                                   port,
@@ -272,12 +288,12 @@ span<const cbf16_t> pdsch_device_grid_writer_cuda::put(unsigned                 
                                                        const bounded_bitset<MAX_NOF_SUBCARRIERS>& mask,
                                                        span<const cbf16_t>                        symbols)
 {
-  return host_writer.put(port, l, k_init, mask, symbols);
+  return host_writer->put(port, l, k_init, mask, symbols);
 }
 
 void pdsch_device_grid_writer_cuda::put(unsigned port, unsigned l, unsigned k_init, span<const cf_t> symbols)
 {
-  host_writer.put(port, l, k_init, symbols);
+  host_writer->put(port, l, k_init, symbols);
 }
 
 void pdsch_device_grid_writer_cuda::put(unsigned            port,
@@ -286,10 +302,10 @@ void pdsch_device_grid_writer_cuda::put(unsigned            port,
                                         unsigned            stride,
                                         span<const cbf16_t> symbols)
 {
-  host_writer.put(port, l, k_init, stride, symbols);
+  host_writer->put(port, l, k_init, stride, symbols);
 }
 
 span<cbf16_t> pdsch_device_grid_writer_cuda::get_view(unsigned port, unsigned l)
 {
-  return host_writer.get_view(port, l);
+  return host_writer->get_view(port, l);
 }

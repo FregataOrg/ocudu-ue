@@ -49,7 +49,7 @@ public:
 
   void configure(const resource_grid_context& context, shared_resource_grid& grid) override
   {
-    device_grid_writer.reset();
+    device_grid_writer_active = false;
 
     if (use_device_grid_writer && grid.is_valid()) {
       resource_grid_writer& writer = grid.get_writer();
@@ -58,7 +58,13 @@ public:
         return;
       }
 
-      device_grid_writer = std::make_unique<pdsch_device_grid_writer_cuda>(writer);
+      // The sidecar writer is created once and rebound to each slot grid, so a slot does not pay a device grid
+      // allocation and a device-synchronizing free.
+      if (device_grid_writer) {
+        device_grid_writer->rebind(writer);
+      } else {
+        device_grid_writer = std::make_unique<pdsch_device_grid_writer_cuda>(writer);
+      }
       if (!device_grid_writer->supports_device_grid_mapping()) {
         logger.warning(context.slot.sfn(),
                        context.slot.slot_index(),
@@ -66,6 +72,7 @@ public:
         device_grid_writer.reset();
         return;
       }
+      device_grid_writer_active = true;
 
       log_sidecar_path(context, writer.supports_device_grid_mapping());
       return;
@@ -78,7 +85,7 @@ public:
 
   resource_grid_writer& get_pdsch_writer(shared_resource_grid& grid) override
   {
-    if (device_grid_writer) {
+    if (device_grid_writer_active) {
       return *device_grid_writer;
     }
     return grid.get_writer();
@@ -86,11 +93,11 @@ public:
 
   void before_send_grid() override
   {
-    if (device_grid_writer) {
+    if (device_grid_writer_active) {
       report_fatal_error_if_not(device_grid_writer->materialize_nonzero_device_grid_to_host(),
                                 "Failed to materialize PDSCH device grid into host resource grid before transmission.");
     }
-    device_grid_writer.reset();
+    device_grid_writer_active = false;
   }
 
 private:
@@ -144,6 +151,8 @@ private:
   ocudulog::basic_logger&                        logger;
   bool                                           use_device_grid_writer;
   std::unique_ptr<pdsch_device_grid_writer_cuda> device_grid_writer;
+  /// Whether the sidecar writer serves the current slot.
+  bool                                           device_grid_writer_active = false;
   bool                                           logged_direct_grid_path  = false;
   bool                                           logged_sidecar_grid_path = false;
   bool                                           logged_host_grid_path    = false;

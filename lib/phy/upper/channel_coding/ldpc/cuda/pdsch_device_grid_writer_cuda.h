@@ -7,6 +7,7 @@
 
 #include "ocudu/adt/span.h"
 #include "ocudu/phy/support/resource_grid_writer.h"
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
@@ -30,6 +31,15 @@ public:
   pdsch_device_grid_writer_cuda(const pdsch_device_grid_writer_cuda&)            = delete;
   pdsch_device_grid_writer_cuda& operator=(const pdsch_device_grid_writer_cuda&) = delete;
 
+  /// \brief Delegates to the host writer of another resource grid, keeping the device grid allocation.
+  ///
+  /// The device grid is cleared before the next mapping, and is reallocated only if the new grid is larger. Mappings
+  /// still in flight for the previous grid are waited for first.
+  void rebind(resource_grid_writer& host_writer_);
+
+  /// Gets the number of device grid allocations made by all writers of the process.
+  static unsigned get_nof_device_grid_allocations();
+
   /// Reallocates the device grid if the requested dimensions exceed the current capacity.
   bool resize(unsigned nof_ports_, unsigned nof_symbols_, unsigned nof_subc_);
 
@@ -43,13 +53,13 @@ public:
   size_t get_device_grid_size_bytes() const { return device_grid_bytes; }
 
   // See interface for documentation.
-  unsigned get_nof_ports() const override { return host_writer.get_nof_ports(); }
+  unsigned get_nof_ports() const override { return host_writer->get_nof_ports(); }
 
   // See interface for documentation.
-  unsigned get_nof_subc() const override { return host_writer.get_nof_subc(); }
+  unsigned get_nof_subc() const override { return host_writer->get_nof_subc(); }
 
   // See interface for documentation.
-  unsigned get_nof_symbols() const override { return host_writer.get_nof_symbols(); }
+  unsigned get_nof_symbols() const override { return host_writer->get_nof_symbols(); }
 
   // See interface for documentation.
   span<const cf_t> put(unsigned                                   port,
@@ -98,7 +108,7 @@ public:
 private:
   void* get_next_grid_ready_event_locked();
 
-  resource_grid_writer& host_writer;
+  resource_grid_writer* host_writer;
   grid_allocation_mode  allocation_mode         = grid_allocation_mode::device;
   void*                 d_grid_bf16             = nullptr;
   void*                 clear_event             = nullptr;

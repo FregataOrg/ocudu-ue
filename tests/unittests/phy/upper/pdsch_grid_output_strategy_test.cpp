@@ -6,6 +6,7 @@
 /// \brief Unit tests for PDSCH CUDA grid output strategy selection.
 
 #include "../support/resource_grid_test_doubles.h"
+#include "cuda/pdsch_device_grid_writer_cuda.h"
 #include "pdsch_grid_output_strategy.h"
 #include "resource_grid_cuda_visible_impl.h"
 #include "ocudu/ocudulog/ocudulog.h"
@@ -170,4 +171,74 @@ TEST(pdsch_grid_output_strategy_test, direct_cuda_visible_grid_path_can_be_disab
   EXPECT_NE(&selected_writer, host_writer);
   EXPECT_TRUE(selected_writer.supports_device_grid_mapping());
   strategy->before_send_grid();
+}
+
+// The sidecar device writer is allocated once and rebound to each slot grid. A slot must still get only its own
+// mapping: the device grid is cleared between slots, and materialization targets the current slot grid.
+TEST(pdsch_grid_output_strategy_test, sidecar_device_writer_is_reused_and_maps_each_slot_into_its_own_grid)
+{
+  testing::AssertionResult cuda_available = cuda_runtime_available();
+  if (!cuda_available) {
+    GTEST_SKIP() << cuda_available.message();
+  }
+
+  static constexpr unsigned nof_ports   = 1;
+  static constexpr unsigned nof_symbols = 14;
+  static constexpr unsigned nof_subc    = 24;
+
+  std::shared_ptr<resource_grid_factory> grid_factory = create_resource_grid_factory();
+  std::unique_ptr<resource_grid>         first_grid   = grid_factory->create(nof_ports, nof_symbols, nof_subc);
+  std::unique_ptr<resource_grid>         second_grid  = grid_factory->create(nof_ports, nof_symbols, nof_subc);
+  ASSERT_NE(first_grid, nullptr);
+  ASSERT_NE(second_grid, nullptr);
+  first_grid->set_all_zero();
+  second_grid->set_all_zero();
+
+  shared_resource_grid_spy first_spy(*first_grid);
+  shared_resource_grid_spy second_spy(*second_grid);
+  shared_resource_grid     first_slot  = first_spy.get_grid();
+  shared_resource_grid     second_slot = second_spy.get_grid();
+
+  std::unique_ptr<pdsch_grid_output_strategy> strategy = create_pdsch_grid_output_strategy(test_logger(), true);
+  ASSERT_NE(strategy, nullptr);
+
+  // Maps one RE through the device grid of the selected writer, as the device mapper does.
+  auto map_one_re = [](resource_grid_writer& writer, unsigned symbol, unsigned subc, cf_t value) {
+    ASSERT_TRUE(writer.prepare_device_grid_mapping(nullptr));
+    auto*   device_grid = static_cast<cbf16_t*>(writer.get_device_grid_bf16());
+    cbf16_t bf16_value  = to_cbf16(value);
+    ASSERT_EQ(
+        cudaMemcpy(device_grid + symbol * nof_subc + subc, &bf16_value, sizeof(bf16_value), cudaMemcpyHostToDevice),
+        cudaSuccess);
+    ASSERT_TRUE(writer.on_device_grid_mapping_enqueued(nullptr));
+  };
+  auto read_re = [](resource_grid& grid, unsigned symbol, unsigned subc) {
+    return to_cf(grid.get_reader().get_view(0, symbol)[subc]);
+  };
+
+  const cf_t     first_value(1.0F, 2.0F);
+  const cf_t     second_value(3.0F, 4.0F);
+  const unsigned nof_allocations = pdsch_device_grid_writer_cuda::get_nof_device_grid_allocations();
+
+  strategy->configure(make_context(), first_slot);
+  resource_grid_writer& first_writer      = strategy->get_pdsch_writer(first_slot);
+  void*                 first_device_grid = first_writer.get_device_grid_bf16();
+  map_one_re(first_writer, 2, 5, first_value);
+  strategy->before_send_grid();
+
+  strategy->configure(make_context(), second_slot);
+  resource_grid_writer& second_writer = strategy->get_pdsch_writer(second_slot);
+  EXPECT_EQ(&second_writer, &first_writer) << "the sidecar writer was created again for the second slot";
+  EXPECT_EQ(second_writer.get_device_grid_bf16(), first_device_grid) << "the device grid was allocated again";
+  map_one_re(second_writer, 7, 11, second_value);
+  strategy->before_send_grid();
+
+  // Addresses can repeat after a free, so the allocation count is what shows that the second slot reused the grid.
+  EXPECT_EQ(pdsch_device_grid_writer_cuda::get_nof_device_grid_allocations(), nof_allocations + 1)
+      << "the device grid was allocated for each slot";
+
+  EXPECT_EQ(read_re(*first_grid, 2, 5), first_value);
+  EXPECT_EQ(read_re(*first_grid, 7, 11), cf_t()) << "the second slot was written into the first slot grid";
+  EXPECT_EQ(read_re(*second_grid, 7, 11), second_value);
+  EXPECT_EQ(read_re(*second_grid, 2, 5), cf_t()) << "the first slot mapping leaked into the second slot grid";
 }

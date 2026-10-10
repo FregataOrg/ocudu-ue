@@ -8,25 +8,21 @@
 
 #include "channel_equalizer_generic_impl.h"
 #include "equalize_mmse_mxn_simd.h"
+#include "equalize_mxn_driver.h"
 #include "equalize_zf_1xn.h"
 #include "equalize_zf_2xn.h"
 #include "equalize_zf_mxn_simd.h"
-#include "interleave_layers.h"
 #include "ocudu/adt/format.h"
 #include "ocudu/adt/interval.h"
-#include "ocudu/adt/static_vector.h"
-#include "ocudu/ocuduvec/copy.h"
 #include "ocudu/phy/support/re_buffer.h"
-#include "ocudu/phy/upper/equalization/modular_ch_est_list.h"
 
 using namespace ocudu;
 
-/// Assert that the dimensions of the equalizer input and output data structures match.
-static inline void assert_sizes(span<const cf_t>                      eq_symbols,
-                                span<const float>                     eq_noise_vars,
-                                const re_buffer_reader<cbf16_t>&      ch_symbols,
-                                const channel_equalizer::ch_est_list& ch_estimates,
-                                span<const float>                     noise_var_estimates)
+void channel_equalizer_generic_impl::assert_sizes(span<const cf_t>                      eq_symbols,
+                                                  span<const float>                     eq_noise_vars,
+                                                  const re_buffer_reader<cbf16_t>&      ch_symbols,
+                                                  const channel_equalizer::ch_est_list& ch_estimates,
+                                                  span<const float>                     noise_var_estimates)
 {
   // Rx symbols dimensions.
   unsigned ch_symb_nof_re       = ch_symbols.get_nof_re();
@@ -84,97 +80,6 @@ static inline void assert_sizes(span<const cf_t>                      eq_symbols
                eq_symb_nof_re);
 }
 
-/// Calls the equalizer function for receive spatial diversity with the appropriate number of receive ports.
-template <unsigned NOF_PORTS>
-static void equalize_zf_single_tx_layer(unsigned                              nof_ports,
-                                        span<cf_t>                            eq_symbols,
-                                        span<float>                           eq_noise_vars,
-                                        const re_buffer_reader<cbf16_t>&      ch_symbols,
-                                        const channel_equalizer::ch_est_list& ch_estimates,
-                                        span<const float>                     noise_var,
-                                        float                                 tx_scaling)
-{
-  if (NOF_PORTS != nof_ports) {
-    // Recursive call.
-    return equalize_zf_single_tx_layer<NOF_PORTS - 1>(
-        nof_ports, eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
-  }
-
-  // Perform equalization.
-  equalize_zf_1xn<NOF_PORTS>(eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
-}
-
-/// Specialization for a single receive port.
-template <>
-void equalize_zf_single_tx_layer<1>(unsigned /**/,
-                                    span<cf_t>                            eq_symbols,
-                                    span<float>                           eq_noise_vars,
-                                    const re_buffer_reader<cbf16_t>&      ch_symbols,
-                                    const channel_equalizer::ch_est_list& ch_estimates,
-                                    span<const float>                     noise_var,
-                                    float                                 tx_scaling)
-{
-  // Perform equalization.
-  equalize_zf_1xn<1>(eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
-}
-
-template <unsigned NOF_PORTS>
-static void equalize_zf_single_tx_layer_reduction(span<cf_t>                            eq_symbols,
-                                                  span<float>                           eq_noise_vars,
-                                                  const re_buffer_reader<cbf16_t>&      ch_symbols,
-                                                  const channel_equalizer::ch_est_list& ch_estimates,
-                                                  span<const float>                     noise_var,
-                                                  float                                 tx_scaling)
-{
-  static constexpr unsigned nof_layers = 1;
-  unsigned                  nof_ports  = noise_var.size();
-
-  // Function for checking if a noise variance is valid.
-  const auto func_valid_noise_var = [](float nvar) {
-    return (nvar > 0) && (nvar < std::numeric_limits<float>::infinity());
-  };
-
-  // Count the number of valid noise variances.
-  unsigned nof_valid_noise_var = std::count_if(noise_var.begin(), noise_var.end(), func_valid_noise_var);
-
-  // No valid noise variances, fill output with invalid data.
-  if (nof_valid_noise_var == 0) {
-    ocuduvec::zero(eq_symbols);
-    ocuduvec::fill(eq_noise_vars, std::numeric_limits<float>::infinity());
-    return;
-  }
-
-  // Exclude the ports that are invalid.
-  if (nof_valid_noise_var != nof_ports) {
-    // Reduce ports.
-    static_vector<float, NOF_PORTS>              reduced_noise_var(nof_valid_noise_var);
-    modular_re_buffer_reader<cbf16_t, NOF_PORTS> reduced_ch_symbols(nof_ports, ch_symbols.get_nof_re());
-    modular_ch_est_list<NOF_PORTS>               reduced_ch_estimates(ch_symbols.get_nof_re(), nof_ports, nof_layers);
-    for (unsigned i_port = 0, i_reduced_port = 0; i_port != nof_ports; ++i_port) {
-      if (func_valid_noise_var(noise_var[i_port])) {
-        reduced_noise_var[i_reduced_port] = noise_var[i_port];
-        reduced_ch_symbols.set_slice(i_reduced_port, ch_symbols.get_slice(i_port));
-        reduced_ch_estimates.set_channel(ch_estimates.get_channel(i_port, 0), i_reduced_port, 0);
-        ++i_reduced_port;
-      }
-    }
-
-    // Equalize. The number of ports must be at least one less than before.
-    equalize_zf_single_tx_layer<NOF_PORTS - 1>(nof_valid_noise_var,
-                                               eq_symbols,
-                                               eq_noise_vars,
-                                               reduced_ch_symbols,
-                                               reduced_ch_estimates,
-                                               reduced_noise_var,
-                                               tx_scaling);
-    return;
-  }
-
-  // Perform equalization for all ports.
-  equalize_zf_single_tx_layer<NOF_PORTS>(
-      nof_valid_noise_var, eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
-}
-
 template <unsigned NofLayers, unsigned NofPorts>
 static void equalize_zf_mxn(span<cf_t>                            eq_symbols,
                             span<float>                           noise_vars,
@@ -183,97 +88,10 @@ static void equalize_zf_mxn(span<cf_t>                            eq_symbols,
                             float                                 noise_var_est,
                             float                                 tx_scaling)
 {
-  unsigned i_re   = 0;
-  unsigned nof_re = ch_symbols.get_nof_re();
-
-  ocudu_assert(eq_symbols.size() == NofLayers * nof_re, "Invalid equalized symbol size.");
-  ocudu_assert(noise_vars.size() == NofLayers * nof_re, "Invalid noise variance size.");
-  ocudu_assert(ch_symbols.get_nof_slices() == NofPorts,
-               "Invalid channel symbols number of ports (i.e., {}).",
-               ch_symbols.get_nof_slices());
-  ocudu_assert(ch_estimates.get_nof_rx_ports() == NofPorts,
-               "Invalid channel estimates number of ports (i.e., {}).",
-               ch_estimates.get_nof_rx_ports());
-  ocudu_assert(ch_estimates.get_nof_tx_layers() == NofLayers,
-               "Invalid channel estimates number of layers (i.e., {}).",
-               ch_estimates.get_nof_tx_layers());
-
-  // Skip processing if the noise variance is NaN, infinity or negative.
-  if (!std::isnormal(noise_var_est) || (noise_var_est < 0.0F)) {
-    ocuduvec::zero(eq_symbols);
-    std::fill(noise_vars.begin(), noise_vars.end(), std::numeric_limits<float>::infinity());
-    return;
-  }
-
-  // Extract views of input data.
-  std::array<span<const cbf16_t>, NofPorts>                        ch_symbols_view;
-  std::array<std::array<span<const cbf16_t>, NofLayers>, NofPorts> ch_estimates_view;
-  for (unsigned i_port = 0; i_port != NofPorts; ++i_port) {
-    ch_symbols_view[i_port] = ch_symbols.get_slice(i_port);
-    for (unsigned i_layer = 0; i_layer != NofLayers; ++i_layer) {
-      ch_estimates_view[i_port][i_layer] = ch_estimates.get_channel(i_port, i_layer);
-    }
-  }
-
-  // Process entire batches of OCUDU_SIMD_CF_SIZE batches.
-  for (unsigned nof_re_end = (nof_re / OCUDU_SIMD_CF_SIZE) * OCUDU_SIMD_CF_SIZE; i_re != nof_re_end;
-       i_re += OCUDU_SIMD_CF_SIZE) {
-    // Prepare channel matrix.
-    simd_cf_t ch_symbols_re[NofPorts];
-    simd_cf_t ch_estimates_re[NofPorts][NofLayers];
-    for (unsigned i_port = 0; i_port != NofPorts; ++i_port) {
-      ch_symbols_re[i_port] = ocudu_simd_loadu(&ch_symbols_view[i_port][i_re]);
-      for (unsigned i_layer = 0; i_layer != NofLayers; ++i_layer) {
-        simd_cf_t ch_estimates_simd = ocudu_simd_loadu(&ch_estimates_view[i_port][i_layer][i_re]);
-        ch_estimates_simd *= tx_scaling;
-        ch_estimates_re[i_port][i_layer] = ch_estimates_simd;
-      }
-    }
-
-    simd_cf_t eq_symbols_re[NofLayers];
-    simd_f_t  noise_vars_re[NofLayers];
-
-    equalize_zf_mxn_simd<NofLayers, NofPorts>(
-        eq_symbols_re, noise_vars_re, ch_symbols_re, ch_estimates_re, noise_var_est);
-
-    // Store results.
-    interleave_layers_simd<NofLayers>(eq_symbols.subspan(i_re * NofLayers, OCUDU_SIMD_CF_SIZE * NofLayers),
-                                      eq_symbols_re);
-    interleave_layers_simd<NofLayers>(noise_vars.subspan(i_re * NofLayers, OCUDU_SIMD_F_SIZE * NofLayers),
-                                      noise_vars_re);
-  }
-
-  // Calculate remainder number RE to process.
-  nof_re = nof_re - i_re;
-
-  // Prepare channel matrix.
-  simd_cf_t ch_symbols_re[NofPorts];
-  simd_cf_t ch_estimates_re[NofPorts][NofLayers];
-  for (unsigned i_port = 0; i_port != NofPorts; ++i_port) {
-    std::array<cbf16_t, OCUDU_SIMD_CF_SIZE> temp_ch_symbols = {};
-    ocuduvec::copy(span<cbf16_t>(temp_ch_symbols).first(nof_re), ch_symbols_view[i_port].last(nof_re));
-    ch_symbols_re[i_port] = ocudu_simd_loadu(temp_ch_symbols.data());
-
-    for (unsigned i_layer = 0; i_layer != NofLayers; ++i_layer) {
-      std::array<cbf16_t, OCUDU_SIMD_CF_SIZE> temp_ch_estimates = {};
-      ocuduvec::copy(span<cbf16_t>(temp_ch_estimates).first(nof_re), ch_estimates_view[i_port][i_layer].last(nof_re));
-
-      simd_cf_t ch_estimates_simd = ocudu_simd_loadu(temp_ch_estimates.data());
-      ch_estimates_simd *= tx_scaling;
-      ch_estimates_re[i_port][i_layer] = ch_estimates_simd;
-    }
-  }
-
-  simd_cf_t eq_symbols_re[NofLayers];
-  simd_f_t  noise_vars_re[NofLayers];
-
-  // Actual equalization.
-  equalize_zf_mxn_simd<NofLayers, NofPorts>(
-      eq_symbols_re, noise_vars_re, ch_symbols_re, ch_estimates_re, noise_var_est);
-
-  // Store results.
-  interleave_layers_generic<NofLayers>(eq_symbols.subspan(i_re * NofLayers, nof_re * NofLayers), eq_symbols_re);
-  interleave_layers_generic<NofLayers>(noise_vars.subspan(i_re * NofLayers, nof_re * NofLayers), noise_vars_re);
+  equalize_mxn_driver<NofLayers, NofPorts>(
+      eq_symbols, noise_vars, ch_symbols, ch_estimates, noise_var_est, tx_scaling, [](auto&&... args) {
+        equalize_zf_mxn_simd<NofLayers, NofPorts>(args...);
+      });
 }
 
 template <unsigned NofLayers, unsigned NofPorts>
@@ -284,97 +102,10 @@ static void equalize_mmse_mxn(span<cf_t>                            eq_symbols,
                               float                                 noise_var_est,
                               float                                 tx_scaling)
 {
-  unsigned i_re   = 0;
-  unsigned nof_re = ch_symbols.get_nof_re();
-
-  ocudu_assert(eq_symbols.size() == NofLayers * nof_re, "Invalid equalized symbol size.");
-  ocudu_assert(noise_vars.size() == NofLayers * nof_re, "Invalid noise variance size.");
-  ocudu_assert(ch_symbols.get_nof_slices() == NofPorts,
-               "Invalid channel symbols number of ports (i.e., {}).",
-               ch_symbols.get_nof_slices());
-  ocudu_assert(ch_estimates.get_nof_rx_ports() == NofPorts,
-               "Invalid channel estimates number of ports (i.e., {}).",
-               ch_estimates.get_nof_rx_ports());
-  ocudu_assert(ch_estimates.get_nof_tx_layers() == NofLayers,
-               "Invalid channel estimates number of layers (i.e., {}).",
-               ch_estimates.get_nof_tx_layers());
-
-  // Skip processing if the noise variance is NaN, infinity or negative.
-  if (!std::isnormal(noise_var_est) || (noise_var_est < 0.0F)) {
-    ocuduvec::zero(eq_symbols);
-    std::fill(noise_vars.begin(), noise_vars.end(), std::numeric_limits<float>::infinity());
-    return;
-  }
-
-  // Extract views of input data.
-  std::array<span<const cbf16_t>, NofPorts>                        ch_symbols_view;
-  std::array<std::array<span<const cbf16_t>, NofLayers>, NofPorts> ch_estimates_view;
-  for (unsigned i_port = 0; i_port != NofPorts; ++i_port) {
-    ch_symbols_view[i_port] = ch_symbols.get_slice(i_port);
-    for (unsigned i_layer = 0; i_layer != NofLayers; ++i_layer) {
-      ch_estimates_view[i_port][i_layer] = ch_estimates.get_channel(i_port, i_layer);
-    }
-  }
-
-  // Process entire batches of OCUDU_SIMD_CF_SIZE batches.
-  for (unsigned nof_re_end = (nof_re / OCUDU_SIMD_CF_SIZE) * OCUDU_SIMD_CF_SIZE; i_re != nof_re_end;
-       i_re += OCUDU_SIMD_CF_SIZE) {
-    // Prepare channel matrix.
-    simd_cf_t ch_symbols_re[NofPorts];
-    simd_cf_t ch_estimates_re[NofPorts][NofLayers];
-    for (unsigned i_port = 0; i_port != NofPorts; ++i_port) {
-      ch_symbols_re[i_port] = ocudu_simd_loadu(&ch_symbols_view[i_port][i_re]);
-      for (unsigned i_layer = 0; i_layer != NofLayers; ++i_layer) {
-        simd_cf_t ch_estimates_simd = ocudu_simd_loadu(&ch_estimates_view[i_port][i_layer][i_re]);
-        ch_estimates_simd *= tx_scaling;
-        ch_estimates_re[i_port][i_layer] = ch_estimates_simd;
-      }
-    }
-
-    simd_cf_t eq_symbols_re[NofLayers];
-    simd_f_t  noise_vars_re[NofLayers];
-
-    equalize_mmse_mxn_simd<NofLayers, NofPorts>(
-        eq_symbols_re, noise_vars_re, ch_symbols_re, ch_estimates_re, noise_var_est);
-
-    // Store results.
-    interleave_layers_simd<NofLayers>(eq_symbols.subspan(i_re * NofLayers, OCUDU_SIMD_CF_SIZE * NofLayers),
-                                      eq_symbols_re);
-    interleave_layers_simd<NofLayers>(noise_vars.subspan(i_re * NofLayers, OCUDU_SIMD_F_SIZE * NofLayers),
-                                      noise_vars_re);
-  }
-
-  // Calculate remainder number RE to process.
-  nof_re = nof_re - i_re;
-
-  // Prepare channel matrix.
-  simd_cf_t ch_symbols_re[NofPorts];
-  simd_cf_t ch_estimates_re[NofPorts][NofLayers];
-  for (unsigned i_port = 0; i_port != NofPorts; ++i_port) {
-    std::array<cbf16_t, OCUDU_SIMD_CF_SIZE> temp_ch_symbols = {};
-    ocuduvec::copy(span<cbf16_t>(temp_ch_symbols).first(nof_re), ch_symbols_view[i_port].last(nof_re));
-    ch_symbols_re[i_port] = ocudu_simd_loadu(temp_ch_symbols.data());
-
-    for (unsigned i_layer = 0; i_layer != NofLayers; ++i_layer) {
-      std::array<cbf16_t, OCUDU_SIMD_CF_SIZE> temp_ch_estimates = {};
-      ocuduvec::copy(span<cbf16_t>(temp_ch_estimates).first(nof_re), ch_estimates_view[i_port][i_layer].last(nof_re));
-
-      simd_cf_t ch_estimates_simd = ocudu_simd_loadu(temp_ch_estimates.data());
-      ch_estimates_simd *= tx_scaling;
-      ch_estimates_re[i_port][i_layer] = ch_estimates_simd;
-    }
-  }
-
-  simd_cf_t eq_symbols_re[NofLayers];
-  simd_f_t  noise_vars_re[NofLayers];
-
-  // Actual equalization.
-  equalize_mmse_mxn_simd<NofLayers, NofPorts>(
-      eq_symbols_re, noise_vars_re, ch_symbols_re, ch_estimates_re, noise_var_est);
-
-  // Store results.
-  interleave_layers_generic<NofLayers>(eq_symbols.subspan(i_re * NofLayers, nof_re * NofLayers), eq_symbols_re);
-  interleave_layers_generic<NofLayers>(noise_vars.subspan(i_re * NofLayers, nof_re * NofLayers), noise_vars_re);
+  equalize_mxn_driver<NofLayers, NofPorts>(
+      eq_symbols, noise_vars, ch_symbols, ch_estimates, noise_var_est, tx_scaling, [](auto&&... args) {
+        equalize_mmse_mxn_simd<NofLayers, NofPorts>(args...);
+      });
 }
 
 static void equalize_zf_3x4(span<cf_t>                            eq_symbols,
@@ -501,8 +232,8 @@ bool channel_equalizer_generic_impl::is_supported(channel_equalizer_algorithm_ty
     return false;
   }
 
-  // ZF and MMSE algorithms support from one to four layers.
-  static constexpr interval<unsigned, true> nof_layers_range(1, 4);
+  // ZF and MMSE algorithms support from one to eight layers.
+  static constexpr interval<unsigned, true> nof_layers_range(1, 8);
   return nof_layers_range.contains(nof_layers);
 }
 
@@ -585,6 +316,24 @@ void channel_equalizer_generic_impl::equalize(span<cf_t>                       e
         equalize_zf_4x8(eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
         return;
       }
+
+      // Five to eight transmit layers.
+      switch (nof_tx_layers) {
+        case 5:
+          equalize_zf_mxn<5, 8>(eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
+          return;
+        case 6:
+          equalize_zf_mxn<6, 8>(eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
+          return;
+        case 7:
+          equalize_zf_mxn<7, 8>(eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
+          return;
+        case 8:
+          equalize_zf_mxn<8, 8>(eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
+          return;
+        default:
+          break;
+      }
     }
   }
 
@@ -644,6 +393,24 @@ void channel_equalizer_generic_impl::equalize(span<cf_t>                       e
       if (nof_tx_layers == 4) {
         equalize_mmse_4x8(eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
         return;
+      }
+
+      // Five to eight transmit layers.
+      switch (nof_tx_layers) {
+        case 5:
+          equalize_mmse_mxn<5, 8>(eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
+          return;
+        case 6:
+          equalize_mmse_mxn<6, 8>(eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
+          return;
+        case 7:
+          equalize_mmse_mxn<7, 8>(eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
+          return;
+        case 8:
+          equalize_mmse_mxn<8, 8>(eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
+          return;
+        default:
+          break;
       }
     }
   }

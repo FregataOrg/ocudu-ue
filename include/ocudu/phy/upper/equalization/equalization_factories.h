@@ -32,4 +32,10 @@ public:
 std::shared_ptr<channel_equalizer_factory>
 create_channel_equalizer_generic_factory(channel_equalizer_algorithm_type type = channel_equalizer_algorithm_type::zf);
 
+/// \brief Creates a channel equalizer factory based on the Eigen library.
+/// \param[in] type Selects the channel equalizer algorithm type.
+/// \return A channel equalizer factory, or \c nullptr if the library is built without Eigen.
+std::shared_ptr<channel_equalizer_factory>
+create_channel_equalizer_eigen_factory(channel_equalizer_algorithm_type type = channel_equalizer_algorithm_type::zf);
+
 } // namespace ocudu

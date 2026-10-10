@@ -34,10 +34,17 @@ public:
                 span<const float>                noise_var_estimates,
                 float                            tx_scaling) override;
 
-private:
   /// Determines whether a combination of the algorithm type, number of layers, and number of ports is supported.
   static bool is_supported(channel_equalizer_algorithm_type algorithm, unsigned nof_ports, unsigned nof_layers);
 
+  /// Asserts that the dimensions of the equalizer input and output data structures match.
+  static void assert_sizes(span<const cf_t>                 eq_symbols,
+                           span<const float>                eq_noise_vars,
+                           const re_buffer_reader<cbf16_t>& ch_symbols,
+                           const ch_est_list&               ch_estimates,
+                           span<const float>                noise_var_estimates);
+
+private:
   channel_equalizer_algorithm_type type;
 };
 

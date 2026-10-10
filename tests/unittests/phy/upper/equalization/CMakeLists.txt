@@ -7,3 +7,7 @@
 add_executable(channel_equalizer_support_test channel_equalizer_support.cpp)
 target_link_libraries(channel_equalizer_support_test ocudu_channel_equalizer GTest::gtest GTest::gtest_main)
 add_test(channel_equalizer_support_test channel_equalizer_support_test)
+
+add_executable(channel_equalizer_eigen_test channel_equalizer_eigen_test.cpp)
+target_link_libraries(channel_equalizer_eigen_test ocudu_channel_equalizer ocuduvec GTest::gtest GTest::gtest_main)
+add_test(channel_equalizer_eigen_test channel_equalizer_eigen_test)

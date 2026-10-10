@@ -8,3 +8,8 @@ add_executable(channel_equalizer_benchmark channel_equalizer_benchmark.cpp)
 target_link_libraries(channel_equalizer_benchmark ocuduvec ocudulog ocudu_channel_equalizer)
 add_test(channel_equalizer_benchmark channel_equalizer_benchmark -s -R 1 -T ZF)
 add_test(channel_equalizer_benchmark channel_equalizer_benchmark -s -R 1 -T MMSE)
+
+if (TARGET Eigen3::Eigen)
+    add_test(channel_equalizer_benchmark_eigen_zf channel_equalizer_benchmark -s -R 1 -T ZF -I eigen)
+    add_test(channel_equalizer_benchmark_eigen_mmse channel_equalizer_benchmark -s -R 1 -T MMSE -I eigen)
+endif (TARGET Eigen3::Eigen)

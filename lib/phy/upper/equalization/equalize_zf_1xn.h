@@ -8,10 +8,12 @@
 
 #pragma once
 
+#include "ocudu/adt/static_vector.h"
 #include "ocudu/ocuduvec/fill.h"
 #include "ocudu/ocuduvec/simd.h"
 #include "ocudu/ocuduvec/zero.h"
 #include "ocudu/phy/antenna_ports.h"
+#include "ocudu/phy/upper/equalization/modular_ch_est_list.h"
 
 namespace ocudu {
 
@@ -151,6 +153,97 @@ void equalize_zf_1xn(span<cf_t>                            symbols_out,
       nvars_out[i_re] = nvar_acc * d_pinv_rcp * d_pinv_rcp;
     }
   }
+}
+
+/// Calls the equalizer function for receive spatial diversity with the appropriate number of receive ports.
+template <unsigned NOF_PORTS>
+void equalize_zf_single_tx_layer(unsigned                              nof_ports,
+                                 span<cf_t>                            eq_symbols,
+                                 span<float>                           eq_noise_vars,
+                                 const re_buffer_reader<cbf16_t>&      ch_symbols,
+                                 const channel_equalizer::ch_est_list& ch_estimates,
+                                 span<const float>                     noise_var,
+                                 float                                 tx_scaling)
+{
+  if (NOF_PORTS != nof_ports) {
+    // Recursive call.
+    return equalize_zf_single_tx_layer<NOF_PORTS - 1>(
+        nof_ports, eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
+  }
+
+  // Perform equalization.
+  equalize_zf_1xn<NOF_PORTS>(eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
+}
+
+/// Specialization for a single receive port.
+template <>
+inline void equalize_zf_single_tx_layer<1>(unsigned /**/,
+                                           span<cf_t>                            eq_symbols,
+                                           span<float>                           eq_noise_vars,
+                                           const re_buffer_reader<cbf16_t>&      ch_symbols,
+                                           const channel_equalizer::ch_est_list& ch_estimates,
+                                           span<const float>                     noise_var,
+                                           float                                 tx_scaling)
+{
+  // Perform equalization.
+  equalize_zf_1xn<1>(eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
+}
+
+template <unsigned NOF_PORTS>
+void equalize_zf_single_tx_layer_reduction(span<cf_t>                            eq_symbols,
+                                           span<float>                           eq_noise_vars,
+                                           const re_buffer_reader<cbf16_t>&      ch_symbols,
+                                           const channel_equalizer::ch_est_list& ch_estimates,
+                                           span<const float>                     noise_var,
+                                           float                                 tx_scaling)
+{
+  static constexpr unsigned nof_layers = 1;
+  unsigned                  nof_ports  = noise_var.size();
+
+  // Function for checking if a noise variance is valid.
+  const auto func_valid_noise_var = [](float nvar) {
+    return (nvar > 0) && (nvar < std::numeric_limits<float>::infinity());
+  };
+
+  // Count the number of valid noise variances.
+  unsigned nof_valid_noise_var = std::count_if(noise_var.begin(), noise_var.end(), func_valid_noise_var);
+
+  // No valid noise variances, fill output with invalid data.
+  if (nof_valid_noise_var == 0) {
+    ocuduvec::zero(eq_symbols);
+    ocuduvec::fill(eq_noise_vars, std::numeric_limits<float>::infinity());
+    return;
+  }
+
+  // Exclude the ports that are invalid.
+  if (nof_valid_noise_var != nof_ports) {
+    // Reduce ports.
+    static_vector<float, NOF_PORTS>              reduced_noise_var(nof_valid_noise_var);
+    modular_re_buffer_reader<cbf16_t, NOF_PORTS> reduced_ch_symbols(nof_ports, ch_symbols.get_nof_re());
+    modular_ch_est_list<NOF_PORTS>               reduced_ch_estimates(ch_symbols.get_nof_re(), nof_ports, nof_layers);
+    for (unsigned i_port = 0, i_reduced_port = 0; i_port != nof_ports; ++i_port) {
+      if (func_valid_noise_var(noise_var[i_port])) {
+        reduced_noise_var[i_reduced_port] = noise_var[i_port];
+        reduced_ch_symbols.set_slice(i_reduced_port, ch_symbols.get_slice(i_port));
+        reduced_ch_estimates.set_channel(ch_estimates.get_channel(i_port, 0), i_reduced_port, 0);
+        ++i_reduced_port;
+      }
+    }
+
+    // Equalize. The number of ports must be at least one less than before.
+    equalize_zf_single_tx_layer<NOF_PORTS - 1>(nof_valid_noise_var,
+                                               eq_symbols,
+                                               eq_noise_vars,
+                                               reduced_ch_symbols,
+                                               reduced_ch_estimates,
+                                               reduced_noise_var,
+                                               tx_scaling);
+    return;
+  }
+
+  // Perform equalization for all ports.
+  equalize_zf_single_tx_layer<NOF_PORTS>(
+      nof_valid_noise_var, eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var, tx_scaling);
 }
 
 } // namespace ocudu

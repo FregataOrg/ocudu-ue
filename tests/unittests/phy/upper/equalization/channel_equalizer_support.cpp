@@ -25,7 +25,7 @@ std::ostream& operator<<(std::ostream& os, channel_equalizer_algorithm_type type
 
 namespace {
 
-using ChannelEqualizerParams = std::tuple<unsigned, unsigned, channel_equalizer_algorithm_type>;
+using ChannelEqualizerParams = std::tuple<unsigned, unsigned, channel_equalizer_algorithm_type, std::string>;
 
 class ChannelEqualizerFixture : public ::testing::TestWithParam<ChannelEqualizerParams>
 {
@@ -38,8 +38,16 @@ protected:
   void SetUp() override
   {
     channel_equalizer_algorithm_type algorithm_type = std::get<2>(GetParam());
+    const std::string&               implementation = std::get<3>(GetParam());
 
-    equalizer_factory = create_channel_equalizer_generic_factory(algorithm_type);
+    if (implementation == "eigen") {
+      equalizer_factory = create_channel_equalizer_eigen_factory(algorithm_type);
+      if (!equalizer_factory) {
+        GTEST_SKIP() << "Built without Eigen.";
+      }
+    } else {
+      equalizer_factory = create_channel_equalizer_generic_factory(algorithm_type);
+    }
     ASSERT_NE(equalizer_factory, nullptr) << "Cannot create equalizer factory";
 
     // Create channel equalizer.
@@ -58,8 +66,8 @@ TEST_P(ChannelEqualizerFixture, ChannelEqualizerIsSupportedTest)
   bool expected_is_supported = true;
 
   // Exclude combinations that are not supported.
-  expected_is_supported &=
-      (nof_layers > 0) && (nof_layers <= 4) && (nof_rx_ports > 0) && (nof_rx_ports <= 4) && (nof_rx_ports != 3);
+  expected_is_supported &= (nof_layers > 0) && (nof_layers <= 8) &&
+                           ((nof_rx_ports == 1) || (nof_rx_ports == 2) || (nof_rx_ports == 4) || (nof_rx_ports == 8));
 
   // Exclude impossible combinations.
   expected_is_supported &= (nof_layers <= nof_rx_ports);
@@ -75,7 +83,8 @@ TEST_P(ChannelEqualizerFixture, ChannelEqualizerIsSupportedTest)
 
 INSTANTIATE_TEST_SUITE_P(ChannelEqualizerTest,
                          ChannelEqualizerFixture,
-                         ::testing::Combine(::testing::Range(0U, 8U),
-                                            ::testing::Range(0U, 8U),
+                         ::testing::Combine(::testing::Range(0U, 10U),
+                                            ::testing::Range(0U, 10U),
                                             ::testing::Values(channel_equalizer_algorithm_type::zf,
-                                                              channel_equalizer_algorithm_type::mmse)));
+                                                              channel_equalizer_algorithm_type::mmse),
+                                            ::testing::Values("generic", "eigen")));

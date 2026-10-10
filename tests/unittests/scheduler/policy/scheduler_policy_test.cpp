@@ -882,3 +882,112 @@ INSTANTIATE_TEST_SUITE_P(scheduler_policy,
                          scheduler_policy_alloc_bounds_test,
                          testing::Values(policy_scheduler_type::time_rr, policy_scheduler_type::time_qos));
 INSTANTIATE_TEST_SUITE_P(scheduler_policy, scheduler_pf_qos_test, testing::Values(128000, 256000));
+
+/// \brief An NTN cell whose UE carries channels of both HARQ modes in one slice.
+///
+/// Only one process of each direction retransmits, and a round trip holds it, so the channel bound to it is served
+/// rarely. The channel bound to the other mode must not wait behind it.
+class ntn_harq_mode_scheduler_policy_test : public base_scheduler_policy_test, public ::testing::Test
+{
+protected:
+  static sched_cell_configuration_request_message make_ntn_cell_request()
+  {
+    sched_cell_configuration_request_message req =
+        sched_config_helper::make_default_sched_cell_configuration_request(cell_config_builder_params{});
+    req.ran.ntn_params.emplace();
+    req.ran.ntn_params->ntn_cfg.cell_specific_koffset = std::chrono::milliseconds{5};
+    req.ran.ntn_params->ul_harq_mode_b                = true;
+    return req;
+  }
+
+  ntn_harq_mode_scheduler_policy_test() :
+    base_scheduler_policy_test(test_params{.cell_cfg_req = make_ntn_cell_request()})
+  {
+    sched_ue_creation_request_message req = make_ue_create_req(ue_idx, to_rnti(0x4601), {}, uint_to_lcg_id(0));
+
+    // Process 0 retransmits in both directions and the rest do not, so the channels bound to a retransmitting
+    // process share a single one.
+    auto& pdsch_cfg         = (*req.cfg.cells)[0].ded->serv_cell_cfg.pdsch_serv_cell_cfg.value();
+    pdsch_cfg.nof_harq_proc = pdsch_serving_cell_config::nof_harq_proc_for_pdsch::n16;
+    pdsch_cfg.dl_harq_feedback_disabled.fill(1, 16);
+    auto& ul_harq_mode = (*req.cfg.cells)[0].ded->serv_cell_cfg.ul_config->pusch_serv_cell_cfg->ul_harq_mode;
+    ul_harq_mode       = harq_ul_mode_mask(ul_harq_mode.size());
+    ul_harq_mode.set(0);
+
+    auto lc_cfg                     = config_helpers::create_default_logical_channel_config(retx_lcid);
+    lc_cfg.lc_group                 = retx_lcg;
+    lc_cfg.allowed_harq_mode        = ul_harq_mode::mode_a;
+    lc_cfg.allowed_dl_harq_feedback = dl_harq_feedback::enabled;
+    req.cfg.lc_config_list->push_back(lc_cfg);
+    lc_cfg                          = config_helpers::create_default_logical_channel_config(no_retx_lcid);
+    lc_cfg.lc_group                 = no_retx_lcg;
+    lc_cfg.allowed_harq_mode        = ul_harq_mode::mode_b;
+    lc_cfg.allowed_dl_harq_feedback = dl_harq_feedback::disabled;
+    req.cfg.lc_config_list->push_back(lc_cfg);
+
+    add_ue(req);
+
+    // A UE is created before its dedicated configuration exists, so its processes only take a mode once it is
+    // reconfigured.
+    const sched_ue_reconfiguration_message reconf{.ue_index = req.ue_index, .crnti = req.crnti, .cfg = req.cfg};
+    ue_ded_cell_cfg_list[0] = cfg_mng.update_ue(reconf);
+    ues.reconfigure_ue(*ue_ded_cell_cfg_list[0], sched_ue_config_request::causes::other_rrc_proc);
+    ues.ue_config_applied(ue_idx);
+  }
+
+  /// Number of slots in the run, long enough for the single retransmitting process to be held across several.
+  static constexpr unsigned nof_slots_to_run = 200;
+
+  const du_ue_index_t ue_idx       = to_du_ue_index(0);
+  const lcid_t        retx_lcid    = uint_to_lcid(4);
+  const lcg_id_t      retx_lcg     = uint_to_lcg_id(1);
+  const lcid_t        no_retx_lcid = uint_to_lcid(5);
+  const lcg_id_t      no_retx_lcg  = uint_to_lcg_id(2);
+};
+
+/// The channel the free processes can carry is served, rather than waiting behind the one they cannot.
+TEST_F(ntn_harq_mode_scheduler_policy_test, a_block_gives_way_to_the_channel_the_free_processes_can_carry)
+{
+  push_dl_bs(ue_idx, retx_lcid, 100000);
+  push_dl_bs(ue_idx, no_retx_lcid, 100000);
+
+  unsigned nof_grants_without_feedback = 0;
+  unsigned nof_pdschs                  = 0;
+  for (unsigned count = 0; count != nof_slots_to_run; ++count) {
+    run_slot();
+    nof_pdschs += res_grid[0].result_reader().dl().ue_grants().size();
+    for (const dl_msg_alloc& grant : res_grid[0].result_reader().dl().ue_grants()) {
+      for (const dl_msg_tb_info& tb : grant.tb_list) {
+        nof_grants_without_feedback += std::any_of(tb.lc_chs_to_sched.begin(),
+                                                   tb.lc_chs_to_sched.end(),
+                                                   [this](const auto& lc) { return lc.lcid == no_retx_lcid; });
+      }
+    }
+  }
+  EXPECT_GT(nof_grants_without_feedback, 0)
+      << "the channel allowing no feedback waited behind the one the busy processes carry, only " << nof_pdschs
+      << " blocks sent in " << nof_slots_to_run << " slots";
+}
+
+/// The same on the uplink: a grant rides the mode its free processes operate in.
+TEST_F(ntn_harq_mode_scheduler_policy_test, a_grant_gives_way_to_the_mode_the_free_processes_operate_in)
+{
+  notify_ul_bsr(ue_idx, retx_lcg, 100000);
+  notify_ul_bsr(ue_idx, no_retx_lcg, 100000);
+
+  unsigned nof_puschs           = 0;
+  unsigned nof_puschs_in_mode_b = 0;
+  for (unsigned count = 0; count != nof_slots_to_run; ++count) {
+    run_slot();
+    for (const ul_sched_info& grant : res_grid[0].result_reader().ul().puschs()) {
+      ++nof_puschs;
+      // The process the grant took is still allocated, so its mode is the one the UE is told to use.
+      const std::optional<ul_harq_process_handle> h_ul = ues[ue_idx].get_pcell().harqs.ul_harq(grant.pusch_cfg.harq_id);
+      nof_puschs_in_mode_b += h_ul.has_value() and h_ul->mode() == harq_utils::harq_mode_t::feedback_disabled_or_mode_b;
+    }
+  }
+  // A single process operates in mode A, so without giving way the grants stop as soon as it is busy.
+  EXPECT_GT(nof_puschs_in_mode_b, 0) << "the groups allowing mode B waited behind the one the busy process serves, "
+                                     << nof_puschs << " grants in " << nof_slots_to_run
+                                     << " slots, none of them in mode B";
+}

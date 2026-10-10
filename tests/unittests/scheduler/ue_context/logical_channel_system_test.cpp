@@ -1250,6 +1250,70 @@ TEST_F(dl_harq_feedback_logical_channel_system_test, a_reconfigured_channel_rest
   EXPECT_EQ(*ue_lchs.select_dl_transport_block(srb_slice).restrictions.harq_feedback, dl_harq_feedback::disabled);
 }
 
+/// A feedback no free process carries keeps its channels out of the block, however high their priority.
+TEST_F(dl_harq_feedback_logical_channel_system_test, a_block_the_resources_restrict_leaves_the_other_feedback_out)
+{
+  create_ue(dl_harq_feedback::enabled, dl_harq_feedback::disabled, /* one_slice */ true);
+  ue_lchs.handle_dl_buffer_status_indication(LCID_SRB1, 100);
+  ue_lchs.handle_dl_buffer_status_indication(LCID_MIN_DRB, 200);
+
+  const auto selection = ue_lchs.select_dl_transport_block(srb_slice, {dl_harq_feedback::disabled});
+  ASSERT_TRUE(selection.restrictions.harq_feedback.has_value());
+  EXPECT_EQ(*selection.restrictions.harq_feedback, dl_harq_feedback::disabled) << "SRB1 cannot overrule the resources";
+  EXPECT_EQ(selection.pending_bytes, ue_lchs.pending_bytes(LCID_MIN_DRB)) << "SRB1 waits for a process it can ride";
+}
+
+/// A channel riding any feedback is served on the one the resources impose, rather than waiting with the channel that
+/// cannot ride it.
+TEST_F(dl_harq_feedback_logical_channel_system_test, unrestricted_data_is_served_on_the_imposed_feedback)
+{
+  create_ue(dl_harq_feedback::enabled, std::nullopt, /* one_slice */ true);
+  ue_lchs.handle_dl_buffer_status_indication(LCID_SRB1, 100);
+  ue_lchs.handle_dl_buffer_status_indication(LCID_MIN_DRB, 200);
+
+  const auto selection = ue_lchs.select_dl_transport_block(srb_slice, {dl_harq_feedback::disabled});
+  ASSERT_TRUE(selection.restrictions.harq_feedback.has_value());
+  EXPECT_EQ(*selection.restrictions.harq_feedback, dl_harq_feedback::disabled) << "imposed by the resources";
+  EXPECT_EQ(selection.pending_bytes, ue_lchs.pending_bytes(LCID_MIN_DRB)) << "SRB1 waits for a process it can ride";
+}
+
+/// A block carrying a feedback no channel holding data asks for takes none of them, and the grant is dropped where it
+/// is built.
+TEST_F(dl_harq_feedback_logical_channel_system_test, a_block_no_channel_can_ride_carries_nothing)
+{
+  create_ue(dl_harq_feedback::enabled, dl_harq_feedback::enabled, /* one_slice */ true);
+  ue_lchs.handle_dl_buffer_status_indication(LCID_SRB1, 100);
+  ue_lchs.handle_dl_buffer_status_indication(LCID_MIN_DRB, 200);
+
+  const auto selection = ue_lchs.select_dl_transport_block(srb_slice, {dl_harq_feedback::disabled});
+  ASSERT_TRUE(selection.restrictions.harq_feedback.has_value());
+  EXPECT_EQ(*selection.restrictions.harq_feedback, dl_harq_feedback::disabled) << "imposed by the resources";
+  EXPECT_EQ(selection.pending_bytes, 0U) << "every channel holding data asks for the other feedback";
+}
+
+/// A slice no channel restricts carries what the resources impose, and still serves every channel of it.
+TEST_F(dl_harq_feedback_logical_channel_system_test, an_unrestricted_slice_carries_the_imposed_feedback)
+{
+  create_ue(std::nullopt, std::nullopt, /* one_slice */ true);
+  ue_lchs.handle_dl_buffer_status_indication(LCID_SRB1, 100);
+  ue_lchs.handle_dl_buffer_status_indication(LCID_MIN_DRB, 200);
+
+  const auto selection = ue_lchs.select_dl_transport_block(srb_slice, {dl_harq_feedback::disabled});
+  ASSERT_TRUE(selection.restrictions.harq_feedback.has_value());
+  EXPECT_EQ(*selection.restrictions.harq_feedback, dl_harq_feedback::disabled) << "imposed by the resources";
+  EXPECT_EQ(selection.pending_bytes, ue_lchs.dl_pending_bytes(srb_slice)) << "no channel is left out";
+}
+
+/// With nothing buffered, a channel disagreeing with what the resources impose cannot decide for the block.
+TEST_F(dl_harq_feedback_logical_channel_system_test, an_idle_channel_cannot_overrule_the_imposed_feedback)
+{
+  create_ue(dl_harq_feedback::enabled, dl_harq_feedback::disabled, /* one_slice */ true);
+
+  const auto selection = ue_lchs.select_dl_transport_block(srb_slice, {dl_harq_feedback::disabled});
+  ASSERT_TRUE(selection.restrictions.harq_feedback.has_value());
+  EXPECT_EQ(*selection.restrictions.harq_feedback, dl_harq_feedback::disabled) << "idle SRB1 cannot decide";
+}
+
 TEST_F(ul_harq_mode_logical_channel_system_test, unrestricted_channels_require_no_mode)
 {
   create_ue(std::nullopt, std::nullopt);
@@ -1348,4 +1412,53 @@ TEST_F(ul_harq_mode_logical_channel_system_test, a_restriction_after_an_unrestri
 
   ASSERT_TRUE(ue_lchs.select_ul_grant(drb_slice).restrictions.harq_mode.has_value());
   EXPECT_EQ(*ue_lchs.select_ul_grant(drb_slice).restrictions.harq_mode, ul_harq_mode::mode_b);
+}
+
+/// A mode no free process operates in keeps its groups out of the grant, although mode A otherwise outranks mode B.
+TEST_F(ul_harq_mode_logical_channel_system_test, a_grant_the_resources_restrict_leaves_the_other_mode_out)
+{
+  create_ue(ul_harq_mode::mode_a, ul_harq_mode::mode_b, /* one_slice */ true);
+  ue_lchs.handle_bsr_indication(make_sbsr(srb_lcg, 100));
+  ue_lchs.handle_bsr_indication(make_sbsr(drb_lcg, 200));
+
+  const auto selection = ue_lchs.select_ul_grant(srb_slice, {ul_harq_mode::mode_b});
+  ASSERT_TRUE(selection.restrictions.harq_mode.has_value());
+  EXPECT_EQ(*selection.restrictions.harq_mode, ul_harq_mode::mode_b) << "mode A cannot overrule the resources";
+  EXPECT_EQ(selection.pending_bytes, ue_lchs.pending_bytes(drb_lcg)) << "the mode A group waits for a process";
+}
+
+/// A grant in a mode no group holding data allows serves none of them, and it is dropped where it is built.
+TEST_F(ul_harq_mode_logical_channel_system_test, a_grant_no_group_can_use_serves_nothing)
+{
+  create_ue(ul_harq_mode::mode_a, ul_harq_mode::mode_a, /* one_slice */ true);
+  ue_lchs.handle_bsr_indication(make_sbsr(srb_lcg, 100));
+  ue_lchs.handle_bsr_indication(make_sbsr(drb_lcg, 200));
+
+  const auto selection = ue_lchs.select_ul_grant(srb_slice, {ul_harq_mode::mode_b});
+  ASSERT_TRUE(selection.restrictions.harq_mode.has_value());
+  EXPECT_EQ(*selection.restrictions.harq_mode, ul_harq_mode::mode_b) << "imposed by the resources";
+  EXPECT_EQ(selection.pending_bytes, 0U) << "every group holding data is bound to the other mode";
+}
+
+/// A slice no channel restricts satisfies what the resources impose, and still serves every group of it.
+TEST_F(ul_harq_mode_logical_channel_system_test, an_unrestricted_slice_satisfies_the_imposed_mode)
+{
+  create_ue(std::nullopt, std::nullopt, /* one_slice */ true);
+  ue_lchs.handle_bsr_indication(make_sbsr(srb_lcg, 100));
+  ue_lchs.handle_bsr_indication(make_sbsr(drb_lcg, 200));
+
+  const auto selection = ue_lchs.select_ul_grant(srb_slice, {ul_harq_mode::mode_b});
+  ASSERT_TRUE(selection.restrictions.harq_mode.has_value());
+  EXPECT_EQ(*selection.restrictions.harq_mode, ul_harq_mode::mode_b) << "imposed by the resources";
+  EXPECT_EQ(selection.pending_bytes, ue_lchs.ul_pending_bytes(srb_slice)) << "no group is left out";
+}
+
+/// With nothing buffered, a group disagreeing with what the resources impose cannot decide for the grant.
+TEST_F(ul_harq_mode_logical_channel_system_test, an_idle_group_cannot_overrule_the_imposed_mode)
+{
+  create_ue(ul_harq_mode::mode_a, ul_harq_mode::mode_b, /* one_slice */ true);
+
+  const auto selection = ue_lchs.select_ul_grant(srb_slice, {ul_harq_mode::mode_b});
+  ASSERT_TRUE(selection.restrictions.harq_mode.has_value());
+  EXPECT_EQ(*selection.restrictions.harq_mode, ul_harq_mode::mode_b) << "the idle mode A group cannot decide";
 }

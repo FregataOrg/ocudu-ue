@@ -46,16 +46,19 @@ public:
   /// \brief Selects the grant a new allocation for this slice is built on, and the bytes it can serve.
   ///
   /// See \c allowedHARQ-mode, TS 38.331, which the UE applies as per TS 38.321, Section 5.4.3.1.2.
+  /// \param[in] imposed Restrictions the grant satisfies before any channel adds its own.
   /// \return The restrictions the grant satisfies and the pending bytes it can serve.
-  ue_logical_channel_repository::ul_grant_selection select_ul_grant() const;
+  ue_logical_channel_repository::ul_grant_selection select_ul_grant(ul_grant_restrictions imposed = {}) const;
 
   /// \brief Selects the transport block a new grant for this slice is built on, and the bytes it can take.
   ///
   /// [Implementation-defined] TS 38.331 binds no logical channel to a DL HARQ feedback.
+  /// \param[in] imposed Restrictions the block carries before any channel joins.
   /// \return The restrictions the block carries and the pending bytes it can take.
-  ue_logical_channel_repository::dl_transport_block_selection select_dl_transport_block() const
+  ue_logical_channel_repository::dl_transport_block_selection
+  select_dl_transport_block(dl_transport_block_restrictions imposed = {}) const
   {
-    return u.logical_channels().select_dl_transport_block(slice_id);
+    return u.logical_channels().select_dl_transport_block(slice_id, imposed);
   }
 
   /// \brief Checks if there are DL pending bytes that are yet to be allocated in a DL HARQ.

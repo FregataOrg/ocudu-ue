@@ -773,29 +773,97 @@ bool intra_slice_scheduler::can_allocate_pusch(const slice_ue& u, const ue_cell&
   // Check if PDCCH/PUSCH are possible for the provided slots (e.g. not in UL slot or measGap)
   return ue_cc.is_pusch_enabled(pdcch_slot, pusch_slot);
 }
+
+/// What the free DL HARQ processes leave for a new transport block.
+struct dl_harq_vacancy {
+  /// Restrictions they impose on the block.
+  dl_transport_block_restrictions imposed;
+  /// Whether a process is free at all, whatever feedback it carries.
+  bool any;
+};
+
+/// \brief Reads the DL HARQ processes a new transport block can be built on.
+///
+/// [Implementation-defined] A block gives way to the feedback its free processes carry, so the channels asking for the
+/// other one wait however high their priority. Holding the block back for them leaves the grant unsent instead: in an
+/// NTN cell a process is held a full round trip, so the mode a channel needs is often the busy one.
+static dl_harq_vacancy find_dl_harq_vacancy(const ue_cell& ue_cc)
+{
+  // Only a mode-selective entity picks its processes by mode, so for any other one every feedback stays available.
+  if (not ue_cc.harqs.is_dl_harq_mode_selective()) {
+    return {{}, ue_cc.harqs.has_empty_dl_harqs()};
+  }
+  const bool serves_enabled  = ue_cc.harqs.has_empty_dl_harqs(harq_utils::to_harq_mode(dl_harq_feedback::enabled));
+  const bool serves_disabled = ue_cc.harqs.has_empty_dl_harqs(harq_utils::to_harq_mode(dl_harq_feedback::disabled));
+  dl_transport_block_restrictions imposed;
+  // Nothing is imposed while the free processes carry both feedbacks, nor when they carry neither: a block no
+  // process is left for is refused where it is built, not here.
+  if (serves_enabled != serves_disabled) {
+    imposed.harq_feedback = serves_enabled ? dl_harq_feedback::enabled : dl_harq_feedback::disabled;
+  }
+  // Between them the two queries have read every process, so none is counted again once the block is sized.
+  return {imposed, serves_enabled or serves_disabled};
+}
+
+/// What the free UL HARQ processes leave for a new grant.
+struct ul_harq_vacancy {
+  /// Restrictions they impose on the grant.
+  ul_grant_restrictions imposed;
+  /// Whether a process is free at all, whatever mode it operates in.
+  bool any;
+};
+
+/// \brief Reads the UL HARQ processes a new grant can be built on.
+///
+/// [Implementation-defined] As for the DL, a grant gives way to the mode its free processes operate in. The UE serves
+/// only the channels that allow the granted mode, as per TS 38.321, Section 5.4.3.1.2, so the grant is sized for those
+/// and the channels of the other mode wait.
+static ul_harq_vacancy find_ul_harq_vacancy(const ue_cell& ue_cc)
+{
+  // Only a mode-selective entity picks its processes by mode, so for any other one every mode stays available.
+  if (not ue_cc.harqs.is_ul_harq_mode_selective()) {
+    return {{}, ue_cc.harqs.has_empty_ul_harqs()};
+  }
+  const bool            serves_mode_a = ue_cc.harqs.has_empty_ul_harqs(harq_utils::to_harq_mode(ul_harq_mode::mode_a));
+  const bool            serves_mode_b = ue_cc.harqs.has_empty_ul_harqs(harq_utils::to_harq_mode(ul_harq_mode::mode_b));
+  ul_grant_restrictions imposed;
+  // Nothing is imposed while the free processes operate in both modes, nor when they operate in neither: a grant no
+  // process is left for is refused where it is built, not here.
+  if (serves_mode_a != serves_mode_b) {
+    imposed.harq_mode = serves_mode_a ? ul_harq_mode::mode_a : ul_harq_mode::mode_b;
+  }
+  // Between them the two queries have read every process, so none is counted again once the grant is sized.
+  return {imposed, serves_mode_a or serves_mode_b};
+}
+
 std::optional<ue_newtx_candidate> intra_slice_scheduler::create_newtx_dl_candidate(const slice_ue& u) const
 {
   const ue_cell& ue_cc = u.get_cc();
   ocudu_assert(ue_cc.is_active() and not ue_cc.is_in_fallback_mode(), "Invalid slice UE state");
 
+  if (not can_allocate_pdsch(u, ue_cc)) {
+    return std::nullopt;
+  }
+
+  const dl_harq_vacancy vacancy = find_dl_harq_vacancy(ue_cc);
+
   // Check if the UE has pending data to transmit.
-  // The block carries only the channels its restrictions allow, so the grant is sized for those alone.
-  const auto   tb_sel = u.select_dl_transport_block();
+  // The block is built on a process that is free, and carries only the channels that process allows, so the grant is
+  // sized for those alone.
+  const auto   tb_sel = u.select_dl_transport_block(vacancy.imposed);
   units::bytes pending_bytes{tb_sel.pending_bytes};
   if (pending_bytes.value() == 0) {
     return std::nullopt;
   }
 
-  if (not can_allocate_pdsch(u, ue_cc)) {
-    return std::nullopt;
-  }
-
-  // A process is only usable when it carries the feedback the logical channels of the slice need, so the grant is
-  // dropped here rather than after a PDCCH and a PUCCH have been booked for it.
-  if (not ue_cc.harqs.has_empty_dl_harqs(harq_utils::to_harq_mode(tb_sel.restrictions.harq_feedback))) {
-    // No available HARQs. A process free in the other mode owes no HARQ-ACK, so the feedback only runs late once no
-    // process at all is free.
-    if (not ue_cc.harqs.has_empty_dl_harqs() and not ue_cc.harqs.find_pending_dl_retx().has_value()) {
+  // The selection gives way to the feedback the free processes carry, so a block that was sized is one they can
+  // carry. Only an entity with no free process at all has none for it, and that is caught here rather than after a
+  // PDCCH and a PUCCH have been booked.
+  ocudu_sanity_check(not vacancy.any or
+                         ue_cc.harqs.has_empty_dl_harqs(harq_utils::to_harq_mode(tb_sel.restrictions.harq_feedback)),
+                     "A block was sized for a feedback no free process carries");
+  if (not vacancy.any) {
+    if (not ue_cc.harqs.find_pending_dl_retx().has_value()) {
       // A long PDSCH to HARQ-ACK round trip can leave every process waiting for its feedback.
       logger.info(
           "ue={} rnti={} PDSCH allocation skipped. Cause: All the HARQs are allocated and waiting for their "
@@ -822,18 +890,23 @@ std::optional<ue_newtx_candidate> intra_slice_scheduler::create_newtx_ul_candida
     return std::nullopt;
   }
 
+  const ul_harq_vacancy vacancy = find_ul_harq_vacancy(ue_cc);
+
   // The grant is built on a process that is free, and the UE only serves the channels that process allows on it, so
   // the grant is sized for those alone.
-  const auto   grant_sel = u.select_ul_grant();
+  const auto   grant_sel = u.select_ul_grant(vacancy.imposed);
   units::bytes pending_bytes{grant_sel.pending_bytes};
   if (pending_bytes.value() == 0) {
     return std::nullopt;
   }
 
-  if (not ue_cc.harqs.has_empty_ul_harqs(harq_utils::to_harq_mode(grant_sel.restrictions.harq_mode))) {
-    // No available HARQs. A process free in the other mode is not waiting for a CRC, so the UE only runs late once
-    // no process at all is free.
-    if (not ue_cc.harqs.has_empty_ul_harqs() and not ue_cc.harqs.find_pending_ul_retx().has_value()) {
+  // The selection gives way to the mode the free processes operate in, so a grant that was sized is one they can
+  // serve. Only an entity with no free process at all has none for it.
+  ocudu_sanity_check(not vacancy.any or
+                         ue_cc.harqs.has_empty_ul_harqs(harq_utils::to_harq_mode(grant_sel.restrictions.harq_mode)),
+                     "A grant was sized for a mode no free process operates in");
+  if (not vacancy.any) {
+    if (not ue_cc.harqs.find_pending_ul_retx().has_value()) {
       // All HARQs are waiting for their respective CRC. This may be a symptom of a slow PUSCH processing chain.
       logger.info("ue={} rnti={} PUSCH allocation skipped. Cause: All the UE HARQs are busy waiting for "
                   "their respective CRC result. Check if any CRC PDU went missing in the lower layers or is "

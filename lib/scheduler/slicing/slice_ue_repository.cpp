@@ -105,9 +105,9 @@ units::bytes slice_ue::pending_ul_newtx_bytes() const
   return get_newtx_bytes(units::bytes{u.logical_channels().ul_pending_bytes(slice_id)});
 }
 
-ue_logical_channel_repository::ul_grant_selection slice_ue::select_ul_grant() const
+ue_logical_channel_repository::ul_grant_selection slice_ue::select_ul_grant(ul_grant_restrictions imposed) const
 {
-  ue_logical_channel_repository::ul_grant_selection selection = u.logical_channels().select_ul_grant(slice_id);
+  ue_logical_channel_repository::ul_grant_selection selection = u.logical_channels().select_ul_grant(slice_id, imposed);
   const units::bytes                                served_bytes{selection.pending_bytes};
   const units::bytes                                slice_bytes{u.logical_channels().ul_pending_bytes(slice_id)};
 

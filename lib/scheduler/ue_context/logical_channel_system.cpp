@@ -1098,13 +1098,14 @@ unsigned ue_logical_channel_repository::ul_pending_bytes() const
 }
 
 ue_logical_channel_repository::dl_transport_block_selection
-ue_logical_channel_repository::select_dl_transport_block(ran_slice_id_t slice_id) const
+ue_logical_channel_repository::select_dl_transport_block(ran_slice_id_t                  slice_id,
+                                                         dl_transport_block_restrictions imposed) const
 {
   const auto& ue_ch = get_ue_row().at<ue_dl_channel_context>();
-  // No channel of this slice restricts the block, so it serves the whole slice.
+  // No channel of this slice restricts the block, so it carries what the resources impose and serves the whole slice.
   if (std::find(ue_ch.restricted_slices.begin(), ue_ch.restricted_slices.end(), slice_id) ==
       ue_ch.restricted_slices.end()) {
-    return {{}, dl_pending_bytes(slice_id)};
+    return {imposed, dl_pending_bytes(slice_id)};
   }
 
   const logical_channel_config_list& lc_cfgs = cfg();
@@ -1120,7 +1121,9 @@ ue_logical_channel_repository::select_dl_transport_block(ran_slice_id_t slice_id
     return lc_rid;
   };
 
-  dl_transport_block_selection selection{{}, dl_pending_bytes(slice_id)};
+  // The block starts from what the resources impose, and the channels that cannot ride it are left out of it. A
+  // block the resources leave nothing to carry is reported as it stands, so that it is dropped where it is built.
+  dl_transport_block_selection selection{imposed, dl_pending_bytes(slice_id)};
   bool                         serves_data = false;
   for (const lcid_t lcid : get_prioritized_logical_channels()) {
     const std::optional<soa::row_id> lc_rid = slice_row(lcid);
@@ -1128,41 +1131,41 @@ ue_logical_channel_repository::select_dl_transport_block(ran_slice_id_t slice_id
     if (not lc_rid.has_value() or parent->lc_mapper.dl_buf_st(*lc_rid).value() == 0) {
       continue;
     }
-    if (selection.restrictions.admits(*lc_cfgs[lcid])) {
-      selection.restrictions.narrow(*lc_cfgs[lcid]);
+    const logical_channel_config& lc_cfg = *lc_cfgs[lcid];
+    if (selection.restrictions.admits(lc_cfg)) {
+      selection.restrictions.narrow(lc_cfg);
       serves_data = true;
       continue;
     }
     const unsigned dropped = parent->dl_pending_bytes(*lc_rid);
     selection.pending_bytes -= std::min(selection.pending_bytes, dropped);
   }
-  if (serves_data) {
-    return selection;
-  }
-
-  // Nothing is buffered, so the block carries what the channel it would serve first asks for.
-  for (const lcid_t lcid : get_prioritized_logical_channels()) {
-    if (not slice_row(lcid).has_value()) {
-      continue;
-    }
-    selection.restrictions.narrow(*lc_cfgs[lcid]);
-    if (selection.restrictions.is_restricted()) {
-      break;
+  if (not serves_data) {
+    // No channel is serving data, so the block carries what the channel it would serve first asks for.
+    for (const lcid_t lcid : get_prioritized_logical_channels()) {
+      if (not slice_row(lcid).has_value() or not selection.restrictions.admits(*lc_cfgs[lcid])) {
+        continue;
+      }
+      selection.restrictions.narrow(*lc_cfgs[lcid]);
+      if (selection.restrictions.is_restricted()) {
+        break;
+      }
     }
   }
   return selection;
 }
 
 ue_logical_channel_repository::ul_grant_selection
-ue_logical_channel_repository::select_ul_grant(ran_slice_id_t slice_id) const
+ue_logical_channel_repository::select_ul_grant(ran_slice_id_t slice_id, ul_grant_restrictions imposed) const
 {
   const auto& ue_ul_ch = get_ue_row().at<ue_ul_channel_context>();
-  // No channel of this slice restricts the grant, so every group of the slice can be served on it.
+  // No channel of this slice restricts the grant, so it satisfies what the resources impose and serves every group.
   if (std::find(ue_ul_ch.restricted_slices.begin(), ue_ul_ch.restricted_slices.end(), slice_id) ==
       ue_ul_ch.restricted_slices.end()) {
-    return {{}, ul_pending_bytes(slice_id)};
+    return {imposed, ul_pending_bytes(slice_id)};
   }
 
+  const logical_channel_config_list& lc_cfgs = cfg();
   // Resolves the row of a group of the slice, so that its slice and its buffer are read with one lookup.
   const auto slice_row = [&](lcg_id_t lcgid) -> std::optional<soa::row_id> {
     const std::optional<soa::row_id> lcg_rid = parent->lc_mapper.find_row_id(ue_index, lcgid);
@@ -1172,11 +1175,15 @@ ue_logical_channel_repository::select_ul_grant(ran_slice_id_t slice_id) const
     return lcg_rid;
   };
 
-  ul_grant_selection          selection{{}, ul_pending_bytes(slice_id)};
+  // The grant starts from what the resources impose, and the groups that cannot be served on it are left out of it.
+  // A grant the resources leave nothing to serve is reported as it stands, so that it is dropped where it is built.
+  ul_grant_selection          selection{imposed, ul_pending_bytes(slice_id)};
   std::optional<ul_harq_mode> with_data;
   std::optional<ul_harq_mode> configured;
-  for (const logical_channel_config_ptr& lc_cfg : cfg()) {
-    if (not lc_cfg->allowed_harq_mode.has_value()) {
+  for (const logical_channel_config_ptr& lc_cfg : lc_cfgs) {
+    // A channel riding any grant decides nothing, and one the grant cannot serve neither restricts it further nor
+    // decides for it. Both are settled from the configuration alone, before a row is resolved for the channel.
+    if (not lc_cfg->allowed_harq_mode.has_value() or not selection.restrictions.admits(*lc_cfg)) {
       continue;
     }
     const std::optional<soa::row_id> lcg_rid = slice_row(lc_cfg->lc_group);
@@ -1197,7 +1204,11 @@ ue_logical_channel_repository::select_ul_grant(ran_slice_id_t slice_id) const
       }
     }
   }
-  selection.restrictions.harq_mode = with_data.has_value() ? with_data : configured;
+  // A mode the channels decide on closes the one the resources left open.
+  const std::optional<ul_harq_mode> decided = with_data.has_value() ? with_data : configured;
+  if (decided.has_value()) {
+    selection.restrictions.harq_mode = decided;
+  }
   if (not selection.restrictions.is_restricted()) {
     // Nothing closed on the grant, so every group of the slice can be served on it.
     return selection;
@@ -1207,7 +1218,7 @@ ue_logical_channel_repository::select_ul_grant(ran_slice_id_t slice_id) const
   // serves no channel of it. A group whose channels disagree is kept whole, and costs the grant the padding of the
   // channels it cannot serve, rather than being split along a volume the UE never reports.
   bounded_bitset<MAX_NOF_LCGS> served_groups(MAX_NOF_LCGS);
-  for (const logical_channel_config_ptr& lc_cfg : cfg()) {
+  for (const logical_channel_config_ptr& lc_cfg : lc_cfgs) {
     if (ue_ul_ch.lcgs.contains(lc_cfg->lc_group) and selection.restrictions.admits(*lc_cfg)) {
       served_groups.set(lc_cfg->lc_group);
     }

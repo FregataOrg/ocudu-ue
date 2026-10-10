@@ -15,9 +15,11 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <cuda_gpu_wait_timeout.h>
 #include <cuda_runtime.h>
 #include <limits>
 #include <mutex>
+#include <vector>
 
 using namespace ocudu;
 
@@ -104,6 +106,36 @@ void log_rx_stage_timing_if_slow(const char*                         phase,
 std::atomic<bool>      logged_gpu_path_selected{false};
 static constexpr float ci16_input_scale = std::numeric_limits<int16_t>::max();
 
+/// \brief Drops the symbols that a forced accelerated demodulation failed to produce.
+///
+/// The symbols are cleared, so that no data of an earlier slot is processed, and the failure is logged on the first
+/// occurrence and whenever the count doubles. The caller reports the symbols as demodulated, so they do not fall back
+/// to the host demodulator: a forced accelerated path fails visibly instead.
+void drop_forced_symbols(resource_grid_writer& grid,
+                         span<const unsigned>  port_indices,
+                         unsigned              first_symbol,
+                         unsigned              nof_symbols)
+{
+  static thread_local std::vector<cf_t> zeros;
+  zeros.assign(grid.get_nof_subc(), cf_t());
+  for (unsigned i_symbol = first_symbol, end = first_symbol + nof_symbols; i_symbol != end; ++i_symbol) {
+    for (unsigned port : port_indices) {
+      grid.put(port, i_symbol, 0, span<const cf_t>(zeros));
+    }
+  }
+
+  static std::atomic<unsigned> nof_drops{0};
+  const unsigned               count = nof_drops.fetch_add(1, std::memory_order_relaxed) + 1;
+  if ((count & (count - 1)) == 0) {
+    ocudulog::fetch_basic_logger("PHY").error(
+        "Accelerated lower-PHY RX demodulation failed on the forced GPU path; dropped OFDM symbols {} to {} ({} drops "
+        "so far).",
+        first_symbol,
+        first_symbol + nof_symbols - 1,
+        count);
+  }
+}
+
 } // namespace
 
 ofdm_symbol_demodulator_cuda_impl::ofdm_symbol_demodulator_cuda_impl(std::unique_ptr<ofdm_symbol_demodulator> fallback_,
@@ -181,7 +213,10 @@ bool ofdm_symbol_demodulator_cuda_impl::demodulate_ci16(resource_grid_writer& gr
     return true;
   }
 
-  report_fatal_error_if_not(!force_gpu_path, "Accelerated lower-PHY RX demodulation failed.");
+  if (force_gpu_path) {
+    drop_forced_symbols(grid, span<const unsigned>(&port_index, 1), symbol_index, 1);
+    return true;
+  }
   return false;
 }
 
@@ -201,7 +236,10 @@ bool ofdm_symbol_demodulator_cuda_impl::demodulate_ci16_ports(resource_grid_writ
     return true;
   }
 
-  report_fatal_error_if_not(!force_gpu_path, "Accelerated lower-PHY RX demodulation failed.");
+  if (force_gpu_path) {
+    drop_forced_symbols(grid, port_indices, symbol_index, 1);
+    return true;
+  }
   return false;
 }
 
@@ -224,7 +262,10 @@ bool ofdm_symbol_demodulator_cuda_impl::demodulate_ci16_symbol_batch_ports(resou
     return true;
   }
 
-  report_fatal_error_if_not(!force_gpu_path, "Accelerated lower-PHY RX demodulation failed.");
+  if (force_gpu_path) {
+    drop_forced_symbols(grid, port_indices, first_symbol_index, nof_symbols);
+    return true;
+  }
   return false;
 }
 
@@ -335,7 +376,7 @@ bool ofdm_symbol_demodulator_cuda_impl::demodulate_gpu_ci16_ports(resource_grid_
           : ocudu_lowphy_puxch_rx_process_ci16_ports(
                 handle, input_ptrs.data(), input_scale, grid.get_device_grid_bf16(), stream);
   if (enqueue_result == 0) {
-    (void)cudaStreamSynchronize(static_cast<cudaStream_t>(stream));
+    (void)ocudu_cuda_stream_wait_bounded(static_cast<cudaStream_t>(stream));
     cancel_gpu_mapping();
     return false;
   }
@@ -509,7 +550,7 @@ bool ofdm_symbol_demodulator_cuda_impl::demodulate_gpu_ci16_symbol_batch_ports(
   const int enqueue_result = ocudu_lowphy_puxch_rx_process_ci16_symbol_batch_ports(
       handle, input_ptrs.data(), static_cast<int>(nof_symbols), input_scale, grid.get_device_grid_bf16(), stream);
   if (enqueue_result == 0) {
-    (void)cudaStreamSynchronize(static_cast<cudaStream_t>(stream));
+    (void)ocudu_cuda_stream_wait_bounded(static_cast<cudaStream_t>(stream));
     cancel_gpu_mapping();
     return false;
   }

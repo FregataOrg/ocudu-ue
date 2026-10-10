@@ -262,8 +262,25 @@ prach_detection_result prach_detector_cuda_impl::detect_gpu(const prach_buffer& 
   nr_ldpc_status_t status =
       prach_detector_detect(handle, prach_input, active_roots, &cuda_config, &cuda_result, stream);
   if (!is_success(status)) {
-    report_fatal_error_if_not(!force_gpu_path, "Accelerated PRACH detection failed.");
-    return fallback->detect(input, config);
+    if (!force_gpu_path) {
+      return fallback->detect(input, config);
+    }
+    // The forced GPU path drops the occasion instead of aborting or detecting on the host. The failure is logged on
+    // the first occurrence and whenever the count doubles.
+    const unsigned count = ++nof_dropped_occasions;
+    if ((count & (count - 1)) == 0) {
+      ocudulog::fetch_basic_logger("PHY").error(
+          "Accelerated PRACH detection failed on the forced GPU path (status {}); the occasion was dropped "
+          "without detections ({} drops so far).",
+          static_cast<int>(status),
+          count);
+    }
+    prach_detection_result dropped;
+    dropped.rssi_dB         = -std::numeric_limits<float>::infinity();
+    dropped.time_resolution = phy_time_unit::from_seconds(1.0 / geometry.sampling_rate_hz);
+    dropped.time_advance_max =
+        phy_time_unit::from_seconds(static_cast<double>(geometry.max_delay_samples) * 0.8 / geometry.sampling_rate_hz);
+    return dropped;
   }
 
   prach_detection_result result;
@@ -420,7 +437,13 @@ void prach_detector_cuda_impl::build_plan(const configuration& config)
 
   const double elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
   if (!is_success(status)) {
-    report_fatal_error_if_not(!force_gpu_path, "Accelerated PRACH detector could not be prepared.");
+    // No plan is marked warm, so occasions keep going to the host detector, as during the warm-up. On the forced GPU
+    // path that is an error rather than an abort: this runs on the warm-up thread while the cell is live.
+    if (force_gpu_path) {
+      logger.error("CUDA: PRACH detector preparation failed on the forced GPU path (status {}); occasions stay on the "
+                   "host detector",
+                   static_cast<int>(status));
+    }
     logger.warning("CUDA: PRACH detector preparation failed (status {}) after {:.1f} ms; {} x {} batches stay on the "
                    "host detector",
                    static_cast<int>(status),

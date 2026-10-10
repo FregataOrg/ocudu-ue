@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
+#include "../include/cuda_gpu_wait_timeout.h"
 #include "low_phy_tx.h"
 
 #include <algorithm>
@@ -249,8 +250,13 @@ static bool wait_event_yielding(cudaEvent_t event)
     if (event == nullptr) {
         return false;
     }
+    // Bounded: a stuck GPU makes the wait fail instead of blocking the real-time thread.
+    const auto  deadline = ocudu_cuda_gpu_wait_deadline();
     cudaError_t status;
     while ((status = cudaEventQuery(event)) == cudaErrorNotReady) {
+        if (std::chrono::steady_clock::now() >= deadline) {
+            return false;
+        }
         sched_yield();
     }
     return status == cudaSuccess;

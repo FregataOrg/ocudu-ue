@@ -99,6 +99,8 @@ private:
   std::unique_ptr<prach_generator> generator;
   std::unique_ptr<prach_detector>  fallback;
   bool                             force_gpu_path = false;
+  /// Number of occasions dropped by the forced GPU path.
+  unsigned                         nof_dropped_occasions = 0;
   bool                             gpu_available  = false;
   int                              device_id      = 0;
   void*                            stream         = nullptr;

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
+#include "../include/cuda_gpu_wait_timeout.h"
 #include "ofh_compression.h"
 #include <atomic>
 #include <cstring>
@@ -351,10 +352,15 @@ static bool use_pinned_host_input_transfer(int compression_type, unsigned data_w
 
 static cudaError_t wait_event_yielding(cudaEvent_t event)
 {
+    // Bounded: a stuck GPU makes the wait fail instead of blocking the real-time thread.
+    const auto  deadline = ocudu_cuda_gpu_wait_deadline();
     cudaError_t status;
     unsigned    spins = 0;
     while ((status = cudaEventQuery(event)) == cudaErrorNotReady) {
         if (++spins >= EVENT_QUERY_SPINS_BEFORE_YIELD) {
+            if (std::chrono::steady_clock::now() >= deadline) {
+                return cudaErrorTimeout;
+            }
             std::this_thread::yield();
             spins = 0;
         }
@@ -379,7 +385,7 @@ static bool copy_device_to_host(ocudu_ofh_compression_handle_t* handle,
             return false;
         }
         if (!record_cuda_status(
-                handle, cudaStreamSynchronize(handle->stream), "synchronize compressed output copy")) {
+                handle, ocudu_cuda_stream_wait_bounded(handle->stream), "synchronize compressed output copy")) {
             return false;
         }
         std::memcpy(dst, handle->h_out, bytes);
@@ -415,7 +421,7 @@ static bool copy_device_to_host_buffers(ocudu_ofh_compression_handle_t* handle,
         return false;
     }
     if (!record_cuda_status(
-            handle, cudaStreamSynchronize(handle->stream), "synchronize batched compressed output copy")) {
+            handle, ocudu_cuda_stream_wait_bounded(handle->stream), "synchronize batched compressed output copy")) {
         return false;
     }
 
@@ -3687,7 +3693,7 @@ extern "C" int ocudu_ofh_compression_synchronize(ocudu_ofh_compression_handle_t*
         return 0;
     }
     if (handle->done_event == nullptr) {
-        return record_cuda_status(handle, cudaStreamSynchronize(handle->stream), "synchronize compression stream");
+        return record_cuda_status(handle, ocudu_cuda_stream_wait_bounded(handle->stream), "synchronize compression stream");
     }
     if (!record_cuda_status(
             handle, cudaEventRecord(handle->done_event, handle->stream), "record compression completion event")) {

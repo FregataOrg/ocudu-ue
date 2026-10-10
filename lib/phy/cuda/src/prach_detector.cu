@@ -4,6 +4,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "prach_detector.h"
+#include "../include/cuda_gpu_wait_timeout.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -1095,7 +1096,7 @@ extern "C" nr_ldpc_status_t prach_detector_detect(prach_detector_handle_t       
 
     // Event sync is cheaper than full stream sync for this short detector path.
     if (!check_cuda(cudaEventRecord(handle->done_event, stream)) ||
-        !check_cuda(cudaEventSynchronize(handle->done_event))) {
+        !check_cuda(ocudu_cuda_event_wait_bounded(handle->done_event))) {
         return NR_LDPC_ERROR_CUDA_FAILED;
     }
 

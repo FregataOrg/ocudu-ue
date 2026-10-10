@@ -6,6 +6,7 @@
 #include "resource_grid_cuda_visible_impl.h"
 #include "ocudu/phy/lower/modulation/modulation_factories.h"
 #include "ocudu/phy/support/support_factories.h"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cuda_runtime.h>
@@ -391,4 +392,57 @@ TEST(ofdm_demodulator_cuda, gpu_ci16_split_slot_tail_batch_publishes_owned_snaps
     GTEST_SKIP() << "CUDA is not available.";
   }
   run_ci16_symbol_batch_slot_match(8, true);
+}
+
+// On the forced GPU path ("enabled"), a failed demodulation must drop the symbol: clear it and report it handled, so
+// that it neither aborts the process nor falls back to the host demodulator.
+TEST(ofdm_demodulator_cuda, forced_gpu_failure_drops_the_symbol)
+{
+  int device_count = 0;
+  if ((cudaGetDeviceCount(&device_count) != cudaSuccess) || (device_count == 0)) {
+    GTEST_SKIP() << "CUDA is not available.";
+  }
+  ASSERT_EQ(setenv("OCUDU_UL_CUDA_VISIBLE_GRID", "managed", 1), 0);
+  ASSERT_EQ(setenv("OCUDU_LOWPHY_RX_ACCELERATION", "enabled", 1), 0);
+
+  static constexpr float    input_scale  = std::numeric_limits<int16_t>::max();
+  static constexpr unsigned symbol_index = 1;
+
+  ofdm_demodulator_configuration config = {};
+  config.numerology                     = 1;
+  config.bw_rb                          = 52;
+  config.dft_size                       = 1024;
+  config.cp                             = cyclic_prefix::NORMAL;
+  config.nof_samples_window_offset      = 0;
+  config.scale                          = 1.0F / std::sqrt(static_cast<float>(config.bw_rb * NOF_SUBCARRIERS_PER_RB));
+  config.center_freq_Hz                 = 0.0;
+
+  ofdm_factory_generic_configuration common_config = {.dft_factory = make_dft_factory()};
+  ASSERT_NE(common_config.dft_factory, nullptr);
+  auto gpu_factory = create_ofdm_demodulator_factory_accelerated(common_config, "enabled");
+  ASSERT_NE(gpu_factory, nullptr);
+  std::unique_ptr<ofdm_symbol_demodulator> gpu_demodulator = gpu_factory->create_ofdm_symbol_demodulator(config);
+  ASSERT_NE(gpu_demodulator, nullptr);
+
+  const unsigned                     nof_subc = config.bw_rb * NOF_SUBCARRIERS_PER_RB;
+  resource_grid_cuda_visible_factory gpu_grid_factory(resource_grid_cuda_visible_factory::direction::uplink);
+  std::unique_ptr<resource_grid>     gpu_grid = gpu_grid_factory.create(1, get_nsymb_per_slot(config.cp), nof_subc);
+  ASSERT_NE(gpu_grid, nullptr);
+  ASSERT_TRUE(gpu_grid->get_writer().supports_device_grid_mapping());
+
+  // Data from an earlier slot that a dropped symbol must not leave behind.
+  std::vector<cf_t> earlier_slot(nof_subc, cf_t(0.5F, -0.5F));
+  gpu_grid->get_writer().put(0, symbol_index, 0, span<const cf_t>(earlier_slot));
+
+  // One sample short of an OFDM symbol: the GPU demodulation fails.
+  subcarrier_spacing scs = to_subcarrier_spacing(config.numerology);
+  unsigned cp_len = config.cp.get_length(symbol_index, scs).to_samples(to_sampling_rate_Hz(scs, config.dft_size));
+  std::vector<ci16_t> input(cp_len + config.dft_size - 1);
+  EXPECT_TRUE(gpu_demodulator->demodulate_ci16(gpu_grid->get_writer(), input, input_scale, 0, symbol_index))
+      << "the failed symbol was handed back for host demodulation";
+
+  span<const cbf16_t> symbol = gpu_grid->get_reader().get_view(0, symbol_index);
+  ASSERT_EQ(symbol.size(), nof_subc);
+  EXPECT_TRUE(std::all_of(symbol.begin(), symbol.end(), [](cbf16_t value) { return value == cbf16_t{}; }))
+      << "the dropped symbol still holds data from an earlier slot";
 }

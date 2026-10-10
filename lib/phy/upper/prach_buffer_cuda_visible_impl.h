@@ -12,8 +12,11 @@
 #include "ocudu/adt/tensor.h"
 #include "ocudu/phy/support/prach_buffer.h"
 #include "ocudu/support/error_handling.h"
+#include "fmt/format.h"
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <cuda_runtime.h>
 #include <functional>
 #include <memory>
@@ -139,18 +142,32 @@ public:
 
   unsigned get_sequence_length() const override { return sequence_length; }
 
+  /// \remark When the buffer cannot be synchronized for host access, the write goes to a scratch symbol and is lost.
   span<cbf16_t> get_symbol(unsigned i_port, unsigned i_td_occasion, unsigned i_fd_occasion, unsigned i_symbol) override
   {
-    report_fatal_error_if_not(prepare_host_access(), "Failed to synchronize CUDA-visible PRACH buffer.");
+    if (!prepare_host_access()) {
+      note_host_access_failure("write");
+      static thread_local std::vector<cbf16_t> discarded_symbol;
+      discarded_symbol.assign(sequence_length, cbf16_t{});
+      return discarded_symbol;
+    }
     return data->get_view({i_symbol, i_fd_occasion, i_td_occasion, i_port});
   }
 
+  /// \remark When the buffer cannot be synchronized for host access, the symbol reads as zeros, so the detector does
+  /// not process samples of an earlier window.
   span<const cbf16_t>
   get_symbol(unsigned i_port, unsigned i_td_occasion, unsigned i_fd_occasion, unsigned i_symbol) const override
   {
-    report_fatal_error_if_not(prepare_host_access(), "Failed to synchronize CUDA-visible PRACH buffer.");
+    if (!prepare_host_access()) {
+      note_host_access_failure("read");
+      return zero_symbol;
+    }
     return data->get_view({i_symbol, i_fd_occasion, i_td_occasion, i_port});
   }
+
+  /// Gets the number of symbol accesses that could not synchronize the buffer for host access.
+  unsigned get_nof_host_access_failures() const { return host_access_failures.load(std::memory_order_relaxed); }
 
   bool supports_device_prach_buffer_reading() const override { return managed_data != nullptr; }
 
@@ -238,8 +255,7 @@ private:
     if (managed_data == nullptr) {
       return false;
     }
-    wait_for_active_device_mapping_locked(lock);
-    if (!wait_for_device_mapping_locked(stream)) {
+    if (!wait_for_active_device_mapping_locked(lock) || !wait_for_device_mapping_locked(stream)) {
       return false;
     }
     if (!prefetch_managed_memory(device_location(), stream)) {
@@ -262,8 +278,7 @@ private:
     if (managed_data == nullptr) {
       return false;
     }
-    wait_for_active_device_mapping_locked(lock);
-    if (!wait_for_device_mapping_locked(stream)) {
+    if (!wait_for_active_device_mapping_locked(lock) || !wait_for_device_mapping_locked(stream)) {
       return false;
     }
     if (!prefetch_managed_memory(device_location(), stream)) {
@@ -307,7 +322,9 @@ private:
   bool prepare_host_access() const
   {
     std::unique_lock<std::mutex> lock(buffer_ready_mutex);
-    wait_for_active_device_mapping_locked(lock);
+    if (!wait_for_active_device_mapping_locked(lock)) {
+      return false;
+    }
     if (!buffer_ready_recorded || pending_buffer_ready_events.empty()) {
       return true;
     }
@@ -337,13 +354,39 @@ private:
     return true;
   }
 
-  void wait_for_active_device_mapping_locked(std::unique_lock<std::mutex>& lock) const
+  /// \brief Waits for an active device mapping to finish, for at most the GPU wait timeout.
+  /// \return True if no device mapping is active anymore, false if the wait timed out.
+  bool wait_for_active_device_mapping_locked(std::unique_lock<std::mutex>& lock) const
   {
+    const auto deadline = std::chrono::steady_clock::now() + phy_acceleration_gpu_wait_timeout();
     while (device_mapping_active) {
+      if (std::chrono::steady_clock::now() >= deadline) {
+        return false;
+      }
       lock.unlock();
       sched_yield();
       lock.lock();
     }
+    return true;
+  }
+
+  /// \brief Accounts for a symbol access that could not synchronize the buffer for host access.
+  ///
+  /// The warning is printed on the first failure and whenever the count doubles, so a persistent fault stays visible
+  /// without flooding the log.
+  void note_host_access_failure(const char* what) const
+  {
+    const unsigned count = host_access_failures.fetch_add(1, std::memory_order_relaxed) + 1;
+    if ((count & (count - 1)) != 0) {
+      return;
+    }
+    fmt::print(stderr,
+               "OCUDU WARNING: Failed to synchronize the CUDA-visible PRACH buffer for a host {} ({} failures so far): "
+               "a device mapping did not finish within the GPU wait timeout, or a CUDA operation failed. The symbol "
+               "is {}.\n",
+               what,
+               count,
+               (std::strcmp(what, "read") == 0) ? "read as zeros" : "discarded");
   }
 
   void* get_next_buffer_ready_event()
@@ -360,10 +403,15 @@ private:
     return event;
   }
 
+  /// Waits for \c event while yielding, for at most the GPU wait timeout; returns cudaErrorTimeout if it expires.
   static cudaError_t cuda_event_synchronize_yielding(cudaEvent_t event)
   {
+    const auto  deadline = std::chrono::steady_clock::now() + phy_acceleration_gpu_wait_timeout();
     cudaError_t status;
     while ((status = cudaEventQuery(event)) == cudaErrorNotReady) {
+      if (std::chrono::steady_clock::now() >= deadline) {
+        return cudaErrorTimeout;
+      }
       sched_yield();
     }
     return status;
@@ -438,6 +486,11 @@ private:
   unsigned max_nof_fd_occasions = 0;
   unsigned max_nof_symbols      = 0;
   unsigned sequence_length      = 0;
+  /// Symbol returned to readers when the buffer cannot be synchronized for host access. Declared after
+  /// sequence_length, which sizes it.
+  std::vector<cbf16_t> zero_symbol = std::vector<cbf16_t>(sequence_length);
+  /// Number of symbol accesses that could not synchronize the buffer for host access.
+  mutable std::atomic<unsigned>   host_access_failures{0};
   std::unique_ptr<managed_tensor> data;
 };
 

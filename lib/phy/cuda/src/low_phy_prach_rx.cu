@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
+#include "../include/cuda_gpu_wait_timeout.h"
 #include "low_phy_prach_rx.h"
 
 #include <algorithm>
@@ -438,8 +439,13 @@ static bool ensure_plan(ocudu_lowphy_prach_rx_handle* h)
 
 static cudaError_t wait_event_yielding(cudaEvent_t event)
 {
+    // Bounded: a stuck GPU makes the wait fail instead of blocking the real-time thread.
+    const auto  deadline = ocudu_cuda_gpu_wait_deadline();
     cudaError_t status;
     while ((status = cudaEventQuery(event)) == cudaErrorNotReady) {
+        if (std::chrono::steady_clock::now() >= deadline) {
+            return cudaErrorTimeout;
+        }
         sched_yield();
     }
     return status;
@@ -756,11 +762,7 @@ int ocudu_lowphy_prach_rx_synchronize(ocudu_lowphy_prach_rx_handle_t* handle)
     if ((handle == nullptr) || (handle->done_event == nullptr)) {
         return 0;
     }
-    cudaError_t status;
-    while ((status = cudaEventQuery(handle->done_event)) == cudaErrorNotReady) {
-        sched_yield();
-    }
-    return status == cudaSuccess;
+    return wait_event_yielding(handle->done_event) == cudaSuccess;
 }
 
 void* ocudu_lowphy_prach_rx_get_completion_event(ocudu_lowphy_prach_rx_handle_t* handle)

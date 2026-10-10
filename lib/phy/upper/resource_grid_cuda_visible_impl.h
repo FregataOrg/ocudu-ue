@@ -292,7 +292,10 @@ public:
   bool is_empty() const override
   {
     std::unique_lock<std::mutex> lock(grid_ready_mutex);
-    wait_for_active_device_mapping_locked(lock);
+    // A mapping still in progress after the wait is writing to the grid, so the grid is not empty.
+    if (!wait_for_active_device_mapping_locked(lock)) {
+      return false;
+    }
     return alloc_mask.is_empty();
   }
 
@@ -663,13 +666,21 @@ private:
     return true;
   }
 
-  void wait_for_active_device_mapping_locked(std::unique_lock<std::mutex>& lock) const
+  /// \brief Waits for an active device mapping to finish, for at most the GPU wait timeout.
+  /// \return True if no device mapping is active anymore, false if the wait timed out.
+  bool wait_for_active_device_mapping_locked(std::unique_lock<std::mutex>& lock) const
   {
+    const auto deadline = std::chrono::steady_clock::now() + phy_acceleration_gpu_wait_timeout();
     while (device_mapping_active) {
+      if (std::chrono::steady_clock::now() >= deadline) {
+        host_access_refusal = "a device mapping was still active after the GPU wait timeout";
+        return false;
+      }
       lock.unlock();
       sched_yield();
       lock.lock();
     }
+    return true;
   }
 
   bool prepare_device_mapping(void* stream)
@@ -678,8 +689,7 @@ private:
     if (managed_data == nullptr) {
       return false;
     }
-    wait_for_active_device_mapping_locked(lock);
-    if (!wait_for_device_mapping_locked(stream)) {
+    if (!wait_for_active_device_mapping_locked(lock) || !wait_for_device_mapping_locked(stream)) {
       return false;
     }
     const managed_prefetch_status status = prefetch_managed_memory(device_location(), stream);
@@ -711,8 +721,7 @@ private:
     if (managed_data == nullptr) {
       return false;
     }
-    wait_for_active_device_mapping_locked(lock);
-    if (!wait_for_device_mapping_locked(stream)) {
+    if (!wait_for_active_device_mapping_locked(lock) || !wait_for_device_mapping_locked(stream)) {
       return false;
     }
     // Portable device-read gate:
@@ -785,7 +794,9 @@ private:
 
   bool pull_pages_home_locked(std::unique_lock<std::mutex>& lock) const
   {
-    wait_for_active_device_mapping_locked(lock);
+    if (!wait_for_active_device_mapping_locked(lock)) {
+      return false;
+    }
     if (!wait_for_device_read_holds_locked(lock)) {
       host_access_refusal = "a device reader still held the grid after the wait";
       return false;
@@ -1079,7 +1090,9 @@ private:
     }
 
     std::unique_lock<std::mutex> lock(grid_ready_mutex);
-    wait_for_active_device_mapping_locked(lock);
+    if (!wait_for_active_device_mapping_locked(lock)) {
+      return false;
+    }
     // A reader between prepare_device_access and its fence record has no event
     // yet; wait the hold out first so the fence lands in pending events and
     // the memset below orders after it instead of zeroing under the read.
@@ -1247,8 +1260,10 @@ private:
         cuda_event_synchronize_yielding(static_cast<cudaEvent_t>(host_pinned_ready[next])) != cudaSuccess) {
       return false;
     }
-    if (owned_snapshot_ready[next] != nullptr) {
-      (void)cuda_event_synchronize_yielding(static_cast<cudaEvent_t>(owned_snapshot_ready[next]));
+    // The pinned buffer is overwritten below, so the snapshot copy must be finished; a stuck one fails the staging.
+    if ((owned_snapshot_ready[next] != nullptr) &&
+        (cuda_event_synchronize_yielding(static_cast<cudaEvent_t>(owned_snapshot_ready[next])) != cudaSuccess)) {
+      return false;
     }
     std::memcpy(host_pinned[next], managed_data, managed_bytes);
 #ifdef ENABLE_CUDA
@@ -1502,10 +1517,15 @@ private:
   /// home first. Queried per device so one binary stays correct on all four.
   bool host_reads_device_memory_directly{false};
 
+  /// Waits for \c event while yielding, for at most the GPU wait timeout; returns cudaErrorTimeout if it expires.
   static cudaError_t cuda_event_synchronize_yielding(cudaEvent_t event)
   {
+    const auto  deadline = std::chrono::steady_clock::now() + phy_acceleration_gpu_wait_timeout();
     cudaError_t status;
     while ((status = cudaEventQuery(event)) == cudaErrorNotReady) {
+      if (std::chrono::steady_clock::now() >= deadline) {
+        return cudaErrorTimeout;
+      }
       sched_yield();
     }
     return status;

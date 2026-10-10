@@ -8,6 +8,7 @@
 #pragma once
 
 #include <cerrno>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -71,6 +72,19 @@ inline unsigned phy_acceleration_env_unsigned(const char* name, unsigned default
 }
 
 /// Returns true when a grid allocation mode string requests managed memory.
+/// \brief Gets the longest a host thread waits for GPU work before treating it as failed.
+///
+/// A healthy wait lasts at most a few slots; reaching this bound means the GPU work is stuck. Set it with
+/// OCUDU_CUDA_GPU_WAIT_TIMEOUT_US.
+inline std::chrono::microseconds phy_acceleration_gpu_wait_timeout()
+{
+  // Zero would fail every wait at once, so it selects the default like a missing or malformed value. The lower PHY
+  // reads the same variable with the same rules through ocudu_cuda_gpu_wait_timeout().
+  static constexpr unsigned default_timeout_us = 100000;
+  static const unsigned     timeout_us         = phy_acceleration_env_unsigned("OCUDU_CUDA_GPU_WAIT_TIMEOUT_US", 0);
+  return std::chrono::microseconds((timeout_us != 0) ? timeout_us : default_timeout_us);
+}
+
 inline bool phy_acceleration_env_mode_is_managed(const char* value)
 {
   return (value != nullptr) && (std::strcmp(value, "managed") == 0);

@@ -93,9 +93,15 @@ public:
 
   void before_send_grid() override
   {
-    if (device_grid_writer_active) {
-      report_fatal_error_if_not(device_grid_writer->materialize_nonzero_device_grid_to_host(),
-                                "Failed to materialize PDSCH device grid into host resource grid before transmission.");
+    // A failure drops the PDSCH data of the slot instead of aborting: the grid goes out without it, the UE fails to
+    // decode and HARQ retransmits. It is logged on the first occurrence and whenever the count doubles.
+    if (device_grid_writer_active && !device_grid_writer->materialize_nonzero_device_grid_to_host()) {
+      const unsigned count = ++nof_materialization_failures;
+      if ((count & (count - 1)) == 0) {
+        logger.error("Failed to materialize the PDSCH device grid into the host resource grid; the PDSCH data of the "
+                     "slot was dropped ({} drops so far).",
+                     count);
+      }
     }
     device_grid_writer_active = false;
   }
@@ -153,6 +159,8 @@ private:
   std::unique_ptr<pdsch_device_grid_writer_cuda> device_grid_writer;
   /// Whether the sidecar writer serves the current slot.
   bool                                           device_grid_writer_active = false;
+  /// Number of slots whose PDSCH device grid could not be materialized.
+  unsigned                                       nof_materialization_failures = 0;
   bool                                           logged_direct_grid_path  = false;
   bool                                           logged_sidecar_grid_path = false;
   bool                                           logged_host_grid_path    = false;

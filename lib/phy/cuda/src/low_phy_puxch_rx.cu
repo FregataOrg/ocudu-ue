@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
+#include "../include/cuda_gpu_wait_timeout.h"
 #include "low_phy_puxch_rx.h"
 #include "vkFFT.h"
 #include <algorithm>
@@ -857,8 +858,13 @@ static bool ensure_plan(ocudu_lowphy_puxch_rx_handle* h)
 
 static cudaError_t wait_event_yielding(cudaEvent_t event)
 {
+  // Bounded: a stuck GPU makes the wait fail instead of blocking the real-time thread.
+  const auto  deadline = ocudu_cuda_gpu_wait_deadline();
   cudaError_t status;
   while ((status = cudaEventQuery(event)) == cudaErrorNotReady) {
+    if (std::chrono::steady_clock::now() >= deadline) {
+      return cudaErrorTimeout;
+    }
     sched_yield();
   }
   return status;
@@ -914,7 +920,7 @@ static const int16_t* publish_staged_ci16(ocudu_lowphy_puxch_rx_handle* h,
     // integrated coherent platforms the subsequent kernel launch observes those
     // stores; optional full sync is available for non-coherent edge cases.
     static const bool force_sync = env_flag_enabled("OCUDU_LOWPHY_RX_ZERO_COPY_HOST_SYNC");
-    if (force_sync && (cudaStreamSynchronize(h->stream) != cudaSuccess)) {
+    if (force_sync && (ocudu_cuda_stream_wait_bounded(h->stream) != cudaSuccess)) {
       return nullptr;
     }
     // Keep slot lifetime tracking consistent with the H2D path.
@@ -1835,11 +1841,11 @@ int ocudu_lowphy_puxch_rx_synchronize(ocudu_lowphy_puxch_rx_handle_t* handle)
     return 0;
   }
   if (!handle->done_event_recorded) {
-    return cudaStreamSynchronize(handle->stream ? handle->stream : handle->owned_stream) == cudaSuccess;
+    return ocudu_cuda_stream_wait_bounded(handle->stream ? handle->stream : handle->owned_stream) == cudaSuccess;
   }
   // cudaEventSynchronize has lower overhead than a yield-poll loop for short low-PHY
   // kernels (unit-test and single-symbol paths complete in ~10-50 us).
-  return cudaEventSynchronize(handle->done_event) == cudaSuccess;
+  return ocudu_cuda_event_wait_bounded(handle->done_event) == cudaSuccess;
 }
 
 void* ocudu_lowphy_puxch_rx_get_completion_event(ocudu_lowphy_puxch_rx_handle_t* handle)

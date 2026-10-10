@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <cuda_gpu_wait_timeout.h>
 #include <cuda_runtime.h>
 
 using namespace ocudu;
@@ -37,6 +38,32 @@ bool lowphy_prach_demodulation_disabled_by_env()
 
 std::atomic<bool> logged_gpu_path_selected{false};
 
+/// \brief Drops the PRACH window that a forced accelerated demodulation failed to produce.
+///
+/// The window of the port is cleared, so that the detector does not process an earlier window, and the failure is
+/// logged on the first occurrence and whenever the count doubles. The caller does not fall back to the host
+/// demodulator: a forced accelerated path fails visibly instead.
+void drop_forced_prach_window(prach_buffer& buffer, unsigned port)
+{
+  for (unsigned i_td = 0, nof_td = buffer.get_max_nof_td_occasions(); i_td != nof_td; ++i_td) {
+    for (unsigned i_fd = 0, nof_fd = buffer.get_max_nof_fd_occasions(); i_fd != nof_fd; ++i_fd) {
+      for (unsigned i_symbol = 0, nof_symbols = buffer.get_max_nof_symbols(); i_symbol != nof_symbols; ++i_symbol) {
+        span<cbf16_t> symbol = buffer.get_symbol(port, i_td, i_fd, i_symbol);
+        std::fill(symbol.begin(), symbol.end(), cbf16_t{});
+      }
+    }
+  }
+
+  static std::atomic<unsigned> nof_drops{0};
+  const unsigned               count = nof_drops.fetch_add(1, std::memory_order_relaxed) + 1;
+  if ((count & (count - 1)) == 0) {
+    ocudulog::fetch_basic_logger("PHY").error(
+        "Accelerated lower-PHY PRACH demodulation failed on the forced GPU path; dropped the window of port {} ({} "
+        "drops so far).",
+        port,
+        count);
+  }
+}
 } // namespace
 
 /// Time-domain geometry needed by the CUDA PRACH kernel for one PRACH occasion.
@@ -97,7 +124,10 @@ void ofdm_prach_demodulator_cuda_impl::demodulate(prach_buffer&        buffer,
     return;
   }
 
-  report_fatal_error_if_not(!force_gpu_path, "Accelerated lower-PHY PRACH demodulation failed.");
+  if (force_gpu_path) {
+    drop_forced_prach_window(buffer, config.port);
+    return;
+  }
   fallback->demodulate(buffer, input, config);
 }
 
@@ -115,7 +145,10 @@ bool ofdm_prach_demodulator_cuda_impl::demodulate_ci16(prach_buffer&        buff
     return true;
   }
 
-  report_fatal_error_if_not(!force_gpu_path, "Accelerated lower-PHY PRACH demodulation failed.");
+  if (force_gpu_path) {
+    drop_forced_prach_window(buffer, config.port);
+    return true;
+  }
   return false;
 }
 
@@ -205,7 +238,7 @@ bool ofdm_prach_demodulator_cuda_impl::demodulate_gpu(prach_buffer&        buffe
     auto*       output_base    = static_cast<uint32_t*>(buffer.get_device_prach_buffer_cbf16()) +
                         buffer.get_device_prach_symbol_offset(config.port, i_td_occasion, 0, 0);
     if (ocudu_lowphy_prach_rx_process(handle, input_occasion, output_base, stream) == 0) {
-      (void)cudaStreamSynchronize(static_cast<cudaStream_t>(stream));
+      (void)ocudu_cuda_stream_wait_bounded(static_cast<cudaStream_t>(stream));
       cancel_gpu_mapping();
       return false;
     }
@@ -312,7 +345,7 @@ bool ofdm_prach_demodulator_cuda_impl::demodulate_gpu_ci16(prach_buffer&        
     auto*         output_base    = static_cast<uint32_t*>(buffer.get_device_prach_buffer_cbf16()) +
                         buffer.get_device_prach_symbol_offset(config.port, i_td_occasion, 0, 0);
     if (ocudu_lowphy_prach_rx_process_ci16(handle, input_occasion, input_scale, output_base, stream) == 0) {
-      (void)cudaStreamSynchronize(static_cast<cudaStream_t>(stream));
+      (void)ocudu_cuda_stream_wait_bounded(static_cast<cudaStream_t>(stream));
       cancel_gpu_mapping();
       return false;
     }

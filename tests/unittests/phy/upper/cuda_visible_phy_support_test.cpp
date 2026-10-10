@@ -7,6 +7,7 @@
 
 #include "phy_acceleration_prach_buffer_factory.h"
 #include "phy_acceleration_resource_grid_factory.h"
+#include "prach_buffer_cuda_visible_impl.h"
 #include "resource_grid_cuda_visible_impl.h"
 #include "ocudu/phy/support/resource_grid.h"
 #include "ocudu/phy/support/resource_grid_reader.h"
@@ -473,6 +474,73 @@ TEST(cuda_visible_phy_support_test, host_shadow_reads_are_counted_and_do_not_ret
       << "a read served from the host shadow returned data written in a previous slot";
 
   reader.release_device_grid_reading();
+}
+
+// A device mapping that never completes, as with a stuck GPU, must not hang host access: the host read gives up after
+// the GPU wait timeout and falls back to the host shadow.
+TEST(cuda_visible_phy_support_test, host_access_gives_up_on_a_device_mapping_that_never_completes)
+{
+  testing::AssertionResult cuda_available = cuda_managed_memory_available();
+  if (!cuda_available) {
+    GTEST_SKIP() << cuda_available.message();
+  }
+
+  static constexpr unsigned nof_ports   = 1;
+  static constexpr unsigned nof_symbols = 4;
+  static constexpr unsigned nof_subc    = 24;
+
+  cuda_visible_resource_grid grid(nof_ports, nof_symbols, nof_subc, 0, false, false);
+  ASSERT_TRUE(grid.is_valid());
+  resource_grid_writer&       writer = grid.get_writer();
+  const resource_grid_reader& reader = grid.get_reader();
+
+  cuda_stream_guard stream;
+  ASSERT_TRUE(stream.create());
+  // Start a device mapping and never enqueue nor cancel it.
+  ASSERT_TRUE(writer.prepare_device_grid_mapping(stream.get()));
+
+  unsigned             nof_shadow_reads = grid.get_nof_host_shadow_reads();
+  std::vector<cbf16_t> read_back(nof_subc);
+  const auto           start = std::chrono::steady_clock::now();
+  reader.get(span<cbf16_t>(read_back), 0, 0, 0);
+  const auto elapsed = std::chrono::steady_clock::now() - start;
+
+  EXPECT_LT(elapsed, std::chrono::seconds(2)) << "host access waited for the stuck mapping instead of giving up";
+  EXPECT_EQ(grid.get_nof_host_shadow_reads(), nof_shadow_reads + 1) << "the read did not fall back to the host shadow";
+
+  writer.cancel_device_grid_mapping();
+}
+
+// A PRACH buffer mapping that never completes, as with a stuck GPU, must neither hang nor abort a host reader: the
+// read gives up after the GPU wait timeout and returns a blank symbol, so the detector cannot see an earlier window.
+TEST(cuda_visible_phy_support_test, prach_buffer_read_gives_up_on_a_device_mapping_that_never_completes)
+{
+  testing::AssertionResult cuda_available = cuda_managed_memory_available();
+  if (!cuda_available) {
+    GTEST_SKIP() << cuda_available.message();
+  }
+
+  static constexpr unsigned sequence_length = 139;
+  cuda_visible_prach_buffer buffer(1, 1, 1, 1, sequence_length);
+  ASSERT_TRUE(buffer.is_valid());
+
+  cuda_stream_guard stream;
+  ASSERT_TRUE(stream.create());
+  // Start a device mapping and never enqueue nor cancel it.
+  ASSERT_TRUE(buffer.prepare_device_prach_buffer_mapping(stream.get()));
+
+  const unsigned      nof_failures = buffer.get_nof_host_access_failures();
+  const prach_buffer& reader       = buffer;
+  const auto          start        = std::chrono::steady_clock::now();
+  span<const cbf16_t> symbol       = reader.get_symbol(0, 0, 0, 0);
+  const auto          elapsed      = std::chrono::steady_clock::now() - start;
+
+  EXPECT_LT(elapsed, std::chrono::seconds(2)) << "the read waited for the stuck mapping instead of giving up";
+  EXPECT_EQ(buffer.get_nof_host_access_failures(), nof_failures + 1) << "the failed read was not accounted for";
+  ASSERT_EQ(symbol.size(), sequence_length);
+  EXPECT_TRUE(std::all_of(symbol.begin(), symbol.end(), [](cbf16_t value) { return value == cbf16_t{}; }));
+
+  buffer.cancel_device_prach_buffer_mapping();
 }
 
 TEST(cuda_visible_phy_support_test, downlink_host_writer_does_not_wait_for_disjoint_device_mapping)

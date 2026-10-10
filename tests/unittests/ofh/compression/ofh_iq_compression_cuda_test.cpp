@@ -1732,3 +1732,51 @@ TEST(ofh_iq_compression_cuda_test, cuda_direct_grid_respects_configured_concurre
   EXPECT_EQ(cudaStreamDestroy(release_stream), cudaSuccess);
   EXPECT_EQ(cudaStreamDestroy(consumer_stream), cudaSuccess);
 }
+
+// A stuck GPU must not block the real-time thread for ever: the backend's completion wait gives up after the GPU wait
+// timeout. The stream is held behind a gate that is only released after the wait has returned.
+TEST(ofh_iq_compression_cuda_test, backend_synchronize_gives_up_on_a_stuck_stream)
+{
+  ocudu_ofh_compression_handle_t* handle = nullptr;
+  if (ocudu_ofh_compression_create(&handle) == 0) {
+    GTEST_SKIP() << "CUDA OFH compression backend is not available.";
+  }
+  auto stream = static_cast<cudaStream_t>(ocudu_ofh_compression_get_stream(handle));
+  ASSERT_NE(stream, nullptr);
+
+  cudaStream_t release_stream = nullptr;
+  ASSERT_EQ(cudaStreamCreateWithFlags(&release_stream, cudaStreamNonBlocking), cudaSuccess);
+  uint32_t* gate_word = nullptr;
+  ASSERT_EQ(cudaMalloc(&gate_word, sizeof(*gate_word)), cudaSuccess);
+  ASSERT_EQ(cudaMemset(gate_word, 0, sizeof(*gate_word)), cudaSuccess);
+
+  CUresult wait_result = cuStreamWaitValue32(
+      reinterpret_cast<CUstream>(stream), reinterpret_cast<CUdeviceptr>(gate_word), 1U, CU_STREAM_WAIT_VALUE_EQ);
+  if (wait_result == CUDA_ERROR_NOT_SUPPORTED) {
+    (void)cudaFree(gate_word);
+    (void)cudaStreamDestroy(release_stream);
+    ocudu_ofh_compression_destroy(handle);
+    GTEST_SKIP() << "CUDA stream memory operations are not supported by this device.";
+  }
+  ASSERT_EQ(wait_result, CUDA_SUCCESS);
+
+  const auto start        = std::chrono::steady_clock::now();
+  const int  synchronized = ocudu_ofh_compression_synchronize(handle);
+  const auto elapsed      = std::chrono::steady_clock::now() - start;
+
+  // Release the stream so that it drains before the handle is destroyed.
+  ASSERT_EQ(cuStreamWriteValue32(reinterpret_cast<CUstream>(release_stream),
+                                 reinterpret_cast<CUdeviceptr>(gate_word),
+                                 1U,
+                                 CU_STREAM_WRITE_VALUE_DEFAULT),
+            CUDA_SUCCESS);
+  ASSERT_EQ(cudaStreamSynchronize(release_stream), cudaSuccess);
+  ASSERT_EQ(cudaStreamSynchronize(stream), cudaSuccess);
+
+  EXPECT_EQ(synchronized, 0) << "the wait reported success for work that never completed";
+  EXPECT_LT(elapsed, std::chrono::seconds(2)) << "the wait blocked instead of giving up";
+
+  (void)cudaFree(gate_word);
+  (void)cudaStreamDestroy(release_stream);
+  ocudu_ofh_compression_destroy(handle);
+}

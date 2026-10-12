@@ -20,14 +20,14 @@ cu_cp:
               - sst: 1
 
 ru_ofh:
-  t1a_max_cp_dl: 535
-  t1a_min_cp_dl: 286
-  t1a_max_cp_ul: 535
-  t1a_min_cp_ul: 286
-  t1a_max_up: 390
-  t1a_min_up: 80
-  ta4_max: 500
-  ta4_min: 25
+  t1a_max_cp_dl: 470
+  t1a_min_cp_dl: 419
+  t1a_max_cp_ul: 510
+  t1a_min_cp_ul: 470
+  t1a_max_up: 345
+  t1a_min_up: 294
+  ta4_max: 331
+  ta4_min: 50
   is_prach_cp_enabled: true
   compr_method_ul: bfp
   compr_bitwidth_ul: 9
@@ -37,7 +37,10 @@ ru_ofh:
   compr_bitwidth_prach: 9
   enable_ul_static_compr_hdr: false
   enable_dl_static_compr_hdr: false
-  iq_scaling: 5.5
+  
+  ru_reference_level_dBFS: -12.0
+  subcarrier_rms_backoff_dB: 0
+
   cells:
     - network_interface: enp1s0f0
       ru_mac_addr: 70:b3:d5:e1:5b:06
@@ -58,19 +61,63 @@ cell_cfg:
   pci: 1
   nof_antennas_dl: 4
   nof_antennas_ul: 2
+  pcg_p_nr_fr1: 23
   prach:
     prach_config_index: 159
     prach_root_sequence_index: 1
     zero_correlation_zone: 0
   ssb:
-    ssb_block_power_dbm: -4
+    ssb_period: 10
+    ssb_block_power_dbm: -11
+    pss_to_sss_epre_db: 0
+  srs:
+    period_ms: 20
+    type_enabled: periodic
+    max_nof_sym_per_slot: 2
+    nof_sym_per_resource: 1
+    tx_comb: 4
+    cyclic_shift_reuse: 1
+    sequence_id_reuse: 1
+  ul_common:
+    p_max: 23
+  pucch:
+    p0_nominal: -90
+    sr_period_ms: 20
+    min_k1: 2
+  pdsch:
+    mcs_table: qam256
+    max_ue_mcs: 28
+    nof_harqs: 16
+    max_nof_harq_retxs: 2
+    olla_cqi_inc_step: 0.01
+    olla_target_bler: 0.05
+    olla_max_cqi_offset: 20
+    dc_offset: center
+  pusch:
+    mcs_table: qam64
+    max_ue_mcs: 28
+    max_nof_harq_retxs: 4
+    max_rank: 2
+    p0_nominal_with_grant: -78
+    msg3_delta_power: 8
+    min_k2: 2
+    olla_snr_inc_step: 0.05
+    olla_target_bler: 0.01
+    olla_max_snr_offset: 20
+  csi:
+    csi_rs_enabled: true
+    csi_rs_period: 20
+    pwr_ctrl_offset: 0
   tdd_ul_dl_cfg:
     dl_ul_tx_period: 10
     nof_dl_slots: 7
     nof_dl_symbols: 6
     nof_ul_slots: 2
     nof_ul_symbols: 4
-
+expert_phy:
+  max_request_headroom_slots: 3
+  max_proc_delay: 6
+  pusch_dec_max_iterations: 6
 log:
   filename: /tmp/gnb.log
   all_level: warning

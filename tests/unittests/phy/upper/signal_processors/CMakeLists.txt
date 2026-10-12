@@ -19,7 +19,7 @@ add_test(prs_generator_validator_test prs_generator_validator_test)
 
 if(CUDA_ACCEL_FOUND)
     add_executable(srs_estimator_cuda_test srs/srs_estimator_cuda_test.cpp)
-    target_include_directories(srs_estimator_cuda_test PRIVATE ${PROJECT_SOURCE_DIR}/lib/phy/upper)
+    target_include_directories(srs_estimator_cuda_test PRIVATE ${PROJECT_SOURCE_DIR}/lib/phy/upper ${CUDA_ACCEL_INCLUDE_DIRS})
     target_link_libraries(srs_estimator_cuda_test
             ocudu_srs_estimator
             ocudu_upper_phy

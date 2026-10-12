@@ -4,6 +4,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "phy_acceleration_resource_grid_factory.h"
+#include "signal_processors/srs/srs_estimator_cuda_impl.h"
 #include "ocudu/phy/generic_functions/generic_functions_factories.h"
 #include "ocudu/phy/support/resource_grid.h"
 #include "ocudu/phy/support/resource_grid_reader.h"
@@ -432,6 +433,85 @@ srs_test_profile make_multi_port_profile()
   return profile;
 }
 
+/// Gets a single-port, single-symbol profile whose pilot count is far below the GPU workload threshold.
+srs_test_profile make_small_profile()
+{
+  srs_test_profile profile;
+  profile.nof_rx_ports        = 1;
+  profile.nof_tx_ports        = 1;
+  profile.rx_ports            = {3, 0, 0, 0};
+  profile.scs                 = subcarrier_spacing::kHz15;
+  profile.nof_symbols         = 1;
+  profile.start_symbol        = 13;
+  profile.comb_size           = tx_comb_size::n2;
+  profile.comb_offset         = 1;
+  profile.cyclic_shift        = 3;
+  profile.configuration_index = 0;
+  profile.bandwidth_index     = 0;
+  profile.freq_position       = 0;
+  profile.freq_shift          = 0;
+  profile.sequence_id         = 11;
+  return profile;
+}
+
+/// Creates the CUDA SRS estimator directly, so a test can see which path produced each estimate.
+std::unique_ptr<srs_estimator_cuda_impl> create_cuda_estimator(bool force_gpu_path)
+{
+  std::unique_ptr<srs_estimator> software_estimator = create_test_srs_factory("disabled")->create();
+  EXPECT_NE(software_estimator, nullptr);
+  return std::make_unique<srs_estimator_cuda_impl>(create_low_papr_sequence_generator_sw_factory()->create(),
+                                                   std::move(software_estimator),
+                                                   MAX_NOF_PRBS,
+                                                   force_gpu_path);
+}
+
+/// \brief Estimates a configuration below the GPU workload threshold in \c auto mode.
+///
+/// The estimate must be complete and match the software estimator, whichever path produces it. \c expect_gpu tells
+/// whether the GPU or the software estimator is expected to produce it.
+void run_srs_auto_below_threshold_case(grid_mode mode, bool expect_gpu)
+{
+  if (!is_srs_estimator_acceleration_available()) {
+    GTEST_SKIP() << "CUDA SRS estimator is not available.";
+  }
+
+  // Pin the threshold at its default and make sure nothing forces the GPU, whatever the environment says.
+  scoped_env_var min_pilot_re_var("OCUDU_SRS_ACCELERATION_MIN_PILOT_RE");
+  scoped_env_var force_var("OCUDU_SRS_ACCELERATION_FORCE");
+  ASSERT_TRUE(min_pilot_re_var.set("4096"));
+  ASSERT_TRUE(force_var.set("0"));
+
+  srs_test_profile               profile = make_small_profile();
+  srs_estimator_configuration    config  = make_srs_config(profile);
+  std::unique_ptr<resource_grid> grid    = create_test_grid(config, mode);
+  ASSERT_NE(grid, nullptr);
+  ASSERT_EQ(grid->get_reader().supports_device_grid_reading(), mode == grid_mode::cuda_visible);
+  populate_srs_grid(*grid, config, 45.0F, 0x5eed4321U);
+
+  std::unique_ptr<srs_estimator>           cpu_estimator = create_test_srs_factory("disabled")->create();
+  std::unique_ptr<srs_estimator_cuda_impl> gpu_estimator = create_cuda_estimator(/*force_gpu_path=*/false);
+  ASSERT_NE(cpu_estimator, nullptr);
+  ASSERT_TRUE(gpu_estimator->is_gpu_available());
+
+  srs_estimator_result cpu_result = cpu_estimator->estimate(grid->get_reader(), config);
+  srs_estimator_result gpu_result = gpu_estimator->estimate(grid->get_reader(), config);
+
+  ASSERT_EQ(gpu_result.channel_matrix.get_nof_rx_ports(), profile.nof_rx_ports);
+  ASSERT_EQ(gpu_result.channel_matrix.get_nof_tx_ports(), profile.nof_tx_ports);
+  assert_srs_results_match(
+      cpu_result, gpu_result, make_expected_channel_matrix(profile.nof_rx_ports, profile.nof_tx_ports));
+  EXPECT_EQ(gpu_estimator->get_nof_host_fallbacks(), expect_gpu ? 0U : 1U);
+  EXPECT_EQ(gpu_estimator->get_nof_dropped_estimates(), 0U);
+}
+
+/// Gets a configuration with more receive ports than the GPU estimator supports.
+srs_estimator_configuration make_too_many_rx_ports_config()
+{
+  srs_estimator_configuration config = make_srs_config(make_small_profile());
+  config.ports.resize(SRS_ESTIMATOR_MAX_RX_PORTS + 1);
+  std::iota(config.ports.begin(), config.ports.end(), 0U);
+  return config;
+}
 } // namespace
 
 TEST(srs_estimator_cuda_test, forced_gpu_host_grid_matches_cpu_and_known_channel)
@@ -507,4 +587,63 @@ TEST(srs_estimator_cuda_test, forced_gpu_multi_port_matches_cpu_above_snr_floor)
 TEST(srs_estimator_cuda_test, forced_gpu_multi_port_matches_cpu_below_snr_floor)
 {
   run_srs_gpu_correctness_case(make_multi_port_profile(), grid_mode::host, 30.0F);
+}
+
+// Below the workload threshold, a host grid is estimated by the software estimator. The GPU estimator used to return
+// an empty estimate here instead.
+TEST(srs_estimator_cuda_test, auto_host_grid_below_threshold_falls_back_to_software)
+{
+  run_srs_auto_below_threshold_case(grid_mode::host, /*expect_gpu=*/false);
+}
+
+// A CUDA-visible grid stays on the GPU below the threshold: its data is already on the device.
+TEST(srs_estimator_cuda_test, auto_cuda_visible_grid_below_threshold_stays_on_gpu)
+{
+  run_srs_auto_below_threshold_case(grid_mode::cuda_visible, /*expect_gpu=*/true);
+}
+
+TEST(srs_estimator_cuda_test, auto_unsupported_configuration_falls_back_to_software)
+{
+  if (!is_srs_estimator_acceleration_available()) {
+    GTEST_SKIP() << "CUDA SRS estimator is not available.";
+  }
+
+  srs_estimator_configuration    config = make_too_many_rx_ports_config();
+  std::unique_ptr<resource_grid> grid   = create_test_grid(config, grid_mode::host);
+  ASSERT_NE(grid, nullptr);
+  populate_srs_grid(*grid, config, 45.0F, 0x5eed8765U);
+
+  std::unique_ptr<srs_estimator>           cpu_estimator = create_test_srs_factory("disabled")->create();
+  std::unique_ptr<srs_estimator_cuda_impl> gpu_estimator = create_cuda_estimator(/*force_gpu_path=*/false);
+  ASSERT_NE(cpu_estimator, nullptr);
+
+  srs_estimator_result cpu_result = cpu_estimator->estimate(grid->get_reader(), config);
+  srs_estimator_result gpu_result = gpu_estimator->estimate(grid->get_reader(), config);
+
+  ASSERT_EQ(gpu_result.channel_matrix.get_nof_rx_ports(), config.ports.size());
+  assert_srs_results_match(cpu_result, gpu_result, make_expected_channel_matrix(config.ports.size(), 1));
+  EXPECT_EQ(gpu_estimator->get_nof_host_fallbacks(), 1U);
+  EXPECT_EQ(gpu_estimator->get_nof_dropped_estimates(), 0U);
+}
+
+// The forced GPU path drops an estimate it cannot produce instead of handing it to the software estimator.
+TEST(srs_estimator_cuda_test, forced_gpu_unsupported_configuration_is_dropped)
+{
+  if (!is_srs_estimator_acceleration_available()) {
+    GTEST_SKIP() << "CUDA SRS estimator is not available.";
+  }
+
+  srs_estimator_configuration    config = make_too_many_rx_ports_config();
+  std::unique_ptr<resource_grid> grid   = create_test_grid(config, grid_mode::host);
+  ASSERT_NE(grid, nullptr);
+  populate_srs_grid(*grid, config, 45.0F, 0x5eed8765U);
+
+  std::unique_ptr<srs_estimator_cuda_impl> gpu_estimator = create_cuda_estimator(/*force_gpu_path=*/true);
+
+  srs_estimator_result result = gpu_estimator->estimate(grid->get_reader(), config);
+
+  EXPECT_EQ(result.channel_matrix.get_nof_rx_ports(), 0U);
+  EXPECT_FALSE(result.rsrp_dB.has_value());
+  EXPECT_EQ(gpu_estimator->get_nof_dropped_estimates(), 1U);
+  EXPECT_EQ(gpu_estimator->get_nof_host_fallbacks(), 0U);
 }

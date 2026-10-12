@@ -37,7 +37,20 @@ public:
 
   bool is_gpu_available() const { return gpu_available; }
 
+  /// Gets the number of estimates handed to the software estimator instead of the GPU.
+  unsigned get_nof_host_fallbacks() const { return nof_host_fallbacks; }
+
+  /// Gets the number of estimates the forced GPU path dropped because the GPU could not produce them.
+  unsigned get_nof_dropped_estimates() const { return nof_dropped_estimates; }
+
 private:
+  /// \brief Produces the estimate when the GPU does not.
+  ///
+  /// Hands the estimate to the software estimator, or, on the forced GPU path, logs the failure and returns an empty
+  /// result. \c reason describes the failure for the log; it is \c nullptr when the GPU was skipped on purpose.
+  srs_estimator_result
+  estimate_without_gpu(const resource_grid_reader& grid, const srs_estimator_configuration& config, const char* reason);
+
   std::unique_ptr<low_papr_sequence_generator> sequence_generator;
   std::unique_ptr<srs_estimator>               fallback;
   unsigned                                     max_nof_prb;
@@ -55,6 +68,9 @@ private:
   bool                            gpu_configured = false;
   std::vector<int>                last_config_signature;
   std::vector<srs_estimator_cf_t> sequences;
+
+  unsigned nof_host_fallbacks    = 0;
+  unsigned nof_dropped_estimates = 0;
 };
 
 /// Returns true when the CUDA SRS estimator backend can be instantiated.

@@ -9,6 +9,7 @@
 #include "srs_validator_generic_impl.h"
 #include "ocudu/adt/expected.h"
 #include "ocudu/adt/static_vector.h"
+#include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/phy/support/resource_grid_reader.h"
 #include "ocudu/phy/support/time_alignment_estimator/time_alignment_measurement.h"
 #include "ocudu/phy/upper/signal_processors/srs/srs_estimator_configuration.h"
@@ -231,10 +232,11 @@ srs_estimator_result srs_estimator_cuda_impl::estimate(const resource_grid_reade
   ocudu_assert(handle_validation(msg, srs_validator_generic_impl(max_nof_prb).is_valid(config)), "{}", msg);
 
   if (!gpu_available || (handle == nullptr) || (stream == nullptr)) {
-    return {};
+    return estimate_without_gpu(grid, config, "the CUDA SRS estimator is not available");
   }
   if (cudaSetDevice(device_id) != cudaSuccess) {
-    return {};
+    static_cast<void>(cudaGetLastError());
+    return estimate_without_gpu(grid, config, "the CUDA device could not be selected");
   }
 
   unsigned nof_rx_ports         = config.ports.size();
@@ -256,18 +258,19 @@ srs_estimator_result srs_estimator_cuda_impl::estimate(const resource_grid_reade
 
   if ((sequence_length == 0) || (sequence_length > SRS_ESTIMATOR_MAX_SEQUENCE_LENGTH) ||
       (nof_rx_ports > SRS_ESTIMATOR_MAX_RX_PORTS) || (nof_antenna_ports > SRS_ESTIMATOR_MAX_TX_PORTS)) {
-    return {};
+    return estimate_without_gpu(grid, config, "the configuration exceeds the CUDA SRS estimator limits");
   }
 
   unsigned dft_size = get_gpu_ta_dft_size(sequence_length);
   if (dft_size > SRS_ESTIMATOR_MAX_DFT_SIZE) {
-    return {};
+    return estimate_without_gpu(grid, config, "the time alignment DFT exceeds the CUDA SRS estimator limits");
   }
 
-  if (!force_gpu_path && !is_srs_gpu_workload_large_enough(nof_rx_ports, nof_symbols, sequence_length)) {
-    // Do not fall back to the CPU estimator: that get()s the live UL grid and
-    // pull_pages_home on GB10. The next fade/PUSCH GPU load Xid 31's @ 0x140000.
-    return {};
+  // Small workloads are faster on the host, but only when the grid lives in host memory. A CUDA-visible grid is
+  // already on the device, and reading it on the host costs a snapshot copy, so it stays on the GPU.
+  if (!force_gpu_path && !grid.supports_device_grid_reading() &&
+      !is_srs_gpu_workload_large_enough(nof_rx_ports, nof_symbols, sequence_length)) {
+    return estimate_without_gpu(grid, config, nullptr);
   }
 
   srs_information info_port0         = get_srs_information(config.resource, /*i_antenna_port=*/0);
@@ -349,7 +352,7 @@ srs_estimator_result srs_estimator_cuda_impl::estimate(const resource_grid_reade
 
     if (!is_success(srs_estimator_configure(handle, &gpu_cfg, sequences.data(), stream))) {
       gpu_configured = false;
-      return {};
+      return estimate_without_gpu(grid, config, "the CUDA SRS estimator could not be configured");
     }
     last_config_signature = std::move(config_signature);
     gpu_configured        = true;
@@ -374,7 +377,7 @@ srs_estimator_result srs_estimator_cuda_impl::estimate(const resource_grid_reade
       d_grid_cbf16 = owned;
     } else {
       static_cast<void>(cudaGetLastError());
-      return {};
+      return estimate_without_gpu(grid, config, "no device snapshot of the CUDA-visible grid is available");
     }
   } else {
     // Host and pinned grids implement no snapshot API, so there is no live managed allocation to
@@ -394,7 +397,7 @@ srs_estimator_result srs_estimator_cuda_impl::estimate(const resource_grid_reade
       staged_grid_reader.reset();
       staged_grid_source = nullptr;
       static_cast<void>(cudaGetLastError());
-      return {};
+      return estimate_without_gpu(grid, config, "the host grid could not be staged to the device");
     }
     d_grid_cbf16 = staged_grid_reader->get_device_grid_cbf16();
   }
@@ -404,7 +407,8 @@ srs_estimator_result srs_estimator_cuda_impl::estimate(const resource_grid_reade
   if ((d_grid_cbf16 == nullptr) ||
       !is_success(srs_estimator_estimate_auto_ta(
           handle, d_grid_cbf16, static_cast<float>(max_ta), &gpu_time_alignment, &metrics, stream))) {
-    return {};
+    static_cast<void>(cudaGetLastError());
+    return estimate_without_gpu(grid, config, "the CUDA SRS estimation failed");
   }
 
   srs_estimator_result result;
@@ -425,4 +429,27 @@ srs_estimator_result srs_estimator_cuda_impl::estimate(const resource_grid_reade
   }
 
   return result;
+}
+
+srs_estimator_result srs_estimator_cuda_impl::estimate_without_gpu(const resource_grid_reader&        grid,
+                                                                   const srs_estimator_configuration& config,
+                                                                   const char*                        reason)
+{
+  if (!force_gpu_path) {
+    // Host reads of a CUDA-visible uplink grid are served from its owned snapshot, never from the live managed
+    // memory, so the software estimator is safe on every grid type.
+    ++nof_host_fallbacks;
+    return fallback->estimate(grid, config);
+  }
+
+  // The forced GPU path drops the estimate instead of aborting or estimating on the host. The failure is logged on
+  // the first occurrence and whenever the count doubles.
+  const unsigned count = ++nof_dropped_estimates;
+  if ((count & (count - 1)) == 0) {
+    ocudulog::fetch_basic_logger("PHY").error(
+        "Accelerated SRS estimation failed on the forced GPU path ({}); the estimate was dropped ({} drops so far).",
+        (reason != nullptr) ? reason : "unknown reason",
+        count);
+  }
+  return {};
 }

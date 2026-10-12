@@ -59,5 +59,6 @@ if (CUDA_ACCEL_FOUND)
     set_tests_properties(
             ldpc_encoder_gpu_cpu_test
             ldpc_decoder_gpu_cpu_test
+            pusch_codeblock_decoder_cuda_batch_test
             PROPERTIES RESOURCE_LOCK ocudu_cuda_device)
 endif ()

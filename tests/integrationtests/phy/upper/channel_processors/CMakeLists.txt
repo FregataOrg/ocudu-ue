@@ -211,7 +211,14 @@ set_tests_properties(pusch_e2e_sensitivity_sweep PROPERTIES TIMEOUT 600)
 if (CUDA_ACCEL_FOUND)
     set_tests_properties(
             pusch_gpu_cpu_comparison_test
+            pusch_gpu_cpu_cfo_interpolation_test
+            pusch_gpu_cpu_sync_sinr_test
+            pusch_gpu_cpu_estimator_sinr_test
+            pusch_gpu_cpu_estimator_sinr_no_boost_test
+            pusch_gpu_empty_grid_sinr_test
             pdsch_gpu_e2e_test
+            pdsch_gpu_device_grid_precoding_test
+            pdsch_gpu_pmi_cuda_graph_test
             pdsch_gpu_issue_1_regression
             pusch_gpu_cpu_result_parity_test
             pusch_64qam_stress_test

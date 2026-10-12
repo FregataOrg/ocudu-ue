@@ -51,6 +51,7 @@ public:
 
     prach_spy = prach.get();
     pusch_spy = pusch_proc.get();
+    srs_spy   = srs.get();
     grid_spy  = grid.get();
     tap_spy   = tap.get();
 
@@ -126,8 +127,23 @@ protected:
                                                         .sr_opportunity       = true,
                                                         .ports                = {0}}};
 
+  static constexpr unsigned srs_end_symbol_index = max_nof_symbols - 1;
+
+  const uplink_pdu_slot_repository::srs_pdu srs_pdu = [] {
+    uplink_pdu_slot_repository::srs_pdu pdu                      = {};
+    pdu.context.slot                                             = slot;
+    pdu.context.rnti                                             = to_rnti(0x4602);
+    pdu.context.is_normalized_channel_iq_matrix_report_requested = true;
+    pdu.config.slot                                              = slot;
+    pdu.config.resource.nof_symbols                              = srs_nof_symbols::n1;
+    pdu.config.resource.start_symbol                             = srs_end_symbol_index;
+    pdu.config.ports                                             = {0};
+    return pdu;
+  }();
+
   prach_detector_spy*                     prach_spy = nullptr;
   pusch_processor_spy*                    pusch_spy = nullptr;
+  srs_estimator_dummy*                    srs_spy   = nullptr;
   manual_task_worker_always_enqueue_tasks pucch_executor;
   manual_task_worker_always_enqueue_tasks pusch_executor;
   manual_task_worker_always_enqueue_tasks srs_executor;
@@ -304,6 +320,42 @@ TEST_F(UplinkProcessorFixture, pusch_normal_workflow)
   ASSERT_TRUE(pusch_spy->has_process_method_been_called());
   ASSERT_TRUE(results_notifier.has_pusch_data_result_been_notified());
   ASSERT_TRUE(results_notifier.has_pusch_uci_result_been_notified());
+}
+
+TEST_F(UplinkProcessorFixture, srs_normal_workflow)
+{
+  srs_estimator_result estimate = {};
+  estimate.channel_matrix       = srs_channel_matrix(1, 1);
+  estimate.channel_matrix.set_coefficient(cf_t(1.0F, 0.0F), 0, 0);
+  srs_spy->set_result(estimate);
+
+  unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
+  repository->add_srs_pdu(srs_pdu);
+  shared_resource_grid grid = repository.release();
+
+  ul_processor->get_slot_processor(slot).handle_rx_symbol(srs_end_symbol_index, true);
+  ASSERT_TRUE(srs_executor.run_pending_tasks());
+
+  ASSERT_TRUE(results_notifier.has_srs_result_been_notified());
+}
+
+// An estimator that cannot produce an estimate returns an empty channel matrix. It must not reach the MAC as a
+// measured channel.
+TEST_F(UplinkProcessorFixture, srs_empty_estimate_is_not_reported)
+{
+  srs_spy->set_result({});
+
+  unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
+  repository->add_srs_pdu(srs_pdu);
+  shared_resource_grid grid = repository.release();
+
+  ul_processor->get_slot_processor(slot).handle_rx_symbol(srs_end_symbol_index, true);
+  ASSERT_TRUE(srs_executor.run_pending_tasks());
+
+  ASSERT_FALSE(results_notifier.has_srs_result_been_notified());
+
+  // The processor must still account for the PDU, or stopping would wait for it for ever.
+  ul_processor->stop();
 }
 
 TEST_F(UplinkProcessorFixture, rx_symbol_bad_order)

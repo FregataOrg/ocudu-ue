@@ -14,8 +14,14 @@ class srs_estimator_dummy : public srs_estimator
 public:
   srs_estimator_result estimate(const resource_grid_reader& grid, const srs_estimator_configuration& config) override
   {
-    return srs_estimator_result();
+    return result;
   }
+
+  /// Sets the result returned by every subsequent estimation.
+  void set_result(const srs_estimator_result& result_) { result = result_; }
+
+private:
+  srs_estimator_result result = {};
 };
 
 } // namespace ocudu

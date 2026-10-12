@@ -508,7 +508,14 @@ void uplink_processor_impl::process_srs(const uplink_pdu_slot_repository::srs_pd
 
     l1_ul_tracer << trace_event("process_srs", tp);
 
-    notifier.on_new_srs_results(result);
+    // An estimator that cannot produce an estimate returns an empty channel matrix, for example when no pooled
+    // estimator is free or when the forced GPU path drops it. Like a discarded SRS, it is not reported: the empty
+    // matrix would otherwise reach the scheduler as a measured channel.
+    if (result.processor_result.channel_matrix.get_nof_rx_ports() == 0) {
+      logger.debug(pdu.context.slot.sfn(), pdu.context.slot.slot_index(), "SRS estimate unavailable. Ignoring report.");
+    } else {
+      notifier.on_new_srs_results(result);
+    }
     state_machine.on_finish_processing_pdu();
   });
 

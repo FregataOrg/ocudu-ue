@@ -35,9 +35,13 @@ public:
   /// \param tb_encoder_    GPU-accelerated transport block encoder.
   /// \param host_fallback_ Host block processor that takes the transmissions while the GPU is out of use, after a GPU
   ///                       wait timed out. Without it, as in the forced GPU mode, those transmissions are dropped.
+  /// \param device_grid_mapping True to map the modulated symbols into device grids on the GPU (the downlink grids are
+  ///                            CUDA-visible managed grids). False leaves it to the platform: integrated GPUs map on
+  ///                            the device, discrete GPUs on the host. Environment overrides apply in both cases.
   explicit pdsch_block_processor_gpu_impl(std::unique_ptr<pdsch_tb_encoder_gpu>  tb_encoder_,
-                                          int                                    nvcuda_device_id = 0,
-                                          std::unique_ptr<pdsch_block_processor> host_fallback_   = nullptr);
+                                          int                                    nvcuda_device_id    = 0,
+                                          std::unique_ptr<pdsch_block_processor> host_fallback_      = nullptr,
+                                          bool                                   device_grid_mapping = false);
 
   /// Gets the number of transmissions dropped because the GPU did not produce their symbols.
   unsigned get_nof_dropped_transmissions() const { return nof_dropped_transmissions; }
@@ -106,6 +110,8 @@ private:
 
   /// CUDA device ID this block processor binds to.
   int device_id_ = 0;
+  /// Device grid mapping turned off (environment, or a host-placed grid on a discrete GPU); fixed at construction.
+  bool gpu_mapper_disabled = false;
 
   /// Pointer to the transport block data.
   span<const uint8_t> transport_block;

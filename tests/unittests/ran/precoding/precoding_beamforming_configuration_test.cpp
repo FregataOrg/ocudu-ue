@@ -123,7 +123,7 @@ TEST_F(PrecodingBeamformingConfigFixture, NoMimoBeamforming)
 
 TEST_F(PrecodingBeamformingConfigFixture, MimoBeamforming)
 {
-  for (unsigned nof_layers : {1U, 2U, 4U}) {
+  for (unsigned nof_layers : {1U, 2U, 4U, 8U}) {
     // Create a Type I Single-Panel PMI for generating a valid pair of MIMO precoding and beamforming.
     pmi_typeI_single_panel pmi = {
         .panel_config = pmi_codebook_typeI_single_panel{.n1_n2 = pmi_codebook_single_panel_config::four_one,

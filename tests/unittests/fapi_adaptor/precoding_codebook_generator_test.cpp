@@ -29,6 +29,12 @@ std::ostream& operator<<(std::ostream& os, const pmi_codebook_typeI_single_panel
   return os;
 }
 
+std::ostream& operator<<(std::ostream& os, antenna_topology topology)
+{
+  fmt::print(os, "{}", to_string(topology));
+  return os;
+}
+
 } // namespace ocudu
 
 TEST(precoding_codebook_generator, one_port)
@@ -91,21 +97,20 @@ TEST(precoding_codebook_generator, two_port_two_layer)
   }
 }
 
-class typeI_single_panel_fixture : public ::testing::TestWithParam<pmi_codebook_typeI_single_panel>
+class typeI_single_panel_fixture
+  : public ::testing::TestWithParam<std::tuple<pmi_codebook_typeI_single_panel, antenna_topology>>
 {};
 
 TEST_P(typeI_single_panel_fixture, TypeI_single_panel)
 {
-  const pmi_codebook_typeI_single_panel& codebook_config = GetParam();
-
-  unsigned         nof_ports = get_precoding_codebook_antenna_ports(codebook_config);
-  antenna_topology topology  = get_single_panel_antenna_topology(nof_ports).value();
+  const auto& [codebook_config, topology] = GetParam();
 
   std::unique_ptr<precoding_codebook_mapper>     mapper;
   std::unique_ptr<precoding_codebook_repository> repository;
   std::tie(mapper, repository) = generate_precoding_codebooks(codebook_config, topology, 0);
 
-  for (unsigned nof_layers = 1; nof_layers <= nof_ports; ++nof_layers) {
+  unsigned max_nof_layers = get_precoding_codebook_max_rank(codebook_config);
+  for (unsigned nof_layers = 1; nof_layers <= max_nof_layers; ++nof_layers) {
     pmi_typeI_single_panel_param_ranges param_ranges = get_pmi_ranges_typeI_single_panel(codebook_config, nof_layers);
 
     unsigned nof_i_1_1 = param_ranges.i_1_1;
@@ -126,16 +131,31 @@ TEST_P(typeI_single_panel_fixture, TypeI_single_panel)
 
             unsigned index = mapper->map(info, nof_layers);
 
-            precoding_weight_matrix matrix = repository->get_precoding_config(index).mimo;
+            const precoding_beamforming_composite& config = repository->get_precoding_config(index);
 
-            precoding_weight_matrix expected_matrix = make_precoding(pmi, nof_layers);
+            // A topology with a beam grid keeps the MIMO precoding matrix and the beams separate. Otherwise, the
+            // configuration contains the complete precoding matrix.
+            precoding_weight_matrix expected_matrix;
+            if (has_beam_grid(topology)) {
+              precoding_beamforming_composite expected = get_mimo_matrix_from_pmi(pmi, nof_layers);
+              ASSERT_TRUE(config.beams == expected.beams)
+                  << fmt::format("nof_layers={} i_1_1={} i_1_2={} i_1_3={} i_2={}",
+                                 nof_layers,
+                                 pmi.i_1_1,
+                                 pmi.i_1_2,
+                                 pmi.i_1_3,
+                                 pmi.i_2);
+              expected_matrix = expected.mimo;
+            } else {
+              expected_matrix = make_precoding(pmi, nof_layers);
+            }
 
-            ASSERT_EQ(matrix, expected_matrix) << fmt::format("nof_layers={} i_1_1={} i_1_2={} i_1_3={} i_2={}",
-                                                              nof_layers,
-                                                              pmi.i_1_1,
-                                                              pmi.i_1_2,
-                                                              pmi.i_1_3,
-                                                              pmi.i_2);
+            ASSERT_EQ(config.mimo, expected_matrix) << fmt::format("nof_layers={} i_1_1={} i_1_2={} i_1_3={} i_2={}",
+                                                                   nof_layers,
+                                                                   pmi.i_1_1,
+                                                                   pmi.i_1_2,
+                                                                   pmi.i_1_3,
+                                                                   pmi.i_2);
           }
         }
       }
@@ -143,11 +163,18 @@ TEST_P(typeI_single_panel_fixture, TypeI_single_panel)
   }
 }
 
+static constexpr pmi_codebook_typeI_single_panel two_one_codebook  = {pmi_codebook_single_panel_config::two_one,
+                                                                      pmi_codebook_typeI_mode::one};
+static constexpr pmi_codebook_typeI_single_panel two_two_codebook  = {pmi_codebook_single_panel_config::two_two,
+                                                                      pmi_codebook_typeI_mode::one};
+static constexpr pmi_codebook_typeI_single_panel four_one_codebook = {pmi_codebook_single_panel_config::four_one,
+                                                                      pmi_codebook_typeI_mode::one};
+
 INSTANTIATE_TEST_SUITE_P(SinglePanelConfigs,
                          typeI_single_panel_fixture,
-                         ::testing::Values(pmi_codebook_typeI_single_panel{pmi_codebook_single_panel_config::two_one,
-                                                                           pmi_codebook_typeI_mode::one},
-                                           pmi_codebook_typeI_single_panel{pmi_codebook_single_panel_config::two_two,
-                                                                           pmi_codebook_typeI_mode::one},
-                                           pmi_codebook_typeI_single_panel{pmi_codebook_single_panel_config::four_one,
-                                                                           pmi_codebook_typeI_mode::one}));
+                         ::testing::Values(std::tuple(two_one_codebook, antenna_topology::four_ports),
+                                           std::tuple(two_two_codebook, antenna_topology::eight_ports),
+                                           std::tuple(four_one_codebook, antenna_topology::eight_ports),
+                                           std::tuple(two_one_codebook, antenna_topology::single_panel_two_one),
+                                           std::tuple(two_two_codebook, antenna_topology::single_panel_two_two),
+                                           std::tuple(four_one_codebook, antenna_topology::single_panel_four_one)));

@@ -32,7 +32,7 @@
 namespace ocudu {
 
 /// Maximum number of layers supported.
-static constexpr unsigned max_nof_layers = 4;
+static constexpr unsigned max_nof_layers = precoding_constants::MAX_NOF_LAYERS;
 
 /// Parameters of a single test case.
 struct test_case_t {
@@ -145,6 +145,11 @@ inline std::vector<test_case_t> generate_typeI_precoding_matrix_test_cases()
 
   for (unsigned nof_layers = 1; nof_layers != max_nof_layers + 1; ++nof_layers) {
     for (const pmi_codebook_typeI_single_panel& panel : panels) {
+      // Skip the ranks the codebook does not define for the panel.
+      if (nof_layers > get_precoding_codebook_max_rank(panel)) {
+        continue;
+      }
+
       const pmi_typeI_single_panel_param_ranges ranges = get_pmi_ranges_typeI_single_panel(panel, nof_layers);
 
       for (uint8_t i_1_1 = 0; i_1_1 != ranges.i_1_1; ++i_1_1) {

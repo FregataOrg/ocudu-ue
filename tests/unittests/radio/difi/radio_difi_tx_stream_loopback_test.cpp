@@ -110,7 +110,7 @@ protected:
   {
     radio_difi_tx_stream::stream_description desc;
     desc.ip             = "127.0.0.1";
-    desc.port           = TEST_PORT;
+    desc.channels       = {{TEST_PORT, STREAM_ID}};
     desc.stream_id      = STREAM_ID;
     desc.bit_depth      = 16;
     desc.iq_byte_order  = order;
@@ -371,7 +371,7 @@ protected:
 
     radio_difi_tx_stream::stream_description desc;
     desc.ip             = "127.0.0.1";
-    desc.port           = port;
+    desc.channels       = {{port, STREAM_ID}};
     desc.stream_id      = STREAM_ID;
     desc.bit_depth      = 16;
     desc.sample_rate_Hz = SRATE;
@@ -676,7 +676,7 @@ TEST_F(TxStreamLoopback, SetGainSendsUpdatedContextPacket)
   ASSERT_GT(recv_packet(ctx), 0);
 
   // Set RF gain to 6 dB, IF gain to 3 dB.
-  tx->set_gain(6.0, 3.0);
+  ASSERT_TRUE(tx->set_gain(0, 6.0, 3.0));
 
   std::vector<uint8_t> pkt;
   ASSERT_GT(recv_packet(pkt), 0);
@@ -771,7 +771,7 @@ TEST(TxStreamEvents, UnderflowFiredOnTimestampGap)
 
   radio_difi_tx_stream::stream_description tx_desc;
   tx_desc.ip             = "127.0.0.1";
-  tx_desc.port           = PORT;
+  tx_desc.channels       = {{PORT, STREAM}};
   tx_desc.stream_id      = STREAM;
   tx_desc.bit_depth      = 16;
   tx_desc.sample_rate_Hz = SRATE;
@@ -818,16 +818,18 @@ TEST(TxStreamEvents, UnderflowFiredOnTimestampGap)
 /// constructor reading an indeterminate value into the logger level or the context packet gains.
 TEST(TxStreamConfig, DescriptionScalarDefaultsAreDeterministic)
 {
-  const radio_difi_tx_stream::stream_description desc;
+  const radio_difi_tx_stream::stream_description  desc;
+  const radio_difi_tx_stream::channel_description channel;
 
-  EXPECT_EQ(desc.port, 0U);
   EXPECT_EQ(desc.stream_id, 0U);
   EXPECT_EQ(desc.bit_depth, 16U);
   EXPECT_EQ(desc.sample_rate_Hz, 0.0);
   EXPECT_EQ(desc.center_freq_Hz, 0.0);
-  EXPECT_EQ(desc.rf_gain_dB, 0.0);
-  EXPECT_EQ(desc.if_gain_dB, 0.0);
   EXPECT_EQ(desc.log_level, ocudulog::basic_levels::info);
+  EXPECT_EQ(channel.port, 0U);
+  EXPECT_EQ(channel.difi_stream_id, 0U);
+  EXPECT_EQ(channel.rf_gain_dB, 0.0);
+  EXPECT_EQ(channel.if_gain_dB, 0.0);
 }
 
 /// An unsupported IQ bit depth comes from user configuration, so it must fail construction rather
@@ -843,7 +845,7 @@ TEST(TxStreamConfig, UnsupportedBitDepthIsRejected)
 
   radio_difi_tx_stream::stream_description desc;
   desc.ip            = "127.0.0.1";
-  desc.port          = PORT;
+  desc.channels      = {{PORT, 0}};
   desc.bit_depth     = 12;
   desc.stream_id_str = "test:baddepth:tx";
 
@@ -868,7 +870,7 @@ TEST(TxStreamConfig, InvalidAddressFailsConstruction)
 {
   radio_difi_tx_stream::stream_description desc;
   desc.ip            = "not.an.address";
-  desc.port          = 15042;
+  desc.channels      = {{15042, 0}};
   desc.stream_id_str = "test:badaddr:tx";
 
   null_notifier        notifier;
@@ -883,7 +885,7 @@ TEST(TxStreamConfig, SupportedBitDepthsAreAccepted)
   for (unsigned bit_depth : {8U, 16U}) {
     radio_difi_tx_stream::stream_description desc;
     desc.ip            = "127.0.0.1";
-    desc.port          = 15041;
+    desc.channels      = {{15041, 0}};
     desc.bit_depth     = bit_depth;
     desc.stream_id_str = "test:depth:tx";
 

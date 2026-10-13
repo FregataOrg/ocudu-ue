@@ -1563,6 +1563,13 @@ TEST(ofh_iq_compression_cuda_test, cuda_direct_grid_does_not_reuse_a_busy_stream
       cuda_decompressor->decompress_to_resource_grid(ready_grid->get_writer(), 0, 0, 0, nof_prbs, compressed, params),
       ofh::iq_decompression_result::success);
   ASSERT_TRUE(ready_grid->get_writer().synchronize_device_grid_mapping());
+  // As in every receive slot, a GPU producer writes the grid before any device reader. On a discrete GPU, the
+  // CUDA-visible grid refuses device reads of a managed grid that no GPU producer has written. Wait on the device
+  // rather than through the grid, since a host wait would move the grid back to host memory.
+  ASSERT_EQ(
+      cuda_decompressor->decompress_to_resource_grid(blocked_grid->get_writer(), 0, 0, 0, nof_prbs, compressed, params),
+      ofh::iq_decompression_result::success);
+  ASSERT_EQ(cudaDeviceSynchronize(), cudaSuccess);
   ready_grid->set_all_zero();
 
   cudaStream_t consumer_stream = nullptr;
@@ -1670,6 +1677,13 @@ TEST(ofh_iq_compression_cuda_test, cuda_direct_grid_respects_configured_concurre
       cuda_decompressor->decompress_to_resource_grid(ready_grid->get_writer(), 0, 0, 0, nof_prbs, compressed, params),
       ofh::iq_decompression_result::success);
   ASSERT_TRUE(ready_grid->get_writer().synchronize_device_grid_mapping());
+  // As in every receive slot, a GPU producer writes the grid before any device reader. On a discrete GPU, the
+  // CUDA-visible grid refuses device reads of a managed grid that no GPU producer has written. Wait on the device
+  // rather than through the grid, since a host wait would move the grid back to host memory.
+  ASSERT_EQ(
+      cuda_decompressor->decompress_to_resource_grid(blocked_grid->get_writer(), 0, 0, 0, nof_prbs, compressed, params),
+      ofh::iq_decompression_result::success);
+  ASSERT_EQ(cudaDeviceSynchronize(), cudaSuccess);
   // Handle reclamation intentionally runs outside the calling thread. Let the helper observe the completed warm-up
   // before this one-handle test introduces a blocked stream.
   std::this_thread::sleep_for(std::chrono::milliseconds(10));

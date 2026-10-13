@@ -36,6 +36,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <gtest/gtest.h>
 #include <limits>
 #include <numeric>
@@ -519,6 +520,31 @@ void assert_real_grid_matches_host(const std::vector<uint16_t>& gpu_grid_bf16,
   }
 }
 
+/// \brief Absolute tolerance between a GPU-precoded and a host-precoded BF16 value.
+///
+/// The host channel precoders do not all round alike: the AVX2 and AVX-512 ones form each complex product with a fused
+/// multiply-add, as the GPU mappers do, while the NEON one accumulates the products in a different order. Results then
+/// differ only where the layer contributions of an RE nearly cancel (|value| around 1e-8, signal around 1), which is
+/// far below the precision of the BF16 grid at signal level (2^-8 near 1.0). Any precoding error larger than that
+/// still fails. The host precoder tests (channel_precoder_test) compare against a golden reference with a tolerance
+/// for the same reason.
+constexpr float precoded_bf16_tolerance = 1e-6F;
+
+/// Returns true if two BF16 values, given as raw bits, are equal or within \ref precoded_bf16_tolerance.
+bool precoded_bf16_match(uint16_t gpu_bits, uint16_t host_bits)
+{
+  if (gpu_bits == host_bits) {
+    return true;
+  }
+  auto to_float = [](uint16_t bits) {
+    uint32_t word = static_cast<uint32_t>(bits) << 16U;
+    float    value;
+    std::memcpy(&value, &word, sizeof(value));
+    return value;
+  };
+  return std::abs(to_float(gpu_bits) - to_float(host_bits)) <= precoded_bf16_tolerance;
+}
+
 void assert_real_grid_data_re_matches_host(const std::vector<uint16_t>& gpu_grid_bf16,
                                            const resource_grid_reader&  host_grid_reader,
                                            span<const uint32_t>         re_offsets,
@@ -532,10 +558,12 @@ void assert_real_grid_data_re_matches_host(const std::vector<uint16_t>& gpu_grid
       unsigned i_subc        = re_offset % nof_subc;
       cbf16_t  host_re       = host_grid_reader.get_view(i_port, i_symbol)[i_subc];
       unsigned grid_re_index = i_port * nof_grid_re_per_port + re_offset;
-      ASSERT_EQ(gpu_grid_bf16[2U * grid_re_index], host_re.real.value())
-          << "real mismatch port=" << i_port << " symbol=" << i_symbol << " subcarrier=" << i_subc;
-      ASSERT_EQ(gpu_grid_bf16[2U * grid_re_index + 1U], host_re.imag.value())
-          << "imag mismatch port=" << i_port << " symbol=" << i_symbol << " subcarrier=" << i_subc;
+      ASSERT_TRUE(precoded_bf16_match(gpu_grid_bf16[2U * grid_re_index], host_re.real.value()))
+          << "real mismatch port=" << i_port << " symbol=" << i_symbol << " subcarrier=" << i_subc
+          << " gpu=" << gpu_grid_bf16[2U * grid_re_index] << " host=" << host_re.real.value();
+      ASSERT_TRUE(precoded_bf16_match(gpu_grid_bf16[2U * grid_re_index + 1U], host_re.imag.value()))
+          << "imag mismatch port=" << i_port << " symbol=" << i_symbol << " subcarrier=" << i_subc
+          << " gpu=" << gpu_grid_bf16[2U * grid_re_index + 1U] << " host=" << host_re.imag.value();
     }
   }
 }
@@ -1347,8 +1375,8 @@ unsigned count_precoded_mapper_mismatches(const precoding_weight_matrix& weights
     span<const cbf16_t> host_port = host_output.get_slice(i_port);
     for (unsigned i_re = 0; i_re != nof_re; ++i_re) {
       unsigned index = 2U * (i_port * nof_re + i_re);
-      nof_mismatches += (device_grid[index] != host_port[i_re].real.value()) ? 1U : 0U;
-      nof_mismatches += (device_grid[index + 1U] != host_port[i_re].imag.value()) ? 1U : 0U;
+      nof_mismatches += precoded_bf16_match(device_grid[index], host_port[i_re].real.value()) ? 0U : 1U;
+      nof_mismatches += precoded_bf16_match(device_grid[index + 1U], host_port[i_re].imag.value()) ? 0U : 1U;
     }
   }
   return nof_mismatches;

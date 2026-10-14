@@ -189,6 +189,8 @@ struct cell_harq_repository {
     slot_point             last_slot_ack;
     /// NTN helper variable indicating the presence of HARQ process with feedback disabled or mode B.
     bool feedback_disabled_or_mode_b_harq_present = false;
+    /// Koffset in slots this UE is scheduled with, as per TS 38.213, Section 4.2.
+    unsigned ntn_koffset = 0;
     /// First HARQ-id that is not reserved for Configured Grant use.
     harq_id_t first_non_reserved_harq_id = to_harq_id(0);
 
@@ -201,6 +203,7 @@ struct cell_harq_repository {
       last_slot_ack                            = slot_point{};
       feedback_disabled_or_mode_b_harq_present = false;
       first_non_reserved_harq_id               = to_harq_id(0);
+      ntn_koffset                              = 0;
     }
   };
 
@@ -678,6 +681,13 @@ public:
   bool   has_empty_ul_harqs(std::optional<harq_utils::harq_mode_t> mode = std::nullopt) const;
   size_t nof_empty_dl_harqs(std::optional<harq_utils::harq_mode_t> mode = std::nullopt) const;
   size_t nof_empty_ul_harqs(std::optional<harq_utils::harq_mode_t> mode = std::nullopt) const;
+
+  /// Sets the Koffset in slots the UE is scheduled with.
+  void set_ntn_koffset(unsigned ntn_koffset)
+  {
+    get_dl_ue().ntn_koffset = ntn_koffset;
+    get_ul_ue().ntn_koffset = ntn_koffset;
+  }
 
   /// Check the last HARQ allocations for the given UE.
   slot_point last_pdsch_slot() const { return get_dl_ue().last_slot_tx; }

@@ -178,7 +178,7 @@ std::optional<uci_allocation> uci_allocator_impl::alloc_harq_ack(cell_resource_a
                                          ue_cell_cfg.crnti,
                                          *std::min_element(k1_list.begin(), k1_list.end()),
                                          *std::max_element(k1_list.begin(), k1_list.end()),
-                                         res_alloc.cfg.ntn_cs_koffset);
+                                         ue_cc.ntn_koffset());
 
   for (const uint8_t k1_candidate : k1_list) {
     // Step 1: Check for validity of the UCI slot and other restrictions.
@@ -192,7 +192,7 @@ std::optional<uci_allocation> uci_allocator_impl::alloc_harq_ack(cell_resource_a
     }
 
     // Retrieve the scheduling results for slot = k0 + k1;
-    cell_slot_resource_allocator& slot_alloc = res_alloc[k0 + k1_candidate + res_alloc.cfg.ntn_cs_koffset];
+    cell_slot_resource_allocator& slot_alloc = res_alloc[k0 + k1_candidate + ue_cc.ntn_koffset()];
     const slot_point              uci_slot   = slot_alloc.slot;
 
     // Check whether UCI slot is UL enabled — O(1), runs before the PUSCH scan below.
@@ -250,7 +250,8 @@ std::optional<uci_allocation> uci_allocator_impl::alloc_harq_ack(cell_resource_a
     }
 
     // Step 2: Try to allocate UCI HARQ ACK for UE.
-    auto d_pri = pucch_alloc.alloc_ded_harq_ack(res_alloc, ue_cell_cfg, k0, k1_candidate, max_rep_factor);
+    auto d_pri =
+        pucch_alloc.alloc_ded_harq_ack(res_alloc, ue_cell_cfg, k0, k1_candidate, ue_cc.ntn_koffset(), max_rep_factor);
 
     // Register new UCI allocation in the respective grid slot entry and derive DAI.
     if (d_pri.has_value()) {

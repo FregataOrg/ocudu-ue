@@ -1530,6 +1530,34 @@ TEST_F(single_ntn_ue_harq_dl_feedback_disabled_process_test, release_dl_harq_aft
   }
 }
 
+TEST_F(single_ntn_ue_harq_dl_feedback_disabled_process_test, release_follows_the_koffset_the_ue_was_scheduled_with)
+{
+  // A UE-specific Koffset pulls the HARQ-ACK slot in, and the release has to follow it.
+  constexpr unsigned differential = 20;
+  harq_ent.set_ntn_koffset(ntn_cs_koffset - differential);
+
+  h_dl.cancel_unsent_tx();
+  h_dl = harq_ent
+             .alloc_dl_harq(current_slot,
+                            k1 + ntn_cs_koffset - differential,
+                            max_retxs,
+                            0,
+                            harq_utils::harq_mode_t::feedback_disabled_or_mode_b)
+             .value();
+  dl_harq_alloc_context harq_ctxt{dci_dl_rnti_config_type::c_rnti_f1_0};
+  ue_pdsch.pdsch_cfg.harq_id = h_dl.id();
+  h_dl.save_grant_params(harq_ctxt, ue_pdsch);
+
+  const slot_point slot_dl_timeout = current_slot + k1 + 1;
+
+  while (current_slot != slot_dl_timeout) {
+    ASSERT_TRUE(h_dl.is_waiting_ack()) << "HARQ released before the delay its own Koffset implies";
+    run_slot();
+  }
+  run_slot();
+  ASSERT_TRUE(h_dl.empty()) << "HARQ outlived the delay its own Koffset implies";
+}
+
 // Tests for HARQ count based on NTN mode.
 
 class non_ntn_harq_count_test : public base_harq_manager_test, public ::testing::Test

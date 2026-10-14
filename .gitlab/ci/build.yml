@@ -1673,3 +1673,75 @@ ubuntu-26.04 avx512 dpdk 25.11:
   parallel:
     matrix:
       - <<: *basic_combinations_dpdk
+
+# CUDA on GPU runners
+
+# GitLab.com hosted GPU runners (Premium/Ultimate only) provide one NVIDIA Tesla T4, compute capability 7.5. The
+# architecture is pinned because nvcc cannot detect the GPU, and a mismatch only fails at run time.
+#
+# The builder image carries no CUDA toolkit, so the toolkit is installed at job time from the NVIDIA apt repository.
+# CUDA 12 is used rather than 13 because 13 requires a 580+ driver, and the driver comes from the runner host, not
+# from the image. VkFFT is header-only and is cloned at a fixed commit.
+#
+# The runners have 4 vCPUs, so only the CUDA libraries and their tests are built, and only the "cuda" ctest label
+# runs.
+.cuda gpu:
+  extends: .build_and_unit
+  variables:
+    OS: ubuntu-24.04
+    COMPILER: gcc # The CUDA host compiler defaults to g++, so the rest of the project must match it
+    CMAKE_BUILD_TYPE: RelWithDebInfo
+    ASSERT_LEVEL: PARANOID
+    MARCH: x86-64-v3
+    CUDA_VERSION: "12-8"
+    CUDA_ARCHITECTURES: "75"
+    VKFFT_REF: "v1.3.4"
+    VKFFT_ROOT: /opt/vkfft
+    BUILD_ARGS: "-DENABLE_CUDA=True -DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES} -DVKFFT_ROOT=${VKFFT_ROOT}"
+    OCUDU_TARGET: "cuda_adt_test crc_kernel_test scrambling_kernel_test ocudu_cuda_prach"
+    TEST_MODE: cuda
+  tags:
+    - saas-linux-medium-amd64-gpu-standard
+  before_script:
+    - nvidia-smi --query-gpu=gpu_name,compute_cap,driver_version --format=csv
+    - |
+      apt-get update
+      apt-get install -y --no-install-recommends ca-certificates curl git
+      curl -fsSL -o /tmp/cuda-keyring.deb \
+        https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
+      dpkg -i /tmp/cuda-keyring.deb
+      apt-get update
+      apt-get install -y --no-install-recommends \
+        cuda-nvcc-${CUDA_VERSION} \
+        cuda-cudart-dev-${CUDA_VERSION} \
+        cuda-nvrtc-dev-${CUDA_VERSION} \
+        cuda-driver-dev-${CUDA_VERSION}
+      export PATH=/usr/local/cuda-${CUDA_VERSION/-/.}/bin:${PATH}
+      nvcc --version
+    - git clone --depth 1 --branch "${VKFFT_REF}" https://github.com/DTolm/VkFFT.git "${VKFFT_ROOT}"
+    - !reference [.build_and_unit_template, before_script]
+  # Without a cache, the build starts from scratch every time.
+  cache:
+    - key: ${OS}-${COMPILER}-${CMAKE_BUILD_TYPE}-${MARCH}-cuda
+      paths: [ccache]
+      policy: pull-push
+
+cuda gpu:
+  extends: .cuda gpu
+  rules:
+    - if: $ON_MR_FORK
+      when: never
+    - if: $ON_MR
+      changes:
+        paths:
+          - lib/cuda/**/*
+          - include/ocudu/cuda/**/*
+          - tests/unittests/cuda/**/*
+          - cmake/modules/add_cuda_test.cmake
+          - cmake/modules/FindVkFFT.cmake
+          - .gitlab/ci/build.yml
+    - if: $ON_MR
+      when: manual
+      allow_failure: true
+    - if: $ON_WEB
+    - if: $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Nightly/

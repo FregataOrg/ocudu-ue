@@ -120,11 +120,11 @@ TEST_F(prach_buffer_cuda_visible_test, the_address_reaches_the_same_samples_as_t
 {
   // What a consumer does: take the address, take the offset of the symbol it wants, and read there.
   // The samples it finds have to be the ones the host sees through get_symbol().
-  span<cbf16_t> symbol = buffer->get_symbol(0, 0, 1, 0);
+  span<cbf16_t> symbol = buffer->get_symbol(1, 0, 0, 1);
   symbol[0]            = to_cbf16(cf_t(-1.5F, 2.5F));
 
   span<const cbf16_t> whole  = buffer->get_buffer();
-  const unsigned      offset = buffer->get_symbol_offset(0, 0, 1, 0);
+  const unsigned      offset = buffer->get_symbol_offset(1, 0, 0, 1);
   ASSERT_LT(offset, whole.size());
 
   EXPECT_EQ(to_cf(whole[offset]).real(), -1.5F);

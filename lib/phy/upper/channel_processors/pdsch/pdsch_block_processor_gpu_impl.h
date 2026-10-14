@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include "cuda/cuda_rt_utils.h"
 #include "cuda/pdsch_tb_encoder_cuda.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/ldpc_segmenter_tx.h"
 #include "ocudu/phy/upper/channel_processors/pdsch/pdsch_block_processor.h"
@@ -31,8 +32,15 @@ class pdsch_block_processor_gpu_impl : public pdsch_block_processor, private res
 public:
   /// Constructs the GPU block processor with TB-level encoder.
   ///
-  /// \param tb_encoder_ GPU-accelerated transport block encoder.
-  explicit pdsch_block_processor_gpu_impl(std::unique_ptr<pdsch_tb_encoder_gpu> tb_encoder_, int nvcuda_device_id = 0);
+  /// \param tb_encoder_    GPU-accelerated transport block encoder.
+  /// \param host_fallback_ Host block processor that takes the transmissions while the GPU is out of use, after a GPU
+  ///                       wait timed out. Without it, as in the forced GPU mode, those transmissions are dropped.
+  explicit pdsch_block_processor_gpu_impl(std::unique_ptr<pdsch_tb_encoder_gpu>  tb_encoder_,
+                                          int                                    nvcuda_device_id = 0,
+                                          std::unique_ptr<pdsch_block_processor> host_fallback_   = nullptr);
+
+  /// Gets the number of transmissions dropped because the GPU did not produce their symbols.
+  unsigned get_nof_dropped_transmissions() const { return nof_dropped_transmissions; }
 
   /// Frees GPU device-mapper scratch buffers.
   ~pdsch_block_processor_gpu_impl() override;
@@ -69,8 +77,14 @@ private:
   // See interface for documentation.
   void* get_device_grid_mapping_stream() const override;
 
-  /// Processes transport block using GPU.
-  void process_batch_gpu();
+  /// \brief Processes transport block using GPU.
+  /// \return False if the GPU did not produce the symbols; the transmission is then dropped.
+  bool process_batch_gpu();
+
+  /// \brief Drops the current transmission: it maps zero symbols, so no PDSCH energy goes on air for it.
+  ///
+  /// Logged on the first drop and whenever the count doubles.
+  void drop_transmission(const char* reason);
 
   /// Builds the full-TB encoder configuration and reports this CB batch's first symbol.
   pdsch_tb_encoder_gpu::config make_encoder_config(unsigned& first_symbol_offset, unsigned& full_nof_symbols) const;
@@ -80,6 +94,15 @@ private:
 
   /// GPU-accelerated transport block encoder.
   std::unique_ptr<pdsch_tb_encoder_gpu> tb_encoder;
+
+  /// Host block processor used while the GPU is out of use, or nullptr to drop those transmissions.
+  std::unique_ptr<pdsch_block_processor> host_fallback;
+
+  /// True if the current transmission is dropped.
+  bool dropped = false;
+
+  /// Number of dropped transmissions.
+  unsigned nof_dropped_transmissions = 0;
 
   /// CUDA device ID this block processor binds to.
   int device_id_ = 0;
@@ -163,6 +186,14 @@ private:
   void*                 d_mapper_re_offsets          = nullptr;
   size_t                d_mapper_re_offsets_capacity = 0;
   std::vector<uint32_t> cached_mapper_re_offsets;
+
+  /// \brief Pinned staging of the RE-offset upload.
+  ///
+  /// A copy from pageable memory can block until the stream drains. \c re_offsets_uploaded marks the end of the last
+  /// upload, so that the host does not rewrite the staging while the copy still reads it.
+  cuda_pinned_host_buffer<uint32_t> h_mapper_re_offsets;
+  void*                             re_offsets_uploaded        = nullptr;
+  bool                              re_offsets_upload_recorded = false;
 
   /// CUDA events for optional GPU device-mapper timing.
   void* gpu_mapper_start_event = nullptr;

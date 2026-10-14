@@ -1420,7 +1420,16 @@ ocudu::create_downlink_processor_factory_sw(const downlink_processor_factory_sw_
     // "disabled" means use_pdsch_acceleration stays false.
 
     if (use_pdsch_acceleration) {
-      auto accelerated_factory = create_pdsch_block_processor_factory_accelerated(config.nvcuda_device_id);
+      // In the auto mode, host block processors take the transmissions while the GPU is out of use after a GPU wait
+      // timed out. The forced mode has no host path: those transmissions are dropped.
+      std::shared_ptr<pdsch_block_processor_factory> host_fallback_factory;
+      if (!pdsch_acceleration_requested) {
+        host_fallback_factory = create_pdsch_block_processor_factory_sw(
+            ldpc_enc_factory, ldpc_rm_factory, pdsch_scrambling_factory, pdsch_mod_mapper_factory);
+        report_fatal_error_if_not(host_fallback_factory, "Invalid SW PDSCH block processor factory for the GPU path.");
+      }
+      auto accelerated_factory =
+          create_pdsch_block_processor_factory_accelerated(config.nvcuda_device_id, host_fallback_factory);
       report_fatal_error_if_not(accelerated_factory, "Invalid accelerated PDSCH block processor factory.");
       // Pure GPU is the production path. Optional hybrid host-for-small-TB is a debug escape
       // hatch only (OCUDU_PDSCH_HYBRID_HOST_SMALL_TB=1) — not the default fix for OTA regressions.

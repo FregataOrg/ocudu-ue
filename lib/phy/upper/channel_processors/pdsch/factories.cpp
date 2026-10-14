@@ -513,30 +513,50 @@ namespace {
 class pdsch_block_processor_factory_accelerated : public pdsch_block_processor_factory
 {
 public:
-  explicit pdsch_block_processor_factory_accelerated(int cuda_device_id_) : nvcuda_device_id(cuda_device_id_) {}
+  pdsch_block_processor_factory_accelerated(int                                            cuda_device_id_,
+                                            std::shared_ptr<pdsch_block_processor_factory> host_fallback_factory_) :
+    nvcuda_device_id(cuda_device_id_), host_fallback_factory(std::move(host_fallback_factory_))
+  {
+  }
 
   std::unique_ptr<pdsch_block_processor> create() override
   {
-    auto tb_encoder = create_pdsch_tb_encoder_cuda();
+    auto tb_encoder = create_pdsch_tb_encoder_cuda(gpu_wait_quarantine);
     if (!tb_encoder || !tb_encoder->is_gpu_available()) {
       return nullptr;
     }
-    return std::make_unique<pdsch_block_processor_gpu_impl>(std::move(tb_encoder), nvcuda_device_id);
+    std::unique_ptr<pdsch_block_processor> host_fallback;
+    if (host_fallback_factory) {
+      host_fallback = host_fallback_factory->create();
+      if (!host_fallback) {
+        return nullptr;
+      }
+    }
+    return std::make_unique<pdsch_block_processor_gpu_impl>(
+        std::move(tb_encoder), nvcuda_device_id, std::move(host_fallback));
   }
 
 private:
-  int nvcuda_device_id;
+  int                                            nvcuda_device_id;
+  std::shared_ptr<pdsch_block_processor_factory> host_fallback_factory;
+  /// \brief Quarantine shared by the encoders of every block processor this factory creates.
+  ///
+  /// A GPU that stops making progress usually stalls every encoder stream, so the first timeout takes them all off the
+  /// GPU instead of costing one timeout per encoder.
+  std::shared_ptr<cuda_gpu_wait_quarantine> gpu_wait_quarantine = std::make_shared<cuda_gpu_wait_quarantine>();
 };
 
 } // namespace
 
-std::shared_ptr<pdsch_block_processor_factory>
-ocudu::create_pdsch_block_processor_factory_accelerated(int nvcuda_device_id)
+std::shared_ptr<pdsch_block_processor_factory> ocudu::create_pdsch_block_processor_factory_accelerated(
+    int                                            nvcuda_device_id,
+    std::shared_ptr<pdsch_block_processor_factory> host_fallback_factory)
 {
   if (!is_pdsch_tb_encoder_gpu_available()) {
     return nullptr;
   }
-  return std::make_shared<pdsch_block_processor_factory_accelerated>(nvcuda_device_id);
+  return std::make_shared<pdsch_block_processor_factory_accelerated>(nvcuda_device_id,
+                                                                     std::move(host_fallback_factory));
 }
 
 bool ocudu::is_pdsch_block_processor_acceleration_available()
@@ -546,8 +566,9 @@ bool ocudu::is_pdsch_block_processor_acceleration_available()
 
 #else // ENABLE_CUDA
 
-std::shared_ptr<pdsch_block_processor_factory>
-ocudu::create_pdsch_block_processor_factory_accelerated(int /*nvcuda_device_id*/)
+std::shared_ptr<pdsch_block_processor_factory> ocudu::create_pdsch_block_processor_factory_accelerated(
+    int /*nvcuda_device_id*/,
+    std::shared_ptr<pdsch_block_processor_factory> /*host_fallback_factory*/)
 {
   return nullptr;
 }

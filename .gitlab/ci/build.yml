@@ -1697,13 +1697,25 @@ ubuntu-26.04 avx512 dpdk 25.11:
     CUDA_ARCHITECTURES: "75"
     VKFFT_REF: "v1.3.4"
     VKFFT_ROOT: /opt/vkfft
+    # The NVIDIA container runtime only mounts the host driver (libcuda, nvidia-smi) into containers that request it
+    # through these variables. The CUDA images set them, the builder image does not.
+    NVIDIA_VISIBLE_DEVICES: all
+    NVIDIA_DRIVER_CAPABILITIES: compute,utility
     BUILD_ARGS: "-DENABLE_CUDA=True -DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES} -DVKFFT_ROOT=${VKFFT_ROOT}"
     OCUDU_TARGET: "cuda_adt_test crc_kernel_test scrambling_kernel_test ocudu_cuda_prach"
     TEST_MODE: cuda
   tags:
     - saas-linux-medium-amd64-gpu-standard
   before_script:
-    - nvidia-smi --query-gpu=gpu_name,compute_cap,driver_version --format=csv
+    - |
+      if ! command -v nvidia-smi >/dev/null; then
+        echo "nvidia-smi is missing: the host driver was not mounted into the container"
+        ls -l /dev/nvidia* || true
+        ldconfig -p | grep -E "libcuda|libnvidia-ml" || true
+        env | grep ^NVIDIA_ || true
+        exit 1
+      fi
+      nvidia-smi --query-gpu=gpu_name,compute_cap,driver_version --format=csv
     - |
       apt-get update
       apt-get install -y --no-install-recommends ca-certificates curl git

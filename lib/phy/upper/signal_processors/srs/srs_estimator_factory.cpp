@@ -103,12 +103,20 @@ public:
     if (resolved_acceleration_mode == "enabled") {
       report_fatal_error_if_not(is_srs_estimator_acceleration_available(),
                                 "Accelerated SRS estimator requested but not available.");
-      return std::make_unique<srs_estimator_cuda_impl>(
-          sequence_generator_factory->create(), create_software_estimator(), max_nof_prb, true, nvcuda_device_id);
+      return std::make_unique<srs_estimator_cuda_impl>(sequence_generator_factory->create(),
+                                                       create_software_estimator(),
+                                                       max_nof_prb,
+                                                       true,
+                                                       nvcuda_device_id,
+                                                       gpu_wait_quarantine);
     }
     if ((resolved_acceleration_mode == "auto") && is_srs_estimator_acceleration_available()) {
-      return std::make_unique<srs_estimator_cuda_impl>(
-          sequence_generator_factory->create(), create_software_estimator(), max_nof_prb, false, nvcuda_device_id);
+      return std::make_unique<srs_estimator_cuda_impl>(sequence_generator_factory->create(),
+                                                       create_software_estimator(),
+                                                       max_nof_prb,
+                                                       false,
+                                                       nvcuda_device_id,
+                                                       gpu_wait_quarantine);
     }
 #else
     if (resolve_srs_estimator_acceleration_mode(acceleration_mode) == "enabled") {
@@ -131,6 +139,11 @@ private:
   std::string                                          acceleration_mode;
 #ifdef ENABLE_CUDA
   int nvcuda_device_id;
+  /// \brief Quarantine shared by the estimators this factory creates.
+  ///
+  /// A GPU that stops making progress usually stalls every estimator stream, so the first timeout takes them all off
+  /// the GPU instead of costing one timeout per estimator.
+  std::shared_ptr<cuda_gpu_wait_quarantine> gpu_wait_quarantine = std::make_shared<cuda_gpu_wait_quarantine>();
 #endif
 };
 

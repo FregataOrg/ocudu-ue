@@ -1701,7 +1701,10 @@ ubuntu-26.04 avx512 dpdk 25.11:
     VKFFT_REF: "v1.3.4"
     VKFFT_ROOT: /opt/vkfft
     BUILD_ARGS: "-DENABLE_CUDA=True -DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES} -DVKFFT_ROOT=${VKFFT_ROOT}"
-    OCUDU_TARGET: "cuda_adt_test crc_kernel_test scrambling_kernel_test ocudu_cuda_prach"
+    # Every test registered through add_cuda_test(). ctest reports one missing from this list as "Not Run".
+    OCUDU_TARGET: >-
+      cuda_adt_test crc_kernel_test scrambling_kernel_test
+      prach_detector_cuda_test resource_grid_cuda_visible_test prach_buffer_cuda_visible_test
     TEST_MODE: cuda
   tags:
     - saas-linux-medium-amd64-gpu-standard

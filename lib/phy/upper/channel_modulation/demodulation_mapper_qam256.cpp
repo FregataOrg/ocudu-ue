@@ -8,7 +8,7 @@
 #include "ocudu/phy/upper/log_likelihood_ratio.h"
 #include "ocudu/support/math/complex_math_utils.h"
 
-#if defined(__AVX512F__) && defined(__AVX512BW__) &&                                                                   \
+#if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512DQ__) &&                                          \
     ((defined(__clang__) && (__clang_major__ > 4)) || (defined(__GNUC__) && (__GNUC__ > 9)))
 #define HAVE_AVX512
 #include "avx512_helpers.h"
@@ -25,239 +25,285 @@
 using namespace ocudu;
 
 // Square root of 1/170.
-static const float M_SQRT1_170 = 1.0F / std::sqrt(170.0F);
+static constexpr float M_SQRT1_170 = 0x1.3a261cp-4F;
 
 // Maximum (absolute) value considered for quantization. Larger values will be clipped.
 static constexpr float RANGE_LIMIT_FLOAT = 20;
 
-static const float                               INTERVAL_WIDTH_01 = 2 * M_SQRT1_170;
-static constexpr unsigned                        NOF_INTERVALS_01  = 16;
-static const std::array<float, NOF_INTERVALS_01> SLOPE_01          = {
-    32 * M_SQRT1_170,
-    28 * M_SQRT1_170,
-    24 * M_SQRT1_170,
-    20 * M_SQRT1_170,
-    16 * M_SQRT1_170,
-    12 * M_SQRT1_170,
-    8 * M_SQRT1_170,
-    4 * M_SQRT1_170,
-    4 * M_SQRT1_170,
-    8 * M_SQRT1_170,
-    12 * M_SQRT1_170,
-    16 * M_SQRT1_170,
-    20 * M_SQRT1_170,
-    24 * M_SQRT1_170,
-    28 * M_SQRT1_170,
-    32 * M_SQRT1_170,
-};
-static constexpr std::array<float, NOF_INTERVALS_01> INTERCEPT_01 = {
-    112.0F / 85,
-    84.0F / 85,
-    60.0F / 85,
-    40.0F / 85,
-    24.0F / 85,
-    12.0F / 85,
-    4.0F / 85,
-    0.0F,
-    0.0F,
-    -4.0F / 85,
-    -12.0F / 85,
-    -24.0F / 85,
-    -40.0F / 85,
-    -60.0F / 85,
-    -84.0F / 85,
-    -112.0F / 85,
-};
-static const float                               INTERVAL_WIDTH_23 = 2 * M_SQRT1_170;
-static constexpr unsigned                        NOF_INTERVALS_23  = 16;
-static const std::array<float, NOF_INTERVALS_23> SLOPE_23          = {
-    16 * M_SQRT1_170,
-    12 * M_SQRT1_170,
-    8 * M_SQRT1_170,
-    4 * M_SQRT1_170,
-    4 * M_SQRT1_170,
-    8 * M_SQRT1_170,
-    12 * M_SQRT1_170,
-    16 * M_SQRT1_170,
-    -16 * M_SQRT1_170,
-    -12 * M_SQRT1_170,
-    -8 * M_SQRT1_170,
-    -4 * M_SQRT1_170,
-    -4 * M_SQRT1_170,
-    -8 * M_SQRT1_170,
-    -12 * M_SQRT1_170,
-    -16 * M_SQRT1_170,
-};
-static constexpr std::array<float, NOF_INTERVALS_23> INTERCEPT_23 = {
-    88.0F / 85,
-    60.0F / 85,
-    36.0F / 85,
-    16.0F / 85,
-    16.0F / 85,
-    28.0F / 85,
-    36.0F / 85,
-    40.0F / 85,
-    40.0F / 85,
-    36.0F / 85,
-    28.0F / 85,
-    16.0F / 85,
-    16.0F / 85,
-    36.0F / 85,
-    60.0F / 85,
-    88.0F / 85,
-};
-static const float                               INTERVAL_WIDTH_45 = 2 * M_SQRT1_170;
-static constexpr unsigned                        NOF_INTERVALS_45  = 16;
-static const std::array<float, NOF_INTERVALS_45> SLOPE_45          = {
-    8 * M_SQRT1_170,
-    4 * M_SQRT1_170,
-    4 * M_SQRT1_170,
-    8 * M_SQRT1_170,
-    -8 * M_SQRT1_170,
-    -4 * M_SQRT1_170,
-    -4 * M_SQRT1_170,
-    -8 * M_SQRT1_170,
-    8 * M_SQRT1_170,
-    4 * M_SQRT1_170,
-    4 * M_SQRT1_170,
-    8 * M_SQRT1_170,
-    -8 * M_SQRT1_170,
-    -4 * M_SQRT1_170,
-    -4 * M_SQRT1_170,
-    -8 * M_SQRT1_170,
-};
-static const std::array<float, NOF_INTERVALS_45> INTERCEPT_45 = {
-    52.0F / 85,
-    24.0F / 85,
-    24.0F / 85,
-    44.0F / 85,
-    -20.0F / 85,
-    -8.0F / 85,
-    -8.0F / 85,
-    -12.0F / 85,
-    -12.0F / 85,
-    -8.0F / 85,
-    -8.0F / 85,
-    -20.0F / 85,
-    44.0F / 85,
-    24.0F / 85,
-    24.0F / 85,
-    52.0F / 85,
-};
-static const float                               INTERVAL_WIDTH_67 = 4 * M_SQRT1_170;
-static constexpr unsigned                        NOF_INTERVALS_67  = 8;
-static const std::array<float, NOF_INTERVALS_67> SLOPE_67          = {
-    4 * M_SQRT1_170,
-    -4 * M_SQRT1_170,
-    4 * M_SQRT1_170,
-    -4 * M_SQRT1_170,
-    4 * M_SQRT1_170,
-    -4 * M_SQRT1_170,
-    4 * M_SQRT1_170,
-    -4 * M_SQRT1_170,
-};
+static constexpr float                               INTERVAL_WIDTH_01 = 2 * M_SQRT1_170;
+static constexpr unsigned                            NOF_INTERVALS_01  = 16;
+static constexpr std::array<float, NOF_INTERVALS_01> SLOPE_01          = {32 * M_SQRT1_170,
+                                                                          28 * M_SQRT1_170,
+                                                                          24 * M_SQRT1_170,
+                                                                          20 * M_SQRT1_170,
+                                                                          16 * M_SQRT1_170,
+                                                                          12 * M_SQRT1_170,
+                                                                          8 * M_SQRT1_170,
+                                                                          4 * M_SQRT1_170,
+                                                                          4 * M_SQRT1_170,
+                                                                          8 * M_SQRT1_170,
+                                                                          12 * M_SQRT1_170,
+                                                                          16 * M_SQRT1_170,
+                                                                          20 * M_SQRT1_170,
+                                                                          24 * M_SQRT1_170,
+                                                                          28 * M_SQRT1_170,
+                                                                          32 * M_SQRT1_170};
+static constexpr std::array<float, NOF_INTERVALS_01> INTERCEPT_01      = {112.0F / 85,
+                                                                          84.0F / 85,
+                                                                          60.0F / 85,
+                                                                          40.0F / 85,
+                                                                          24.0F / 85,
+                                                                          12.0F / 85,
+                                                                          4.0F / 85,
+                                                                          0.0F,
+                                                                          0.0F,
+                                                                          -4.0F / 85,
+                                                                          -12.0F / 85,
+                                                                          -24.0F / 85,
+                                                                          -40.0F / 85,
+                                                                          -60.0F / 85,
+                                                                          -84.0F / 85,
+                                                                          -112.0F / 85};
+static constexpr float                               INTERVAL_WIDTH_23 = 2 * M_SQRT1_170;
+static constexpr unsigned                            NOF_INTERVALS_23  = 16;
+static constexpr std::array<float, NOF_INTERVALS_23> SLOPE_23          = {16 * M_SQRT1_170,
+                                                                          12 * M_SQRT1_170,
+                                                                          8 * M_SQRT1_170,
+                                                                          4 * M_SQRT1_170,
+                                                                          4 * M_SQRT1_170,
+                                                                          8 * M_SQRT1_170,
+                                                                          12 * M_SQRT1_170,
+                                                                          16 * M_SQRT1_170,
+                                                                          -16 * M_SQRT1_170,
+                                                                          -12 * M_SQRT1_170,
+                                                                          -8 * M_SQRT1_170,
+                                                                          -4 * M_SQRT1_170,
+                                                                          -4 * M_SQRT1_170,
+                                                                          -8 * M_SQRT1_170,
+                                                                          -12 * M_SQRT1_170,
+                                                                          -16 * M_SQRT1_170};
+static constexpr std::array<float, NOF_INTERVALS_23> INTERCEPT_23      = {88.0F / 85,
+                                                                          60.0F / 85,
+                                                                          36.0F / 85,
+                                                                          16.0F / 85,
+                                                                          16.0F / 85,
+                                                                          28.0F / 85,
+                                                                          36.0F / 85,
+                                                                          40.0F / 85,
+                                                                          40.0F / 85,
+                                                                          36.0F / 85,
+                                                                          28.0F / 85,
+                                                                          16.0F / 85,
+                                                                          16.0F / 85,
+                                                                          36.0F / 85,
+                                                                          60.0F / 85,
+                                                                          88.0F / 85};
+static constexpr float                               INTERVAL_WIDTH_45 = 2 * M_SQRT1_170;
+static constexpr unsigned                            NOF_INTERVALS_45  = 16;
+static constexpr std::array<float, NOF_INTERVALS_45> SLOPE_45          = {8 * M_SQRT1_170,
+                                                                          4 * M_SQRT1_170,
+                                                                          4 * M_SQRT1_170,
+                                                                          8 * M_SQRT1_170,
+                                                                          -8 * M_SQRT1_170,
+                                                                          -4 * M_SQRT1_170,
+                                                                          -4 * M_SQRT1_170,
+                                                                          -8 * M_SQRT1_170,
+                                                                          8 * M_SQRT1_170,
+                                                                          4 * M_SQRT1_170,
+                                                                          4 * M_SQRT1_170,
+                                                                          8 * M_SQRT1_170,
+                                                                          -8 * M_SQRT1_170,
+                                                                          -4 * M_SQRT1_170,
+                                                                          -4 * M_SQRT1_170,
+                                                                          -8 * M_SQRT1_170};
+static constexpr std::array<float, NOF_INTERVALS_45> INTERCEPT_45      = {52.0F / 85,
+                                                                          24.0F / 85,
+                                                                          24.0F / 85,
+                                                                          44.0F / 85,
+                                                                          -20.0F / 85,
+                                                                          -8.0F / 85,
+                                                                          -8.0F / 85,
+                                                                          -12.0F / 85,
+                                                                          -12.0F / 85,
+                                                                          -8.0F / 85,
+                                                                          -8.0F / 85,
+                                                                          -20.0F / 85,
+                                                                          44.0F / 85,
+                                                                          24.0F / 85,
+                                                                          24.0F / 85,
+                                                                          52.0F / 85};
+static constexpr float                               INTERVAL_WIDTH_67 = 4 * M_SQRT1_170;
+static constexpr unsigned                            NOF_INTERVALS_67  = 8;
+static constexpr std::array<float, NOF_INTERVALS_67> SLOPE_67          = {4 * M_SQRT1_170,
+                                                                          -4 * M_SQRT1_170,
+                                                                          4 * M_SQRT1_170,
+                                                                          -4 * M_SQRT1_170,
+                                                                          4 * M_SQRT1_170,
+                                                                          -4 * M_SQRT1_170,
+                                                                          4 * M_SQRT1_170,
+                                                                          -4 * M_SQRT1_170};
 static constexpr std::array<float, NOF_INTERVALS_67> INTERCEPT_67 =
     {28.0F / 85, -20.0F / 85, 12.0F / 85, -4.0F / 85, -4.0F / 85, 12.0F / 85, -20.0F / 85, 28.0F / 85};
 
+#if defined(HAVE_AVX512) || defined(__AVX2__)
+// The functions above are odd (bits 0 and 1) or even (the other bits). The AVX512 and AVX2 implementations evaluate
+// them on the magnitude of the real and imaginary parts, using the positive half of the tables with a common interval
+// width of 2/sqrt(170).
+static constexpr std::array<float, 8> ABS_SLOPE_01 = {4 * M_SQRT1_170,
+                                                      8 * M_SQRT1_170,
+                                                      12 * M_SQRT1_170,
+                                                      16 * M_SQRT1_170,
+                                                      20 * M_SQRT1_170,
+                                                      24 * M_SQRT1_170,
+                                                      28 * M_SQRT1_170,
+                                                      32 * M_SQRT1_170};
+static constexpr std::array<float, 8> ABS_INTERCEPT_01 =
+    {0.0F, -4.0F / 85, -12.0F / 85, -24.0F / 85, -40.0F / 85, -60.0F / 85, -84.0F / 85, -112.0F / 85};
+static constexpr std::array<float, 8> ABS_SLOPE_23 = {-16 * M_SQRT1_170,
+                                                      -12 * M_SQRT1_170,
+                                                      -8 * M_SQRT1_170,
+                                                      -4 * M_SQRT1_170,
+                                                      -4 * M_SQRT1_170,
+                                                      -8 * M_SQRT1_170,
+                                                      -12 * M_SQRT1_170,
+                                                      -16 * M_SQRT1_170};
+static constexpr std::array<float, 8> ABS_INTERCEPT_23 =
+    {40.0F / 85, 36.0F / 85, 28.0F / 85, 16.0F / 85, 16.0F / 85, 36.0F / 85, 60.0F / 85, 88.0F / 85};
+static constexpr std::array<float, 8> ABS_SLOPE_45 = {8 * M_SQRT1_170,
+                                                      4 * M_SQRT1_170,
+                                                      4 * M_SQRT1_170,
+                                                      8 * M_SQRT1_170,
+                                                      -8 * M_SQRT1_170,
+                                                      -4 * M_SQRT1_170,
+                                                      -4 * M_SQRT1_170,
+                                                      -8 * M_SQRT1_170};
+static constexpr std::array<float, 8> ABS_INTERCEPT_45 =
+    {-12.0F / 85, -8.0F / 85, -8.0F / 85, -20.0F / 85, 44.0F / 85, 24.0F / 85, 24.0F / 85, 52.0F / 85};
+// Bits 6 and 7 have intervals of width 4/sqrt(170), each entry is repeated twice.
+static constexpr std::array<float, 8> ABS_SLOPE_67 = {4 * M_SQRT1_170,
+                                                      4 * M_SQRT1_170,
+                                                      -4 * M_SQRT1_170,
+                                                      -4 * M_SQRT1_170,
+                                                      4 * M_SQRT1_170,
+                                                      4 * M_SQRT1_170,
+                                                      -4 * M_SQRT1_170,
+                                                      -4 * M_SQRT1_170};
+static constexpr std::array<float, 8> ABS_INTERCEPT_67 =
+    {-4.0F / 85, -4.0F / 85, 12.0F / 85, 12.0F / 85, -20.0F / 85, -20.0F / 85, 28.0F / 85, 28.0F / 85};
+
+// Scaling of the log-likelihood ratios prior to quantization.
+static constexpr float LLR_SCALE = log_likelihood_ratio::max().to_int() / RANGE_LIMIT_FLOAT;
+#endif // defined(HAVE_AVX512) || defined(__AVX2__)
+
 #ifdef HAVE_AVX512
-static void demod_QAM256_avx512(log_likelihood_ratio* llr, const cf_t* symbol, const float* noise_var)
+/// \brief Demodulates eight 256-QAM symbols.
+/// \param[in] symbols   Interleaved real and imaginary parts of the symbols.
+/// \param[in] rcp_noise Scaled noise variance reciprocal corresponding to each value of \c symbols.
+/// \return The 64 quantized log-likelihood ratios.
+OCUDU_FORCE_INLINE static __m512i demod_QAM256_avx512(__m512 symbols, __m512 rcp_noise)
 {
-  __m512i rcp_noise_idx = _mm512_setr_epi32(0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7);
+  __m512    abs_symbols = mm512::abs_ps(symbols);
+  __mmask16 valid       = mm512::valid_mask(abs_symbols, rcp_noise);
+  __m512i   index       = mm512::abs_interval_index(abs_symbols, 1.0F / INTERVAL_WIDTH_01, 7);
 
-  // Load symbols.
-  __m512 symbols = _mm512_loadu_ps(reinterpret_cast<const float*>(symbol));
+  __m512 l_value_01 = mm512::interval_function(
+      abs_symbols, index, mm512::load_table(ABS_SLOPE_01), mm512::load_table(ABS_INTERCEPT_01));
+  l_value_01        = mm512::apply_sign_ps(l_value_01, symbols);
+  __m512 l_value_23 = mm512::interval_function(
+      abs_symbols, index, mm512::load_table(ABS_SLOPE_23), mm512::load_table(ABS_INTERCEPT_23));
+  __m512 l_value_45 = mm512::interval_function(
+      abs_symbols, index, mm512::load_table(ABS_SLOPE_45), mm512::load_table(ABS_INTERCEPT_45));
+  __m512 l_value_67 = mm512::interval_function(
+      abs_symbols, index, mm512::load_table(ABS_SLOPE_67), mm512::load_table(ABS_INTERCEPT_67));
 
-  // Load noise. 8 values only.
-  __m256 noise = _mm256_loadu_ps(noise_var);
+  // Scale by the noise variance reciprocal, force zero if the input is near zero, and quantize.
+  __m512i llr_01 = mm512::quantize_ps(_mm512_maskz_mul_ps(valid, l_value_01, rcp_noise));
+  __m512i llr_23 = mm512::quantize_ps(_mm512_maskz_mul_ps(valid, l_value_23, rcp_noise));
+  __m512i llr_45 = mm512::quantize_ps(_mm512_maskz_mul_ps(valid, l_value_45, rcp_noise));
+  __m512i llr_67 = mm512::quantize_ps(_mm512_maskz_mul_ps(valid, l_value_67, rcp_noise));
 
-  // Take the reciprocal of the noise variance.
-  // _CMP_GT_OQ: compare greater than, ordered (nan is false) and quiet (no exceptions raised).
-  __m256 rcp_noise = mm512::safe_div(_mm256_set1_ps(1), noise);
+#ifdef __AVX512VBMI__
+  // The output byte i_byte corresponds to symbol i_byte / 8, bit pair (i_byte / 2) % 4 and real or imaginary part
+  // i_byte % 2. The first gather selects bits 0 to 3 and the second gather selects bits 4 to 7.
+  static constexpr std::array<uint8_t, 64> gather_index = mm512::make_gather_index<64>(
+      [](unsigned i_byte) { return std::make_pair((i_byte / 2) % 2, 2 * (i_byte / 8) + i_byte % 2); });
+  return _mm512_mask_blend_epi8(_cvtu64_mask64(0xf0f0f0f0f0f0f0f0),
+                                mm512::gather_llr(llr_01, llr_23, gather_index),
+                                mm512::gather_llr(llr_45, llr_67, gather_index));
+#else  // __AVX512VBMI__
+  // Each 128-bit lane contains four LLRs (two symbols) per bit pair. Group them by symbol.
+  __m512i llr     = mm512::pack_llr(llr_01, llr_23, llr_45, llr_67);
+  __m512i shuffle = _mm512_broadcast_i32x4(_mm_setr_epi8(0, 1, 4, 5, 8, 9, 12, 13, 2, 3, 6, 7, 10, 11, 14, 15));
+  return _mm512_shuffle_epi8(llr, shuffle);
+#endif // __AVX512VBMI__
+}
 
-  // Repeat noise values for real and imaginary parts and put the results in an AVX register.
-  __m512 rcp_noise_ = _mm512_zextps256_ps512(rcp_noise);
-  rcp_noise_        = _mm512_permutexvar_ps(rcp_noise_idx, rcp_noise_);
-
-  // Calculate l_value for bits 0 and 1.
-  __m512 l_value_01 =
-      mm512::interval_function(symbols, rcp_noise_, INTERVAL_WIDTH_01, NOF_INTERVALS_01, SLOPE_01, INTERCEPT_01);
-
-  // Calculate l_value for bits 2 and 3.
-  __m512 l_value_23 =
-      mm512::interval_function(symbols, rcp_noise_, INTERVAL_WIDTH_23, NOF_INTERVALS_23, SLOPE_23, INTERCEPT_23);
-
-  // Calculate l_value for bits 4 and 5.
-  __m512 l_value_45 =
-      mm512::interval_function(symbols, rcp_noise_, INTERVAL_WIDTH_45, NOF_INTERVALS_45, SLOPE_45, INTERCEPT_45);
-
-  // Calculate l_value for bits 6 and 7.
-  __m512 l_value_67 =
-      mm512::interval_function(symbols, rcp_noise_, INTERVAL_WIDTH_67, NOF_INTERVALS_67, SLOPE_67, INTERCEPT_67);
-
-  // Store result.
-  __m512i llr_i8 = mm512::quantize_ps(l_value_01, l_value_23, l_value_45, l_value_67, RANGE_LIMIT_FLOAT);
-
-  // Recolocate LLR within the 512-bit register.
-  uint16_t idx_[32] = {
-      0x00, 0x02, 0x04, 0x06, 0x01, 0x03, 0x05, 0x07, 0x08, 0x0a, 0x0c, 0x0e, 0x09, 0x0b, 0x0d, 0x0f,
-      0x10, 0x12, 0x14, 0x16, 0x11, 0x13, 0x15, 0x17, 0x18, 0x1a, 0x1c, 0x1e, 0x19, 0x1b, 0x1d, 0x1f,
-  };
-  __m512i idx       = _mm512_loadu_si512(idx_);
-  __m512i reordered = _mm512_permutexvar_epi16(idx, llr_i8);
-
-  _mm512_storeu_si512(reinterpret_cast<__m512i*>(llr), reordered);
+/// \brief Demodulates a batch of up to 16 256-QAM symbols.
+/// \param[out] llr         Resultant log-likelihood ratios.
+/// \param[in]  symbol      Input constellation symbols.
+/// \param[in]  rcp_noise   Scaled noise variance reciprocal of each symbol.
+/// \param[in]  nof_symbols Number of symbols.
+OCUDU_FORCE_INLINE static void
+demod_QAM256_batch_avx512(log_likelihood_ratio* llr, const cf_t* symbol, __m512 rcp_noise, unsigned nof_symbols)
+{
+  unsigned nof_symbols_0 = std::min(nof_symbols, 8U);
+  mm512::store_llr(llr,
+                   demod_QAM256_avx512(mm512::load_symbols(symbol, nof_symbols_0), mm512::repeat_lo(rcp_noise)),
+                   8 * nof_symbols_0);
+  if (nof_symbols > 8) {
+    mm512::store_llr(llr + 64,
+                     demod_QAM256_avx512(mm512::load_symbols(symbol + 8, nof_symbols - 8), mm512::repeat_hi(rcp_noise)),
+                     8 * (nof_symbols - 8));
+  }
 }
 #endif // HAVE_AVX512
 
 #ifdef __AVX2__
-static void demod_QAM256_avx2(log_likelihood_ratio* llr, const cf_t* symbol, const float* noise_var)
+/// \brief Demodulates four 256-QAM symbols.
+/// \param[in] symbols   Interleaved real and imaginary parts of the symbols.
+/// \param[in] rcp_noise Scaled noise variance reciprocal corresponding to each value of \c symbols.
+/// \return The 32 quantized log-likelihood ratios.
+OCUDU_FORCE_INLINE static __m256i demod_QAM256_avx2(__m256 symbols, __m256 rcp_noise)
 {
-  // Load symbols.
-  __m256 symbols = _mm256_loadu_ps(reinterpret_cast<const float*>(symbol));
+  __m256  abs_symbols = mm256::abs_ps(symbols);
+  __m256  valid       = mm256::valid_mask(abs_symbols, rcp_noise);
+  __m256i index       = mm256::abs_interval_index(abs_symbols, 1.0F / INTERVAL_WIDTH_01, 7);
 
-  // Load noise. 4 values only.
-  __m128 noise = _mm_loadu_ps(noise_var);
+  __m256 l_value_01 = mm256::interval_function(
+      abs_symbols, index, mm256::load_table(ABS_SLOPE_01), mm256::load_table(ABS_INTERCEPT_01));
+  l_value_01        = mm256::apply_sign_ps(l_value_01, symbols);
+  __m256 l_value_23 = mm256::interval_function(
+      abs_symbols, index, mm256::load_table(ABS_SLOPE_23), mm256::load_table(ABS_INTERCEPT_23));
+  __m256 l_value_45 = mm256::interval_function(
+      abs_symbols, index, mm256::load_table(ABS_SLOPE_45), mm256::load_table(ABS_INTERCEPT_45));
+  __m256 l_value_67 = mm256::interval_function(
+      abs_symbols, index, mm256::load_table(ABS_SLOPE_67), mm256::load_table(ABS_INTERCEPT_67));
 
-  // Take the reciprocal of the noise variance.
-  // _CMP_GT_OQ: compare greater than, ordered (nan is false) and quiet (no exceptions raised).
-  __m128 mask      = _mm_cmp_ps(noise, _mm_set1_ps(0), _CMP_GT_OQ);
-  __m128 rcp_noise = _mm_div_ps(_mm_set1_ps(1), noise);
-  rcp_noise        = _mm_blendv_ps(_mm_set1_ps(0), rcp_noise, mask);
+  // Scale by the noise variance reciprocal, force zero if the input is near zero, and quantize.
+  __m256i llr = mm256::pack_llr(mm256::quantize_ps(_mm256_and_ps(valid, _mm256_mul_ps(l_value_01, rcp_noise))),
+                                mm256::quantize_ps(_mm256_and_ps(valid, _mm256_mul_ps(l_value_23, rcp_noise))),
+                                mm256::quantize_ps(_mm256_and_ps(valid, _mm256_mul_ps(l_value_45, rcp_noise))),
+                                mm256::quantize_ps(_mm256_and_ps(valid, _mm256_mul_ps(l_value_67, rcp_noise))));
 
-  // Repeat noise values for real and imaginary parts and put the results in an AVX register.
-  __m256 rcp_noise_ = _mm256_set_m128(_mm_unpackhi_ps(rcp_noise, rcp_noise), _mm_unpacklo_ps(rcp_noise, rcp_noise));
+  // Each 128-bit lane contains four LLRs (two symbols) per bit pair. Group them by symbol.
+  return _mm256_shuffle_epi8(
+      llr,
+      _mm256_setr_epi8(
+          0, 1, 4, 5, 8, 9, 12, 13, 2, 3, 6, 7, 10, 11, 14, 15, 0, 1, 4, 5, 8, 9, 12, 13, 2, 3, 6, 7, 10, 11, 14, 15));
+}
 
-  // Calculate l_value for bits 0 and 1.
-  __m256 l_value_01 =
-      mm256::interval_function(symbols, rcp_noise_, INTERVAL_WIDTH_01, NOF_INTERVALS_01, SLOPE_01, INTERCEPT_01);
-
-  // Calculate l_value for bits 2 and 3.
-  __m256 l_value_23 =
-      mm256::interval_function(symbols, rcp_noise_, INTERVAL_WIDTH_23, NOF_INTERVALS_23, SLOPE_23, INTERCEPT_23);
-
-  // Calculate l_value for bits 4 and 5.
-  __m256 l_value_45 =
-      mm256::interval_function(symbols, rcp_noise_, INTERVAL_WIDTH_45, NOF_INTERVALS_45, SLOPE_45, INTERCEPT_45);
-
-  // Calculate l_value for bits 6 and 7.
-  __m256 l_value_67 =
-      mm256::interval_function(symbols, rcp_noise_, INTERVAL_WIDTH_67, NOF_INTERVALS_67, SLOPE_67, INTERCEPT_67);
-
-  // Re-collocate values.
-  __m256 l_value_0 = _mm256_shuffle_ps(l_value_01, l_value_23, _MM_SHUFFLE(1, 0, 1, 0));
-  __m256 l_value_1 = _mm256_shuffle_ps(l_value_45, l_value_67, _MM_SHUFFLE(1, 0, 1, 0));
-  __m256 l_value_2 = _mm256_shuffle_ps(l_value_01, l_value_23, _MM_SHUFFLE(3, 2, 3, 2));
-  __m256 l_value_3 = _mm256_shuffle_ps(l_value_45, l_value_67, _MM_SHUFFLE(3, 2, 3, 2));
-
-  // Re-collocate SSE registers.
-  __m256 l_value_0_ = _mm256_permute2f128_ps(l_value_0, l_value_1, 0x20);
-  __m256 l_value_1_ = _mm256_permute2f128_ps(l_value_2, l_value_3, 0x20);
-  __m256 l_value_2_ = _mm256_permute2f128_ps(l_value_0, l_value_1, 0x31);
-  __m256 l_value_3_ = _mm256_permute2f128_ps(l_value_2, l_value_3, 0x31);
-
-  // Store result.
+/// \brief Demodulates a batch of eight 256-QAM symbols.
+/// \param[out] llr       Resultant log-likelihood ratios.
+/// \param[in]  symbol    Input constellation symbols.
+/// \param[in]  noise_var Noise variance of each symbol.
+OCUDU_FORCE_INLINE static void
+demod_QAM256_batch_avx2(log_likelihood_ratio* llr, const cf_t* symbol, const float* noise_var)
+{
+  __m256 rcp_noise = mm256::rcp_noise(_mm256_loadu_ps(noise_var), LLR_SCALE);
   _mm256_storeu_si256(reinterpret_cast<__m256i*>(llr),
-                      mm256::quantize_ps(l_value_0_, l_value_1_, l_value_2_, l_value_3_, RANGE_LIMIT_FLOAT));
+                      demod_QAM256_avx2(mm256::load_symbols(symbol), mm256::repeat_lo(rcp_noise)));
+  _mm256_storeu_si256(reinterpret_cast<__m256i*>(llr + 32),
+                      demod_QAM256_avx2(mm256::load_symbols(symbol + 4), mm256::repeat_hi(rcp_noise)));
 }
 #endif // __AVX2__
 
@@ -358,32 +404,23 @@ void ocudu::demodulate_soft_QAM256(span<log_likelihood_ratio> llrs,
                                    span<const cf_t>           symbols,
                                    span<const float>          noise_vars)
 {
+#ifdef HAVE_AVX512
+  // For AVX512, all the symbols are processed in batches of 16 symbols, including the remainder.
+  mm512::demodulate(
+      llrs.data(), symbols.data(), noise_vars.data(), symbols.size(), LLR_SCALE, 8, demod_QAM256_batch_avx512);
+  return;
+#endif // HAVE_AVX512
+
+#ifdef __AVX2__
+  // For AVX2, all the symbols are processed in batches of 8 symbols, including the remainder.
+  mm256::demodulate<8, 8>(llrs.data(), symbols.data(), noise_vars.data(), symbols.size(), demod_QAM256_batch_avx2);
+  return;
+#endif // __AVX2__
+
   const cf_t*           symbols_it   = symbols.begin();
   const float*          noise_it     = noise_vars.begin();
   log_likelihood_ratio* llr_it       = llrs.begin();
   std::size_t           symbol_index = 0;
-
-#ifdef HAVE_AVX512
-  // For AVX512, it generates 64 LLRs simultaneously. The input is read in batches of 8 symbols.
-  for (std::size_t symbol_index_end = (symbols.size() / 8) * 8; symbol_index != symbol_index_end; symbol_index += 8) {
-    demod_QAM256_avx512(llr_it, symbols_it, noise_it);
-
-    llr_it += 64;
-    symbols_it += 8;
-    noise_it += 8;
-  }
-#endif // HAVE_AVX512
-
-#ifdef __AVX2__
-  // For AVX2, it generates 32 LLRs simultaneously. The input is read in batches of 4 symbols.
-  for (std::size_t symbol_index_end = (symbols.size() / 4) * 4; symbol_index != symbol_index_end; symbol_index += 4) {
-    demod_QAM256_avx2(llr_it, symbols_it, noise_it);
-
-    llr_it += 32;
-    symbols_it += 4;
-    noise_it += 4;
-  }
-#endif // __AVX2__
 
 #ifdef __ARM_NEON
   // For NEON, it generates 32 LLRs simultaneously. The input is read in batches of 4 symbols.

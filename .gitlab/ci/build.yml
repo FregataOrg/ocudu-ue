@@ -1679,28 +1679,29 @@ ubuntu-26.04 avx512 dpdk 25.11:
 # GitLab.com hosted GPU runners (Premium/Ultimate only) provide one NVIDIA Tesla T4, compute capability 7.5. The
 # architecture is pinned because nvcc cannot detect the GPU, and a mismatch only fails at run time.
 #
-# The builder image carries no CUDA toolkit, so the toolkit is installed at job time from the NVIDIA apt repository.
-# CUDA 12 is used rather than 13 because 13 requires a 580+ driver, and the driver comes from the runner host, not
-# from the image. VkFFT is header-only and is cloned at a fixed commit.
+# The job runs on the NVIDIA CUDA image rather than on the builder image. These runners pass the GPU devices into the
+# container, but the NVIDIA container runtime only mounts the host driver (libcuda, nvidia-smi) when the image itself
+# requests it through NVIDIA_VISIBLE_DEVICES and NVIDIA_DRIVER_CAPABILITIES. The CUDA images set them; job variables
+# cannot, because the runner exports them from the job script after the container is created. The project build
+# dependencies and the builder scripts are therefore installed at job time.
+#
+# CUDA 12 is used rather than 13 because 13 requires a 580+ driver, and the driver comes from the runner host. VkFFT is
+# header-only and is cloned at a fixed release.
 #
 # The runners have 4 vCPUs, so only the CUDA libraries and their tests are built, and only the "cuda" ctest label
 # runs.
 .cuda gpu:
   extends: .build_and_unit
+  image: nvidia/cuda:12.8.1-devel-ubuntu24.04
   variables:
     OS: ubuntu-24.04
     COMPILER: gcc # The CUDA host compiler defaults to g++, so the rest of the project must match it
     CMAKE_BUILD_TYPE: RelWithDebInfo
     ASSERT_LEVEL: PARANOID
     MARCH: x86-64-v3
-    CUDA_VERSION: "12-8"
     CUDA_ARCHITECTURES: "75"
     VKFFT_REF: "v1.3.4"
     VKFFT_ROOT: /opt/vkfft
-    # The NVIDIA container runtime only mounts the host driver (libcuda, nvidia-smi) into containers that request it
-    # through these variables. The CUDA images set them, the builder image does not.
-    NVIDIA_VISIBLE_DEVICES: all
-    NVIDIA_DRIVER_CAPABILITIES: compute,utility
     BUILD_ARGS: "-DENABLE_CUDA=True -DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES} -DVKFFT_ROOT=${VKFFT_ROOT}"
     OCUDU_TARGET: "cuda_adt_test crc_kernel_test scrambling_kernel_test ocudu_cuda_prach"
     TEST_MODE: cuda
@@ -1716,20 +1717,15 @@ ubuntu-26.04 avx512 dpdk 25.11:
         exit 1
       fi
       nvidia-smi --query-gpu=gpu_name,compute_cap,driver_version --format=csv
-    - |
-      apt-get update
-      apt-get install -y --no-install-recommends ca-certificates curl git
-      curl -fsSL -o /tmp/cuda-keyring.deb \
-        https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
-      dpkg -i /tmp/cuda-keyring.deb
-      apt-get update
-      apt-get install -y --no-install-recommends \
-        cuda-nvcc-${CUDA_VERSION} \
-        cuda-cudart-dev-${CUDA_VERSION} \
-        cuda-nvrtc-dev-${CUDA_VERSION} \
-        cuda-driver-dev-${CUDA_VERSION}
-      export PATH=/usr/local/cuda-${CUDA_VERSION/-/.}/bin:${PATH}
       nvcc --version
+    # Same tools and scripts as the builder image (.gitlab/ci/builders/debian/Dockerfile), minus what this job skips.
+    - |
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update
+      apt-get install -y --no-install-recommends git ccache ninja-build lld python3
+      bash docker/scripts/install_dependencies.sh build
+      install -m 0755 docker/scripts/builder.sh docker/scripts/common.sh \
+        .gitlab/ci/builders/add_junit_properties.py .gitlab/ci/builders/get_available_cores.sh /usr/local/bin/
     - git clone --depth 1 --branch "${VKFFT_REF}" https://github.com/DTolm/VkFFT.git "${VKFFT_ROOT}"
     - !reference [.build_and_unit_template, before_script]
   # Without a cache, the build starts from scratch every time.

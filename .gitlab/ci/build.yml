@@ -1679,11 +1679,9 @@ ubuntu-26.04 avx512 dpdk 25.11:
 # GitLab.com hosted GPU runners (Premium/Ultimate only) provide one NVIDIA Tesla T4, compute capability 7.5. The
 # architecture is pinned because nvcc cannot detect the GPU, and a mismatch only fails at run time.
 #
-# The job runs on the NVIDIA CUDA image rather than on the builder image. These runners pass the GPU devices into the
-# container, but the NVIDIA container runtime only mounts the host driver (libcuda, nvidia-smi) when the image itself
-# requests it through NVIDIA_VISIBLE_DEVICES and NVIDIA_DRIVER_CAPABILITIES. The CUDA images set them; job variables
-# cannot, because the runner exports them from the job script after the container is created. The project build
-# dependencies and the builder scripts are therefore installed at job time.
+# The job runs on the NVIDIA CUDA image, which carries the toolkit, rather than on the builder image, so the project
+# build dependencies and the builder scripts are installed at job time. These runners pass the GPU device nodes into
+# the container but not the host driver libraries, so those are installed at job time too.
 #
 # CUDA 12 is used rather than 13 because 13 requires a 580+ driver, and the driver comes from the runner host. VkFFT is
 # header-only and is cloned at a fixed release.
@@ -1708,24 +1706,43 @@ ubuntu-26.04 avx512 dpdk 25.11:
   tags:
     - saas-linux-medium-amd64-gpu-standard
   before_script:
-    - |
-      if ! command -v nvidia-smi >/dev/null; then
-        echo "nvidia-smi is missing: the host driver was not mounted into the container"
-        ls -l /dev/nvidia* || true
-        ldconfig -p | grep -E "libcuda|libnvidia-ml" || true
-        env | grep ^NVIDIA_ || true
-        exit 1
-      fi
-      nvidia-smi --query-gpu=gpu_name,compute_cap,driver_version --format=csv
-      nvcc --version
     # Same tools and scripts as the builder image (.gitlab/ci/builders/debian/Dockerfile), minus what this job skips.
     - |
       export DEBIAN_FRONTEND=noninteractive
       apt-get update
-      apt-get install -y --no-install-recommends git ccache ninja-build lld python3
+      apt-get install -y --no-install-recommends ca-certificates curl git ccache ninja-build lld python3
       bash docker/scripts/install_dependencies.sh build
       install -m 0755 docker/scripts/builder.sh docker/scripts/common.sh \
         .gitlab/ci/builders/add_junit_properties.py .gitlab/ci/builders/get_available_cores.sh /usr/local/bin/
+    # The runner passes the GPU device nodes in but not the user-space driver, which must match the host kernel module
+    # exactly. Its version is read from the kernel, and only the libraries the tests need are taken from that release.
+    - |
+      if [ ! -r /proc/driver/nvidia/version ]; then
+        echo "No NVIDIA kernel module on the host: the job did not land on a GPU machine"
+        exit 1
+      fi
+      cat /proc/driver/nvidia/version
+      DRIVER_VERSION=$(head -n 1 /proc/driver/nvidia/version | grep -oE "[0-9]+\.[0-9]+(\.[0-9]+)?" | head -n 1)
+      echo "Host driver: ${DRIVER_VERSION}"
+      driver_run=/tmp/NVIDIA-Linux-x86_64-${DRIVER_VERSION}.run
+      curl -fsSL -o "${driver_run}" \
+          "https://us.download.nvidia.com/tesla/${DRIVER_VERSION}/NVIDIA-Linux-x86_64-${DRIVER_VERSION}.run" \
+        || curl -fsSL -o "${driver_run}" \
+          "https://download.nvidia.com/XFree86/Linux-x86_64/${DRIVER_VERSION}/NVIDIA-Linux-x86_64-${DRIVER_VERSION}.run"
+      sh "${driver_run}" -x --target /tmp/nvidia-driver >/dev/null
+      lib_dir=/usr/lib/x86_64-linux-gnu
+      for lib in libcuda libnvidia-ml libnvidia-ptxjitcompiler libnvidia-nvvm; do
+        if [ -f "/tmp/nvidia-driver/${lib}.so.${DRIVER_VERSION}" ]; then
+          install -m 0755 "/tmp/nvidia-driver/${lib}.so.${DRIVER_VERSION}" "${lib_dir}/"
+          ln -sf "${lib}.so.${DRIVER_VERSION}" "${lib_dir}/${lib}.so.1"
+        fi
+      done
+      ln -sf libcuda.so.1 "${lib_dir}/libcuda.so"
+      install -m 0755 /tmp/nvidia-driver/nvidia-smi /usr/local/bin/
+      ldconfig
+      rm -rf "${driver_run}" /tmp/nvidia-driver
+      nvidia-smi --query-gpu=gpu_name,compute_cap,driver_version --format=csv
+      nvcc --version
     - git clone --depth 1 --branch "${VKFFT_REF}" https://github.com/DTolm/VkFFT.git "${VKFFT_ROOT}"
     - !reference [.build_and_unit_template, before_script]
   # Without a cache, the build starts from scratch every time.

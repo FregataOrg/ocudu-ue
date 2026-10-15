@@ -17,6 +17,17 @@ if (DOXYGEN_FOUND)
   set(DOXYGEN_MATHJAX_EXTENSIONS "TeX/AMSmath")
   set(DOXYGEN_FORMULA_MACROFILE ${CMAKE_CURRENT_BINARY_DIR}/math_macros.tex)
   set(DOXYGEN_STRIP_FROM_PATH ${CMAKE_HOME_DIRECTORY})
+  file(GLOB_RECURSE _imgs CONFIGURE_DEPENDS
+       ${CMAKE_HOME_DIRECTORY}/lib/*.png
+       ${CMAKE_HOME_DIRECTORY}/lib/*.jpg
+       ${CMAKE_HOME_DIRECTORY}/lib/*.svg)
+  set(DOXYGEN_IMAGE_PATH "")
+  foreach (_i IN LISTS _imgs)
+    get_filename_component(_d ${_i} DIRECTORY)
+    get_filename_component(_p ${_d} DIRECTORY)
+    list(APPEND DOXYGEN_IMAGE_PATH ${_d} ${_p})
+  endforeach ()
+  list(REMOVE_DUPLICATES DOXYGEN_IMAGE_PATH)
   set(DOXYGEN_EXTRACT_STATIC "YES")
   set(DOXYGEN_EXTRACT_PRIVATE "YES")
   set(DOXYGEN_GENERATE_TREEVIEW "YES")

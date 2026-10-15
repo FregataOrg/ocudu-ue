@@ -813,7 +813,9 @@ public:
   /// Determines the sum of the number of bytes that are in active UL HARQ processes.
   /// \param[in] slice_id When set, the processes sized for another RAN slice are left out. The ones naming no
   /// slice are counted, as the UE may fill them from any slice.
-  units::bytes total_ul_bytes_waiting_ack(std::optional<ran_slice_id_t> slice_id = std::nullopt) const;
+  /// \param[in] mode When set, the processes operating in the other mode are left out.
+  units::bytes total_ul_bytes_waiting_ack(std::optional<ran_slice_id_t>          slice_id = std::nullopt,
+                                          std::optional<harq_utils::harq_mode_t> mode     = std::nullopt) const;
 
 private:
   dl_harq_ent_impl&       get_dl_ue() { return *cell_harq_mgr->dl.ues[ue_index]; }

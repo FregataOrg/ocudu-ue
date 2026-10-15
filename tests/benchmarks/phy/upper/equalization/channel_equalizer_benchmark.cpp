@@ -23,6 +23,8 @@ static unsigned                         nof_repetitions = 1000;
 static unsigned                         nof_prb         = 106;
 static bool                             silent          = false;
 static channel_equalizer_algorithm_type equalizer_type  = channel_equalizer_algorithm_type::zf;
+static std::string                      implementation  = "generic";
+static std::string                      hwy_arch        = "auto";
 
 static void usage(const char* prog)
 {
@@ -32,6 +34,9 @@ static void usage(const char* prog)
              to_string(channel_equalizer_algorithm_type::zf),
              to_string(channel_equalizer_algorithm_type::mmse),
              to_string(equalizer_type));
+  fmt::print("\t-I Equalizer implementation generic or hwy [Default {}]\n", implementation);
+  fmt::print("\t-A Highway architecture auto, avx2, avx512, znver4, sapphirerapids, neon or native [Default {}]\n",
+             hwy_arch);
   fmt::print("\t-s Toggle silent operation [Default {}]\n", silent);
   fmt::print("\t-h Show this message\n");
 }
@@ -39,7 +44,7 @@ static void usage(const char* prog)
 static void parse_args(int argc, char** argv)
 {
   int opt = 0;
-  while ((opt = getopt(argc, argv, "R:T:sh")) != -1) {
+  while ((opt = getopt(argc, argv, "R:T:I:A:sh")) != -1) {
     switch (opt) {
       case 'R':
         nof_repetitions = std::strtol(optarg, nullptr, 10);
@@ -53,6 +58,17 @@ static void parse_args(int argc, char** argv)
           fmt::print("Invalid aLgorithm.\n");
           usage(argv[0]);
         }
+        break;
+      case 'I':
+        implementation = optarg;
+        if ((implementation != "generic") && (implementation != "hwy")) {
+          fmt::print("Invalid implementation.\n");
+          usage(argv[0]);
+          std::exit(1);
+        }
+        break;
+      case 'A':
+        hwy_arch = optarg;
         break;
       case 's':
         silent = (!silent);
@@ -70,8 +86,14 @@ int main(int argc, char** argv)
   parse_args(argc, argv);
 
   std::shared_ptr<channel_equalizer_factory> equalizer_factory;
-  equalizer_factory = create_channel_equalizer_generic_factory(equalizer_type);
-  report_fatal_error_if_not(equalizer_factory, "equalizer_factory");
+  if (implementation == "hwy") {
+    equalizer_factory = create_channel_equalizer_hwy_factory(equalizer_type, hwy_arch);
+    // Name the measurements after the architecture, so that the results of several targets can be told apart.
+    implementation += "_" + hwy_arch;
+  } else {
+    equalizer_factory = create_channel_equalizer_generic_factory(equalizer_type);
+  }
+  report_fatal_error_if_not(equalizer_factory, "Cannot create the {} equalizer factory.", implementation);
 
   std::unique_ptr<channel_equalizer> equalizer = equalizer_factory->create();
   report_fatal_error_if_not(equalizer, "equalizer");
@@ -102,6 +124,10 @@ int main(int argc, char** argv)
   channel_topologies.emplace_back(std::make_pair(8, 2));
   channel_topologies.emplace_back(std::make_pair(8, 3));
   channel_topologies.emplace_back(std::make_pair(8, 4));
+  channel_topologies.emplace_back(std::make_pair(8, 5));
+  channel_topologies.emplace_back(std::make_pair(8, 6));
+  channel_topologies.emplace_back(std::make_pair(8, 7));
+  channel_topologies.emplace_back(std::make_pair(8, 8));
 
   for (auto topology : channel_topologies) {
     // Get dimensions.
@@ -145,8 +171,8 @@ int main(int argc, char** argv)
     unsigned nof_processed_re = nof_subcarriers * nof_ofdm_symbols * nof_tx_layers;
 
     // Measurement description.
-    std::string meas_descr = std::string(to_string(equalizer_type)) + " " + fmt::to_string(nof_tx_layers) + "x" +
-                             fmt::to_string(nof_rx_ports);
+    std::string meas_descr = implementation + " " + std::string(to_string(equalizer_type)) + " " +
+                             fmt::to_string(nof_tx_layers) + "x" + fmt::to_string(nof_rx_ports);
 
     // Equalize.
     perf_meas.new_measure(meas_descr,

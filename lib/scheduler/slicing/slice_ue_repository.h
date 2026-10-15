@@ -119,8 +119,13 @@ public:
 private:
   friend class slice_ue_repository;
 
-  /// Returns the bytes a new transmission takes out of the pending bytes of a slice.
-  units::bytes get_newtx_bytes(units::bytes slice_pending_bytes) const;
+  /// \brief Returns the bytes of the given pending volume that a new transmission still has to carry.
+  ///
+  /// \param[in] mode When set, only the transmissions of that mode are taken to be draining them.
+  units::bytes get_newtx_bytes(units::bytes pending_bytes, std::optional<ul_harq_mode> mode = std::nullopt) const;
+
+  /// Returns the minimum grant a pending SR earns for this slice, or zero where it is owed none.
+  units::bytes get_sr_grant_bytes() const;
 
   ue&                  u;
   ue_cell&             ue_cc;

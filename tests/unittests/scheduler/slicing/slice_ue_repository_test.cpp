@@ -355,3 +355,22 @@ TEST_F(slice_ue_repository_test, an_unrestricted_grant_keeps_the_minimum_an_sr_e
   EXPECT_GT(selection.pending_bytes, ue_db[ue_idx].logical_channels().ul_pending_bytes(SRB_RAN_SLICE_ID))
       << "the grant was cut down to the bytes the slice holds";
 }
+
+/// \brief The grant an SR earns rides the mode the resources leave free, whatever its channels are bound to.
+///
+/// The grant carries a BSR, which is a MAC CE and rides any grant, so asking for a mode no process is free in would
+/// leave the UE waiting with nothing to send.
+TEST_F(slice_ue_repository_test, an_imposed_grant_that_serves_nothing_keeps_the_minimum_an_sr_earns)
+{
+  const du_ue_index_t               ue_idx = to_du_ue_index(0);
+  const std::vector<test_lc_ch_cfg> lc_chs = {
+      test_lc_ch_cfg{LCID_SRB1, uint_to_lcg_id(0), SRB_RAN_SLICE_ID, ul_harq_mode::mode_a}};
+  add_ue(ue_idx, lc_chs);
+  ue_db[ue_idx].handle_sr_indication(next_slot);
+
+  // Only mode B processes are free, and the single channel of the slice cannot be served on them.
+  const slice_ue& u         = (*slices[SRB_RAN_SLICE_ID.value()])[ue_idx];
+  const auto      selection = u.select_ul_grant({ul_harq_mode::mode_b});
+  EXPECT_EQ(selection.restrictions.harq_mode, ul_harq_mode::mode_b) << "the grant rides what is free";
+  EXPECT_GT(selection.pending_bytes, 0U) << "the SR earns its minimum, which the BSR it carries fits in";
+}

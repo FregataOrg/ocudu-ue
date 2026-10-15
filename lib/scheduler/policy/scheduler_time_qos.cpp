@@ -201,6 +201,9 @@ void scheduler_time_qos::compute_ue_ul_priorities(slot_point               pdcch
 
   // Compute UE candidate priorities.
   for (auto& u : ue_candidates) {
+    // A grant restricted to one HARQ mode is sized against the transmissions of that mode alone, which the slice
+    // total cannot reproduce, so the candidate is checked against the volume it was built with.
+    ocudu_sanity_check(u.pending_bytes.value() > 0, "UE UL candidate holds no pending bytes");
     u.priority = compute_ul_prio(*u.ue, pdcch_slot, pusch_slot);
   }
 }
@@ -415,7 +418,7 @@ ue_sched_priority scheduler_time_qos::compute_ul_prio(const slice_ue& u, slot_po
 {
   const ue_cell& ue_cc = u.get_cc();
   ocudu_sanity_check(not ue_cc.is_in_fallback_mode() and ue_cc.is_pusch_enabled(pdcch_slot, pusch_slot) and
-                         ue_cc.harqs.has_empty_ul_harqs() and u.pending_ul_newtx_bytes().value() > 0,
+                         ue_cc.harqs.has_empty_ul_harqs(),
                      "UE UL candidate in invalid state");
 
   // Calculate UL PF priority.

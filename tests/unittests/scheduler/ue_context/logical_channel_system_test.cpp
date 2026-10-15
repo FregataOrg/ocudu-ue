@@ -1440,6 +1440,19 @@ TEST_F(ul_harq_mode_logical_channel_system_test, a_grant_no_group_can_use_serves
   EXPECT_EQ(selection.pending_bytes, 0U) << "every group holding data is bound to the other mode";
 }
 
+/// A grant carries the data that rides any mode along with the mode it is bound to, so the bytes of the two cannot be
+/// told apart by the process that carries them.
+TEST_F(ul_harq_mode_logical_channel_system_test, a_grant_bound_to_a_mode_reports_the_unrestricted_data_it_serves)
+{
+  create_ue(ul_harq_mode::mode_a, std::nullopt, /* one_slice */ true);
+  ue_lchs.handle_bsr_indication(make_sbsr(srb_lcg, 100));
+  ue_lchs.handle_bsr_indication(make_sbsr(drb_lcg, 200));
+
+  const auto selection = ue_lchs.select_ul_grant(srb_slice);
+  ASSERT_EQ(selection.restrictions.harq_mode, ul_harq_mode::mode_a) << "the mode A channel holds data";
+  EXPECT_FALSE(selection.bytes_bound_to_its_mode) << "the unrestricted channel comes after the mode A one";
+}
+
 /// A slice no channel restricts satisfies what the resources impose, and still serves every group of it.
 TEST_F(ul_harq_mode_logical_channel_system_test, an_unrestricted_slice_satisfies_the_imposed_mode)
 {

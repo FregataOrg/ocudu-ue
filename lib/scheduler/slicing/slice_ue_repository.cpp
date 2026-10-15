@@ -90,19 +90,25 @@ void slice_ue_repository::rem_ue(du_ue_index_t ue_index)
   ue_map.erase(ue_index);
 }
 
-static units::bytes sum_allocated_ul_harq_bytes(const ue& u, std::optional<ran_slice_id_t> slice_id)
+static units::bytes
+sum_allocated_ul_harq_bytes(const ue& u, std::optional<ran_slice_id_t> slice_id, std::optional<ul_harq_mode> mode)
 {
+  std::optional<harq_utils::harq_mode_t> harq_mode;
+  if (mode.has_value()) {
+    harq_mode = harq_utils::to_harq_mode(mode);
+  }
   units::bytes bytes_in_harqs{0};
   for (unsigned cell_idx = 0, e = u.nof_cells(); cell_idx != e; ++cell_idx) {
     const ue_cell& cc = u.get_cell(to_serv_cell_index(cell_idx));
-    bytes_in_harqs += cc.harqs.total_ul_bytes_waiting_ack(slice_id);
+    bytes_in_harqs += cc.harqs.total_ul_bytes_waiting_ack(slice_id, harq_mode);
   }
   return bytes_in_harqs;
 }
 
 units::bytes slice_ue::pending_ul_newtx_bytes() const
 {
-  return get_newtx_bytes(units::bytes{u.logical_channels().ul_pending_bytes(slice_id)});
+  const units::bytes newtx_bytes = get_newtx_bytes(units::bytes{u.logical_channels().ul_pending_bytes(slice_id)});
+  return newtx_bytes.value() > 0 ? newtx_bytes : get_sr_grant_bytes();
 }
 
 ue_logical_channel_repository::ul_grant_selection slice_ue::select_ul_grant(ul_grant_restrictions imposed) const
@@ -111,36 +117,44 @@ ue_logical_channel_repository::ul_grant_selection slice_ue::select_ul_grant(ul_g
   const units::bytes                                served_bytes{selection.pending_bytes};
   const units::bytes                                slice_bytes{u.logical_channels().ul_pending_bytes(slice_id)};
 
-  // The bytes in flight are counted per slice, not per group, so they come off the slice total and the served groups
-  // cap the result. A group whose data is in flight then costs the grant padding, and only undersizes it once the
-  // bytes in flight outgrow what the groups left out hold. A grant serving every group takes the slice total as it
-  // stands, so that the minimum an SR earns outlives the bytes already in flight.
-  units::bytes newtx_bytes = get_newtx_bytes(slice_bytes);
-  if (slice_bytes.value() > 0 and selection.restrictions.is_restricted()) {
-    newtx_bytes = std::min(newtx_bytes, served_bytes);
+  units::bytes newtx_bytes;
+  if (selection.bytes_bound_to_its_mode and ue_cc.harqs.is_ul_harq_mode_selective()) {
+    // Every channel this grant serves is bound to its mode, so only that mode's transmissions drain it, and only a
+    // mode-selective entity tells the two apart.
+    newtx_bytes = get_newtx_bytes(served_bytes, selection.restrictions.harq_mode);
+  } else {
+    // The bytes in flight are counted per slice, not per group, so they come off the slice total and the served
+    // groups cap the result, which costs the grant padding rather than emptying it.
+    newtx_bytes = get_newtx_bytes(slice_bytes);
+    if (selection.restrictions.is_restricted()) {
+      newtx_bytes = std::min(newtx_bytes, served_bytes);
+    }
+  }
+  if (newtx_bytes.value() == 0) {
+    // A BSR is a MAC CE and rides any grant, so neither the mode nor the groups served bound the minimum an SR earns.
+    newtx_bytes = get_sr_grant_bytes();
   }
   selection.pending_bytes = newtx_bytes.value();
   return selection;
 }
 
-units::bytes slice_ue::get_newtx_bytes(units::bytes slice_bytes) const
+units::bytes slice_ue::get_newtx_bytes(units::bytes pending_bytes, std::optional<ul_harq_mode> mode) const
+{
+  if (pending_bytes.value() == 0) {
+    return units::bytes{0};
+  }
+  const units::bytes in_flight = sum_allocated_ul_harq_bytes(u, slice_id, mode);
+  return pending_bytes > in_flight ? pending_bytes - in_flight : units::bytes{0};
+}
+
+units::bytes slice_ue::get_sr_grant_bytes() const
 {
   static constexpr units::bytes SR_GRANT_BYTES{512};
 
-  if (slice_bytes.value() > 0) {
-    const units::bytes in_flight = sum_allocated_ul_harq_bytes(u, slice_id);
-    if (slice_bytes > in_flight) {
-      return slice_bytes - in_flight;
-    }
+  if (slice_id != SRB_RAN_SLICE_ID or not has_pending_sr()) {
+    return units::bytes{0};
   }
-
-  // In case a SR is pending and this is the SRB slice, we return a minimum SR grant size if no other bearers have
-  // pending data.
-  if (slice_id == SRB_RAN_SLICE_ID and has_pending_sr()) {
-    // The SR carries neither its volume nor the bearer it comes from, so every bearer of the UE decides.
-    const units::bytes ue_bytes{u.logical_channels().ul_pending_bytes()};
-    return ue_bytes > sum_allocated_ul_harq_bytes(u, std::nullopt) ? units::bytes{0} : SR_GRANT_BYTES;
-  }
-
-  return units::bytes{0};
+  // The SR carries neither its volume nor the bearer it comes from, so every bearer of the UE decides.
+  const units::bytes ue_bytes{u.logical_channels().ul_pending_bytes()};
+  return ue_bytes > sum_allocated_ul_harq_bytes(u, std::nullopt, std::nullopt) ? units::bytes{0} : SR_GRANT_BYTES;
 }

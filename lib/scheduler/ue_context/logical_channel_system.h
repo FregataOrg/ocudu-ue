@@ -725,6 +725,11 @@ public:
     ul_grant_restrictions restrictions;
     /// Pending bytes the grant can serve, i.e. the slice total less the groups it leaves out.
     unsigned pending_bytes;
+    /// \brief Whether the bytes the grant serves can be told apart by the mode of the process carrying them.
+    ///
+    /// A channel riding any grant is served whichever mode the grant takes, so a grant serving one of them may
+    /// already have its bytes in flight under the other mode. Only a restricted grant serving none of them is bound.
+    bool bytes_bound_to_its_mode;
   };
 
   /// \brief Selects the grant a new allocation for the given slice is built on.

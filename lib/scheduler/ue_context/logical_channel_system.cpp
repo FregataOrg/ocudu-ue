@@ -1162,7 +1162,8 @@ ue_logical_channel_repository::select_ul_grant(ran_slice_id_t slice_id, ul_grant
   // No channel of this slice restricts the grant, so it satisfies what the resources impose and serves every group.
   if (std::find(ue_ul_ch.restricted_slices.begin(), ue_ul_ch.restricted_slices.end(), slice_id) ==
       ue_ul_ch.restricted_slices.end()) {
-    return {imposed, ul_pending_bytes(slice_id)};
+    // No channel of the slice is bound to a mode, so every byte of it rides any grant.
+    return {imposed, ul_pending_bytes(slice_id), false};
   }
 
   const logical_channel_config_list& lc_cfgs = cfg();
@@ -1177,7 +1178,7 @@ ue_logical_channel_repository::select_ul_grant(ran_slice_id_t slice_id, ul_grant
 
   // The grant starts from what the resources impose, and the groups that cannot be served on it are left out of it.
   // A grant the resources leave nothing to serve is reported as it stands, so that it is dropped where it is built.
-  ul_grant_selection          selection{imposed, ul_pending_bytes(slice_id)};
+  ul_grant_selection          selection{imposed, ul_pending_bytes(slice_id), false};
   std::optional<ul_harq_mode> with_data;
   std::optional<ul_harq_mode> configured;
   for (const logical_channel_config_ptr& lc_cfg : lc_cfgs) {
@@ -1218,18 +1219,34 @@ ue_logical_channel_repository::select_ul_grant(ran_slice_id_t slice_id, ul_grant
   // serves no channel of it. A group whose channels disagree is kept whole, and costs the grant the padding of the
   // channels it cannot serve, rather than being split along a volume the UE never reports.
   bounded_bitset<MAX_NOF_LCGS> served_groups(MAX_NOF_LCGS);
+  bounded_bitset<MAX_NOF_LCGS> any_grant_groups(MAX_NOF_LCGS);
   for (const logical_channel_config_ptr& lc_cfg : lc_cfgs) {
-    if (ue_ul_ch.lcgs.contains(lc_cfg->lc_group) and selection.restrictions.admits(*lc_cfg)) {
-      served_groups.set(lc_cfg->lc_group);
-    }
-  }
-  for (const auto& [lcgid, lcg_rid] : ue_ul_ch.lcgs) {
-    if (served_groups.test(lcgid) or parent->lc_mapper.ul_slice_id(lcg_rid) != slice_id) {
+    if (not ue_ul_ch.lcgs.contains(lc_cfg->lc_group)) {
       continue;
     }
-    const unsigned dropped = parent->ul_pending_bytes(lcgid, lcg_rid);
-    selection.pending_bytes -= std::min(selection.pending_bytes, dropped);
+    if (selection.restrictions.admits(*lc_cfg)) {
+      served_groups.set(lc_cfg->lc_group);
+    }
+    if (not lc_cfg->allowed_harq_mode.has_value()) {
+      any_grant_groups.set(lc_cfg->lc_group);
+    }
   }
+  bool serves_any_grant_data = false;
+  for (const auto& [lcgid, lcg_rid] : ue_ul_ch.lcgs) {
+    const bool served = served_groups.test(lcgid);
+    // A group the grant serves is read only where it may hold the data of a channel riding any grant, which is what
+    // decides whether the bytes in flight can be told apart by their mode.
+    if ((served and not any_grant_groups.test(lcgid)) or parent->lc_mapper.ul_slice_id(lcg_rid) != slice_id) {
+      continue;
+    }
+    const unsigned bytes = parent->ul_pending_bytes(lcgid, lcg_rid);
+    if (not served) {
+      selection.pending_bytes -= std::min(selection.pending_bytes, bytes);
+    } else if (bytes > 0) {
+      serves_any_grant_data = true;
+    }
+  }
+  selection.bytes_bound_to_its_mode = not serves_any_grant_data;
   return selection;
 }
 

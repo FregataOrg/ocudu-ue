@@ -150,3 +150,31 @@ TEST(stop_event_dtor_test, event_concurrent_destruction_many_threads)
     }
   }
 }
+
+TEST(stop_event_race_test, no_token_is_registered_after_stop_returns)
+{
+  stop_event_source        ev;
+  std::atomic<bool>        done = false;
+  std::vector<std::thread> getters;
+  for (unsigned i = 0, nof_getters = 4; i != nof_getters; ++i) {
+    getters.emplace_back([&ev, &done]() {
+      while (!done.load(std::memory_order_relaxed)) {
+        auto tk = ev.get_token();
+      }
+    });
+  }
+
+  // After stop(), no token can be registered in the source.
+  unsigned nof_violations = 0;
+  for (unsigned i = 0, nof_rounds = 20000; i != nof_rounds; ++i) {
+    ev.stop();
+    nof_violations += ev.nof_tokens_approx() != 0;
+    ev.reset();
+  }
+
+  done = true;
+  for (auto& getter : getters) {
+    getter.join();
+  }
+  ASSERT_EQ(nof_violations, 0);
+}

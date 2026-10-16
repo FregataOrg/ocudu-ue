@@ -94,7 +94,8 @@ void iq_compression_none_impl::log_post_quantization_rms(span<const int16_t> sam
 {
   if (OCUDU_UNLIKELY(logger.debug.enabled() && !samples.empty())) {
     // Calculate and print RMS of quantized samples.
-    float sum_squares = ocuduvec::dot_prod(samples, samples, 0);
+    // Accumulate in 64 bits, the sum of squares of int16_t samples overflows an int.
+    auto  sum_squares = static_cast<float>(ocuduvec::dot_prod(samples, samples, int64_t{0}));
     float rms         = std::sqrt(sum_squares / samples.size());
     if (std::isnormal(rms)) {
       logger.debug("Quantized IQ samples RMS value of '{}'", rms);

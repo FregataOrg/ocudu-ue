@@ -1117,6 +1117,83 @@ TEST_F(cu_cp_nrppa_test, when_periodic_e_cid_measurement_requests_aoa_and_rsrp_t
       << "Periodic E-CID Measurement Report was not received";
 }
 
+/// Check whether successive E-CID reports reuse the same stored RRC measurement.
+TEST_F(cu_cp_nrppa_test, when_rrc_measurement_is_not_updated_then_periodic_e_cid_reuses_last_measurement)
+{
+  ASSERT_TRUE(attach_ue(du_ue_id, crnti, amf_ue_id, cu_up_e1ap_id));
+
+  // Inject a single RRC MeasurementReport.
+  ASSERT_TRUE(
+      send_rrc_measurement_report(test_ues.at(du_ue_id)->cu_ue_id.value(),
+                                  test_ues.at(du_ue_id)->du_ue_id.value()));
+
+  ASSERT_TRUE(send_e_cid_measurement_initiation_request_and_await_e_cid_measurement_initiation_response(
+      test_ues.at(du_ue_id),
+      generate_valid_nrppa_e_cid_measurement_initiation_request_with_periodic_reports(lmf_ue_meas_id)));
+
+  // First periodic report.
+  ASSERT_TRUE(tick_until(
+      std::chrono::milliseconds{500}, [this]() { return await_e_cid_measurement_report(); }, false));
+
+  // No additional RRC MeasurementReport is injected.
+
+  // Second periodic report: verifies whether the stored measurement is reused.
+  ASSERT_TRUE(tick_until(
+      std::chrono::milliseconds{500}, [this]() { return await_e_cid_measurement_report(); }, false));
+}
+
+/// Verify that periodic E-CID reports stop when the stored RRC measurement expires.
+TEST_F(cu_cp_nrppa_test, when_rrc_measurement_expires_then_periodic_e_cid_reports_are_not_sent)
+{
+  ASSERT_TRUE(attach_ue(du_ue_id, crnti, amf_ue_id, cu_up_e1ap_id));
+
+  ASSERT_TRUE(
+      send_rrc_measurement_report(test_ues.at(du_ue_id)->cu_ue_id.value(), test_ues.at(du_ue_id)->du_ue_id.value()));
+  ASSERT_TRUE(send_e_cid_measurement_initiation_request_and_await_e_cid_measurement_initiation_response(
+      test_ues.at(du_ue_id),
+      generate_valid_nrppa_e_cid_measurement_initiation_request_with_periodic_reports(lmf_ue_meas_id)));
+
+  ASSERT_TRUE(tick_until(
+      std::chrono::milliseconds{500}, [this]() { return await_e_cid_measurement_report(); }, false));
+
+  ASSERT_FALSE(tick_until(
+      std::chrono::milliseconds{5001},
+      [this]() {
+        get_amf().try_pop_rx_pdu(ngap_pdu);
+        return false;
+      },
+      false));
+
+  ASSERT_FALSE(tick_until(
+      std::chrono::milliseconds{500}, [this]() { return get_amf().try_pop_rx_pdu(ngap_pdu); }, false));
+}
+
+/// Verify that an on-demand E-CID request does not reuse a stale RRC measurement.
+TEST_F(cu_cp_nrppa_test, when_rrc_measurement_is_not_updated_for_10_seconds_then_e_cid_request_fails)
+{
+  ASSERT_TRUE(attach_ue(du_ue_id, crnti, amf_ue_id, cu_up_e1ap_id));
+
+  // Inject one RRC MeasurementReport.
+  ASSERT_TRUE(send_rrc_measurement_report(
+      test_ues.at(du_ue_id)->cu_ue_id.value(),
+      test_ues.at(du_ue_id)->du_ue_id.value()));
+
+  // Advance the CU-CP timer clock without injecting new measurements.
+  ASSERT_FALSE(tick_until(
+      std::chrono::seconds{10}, []() { return false; }, false));
+
+  // Request E-CID after 10 seconds.
+  ASSERT_TRUE(send_e_cid_measurement_initiation_request_and_await_e_cid_measurement_initiation_failure(
+      test_ues.at(du_ue_id),
+      generate_valid_nrppa_e_cid_measurement_initiation_request(lmf_ue_meas_id)));
+
+  asn1::nrppa::nr_ppa_pdu_c nrppa_pdu = get_nrppa_pdu(ngap_pdu);
+  const auto& failure = nrppa_pdu.unsuccessful_outcome().value.e_c_id_meas_initiation_fail();
+  ASSERT_EQ(failure->cause.type().value, asn1::nrppa::cause_c::types_opts::radio_network);
+  ASSERT_EQ(failure->cause.radio_network().value,
+            asn1::nrppa::cause_radio_network_opts::requested_item_temporarily_not_available);
+}
+
 TEST_F(cu_cp_nrppa_test, when_e_cid_termination_command_is_received_then_periodic_e_cid_measurement_reports_are_stopped)
 {
   OCUDU_TEST_REQUIREMENTS("MVP-FUNC-POS-16-1");
@@ -1180,7 +1257,7 @@ TEST_F(cu_cp_nrppa_test, when_on_demand_aoa_is_requested_then_f1ap_e_cid_request
       test_ues.at(du_ue_id)));
 }
 
-TEST_F(cu_cp_nrppa_test, when_du_reports_aoa_then_lmf_receives_e_cid_measurement_initiation_response_with_aoa)
+TEST_F(cu_cp_nrppa_test, when_rrc_measurement_is_stale_but_du_reports_aoa_then_lmf_receives_response_with_aoa)
 {
   OCUDU_TEST_REQUIREMENTS("MVP-FUNC-POS-16-1");
 
@@ -1188,6 +1265,10 @@ TEST_F(cu_cp_nrppa_test, when_du_reports_aoa_then_lmf_receives_e_cid_measurement
 
   // Attach UE.
   ASSERT_TRUE(attach_ue(du_ue_id, crnti, amf_ue_id, cu_up_e1ap_id));
+
+  ASSERT_TRUE(
+      send_rrc_measurement_report(test_ues.at(du_ue_id)->cu_ue_id.value(), test_ues.at(du_ue_id)->du_ue_id.value()));
+  ASSERT_FALSE(tick_until(std::chrono::seconds{10}, []() { return false; }, false));
 
   ASSERT_TRUE(send_e_cid_measurement_initiation_request_and_await_f1ap_e_cid_measurement_initiation_request(
       test_ues.at(du_ue_id)));

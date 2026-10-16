@@ -6,6 +6,14 @@
 #pragma once
 
 #include "../ue_manager/ue_manager_impl.h"
+#include "ocudu/adt/span.h"
+#include "ocudu/cu_cp/cell_meas_manager_config.h"
+#include "ocudu/ran/cu_cp_types.h"
+#include "ocudu/ran/meas_types.h"
+#include "ocudu/ran/plmn_identity.h"
+#include "ocudu/support/timers.h"
+#include <functional>
+#include <unordered_map>
 
 namespace ocudu::ocucp {
 
@@ -28,6 +36,7 @@ struct cell_meas_manager_dependencies {
   cell_meas_mobility_manager_notifier& mobility_mng_notifier;
   ue_manager&                          ue_mng;
   ocudulog::basic_logger&              logger;
+  std::function<tick_point_t()>         now = {};
 };
 
 /// Basic cell manager implementation
@@ -129,7 +138,8 @@ private:
   std::unordered_map<ssb_frequency_t, std::vector<nr_cell_identity>> ssb_freq_to_ncis;
   std::map<nr_cell_identity, serving_cell_meas_config>               nci_to_serving_cell_meas_config;
 
-  ocudulog::basic_logger& logger;
+  ocudulog::basic_logger&      logger;
+  std::function<tick_point_t()> now;
 };
 
 } // namespace ocudu::ocucp

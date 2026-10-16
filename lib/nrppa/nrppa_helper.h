@@ -11,6 +11,18 @@
 
 namespace ocudu::ocucp {
 
+/// Checks whether a stored RRC positioning measurement is recent enough.
+inline bool is_rrc_measurement_fresh(const cell_measurement_positioning_info& measurement, tick_point_t now)
+{
+  constexpr timer_duration max_rrc_measurement_age{5000};
+
+  if (!measurement.received_at.has_value()) {
+    return false;
+  }
+
+  return now - measurement.received_at.value() <= static_cast<tick_point_t>(max_rrc_measurement_age.count());
+}
+
 // Logging
 enum direction_t { Rx = 0, Tx };
 

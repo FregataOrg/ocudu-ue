@@ -34,4 +34,21 @@ protected:
     ocudulog::flush();
   }
 };
+class pdcp_rx_stop_separate_ctrl_test
+  : public pdcp_rx_test_helper_separate_ctrl_crypto,
+    public ::testing::Test,
+    public ::testing::WithParamInterface<std::tuple<pdcp_sn_size, unsigned, rohc_test_params>>
+{
+protected:
+  void SetUp() override
+  {
+    ocudulog::init();
+    logger.set_level(ocudulog::basic_levels::debug);
+    ocudulog::fetch_basic_logger("PDCP", false).set_level(ocudulog::basic_levels::debug);
+    ocudulog::fetch_basic_logger("PDCP", false).set_hex_dump_max_size(100);
+  }
+
+  void TearDown() override { ocudulog::flush(); }
+};
+
 } // namespace ocudu

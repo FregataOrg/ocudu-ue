@@ -189,6 +189,82 @@ TEST_P(pdcp_tx_stop_test, full_dl_worker_does_not_stall)
   FLUSH_AND_ASSERT_TRUE(awaitable.is_set());
 }
 
+/// Verifies that set_once() dispatches pending_crypto.set() to the ctrl executor, not the DL executor.
+/// When the DL task returns the last token, the awaitable must only be set after the ctrl executor runs.
+/// Without the fix (direct set() in return_token), the awaitable would be set during the DL task,
+/// causing the ASSERT_FALSE below to fail.
+TEST_P(pdcp_tx_stop_separate_ctrl_test, set_once_dispatches_to_ctrl_exec_when_token_returned_in_ue_exec)
+{
+  init(GetParam());
+  pdcp_tx->configure_security(sec_cfg, security::integrity_enabled::on, security::ciphering_enabled::on);
+
+  manual_event_flag& awaitable = pdcp_tx->crypto_awaitable();
+  FLUSH_AND_ASSERT_FALSE(awaitable.is_set());
+
+  // Push one SDU. One crypto token is now in-flight.
+  pdcp_tx->handle_sdu(byte_buffer::create(sdu1).value());
+
+  // Stop before crypto completes - sentinel removed, the PDU token is now the only outstanding one.
+  pdcp_tx->stop();
+
+  // Run crypto - dispatches result back to the DL executor.
+  wait_one_crypto_task();
+
+  // Token is in the DL executor queue (inside the continuation lambda). Not yet returned.
+  FLUSH_AND_ASSERT_FALSE(awaitable.is_set());
+
+  // Run the DL task. Token is returned here, triggering set_once().
+  // set_once() must dispatch pending_crypto.set() to the ctrl executor, not call it directly.
+  wait_one_dl_task();
+
+  // Ctrl executor has not run yet - awaitable must not be set.
+  FLUSH_AND_ASSERT_FALSE(awaitable.is_set());
+
+  // Run ctrl executor - pending_crypto.set() fires.
+  ctrl_worker.run_pending_tasks();
+
+  FLUSH_AND_ASSERT_TRUE(awaitable.is_set());
+}
+
+/// When the DL executor queue is full, the last crypto token is returned in the crypto executor.
+/// set_once() must dispatch pending_crypto.set() to the ctrl executor (separate from DL),
+/// so the awaitable is not set until ctrl runs, regardless of the DL executor state.
+TEST_P(pdcp_tx_stop_separate_ctrl_test, set_once_dispatches_to_ctrl_exec_when_token_returned_in_crypto_exec)
+{
+  init(GetParam());
+  pdcp_tx->configure_security(sec_cfg, security::integrity_enabled::on, security::ciphering_enabled::on);
+
+  manual_event_flag& awaitable = pdcp_tx->crypto_awaitable();
+  FLUSH_AND_ASSERT_FALSE(awaitable.is_set());
+
+  // Push one SDU. One crypto token is now in-flight.
+  pdcp_tx->handle_sdu(byte_buffer::create(sdu1).value());
+
+  // Stop before crypto completes - sentinel removed, the PDU token is now the only outstanding one.
+  pdcp_tx->stop();
+
+  // Fill the DL executor queue with dummy tasks so the crypto dispatch back to DL will fail.
+  for (uint32_t i = 0; i < dl_worker_qsize; ++i) {
+    ASSERT_TRUE(worker.defer([] {}));
+  }
+
+  // Run crypto. The dispatch to DL fails (queue full), so the token is returned in the crypto
+  // executor. This is the last token, so set_once() fires and must dispatch to the ctrl executor.
+  wait_one_crypto_task();
+
+  // Ctrl has not run yet - awaitable must not be set.
+  FLUSH_AND_ASSERT_FALSE(awaitable.is_set());
+
+  // Drain the DL dummy tasks - awaitable still not set (set_once went to ctrl, not DL).
+  wait_pending_dl();
+  FLUSH_AND_ASSERT_FALSE(awaitable.is_set());
+
+  // Run ctrl executor - pending_crypto.set() fires.
+  ctrl_worker.run_pending_tasks();
+
+  FLUSH_AND_ASSERT_TRUE(awaitable.is_set());
+}
+
 ///////////////////////////////////////////////////////////////////
 // Finally, instantiate all testcases for each supported SN size //
 ///////////////////////////////////////////////////////////////////
@@ -212,6 +288,13 @@ INSTANTIATE_TEST_SUITE_P(
                        ::testing::Values(1, 2, 3),
                        ::testing::Values(cfg_rohc_disabled, cfg_rohc_uncompressed, cfg_rohc_compressed)),
     test_param_info_to_string);
+
+INSTANTIATE_TEST_SUITE_P(pdcp_tx_stop_separate_ctrl_test_all,
+                         pdcp_tx_stop_separate_ctrl_test,
+                         ::testing::Combine(::testing::Values(pdcp_sn_size::size12bits),
+                                            ::testing::Values(1),
+                                            ::testing::Values(cfg_rohc_disabled)),
+                         test_param_info_to_string);
 
 int main(int argc, char** argv)
 {

@@ -165,8 +165,9 @@ public:
 
       // Find the first free object.
       while (true) {
-        // Convert the busy bitmap into an available bitmap, but circularly rotated by the bit_shift amount.
-        uint64_t available_rotated = ~((busy_bitmap >> bit_shift) | (busy_bitmap << (64 - bit_shift)));
+        // Convert the busy bitmap into an available bitmap, but circularly rotated by the bit_shift amount. The left
+        // shift amount is masked, as shifting a 64-bit value by 64 when bit_shift is zero is undefined behavior.
+        uint64_t available_rotated = ~((busy_bitmap >> bit_shift) | (busy_bitmap << ((64U - bit_shift) & 63U)));
 
         // Find the first bit set to one in the available bitmap.
         uint64_t obj_idx = find_first_lsb_one(available_rotated);

@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "ocudu/support/ocudu_assert.h"
 #include "ocudu/support/synchronization/futex_util.h"
 #include <atomic>
 #include <thread>
@@ -55,8 +56,6 @@ class stop_event_source_impl
 {
   static constexpr uint32_t stop_bit   = 1U << 31U;
   static constexpr uint32_t count_mask = stop_bit - 1;
-
-  [[nodiscard]] bool was_stop_requested() const { return token_count.load(std::memory_order_acquire) >= stop_bit; }
 
 public:
   ~stop_event_source_impl() { stop(); }
@@ -116,12 +115,12 @@ class stop_event_token_impl
 
   friend class stop_event_source_impl<BlockPolicy>;
 
-  explicit stop_event_token_impl(std::atomic<uint32_t>& token_count_) : token_count(&token_count_) { inc_token(); }
+  explicit stop_event_token_impl(std::atomic<uint32_t>& token_count_) { attach(&token_count_); }
 
 public:
   stop_event_token_impl() = default;
 
-  stop_event_token_impl(const stop_event_token_impl& other) : token_count(other.token_count) { inc_token(); }
+  stop_event_token_impl(const stop_event_token_impl& other) { attach(other.token_count); }
   stop_event_token_impl(stop_event_token_impl&& other) noexcept : token_count(std::exchange(other.token_count, nullptr))
   {
   }
@@ -130,8 +129,7 @@ public:
   {
     if (this != &other) {
       reset();
-      token_count = other.token_count;
-      inc_token();
+      attach(other.token_count);
     }
     return *this;
   }
@@ -146,9 +144,8 @@ public:
   {
     if (token_count != nullptr) {
       auto cur = token_count->fetch_sub(1, std::memory_order_acq_rel) - 1;
-      if ((cur & count_mask) == 0) {
-        // Count reached zero.
-        // Wake all stoppers.
+      // Wake all stoppers if token count reaches zero and stop is requested.
+      if (cur == stop_bit) {
         BlockPolicy::wake(*token_count);
       }
       token_count = nullptr;
@@ -167,16 +164,24 @@ public:
   void swap(stop_event_token_impl& other) noexcept { std::swap(token_count, other.token_count); }
 
 private:
-  void inc_token()
+  /// \brief Registers the token, unless a stop was already requested.
+  ///
+  /// The counter is increased and attached to the current token, effectively registering it as an stop event observer
+  /// from a stop event source. If a stop was requested, no token is registered.
+  void attach(std::atomic<uint32_t>* counter)
   {
-    if (token_count == nullptr) {
+    if (counter == nullptr) {
       return;
     }
-    auto prev = token_count->fetch_add(1, std::memory_order_relaxed);
-    if (prev & stop_bit) {
-      // Stop was already requested. Release token.
-      reset();
-    }
+    uint32_t cur = counter->load(std::memory_order_relaxed);
+    do {
+      // If stop is requested, don't register the token - leave the token empty.
+      if ((cur & stop_bit) != 0) {
+        return;
+      }
+      ocudu_assert(cur < count_mask, "Token counter overflow");
+    } while (!counter->compare_exchange_weak(cur, cur + 1, std::memory_order_acquire, std::memory_order_relaxed));
+    token_count = counter;
   }
 
   std::atomic<uint32_t>* token_count = nullptr;
@@ -185,7 +190,7 @@ private:
 template <typename BlockPolicy>
 stop_event_token_impl<BlockPolicy> stop_event_source_impl<BlockPolicy>::get_token()
 {
-  return was_stop_requested() ? stop_event_token_impl<BlockPolicy>{} : stop_event_token_impl<BlockPolicy>{token_count};
+  return stop_event_token_impl<BlockPolicy>{token_count};
 }
 
 } // namespace detail

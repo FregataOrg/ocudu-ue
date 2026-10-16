@@ -1,0 +1,1 @@
+../../.githooks/reset-mr-refs.sh

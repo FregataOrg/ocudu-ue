@@ -153,6 +153,7 @@ int main(int argc, char** argv)
                                                                              timer_factory{timers, worker},
                                                                              worker,
                                                                              worker,
+                                                                             worker,
                                                                              1,
                                                                              *pdcp_rohc_factory,
                                                                              *metrics_agg);

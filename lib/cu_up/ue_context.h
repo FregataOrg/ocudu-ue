@@ -122,16 +122,17 @@ public:
       pdu_session_manager.disconnect_all_pdu_sessions();
       ue_inactivity_timer.stop();
 
-      // Switch to UE UL executor. Flush pending UL tasks and
-      // await pending UL crypto tasks.
+      // Switch to UE UL executor to flush remaining UL tasks.
       CORO_AWAIT(execute_on_blocking(ue_exec_mapper->ul_pdu_executor(), timers));
+      // Await remaining crypto tasks, this resumes on UE ctrl exec.
       CORO_AWAIT(pdu_session_manager.await_crypto_rx_all_pdu_sessions());
 
-      // Switch to UE DL executor. Await pending DL crypto tasks.
+      // Switch to UE DL executor to flush remaining UL tasks.
       CORO_AWAIT(execute_on_blocking(ue_exec_mapper->dl_pdu_executor(), timers));
+      // Await remaining crypto tasks, this resumes on UE ctrl exec.
       CORO_AWAIT(pdu_session_manager.await_crypto_tx_all_pdu_sessions());
 
-      // Return to UE control executor.
+      // Switch to UE control executor to flush any remaining control tasks.
       CORO_AWAIT(execute_on_blocking(ue_exec_mapper->ctrl_executor(), timers));
 
       // Continuation in the original executor.

@@ -16,8 +16,8 @@ namespace ocudu {
 class pdcp_crypto_token_manager
 {
 public:
-  explicit pdcp_crypto_token_manager(task_executor& ue_executor_) :
-    logger(ocudulog::fetch_basic_logger("PDCP")), ue_executor(ue_executor_)
+  explicit pdcp_crypto_token_manager(task_executor& ue_ctrl_executor_) :
+    logger(ocudulog::fetch_basic_logger("PDCP")), ue_ctrl_executor(ue_ctrl_executor_)
   {
   }
 
@@ -49,10 +49,10 @@ private:
 
   void set_once()
   {
-    // Dispatch pending_crypto.set() onto the UE strand so it is never called concurrently
+    // Dispatch pending_crypto.set() onto the UE control strand so it is never called concurrently
     // with the coroutine awaiting it. manual_event_flag::state is non-atomic, so both
     // await_suspend and set/flush must run on the same thread.
-    while (not ue_executor.defer([this]() { pending_crypto.set(); })) {
+    while (not ue_ctrl_executor.defer([this]() { pending_crypto.set(); })) {
       // Note: This set cannot fail. Keep trying.
       logger.warning("Failed to dispatch setting of pending crypto flag. Cause: Task queue is full. Retrying...");
       std::this_thread::sleep_for(std::chrono::microseconds{10});
@@ -61,7 +61,7 @@ private:
 
   ocudulog::basic_logger& logger;
 
-  task_executor&    ue_executor;
+  task_executor&    ue_ctrl_executor;
   manual_event_flag pending_crypto;
 
   std::atomic<uint32_t> tokens = 0;

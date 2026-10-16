@@ -193,6 +193,7 @@ protected:
                                                test_frame,
                                                timer_factory{timers, worker},
                                                worker,
+                                               worker,
                                                crypto_exec,
                                                nof_crypto_threads,
                                                *pdcp_rohc_factory,

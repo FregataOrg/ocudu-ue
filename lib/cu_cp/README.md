@@ -24,19 +24,19 @@ UE-centric approach.
 
 ### E-CID RRC measurement freshness
 
-When the Measurement Manager successfully converts and stores an RRC `MeasurementReport` for positioning, it records
-the reception time using the CU-CP timer clock. NRPPa uses the same clock when deciding whether the stored measurement
-can supply RRC-sourced quantities in an E-CID result. A stored measurement remains valid for up to 5 seconds after its
+When the Measurement Manager successfully converts and stores an RRC `MeasurementReport` for positioning, it records the
+reception time using the CU-CP timer clock. NRPPa uses the same clock when deciding whether the stored measurement can
+supply RRC-sourced quantities in an E-CID result. A stored measurement remains valid for up to 5 seconds after its
 reception.
 
 An on-demand E-CID request does not use RRC-sourced measured results after this interval. If no other requested
 measurement is available, the E-CID Measurement Initiation procedure returns a failure with the
 `requested_item_temporarily_not_available` cause. If the DU supplies valid NR Angle of Arrival information, the
-procedure can instead return a successful E-CID response containing the DU-sourced result without the stale
-RRC-sourced results.
+procedure can instead return a successful E-CID response containing the DU-sourced result without the stale RRC-sourced
+results.
 
-Periodic E-CID reporting reuses the stored RRC measurement while it remains valid. After the measurement expires,
-the periodic timer continues to run, but reports based on that measurement are not sent. A subsequent RRC
+Periodic E-CID reporting reuses the stored RRC measurement while it remains valid. After the measurement expires, the
+periodic timer continues to run, but reports based on that measurement are not sent. A subsequent RRC
 `MeasurementReport` replaces the stored result and reception time, so periodic reporting can resume on a later timer
 expiry.
 

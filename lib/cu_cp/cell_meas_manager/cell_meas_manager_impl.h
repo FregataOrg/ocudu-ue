@@ -36,7 +36,7 @@ struct cell_meas_manager_dependencies {
   cell_meas_mobility_manager_notifier& mobility_mng_notifier;
   ue_manager&                          ue_mng;
   ocudulog::basic_logger&              logger;
-  std::function<tick_point_t()>         now = {};
+  std::function<tick_point_t()>        now = {};
 };
 
 /// Basic cell manager implementation
@@ -138,7 +138,7 @@ private:
   std::unordered_map<ssb_frequency_t, std::vector<nr_cell_identity>> ssb_freq_to_ncis;
   std::map<nr_cell_identity, serving_cell_meas_config>               nci_to_serving_cell_meas_config;
 
-  ocudulog::basic_logger&      logger;
+  ocudulog::basic_logger&       logger;
   std::function<tick_point_t()> now;
 };
 

@@ -24,7 +24,7 @@ struct cell_measurement_positioning_info {
 
   nr_cell_global_id_t                                 serving_cell_id;
   std::map<nr_cell_identity, cell_measurement_item_t> cell_measurements;
-  std::optional<tick_point_t> received_at;
+  std::optional<tick_point_t>                         received_at;
 };
 
 /// NRPPA notifier to the CU-CP UE

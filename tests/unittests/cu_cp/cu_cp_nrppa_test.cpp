@@ -1124,22 +1124,19 @@ TEST_F(cu_cp_nrppa_test, when_rrc_measurement_is_not_updated_then_periodic_e_cid
 
   // Inject a single RRC MeasurementReport.
   ASSERT_TRUE(
-      send_rrc_measurement_report(test_ues.at(du_ue_id)->cu_ue_id.value(),
-                                  test_ues.at(du_ue_id)->du_ue_id.value()));
+      send_rrc_measurement_report(test_ues.at(du_ue_id)->cu_ue_id.value(), test_ues.at(du_ue_id)->du_ue_id.value()));
 
   ASSERT_TRUE(send_e_cid_measurement_initiation_request_and_await_e_cid_measurement_initiation_response(
       test_ues.at(du_ue_id),
       generate_valid_nrppa_e_cid_measurement_initiation_request_with_periodic_reports(lmf_ue_meas_id)));
 
   // First periodic report.
-  ASSERT_TRUE(tick_until(
-      std::chrono::milliseconds{500}, [this]() { return await_e_cid_measurement_report(); }, false));
+  ASSERT_TRUE(tick_until(std::chrono::milliseconds{500}, [this]() { return await_e_cid_measurement_report(); }, false));
 
   // No additional RRC MeasurementReport is injected.
 
   // Second periodic report: verifies whether the stored measurement is reused.
-  ASSERT_TRUE(tick_until(
-      std::chrono::milliseconds{500}, [this]() { return await_e_cid_measurement_report(); }, false));
+  ASSERT_TRUE(tick_until(std::chrono::milliseconds{500}, [this]() { return await_e_cid_measurement_report(); }, false));
 }
 
 /// Verify that periodic E-CID reports stop when the stored RRC measurement expires.
@@ -1153,8 +1150,7 @@ TEST_F(cu_cp_nrppa_test, when_rrc_measurement_expires_then_periodic_e_cid_report
       test_ues.at(du_ue_id),
       generate_valid_nrppa_e_cid_measurement_initiation_request_with_periodic_reports(lmf_ue_meas_id)));
 
-  ASSERT_TRUE(tick_until(
-      std::chrono::milliseconds{500}, [this]() { return await_e_cid_measurement_report(); }, false));
+  ASSERT_TRUE(tick_until(std::chrono::milliseconds{500}, [this]() { return await_e_cid_measurement_report(); }, false));
 
   ASSERT_FALSE(tick_until(
       std::chrono::milliseconds{5001},
@@ -1164,8 +1160,8 @@ TEST_F(cu_cp_nrppa_test, when_rrc_measurement_expires_then_periodic_e_cid_report
       },
       false));
 
-  ASSERT_FALSE(tick_until(
-      std::chrono::milliseconds{500}, [this]() { return get_amf().try_pop_rx_pdu(ngap_pdu); }, false));
+  ASSERT_FALSE(
+      tick_until(std::chrono::milliseconds{500}, [this]() { return get_amf().try_pop_rx_pdu(ngap_pdu); }, false));
 }
 
 /// Verify that an on-demand E-CID request does not reuse a stale RRC measurement.
@@ -1174,21 +1170,18 @@ TEST_F(cu_cp_nrppa_test, when_rrc_measurement_is_not_updated_for_10_seconds_then
   ASSERT_TRUE(attach_ue(du_ue_id, crnti, amf_ue_id, cu_up_e1ap_id));
 
   // Inject one RRC MeasurementReport.
-  ASSERT_TRUE(send_rrc_measurement_report(
-      test_ues.at(du_ue_id)->cu_ue_id.value(),
-      test_ues.at(du_ue_id)->du_ue_id.value()));
+  ASSERT_TRUE(
+      send_rrc_measurement_report(test_ues.at(du_ue_id)->cu_ue_id.value(), test_ues.at(du_ue_id)->du_ue_id.value()));
 
   // Advance the CU-CP timer clock without injecting new measurements.
-  ASSERT_FALSE(tick_until(
-      std::chrono::seconds{10}, []() { return false; }, false));
+  ASSERT_FALSE(tick_until(std::chrono::seconds{10}, []() { return false; }, false));
 
   // Request E-CID after 10 seconds.
   ASSERT_TRUE(send_e_cid_measurement_initiation_request_and_await_e_cid_measurement_initiation_failure(
-      test_ues.at(du_ue_id),
-      generate_valid_nrppa_e_cid_measurement_initiation_request(lmf_ue_meas_id)));
+      test_ues.at(du_ue_id), generate_valid_nrppa_e_cid_measurement_initiation_request(lmf_ue_meas_id)));
 
   asn1::nrppa::nr_ppa_pdu_c nrppa_pdu = get_nrppa_pdu(ngap_pdu);
-  const auto& failure = nrppa_pdu.unsuccessful_outcome().value.e_c_id_meas_initiation_fail();
+  const auto&               failure   = nrppa_pdu.unsuccessful_outcome().value.e_c_id_meas_initiation_fail();
   ASSERT_EQ(failure->cause.type().value, asn1::nrppa::cause_c::types_opts::radio_network);
   ASSERT_EQ(failure->cause.radio_network().value,
             asn1::nrppa::cause_radio_network_opts::requested_item_temporarily_not_available);

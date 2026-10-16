@@ -28,9 +28,30 @@ public:
 
   void flush() override {}
   void close() override { closed = true; }
-  bool is_write_enabled() const override { return enabled; }
-  void push_pdu(const_span<uint8_t> pdu) override { last_sdus.push_blocking(byte_buffer::create(pdu).value()); }
-  void push_pdu(byte_buffer pdu) override { last_sdus.push_blocking(std::move(pdu)); }
+  void push_pdu(const_span<uint8_t> pdu) override
+  {
+    if (!enabled) {
+      return;
+    }
+    last_sdus.push_blocking(byte_buffer::create(pdu).value());
+  }
+  void push_pdu(byte_buffer pdu) override
+  {
+    if (!enabled) {
+      return;
+    }
+    last_sdus.push_blocking(std::move(pdu));
+  }
+  void push_pdu(const pdu_producer& make_pdu) override
+  {
+    if (!enabled) {
+      return;
+    }
+    auto pdu = make_pdu();
+    if (pdu.has_value()) {
+      last_sdus.push_blocking(std::move(pdu.value()));
+    }
+  }
 };
 
 class f1c_link : public ocucp::cu_cp_f1c_handler

@@ -35,11 +35,13 @@ public:
 
   void close() override;
 
-  bool is_write_enabled() const override { return writer.is_write_enabled(); }
-
   void push_pdu(const mac_nr_context_info& context, const_span<uint8_t> pdu) override;
 
   void push_pdu(const mac_nr_context_info& context, byte_buffer pdu) override;
+
+  void push_pdu(const mac_nr_context_info& context, const pdu_producer& make_pdu) override;
+
+  void push_pdus(const pdu_batch_writer& write_fn) override;
 
 private:
   ocudulog::basic_logger& logger;

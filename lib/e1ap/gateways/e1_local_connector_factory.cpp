@@ -23,18 +23,20 @@ public:
                          ocudulog::basic_logger&                logger_) :
     logger(logger_), pcap_writer(pcap_writer_), decorated(std::move(decorated_))
   {
-    ocudu_sanity_check(pcap_writer.is_write_enabled(), "Pcap writing must be enabled.");
   }
 
   void on_new_message(const e1ap_message& msg) override
   {
-    byte_buffer   buf;
-    asn1::bit_ref bref(buf);
-    if (asn1::pack(bref, msg.pdu) != asn1::OCUDUASN_SUCCESS) {
-      logger.error("Failed to pack PDU");
-    } else {
-      pcap_writer.push_pdu(std::move(buf));
-    }
+    // Write the message to pcap (the PDU is only packed if the PCAP is enabled).
+    pcap_writer.push_pdu([this, &msg]() -> std::optional<byte_buffer> {
+      byte_buffer   buf;
+      asn1::bit_ref bref(buf);
+      if (asn1::pack(bref, msg.pdu) != asn1::OCUDUASN_SUCCESS) {
+        logger.error("Failed to pack PDU");
+        return std::nullopt;
+      }
+      return buf;
+    });
 
     // Forward message to decorated class.
     decorated->on_new_message(msg);
@@ -63,20 +65,20 @@ public:
   {
     report_fatal_error_if_not(cu_cp_e1_mng != nullptr, "CU-CP has not been attached to E1 gateway.");
 
-    // Decorate CU-UP RX notifier with pcap writing.
-    if (pcap_writer.is_write_enabled()) {
-      cu_up_notifier = std::make_unique<e1ap_pdu_pcap_notifier>(
-          std::move(cu_up_notifier), pcap_writer, ocudulog::fetch_basic_logger("CU-UP-E1"));
-    }
+    // Decorate CU-UP RX notifier with pcap writing (null sink is a no-op).
+    cu_up_notifier = std::make_unique<e1ap_pdu_pcap_notifier>(
+        std::move(cu_up_notifier), pcap_writer, ocudulog::fetch_basic_logger("CU-UP-E1"));
 
     // Create direct connection between CU-CP and CU-UP notifier.
     auto cu_notifier = cu_cp_e1_mng->handle_new_cu_up_connection(std::move(cu_up_notifier));
-
-    // Decorate CU-CP RX notifier with pcap writing.
-    if (pcap_writer.is_write_enabled()) {
-      cu_notifier = std::make_unique<e1ap_pdu_pcap_notifier>(
-          std::move(cu_notifier), pcap_writer, ocudulog::fetch_basic_logger("CU-CP-E1"));
+    if (cu_notifier == nullptr) {
+      // The CU-CP rejected the connection (it is stopping or the CU-UP limit was reached).
+      return nullptr;
     }
+
+    // Decorate CU-CP RX notifier with pcap writing (null sink is a no-op).
+    cu_notifier = std::make_unique<e1ap_pdu_pcap_notifier>(
+        std::move(cu_notifier), pcap_writer, ocudulog::fetch_basic_logger("CU-CP-E1"));
 
     return cu_notifier;
   }

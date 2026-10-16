@@ -19,17 +19,18 @@
 #include "apps/services/cmdline/stdout_metrics_command.h"
 #include "apps/services/metrics/metrics_channel.h"
 #include "apps/services/metrics/metrics_manager.h"
+#include "apps/services/pcap/pcap_service.h"
 #include "apps/services/remote_control/remote_server.h"
 #include "apps/services/worker_manager/worker_manager.h"
 #include "apps/units/flexible_o_du/flexible_o_du_application_unit.h"
 #include "apps/units/flexible_o_du/o_du_high/du_high/du_high_config.h"
-#include "apps/units/flexible_o_du/o_du_high/o_du_high_unit_pcap_factory.h"
+#include "apps/units/flexible_o_du/o_du_high/o_du_high_pcaps.h"
 #include "apps/units/o_cu_cp/o_cu_cp_application_unit.h"
+#include "apps/units/o_cu_cp/o_cu_cp_pcaps.h"
 #include "apps/units/o_cu_cp/o_cu_cp_unit_config.h"
-#include "apps/units/o_cu_cp/pcap_factory.h"
 #include "apps/units/o_cu_up/o_cu_up_application_unit.h"
+#include "apps/units/o_cu_up/o_cu_up_pcaps.h"
 #include "apps/units/o_cu_up/o_cu_up_unit_config.h"
-#include "apps/units/o_cu_up/pcap_factory.h"
 #include "gnb_appconfig.h"
 #include "gnb_appconfig_cli11_schema.h"
 #include "gnb_appconfig_translators.h"
@@ -399,20 +400,6 @@ int main(int argc, char** argv)
   // Create a DU-high timer source.
   auto time_ctrl = odu::create_du_high_clock_controller(app_timers, *epoll_broker, workers.get_timer_source_executor());
 
-  // Create layer specific PCAPs.
-  // In the gNB app, there is no point in instantiating two pcaps for each node of E1 and F1.
-  // We disable one accordingly.
-  auto on_pcap_close = make_scope_exit([&gnb_logger]() { gnb_logger.info("PCAP files successfully closed."); });
-  o_cu_up_app_unit->get_o_cu_up_unit_config().cu_up_cfg.pcap_cfg.disable_e1_pcaps();
-  o_du_app_unit->get_o_du_high_unit_config().du_high_cfg.config.pcaps.disable_f1_pcaps();
-  o_cu_cp_dlt_pcaps cu_cp_dlt_pcaps = create_o_cu_cp_dlt_pcap(
-      o_cu_cp_app_unit->get_o_cu_cp_unit_config(), workers.get_cu_cp_pcap_executors(), cleanup_signal_dispatcher);
-  o_cu_up_dlt_pcaps cu_up_dlt_pcaps = create_o_cu_up_dlt_pcaps(
-      o_cu_up_app_unit->get_o_cu_up_unit_config(), workers.get_cu_up_pcap_executors(), cleanup_signal_dispatcher);
-  flexible_o_du_pcaps du_pcaps = create_o_du_pcaps(
-      o_du_app_unit->get_o_du_high_unit_config(), workers.get_du_pcap_executors(), cleanup_signal_dispatcher);
-  auto on_pcap_close_init = make_scope_exit([&gnb_logger]() { gnb_logger.info("Closing PCAP files..."); });
-
   // Initiate schedtrace, if enabled.
   schedtrace::tracer_handle schedtrace_backend;
   if (o_du_app_unit->get_o_du_high_unit_config().du_high_cfg.config.tracer.schedtrace.enabled) {
@@ -422,6 +409,18 @@ int main(int argc, char** argv)
                                           app_timers,
                                           workers.get_trace_executor());
   }
+
+  // Create layer specific PCAPs through the centralized PCAP service.
+  // F1AP and E1AP PCAPs are shared between CU and DU in the monolithic gNB: the service deduplicates them by name,
+  // so there is no need for the former disable_e1_pcaps()/disable_f1_pcaps() helpers.
+  // NGAP/NG-U/MAC/RLC are exposed as manager-owned proxies, removing any ordering dependency from main().
+  app_services::pcap_service pcap_mngr({.signal_source = cleanup_signal_dispatcher, .logger = gnb_logger});
+  auto                       cu_cp_pcaps =
+      create_cu_cp_pcaps(o_cu_cp_app_unit->get_o_cu_cp_unit_config(), pcap_mngr, workers.get_cu_cp_pcap_executors());
+  auto cu_up_pcaps =
+      create_cu_up_pcaps(o_cu_up_app_unit->get_o_cu_up_unit_config(), pcap_mngr, workers.get_cu_up_pcap_executors());
+  auto du_pcaps =
+      create_du_pcaps(o_du_app_unit->get_o_du_high_unit_config(), pcap_mngr, workers.get_du_pcap_executors());
 
   // Create Xn-C GWs. (TODO cleanup port and PPID args with factory)
   cu_cp_unit_config cp_unit_cfg = o_cu_cp_app_unit->get_o_cu_cp_unit_config().cucp_cfg;
@@ -442,15 +441,14 @@ int main(int argc, char** argv)
                                             *epoll_broker,
                                             workers.get_cu_cp_executor_mapper().xnc_rx_executor(),
                                             workers.get_cu_cp_executor_mapper().ctrl_executor(),
-                                            *cu_cp_dlt_pcaps.xnap});
+                                            *cu_cp_pcaps.xnap});
 
     xnc_gws.push_back(create_xnc_connection_gateway(xnc_server_cfg));
   }
 
   std::unique_ptr<f1c_local_connector> f1c_gw =
-      create_f1c_local_connector(f1c_local_connector_config{*cu_cp_dlt_pcaps.f1ap});
-  std::unique_ptr<e1_local_connector> e1_gw =
-      create_e1_local_connector(e1_local_connector_config{*cu_cp_dlt_pcaps.e1ap});
+      create_f1c_local_connector(f1c_local_connector_config{*cu_cp_pcaps.f1ap});
+  std::unique_ptr<e1_local_connector> e1_gw = create_e1_local_connector(e1_local_connector_config{*cu_cp_pcaps.e1ap});
 
   // Create manager of timers for DU, CU-CP and CU-UP, which will be driven by the PHY slot ticks.
   timer_manager*                 cu_timers = &app_timers;
@@ -495,23 +493,23 @@ int main(int argc, char** argv)
       generate_e2_client_gateway_config(o_cu_cp_app_unit->get_o_cu_cp_unit_config().e2_cfg.base_config,
                                         *epoll_broker,
                                         workers.get_cu_cp_executor_mapper().e2_rx_executor(),
-                                        *cu_cp_dlt_pcaps.e2ap,
+                                        *cu_cp_pcaps.e2ap,
                                         E2_CP_PPID));
   std::unique_ptr<e2_connection_client> e2_gw_cu_up = create_e2_gateway_client(
       generate_e2_client_gateway_config(o_cu_up_app_unit->get_o_cu_up_unit_config().e2_cfg.base_config,
                                         *epoll_broker,
                                         workers.get_cu_up_executor_mapper().e2_rx_executor(),
-                                        *cu_up_dlt_pcaps.e2ap,
+                                        *cu_up_pcaps.e2ap,
                                         E2_UP_PPID));
 
   std::vector<ocucp::xnc_connection_gateway*> o_cucp_xnc_gws;
   for (auto& gw : xnc_gws) {
     o_cucp_xnc_gws.push_back(gw.get());
   }
-  // Create O-CU-CP dependencies.
+  // Create O-CU-CP dependencies. The NGAP PCAP is a late-binding proxy handed out by the pcap manager.
   o_cu_cp_unit_dependencies o_cucp_deps{.executor_mapper        = workers.get_cu_cp_executor_mapper(),
                                         .timers                 = *cu_timers,
-                                        .ngap_pcap              = *cu_cp_dlt_pcaps.ngap,
+                                        .ngap_pcap              = *cu_cp_pcaps.ngap,
                                         .broker                 = *epoll_broker,
                                         .e2_gw                  = e2_gw_cu_cp.get(),
                                         .remote_metrics_gateway = remote_server_gateway,
@@ -532,8 +530,8 @@ int main(int argc, char** argv)
                                                              .e1ap_conn_client       = std::move(e1ap_conn_client),
                                                              .f1u_teid_allocator     = *cu_f1u_teid_allocator,
                                                              .f1u_gateway   = f1u_conn->get_f1u_cu_up_gateway(),
-                                                             .ngu_gtpu_pcap = *cu_up_dlt_pcaps.ngu,
-                                                             .xnu_gtpu_pcap = *cu_up_dlt_pcaps.xnu,
+                                                             .ngu_gtpu_pcap = *cu_up_pcaps.ngu,
+                                                             .xnu_gtpu_pcap = *cu_up_pcaps.xnu,
                                                              .timers        = *cu_timers,
                                                              .io_brk        = *epoll_broker};
 
@@ -544,6 +542,8 @@ int main(int argc, char** argv)
     metrics_configs.push_back(std::move(metric));
   }
   // Create O-DU dependencies.
+  // MAC/RLC PCAPs are late-binding proxies handed out by the pcap manager; the DU dependencies only see
+  // the mac_pcap/rlc_pcap interfaces.
   o_du_unit_dependencies odu_dependencies{.workers                = workers,
                                           .f1c_client_handler     = *f1c_gw,
                                           .f1u_teid_allocator     = *du_f1u_teid_allocator,

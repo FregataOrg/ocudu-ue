@@ -4,6 +4,7 @@
 
 #include "rlc_pcap_impl.h"
 #include "pcap_dlts.h"
+#include "ocudu/support/compiler.h"
 #include <netinet/in.h>
 
 using namespace ocudu;
@@ -44,9 +45,33 @@ void rlc_pcap_impl::close()
   writer.close();
 }
 
+void rlc_pcap_impl::push_pdu(const pcap_rlc_pdu_context& context, const pdu_producer& make_pdu)
+{
+  if (OCUDU_LIKELY(!writer.is_write_enabled())) {
+    // The PCAP is disabled: do not pay the cost of producing the PDU.
+    return;
+  }
+
+  // Filter excluded bearers before invoking the producer, so a PDU that cannot be captured is never built.
+  if (!drb_enabled && context.bearer_type == PCAP_RLC_BEARER_TYPE_DRB) {
+    return;
+  }
+  if (!srb_enabled &&
+      (context.bearer_type == PCAP_RLC_BEARER_TYPE_SRB || context.bearer_type == PCAP_RLC_BEARER_TYPE_CCCH)) {
+    return;
+  }
+
+  auto pdu = make_pdu();
+  if (!pdu.has_value() || pdu.value().empty()) {
+    // A failed producer or an empty slice is silently skipped.
+    return;
+  }
+  push_pdu(context, pdu.value());
+}
+
 void rlc_pcap_impl::push_pdu(const pcap_rlc_pdu_context& context, const span<uint8_t> pdu)
 {
-  if (!is_write_enabled() || pdu.empty()) {
+  if (OCUDU_LIKELY(!writer.is_write_enabled() || pdu.empty())) {
     return;
   }
 
@@ -82,7 +107,7 @@ void rlc_pcap_impl::push_pdu(const pcap_rlc_pdu_context& context, const span<uin
 
 void rlc_pcap_impl::push_pdu(const pcap_rlc_pdu_context& context, const byte_buffer_slice& pdu)
 {
-  if (!is_write_enabled() || pdu.empty()) {
+  if (OCUDU_LIKELY(!writer.is_write_enabled() || pdu.empty())) {
     return;
   }
 

@@ -19,11 +19,13 @@
 #include "apps/services/cmdline/cmdline_command_dispatcher.h"
 #include "apps/services/metrics/metrics_channel.h"
 #include "apps/services/metrics/metrics_manager.h"
+#include "apps/services/pcap/pcap_proxy.h"
+#include "apps/services/pcap/pcap_service.h"
 #include "apps/services/remote_control/remote_server.h"
 #include "apps/services/worker_manager/worker_manager.h"
 #include "apps/units/flexible_o_du/flexible_o_du_application_unit.h"
 #include "apps/units/flexible_o_du/o_du_high/du_high/du_high_config.h"
-#include "apps/units/flexible_o_du/o_du_high/o_du_high_unit_pcap_factory.h"
+#include "apps/units/flexible_o_du/o_du_high/o_du_high_pcaps.h"
 #include "du_appconfig.h"
 #include "du_appconfig_cli11_schema.h"
 #include "du_appconfig_translators.h"
@@ -302,11 +304,6 @@ int main(int argc, char** argv)
   // Create a IO timer source.
   auto time_ctrl = odu::create_du_high_clock_controller(app_timers, *epoll_broker, workers.get_timer_source_executor());
 
-  auto on_pcap_close = make_scope_exit([&gnb_logger]() { gnb_logger.info("PCAP files successfully closed."); });
-  flexible_o_du_pcaps du_pcaps = create_o_du_pcaps(
-      o_du_app_unit->get_o_du_high_unit_config(), workers.get_du_pcap_executors(), cleanup_signal_dispatcher);
-  auto on_pcap_close_init = make_scope_exit([&gnb_logger]() { gnb_logger.info("Closing PCAP files..."); });
-
   // Initiate schedtrace, if enabled.
   schedtrace::tracer_handle schedtrace_backend;
   if (o_du_app_unit->get_o_du_high_unit_config().du_high_cfg.config.tracer.schedtrace.enabled) {
@@ -320,6 +317,12 @@ int main(int argc, char** argv)
   // The F1-C TNL connection belongs to the application, so the DU-high is told from here whether its setup is to be
   // retried.
   o_du_app_unit->get_o_du_high_unit_config().du_high_cfg.config.retry_f1c_connection = du_cfg.f1ap_cfg.retry_connection;
+
+  // Create layer specific PCAPs through the centralized PCAP service.
+  // MAC/RLC are exposed as manager-owned proxies, removing any ordering dependency from main().
+  app_services::pcap_service pcap_mngr({.signal_source = cleanup_signal_dispatcher, .logger = gnb_logger});
+  auto                       du_pcaps =
+      create_du_pcaps(o_du_app_unit->get_o_du_high_unit_config(), pcap_mngr, workers.get_du_pcap_executors());
 
   // Instantiate F1-C client gateway.
   // In test mode, bypass the SCTP connection and use a stub CU-CP that auto-responds to F1AP procedures.
@@ -396,6 +399,8 @@ int main(int argc, char** argv)
   buffer_pool_service.add_metrics_to_metrics_service(
       app_metrics, du_cfg.buffer_pool_config.metrics_config, remote_server_gateway);
 
+  // MAC/RLC PCAPs are late-binding proxies handed out by the pcap manager; the DU dependencies only see the
+  // mac_pcap/rlc_pcap interfaces.
   o_du_unit_dependencies odu_dependencies{.workers                = workers,
                                           .f1c_client_handler     = *f1c_gw,
                                           .f1u_teid_allocator     = *du_f1u_teid_allocator,

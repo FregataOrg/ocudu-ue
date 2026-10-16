@@ -20,12 +20,13 @@
 #include "apps/services/cmdline/cmdline_command_dispatcher.h"
 #include "apps/services/metrics/metrics_channel.h"
 #include "apps/services/metrics/metrics_manager.h"
+#include "apps/services/pcap/pcap_service.h"
 #include "apps/services/remote_control/remote_server.h"
 #include "apps/services/worker_manager/worker_manager.h"
 #include "apps/services/worker_manager/worker_manager_config.h"
 #include "apps/units/o_cu_cp/o_cu_cp_application_unit.h"
+#include "apps/units/o_cu_cp/o_cu_cp_pcaps.h"
 #include "apps/units/o_cu_cp/o_cu_cp_unit_config.h"
-#include "apps/units/o_cu_cp/pcap_factory.h"
 #include "cu_cp_appconfig.h"
 #include "cu_cp_appconfig_yaml_writer.h"
 #include "ocudu/adt/format.h"
@@ -293,11 +294,11 @@ int main(int argc, char** argv)
   std::optional<io_timer_source> time_source(
       std::in_place_t{}, app_timers, *epoll_broker, workers.get_timer_source_executor(), std::chrono::milliseconds{1});
 
-  // Create layer specific PCAPs.
-  auto on_pcap_close = make_scope_exit([&cu_cp_logger]() { cu_cp_logger.info("PCAP files successfully closed."); });
-  o_cu_cp_dlt_pcaps cu_cp_dlt_pcaps = create_o_cu_cp_dlt_pcap(
-      o_cu_cp_app_unit->get_o_cu_cp_unit_config(), workers.get_cu_cp_pcap_executors(), cleanup_signal_dispatcher);
-  auto on_pcap_close_init = make_scope_exit([&cu_cp_logger]() { cu_cp_logger.info("Closing PCAP files..."); });
+  // Create layer specific PCAPs through the centralized PCAP service.
+  // NGAP is exposed as a manager-owned proxy, removing any ordering dependency from main().
+  app_services::pcap_service pcap_mngr({.signal_source = cleanup_signal_dispatcher, .logger = cu_cp_logger});
+  auto                       cu_cp_pcaps =
+      create_cu_cp_pcaps(o_cu_cp_app_unit->get_o_cu_cp_unit_config(), pcap_mngr, workers.get_cu_cp_pcap_executors());
 
   // Create Xn-C GWs. (TODO cleanup port and PPID args with factory)
   cu_cp_unit_config cp_unit_cfg = o_cu_cp_app_unit->get_o_cu_cp_unit_config().cucp_cfg;
@@ -318,7 +319,7 @@ int main(int argc, char** argv)
                                             *epoll_broker,
                                             workers.get_cu_cp_executor_mapper().xnc_rx_executor(),
                                             workers.get_cu_cp_executor_mapper().ctrl_executor(),
-                                            *cu_cp_dlt_pcaps.xnap});
+                                            *cu_cp_pcaps.xnap});
 
     xnc_gws.push_back(create_xnc_connection_gateway(xnc_server_cfg));
   }
@@ -331,7 +332,7 @@ int main(int argc, char** argv)
       ocudu::f1c_gateway_dependencies{.broker         = *epoll_broker,
                                       .io_rx_executor = workers.get_cu_cp_executor_mapper().f1c_rx_executor(),
                                       .ctrl_exec      = workers.get_cu_cp_executor_mapper().ctrl_executor(),
-                                      .pcap           = *cu_cp_dlt_pcaps.f1ap});
+                                      .pcap           = *cu_cp_pcaps.f1ap});
 
   // Instantiate E1 GW
   // > Create E1 config
@@ -352,14 +353,14 @@ int main(int argc, char** argv)
                                                             *epoll_broker,
                                                             workers.get_cu_cp_executor_mapper().e1_rx_executor(),
                                                             workers.get_cu_cp_executor_mapper().ctrl_executor(),
-                                                            *cu_cp_dlt_pcaps.e1ap});
+                                                            *cu_cp_pcaps.e1ap});
 
   // Instantiate E2AP client gateway.
   std::unique_ptr<e2_connection_client> e2_gw_cu_cp = create_e2_gateway_client(
       generate_e2_client_gateway_config(o_cu_cp_app_unit->get_o_cu_cp_unit_config().e2_cfg.base_config,
                                         *epoll_broker,
                                         workers.get_cu_cp_executor_mapper().e2_rx_executor(),
-                                        *cu_cp_dlt_pcaps.e2ap,
+                                        *cu_cp_pcaps.e2ap,
                                         E2_CP_PPID));
 
   // Create app-level resource usage service and metrics.
@@ -373,10 +374,10 @@ int main(int argc, char** argv)
   for (auto& gw : xnc_gws) {
     o_cucp_xnc_gws.push_back(gw.get());
   }
-  // Create O-CU-CP dependencies.
+  // Create O-CU-CP dependencies. The NGAP PCAP is a late-binding proxy handed out by the pcap manager.
   o_cu_cp_unit_dependencies o_cucp_deps{.executor_mapper        = workers.get_cu_cp_executor_mapper(),
                                         .timers                 = app_timers,
-                                        .ngap_pcap              = *cu_cp_dlt_pcaps.ngap,
+                                        .ngap_pcap              = *cu_cp_pcaps.ngap,
                                         .broker                 = *epoll_broker,
                                         .e2_gw                  = e2_gw_cu_cp.get(),
                                         .remote_metrics_gateway = remote_server_gateway,

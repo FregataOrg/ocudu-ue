@@ -146,9 +146,12 @@ class fuzz_mac_pcap : public mac_pcap
 public:
   void flush() override {}
   void close() override {}
-  bool is_write_enabled() const override { return true; }
   void push_pdu(const mac_nr_context_info& /*context*/, const_span<uint8_t> /*pdu*/) override {}
   void push_pdu(const mac_nr_context_info& /*context*/, byte_buffer /*pdu*/) override {}
+  // The producer variant is deliberately not invoked: the PCAP discards every record.
+  void push_pdu(const mac_nr_context_info& /*context*/, const pdu_producer& /*make_pdu*/) override {}
+  // The batch write pass is deliberately not executed: the PCAP discards every record.
+  void push_pdus(const pdu_batch_writer& /*write_fn*/) override {}
 };
 
 // ---------------------------------------------------------------------------

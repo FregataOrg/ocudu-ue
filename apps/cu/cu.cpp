@@ -21,15 +21,16 @@
 #include "apps/services/cmdline/cmdline_command_dispatcher.h"
 #include "apps/services/metrics/metrics_channel.h"
 #include "apps/services/metrics/metrics_manager.h"
+#include "apps/services/pcap/pcap_service.h"
 #include "apps/services/remote_control/remote_server.h"
 #include "apps/services/worker_manager/worker_manager.h"
 #include "apps/services/worker_manager/worker_manager_config.h"
 #include "apps/units/o_cu_cp/o_cu_cp_application_unit.h"
+#include "apps/units/o_cu_cp/o_cu_cp_pcaps.h"
 #include "apps/units/o_cu_cp/o_cu_cp_unit_config.h"
-#include "apps/units/o_cu_cp/pcap_factory.h"
 #include "apps/units/o_cu_up/o_cu_up_application_unit.h"
+#include "apps/units/o_cu_up/o_cu_up_pcaps.h"
 #include "apps/units/o_cu_up/o_cu_up_unit_config.h"
-#include "apps/units/o_cu_up/pcap_factory.h"
 #include "cu_appconfig.h"
 #include "cu_appconfig_validator.h"
 #include "cu_appconfig_yaml_writer.h"
@@ -356,13 +357,11 @@ int main(int argc, char** argv)
   std::optional<io_timer_source> time_source(
       std::in_place_t{}, app_timers, *epoll_broker, workers.get_timer_source_executor(), std::chrono::milliseconds{1});
 
-  // Create layer specific PCAPs.
-  auto on_pcap_close = make_scope_exit([&cu_logger]() { cu_logger.info("PCAP files successfully closed."); });
-  o_cu_cp_dlt_pcaps cu_cp_dlt_pcaps = create_o_cu_cp_dlt_pcap(
-      o_cu_cp_app_unit->get_o_cu_cp_unit_config(), workers.get_cu_cp_pcap_executors(), cleanup_signal_dispatcher);
-  o_cu_up_dlt_pcaps cu_up_dlt_pcaps = create_o_cu_up_dlt_pcaps(
-      o_cu_up_app_unit->get_o_cu_up_unit_config(), workers.get_cu_up_pcap_executors(), cleanup_signal_dispatcher);
-  auto on_pcap_close_init = make_scope_exit([&cu_logger]() { cu_logger.info("Closing PCAP files..."); });
+  // Create layer specific PCAPs through the centralized PCAP service.
+  // NGAP/NG-U are exposed as manager-owned proxies, removing any ordering dependency from main().
+  app_services::pcap_service pcap_mngr({.signal_source = cleanup_signal_dispatcher, .logger = cu_logger});
+  auto                       cu_cp_pcaps =
+      create_cu_cp_pcaps(o_cu_cp_app_unit->get_o_cu_cp_unit_config(), pcap_mngr, workers.get_cu_cp_pcap_executors());
 
   // Create Xn-C GWs. (TODO cleanup port and PPID args with factory)
   cu_cp_unit_config cp_unit_cfg = o_cu_cp_app_unit->get_o_cu_cp_unit_config().cucp_cfg;
@@ -383,7 +382,7 @@ int main(int argc, char** argv)
                                             *epoll_broker,
                                             workers.get_cu_cp_executor_mapper().xnc_rx_executor(),
                                             workers.get_cu_cp_executor_mapper().ctrl_executor(),
-                                            *cu_cp_dlt_pcaps.xnap});
+                                            *cu_cp_pcaps.xnap});
 
     xnc_gws.push_back(create_xnc_connection_gateway(xnc_server_cfg));
   }
@@ -396,9 +395,13 @@ int main(int argc, char** argv)
       ocudu::f1c_gateway_dependencies{.broker         = *epoll_broker,
                                       .io_rx_executor = workers.get_cu_cp_executor_mapper().f1c_rx_executor(),
                                       .ctrl_exec      = workers.get_cu_cp_executor_mapper().ctrl_executor(),
-                                      .pcap           = *cu_cp_dlt_pcaps.f1ap});
+                                      .pcap           = *cu_cp_pcaps.f1ap});
 
   // Create F1-U GW.
+
+  // Create the CU-UP PCAPs just before their first use, keeping the creation close to the consumers.
+  auto cu_up_pcaps =
+      create_cu_up_pcaps(o_cu_up_app_unit->get_o_cu_up_unit_config(), pcap_mngr, workers.get_cu_up_pcap_executors());
 
   // Create F1-U TEID allocator (CU-UP)
   gtpu_allocator_creation_request cu_f1u_alloc_msg = {
@@ -415,10 +418,8 @@ int main(int argc, char** argv)
                                                                            .queue_size   = DEFAULT_GTPU_DEMUX_QUEUE_SIZE,
                                                                            .batch_size   = DEFAULT_GTPU_DEMUX_BATCH_SIZE},
                                                    .teid_linger_checker = *cu_f1u_teid_allocator,
-                                                   .gtpu_pcap           = *cu_up_dlt_pcaps.f1u,
-                                                   .rate_limiter        = nullptr
-
-  };
+                                                   .gtpu_pcap           = *cu_up_pcaps.f1u,
+                                                   .rate_limiter        = nullptr};
   std::unique_ptr<gtpu_demux> cu_f1u_gtpu_demux = create_gtpu_demux(cu_f1u_gtpu_msg);
   // > Create UDP gateway(s).
   gtpu_gateway_maps f1u_gw_maps;
@@ -437,26 +438,25 @@ int main(int argc, char** argv)
   std::unique_ptr<f1u_cu_up_udp_gateway> cu_f1u_conn = ocudu::create_f1u_cu_up_split_gateway(
       ocudu::f1u_cu_up_split_gateway_config{.gw_maps   = f1u_gw_maps,
                                             .demux     = *cu_f1u_gtpu_demux,
-                                            .pcap      = *cu_up_dlt_pcaps.f1u,
+                                            .pcap      = *cu_up_pcaps.f1u,
                                             .peer_port = cu_cfg.f1u_cfg.peer_port},
       ocudu::f1u_cu_up_split_gateway_dependencies{});
 
   // Create E1AP local connector
-  std::unique_ptr<e1_local_connector> e1_gw =
-      create_e1_local_connector(e1_local_connector_config{*cu_up_dlt_pcaps.e1ap});
+  std::unique_ptr<e1_local_connector> e1_gw = create_e1_local_connector(e1_local_connector_config{*cu_up_pcaps.e1ap});
 
   // Instantiate E2AP client gateway.
   std::unique_ptr<e2_connection_client> e2_gw_cu_cp = create_e2_gateway_client(
       generate_e2_client_gateway_config(o_cu_cp_app_unit->get_o_cu_cp_unit_config().e2_cfg.base_config,
                                         *epoll_broker,
                                         workers.get_cu_cp_executor_mapper().e2_rx_executor(),
-                                        *cu_cp_dlt_pcaps.e2ap,
+                                        *cu_cp_pcaps.e2ap,
                                         E2_CP_PPID));
   std::unique_ptr<e2_connection_client> e2_gw_cu_up = create_e2_gateway_client(
       generate_e2_client_gateway_config(o_cu_up_app_unit->get_o_cu_up_unit_config().e2_cfg.base_config,
                                         *epoll_broker,
                                         workers.get_cu_up_executor_mapper().e2_rx_executor(),
-                                        *cu_up_dlt_pcaps.e2ap,
+                                        *cu_up_pcaps.e2ap,
                                         E2_UP_PPID));
 
   // Create app-level resource usage service and metrics.
@@ -470,10 +470,10 @@ int main(int argc, char** argv)
   for (auto& gw : xnc_gws) {
     o_cucp_xnc_gws.push_back(gw.get());
   }
-  // Create O-CU-CP dependencies.
+  // Create O-CU-CP dependencies. The NGAP PCAP is a late-binding proxy handed out by the pcap manager.
   o_cu_cp_unit_dependencies o_cucp_deps{.executor_mapper        = workers.get_cu_cp_executor_mapper(),
                                         .timers                 = app_timers,
-                                        .ngap_pcap              = *cu_cp_dlt_pcaps.ngap,
+                                        .ngap_pcap              = *cu_cp_pcaps.ngap,
                                         .broker                 = *epoll_broker,
                                         .e2_gw                  = e2_gw_cu_cp.get(),
                                         .remote_metrics_gateway = remote_server_gateway,
@@ -494,8 +494,8 @@ int main(int argc, char** argv)
                                                              .e1ap_conn_client       = std::move(e1ap_conn_client),
                                                              .f1u_teid_allocator     = *cu_f1u_teid_allocator,
                                                              .f1u_gateway            = *cu_f1u_conn,
-                                                             .ngu_gtpu_pcap          = *cu_up_dlt_pcaps.ngu,
-                                                             .xnu_gtpu_pcap          = *cu_up_dlt_pcaps.xnu,
+                                                             .ngu_gtpu_pcap          = *cu_up_pcaps.ngu,
+                                                             .xnu_gtpu_pcap          = *cu_up_pcaps.xnu,
                                                              .timers                 = app_timers,
                                                              .io_brk                 = *epoll_broker};
 

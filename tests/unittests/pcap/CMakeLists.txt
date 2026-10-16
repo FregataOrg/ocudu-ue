@@ -19,3 +19,14 @@ add_executable(pcap_ngap_test ngap_pcap_test.cpp)
 target_link_libraries(pcap_ngap_test ocudu_pcap ocudu_support ocudulog GTest::gtest GTest::gtest_main)
 target_include_directories(pcap_ngap_test PRIVATE ${CMAKE_SOURCE_DIR})
 gtest_discover_tests(pcap_ngap_test)
+
+add_executable(pcap_service_test pcap_service_test.cpp)
+target_link_libraries(pcap_service_test
+        ocudu_pcap_app_service
+        ocudu_pcap
+        ocudu_support
+        ocudulog
+        GTest::gtest
+        GTest::gtest_main)
+target_include_directories(pcap_service_test PRIVATE ${CMAKE_SOURCE_DIR})
+gtest_discover_tests(pcap_service_test)

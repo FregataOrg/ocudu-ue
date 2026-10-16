@@ -28,14 +28,18 @@ void mac_cell_pcap_writer::write_slot_result(slot_point                sl_tx,
                                              sched_slot_result_reader  sl_res,
                                              const mac_dl_data_result& dl_res)
 {
-  if (not pcap.is_write_enabled() or sl_res.dl().nof_dl_symbols() == 0) {
+  if (sl_res.dl().nof_dl_symbols() == 0) {
     return;
   }
 
-  write_si_pdus(sl_tx, sl_res, dl_res);
-  write_rar_pdus(sl_tx, sl_res, dl_res);
-  write_paging_pdus(sl_tx, sl_res, dl_res);
-  write_ue_pdus(sl_tx, sl_res, dl_res);
+  // The whole write pass is deferred: the sink invokes the lambda only when it actually writes PDUs, so a
+  // disabled PCAP skips the PDU iteration and context building entirely.
+  pcap.push_pdus([&]() {
+    write_si_pdus(sl_tx, sl_res, dl_res);
+    write_rar_pdus(sl_tx, sl_res, dl_res);
+    write_paging_pdus(sl_tx, sl_res, dl_res);
+    write_ue_pdus(sl_tx, sl_res, dl_res);
+  });
 }
 
 void mac_cell_pcap_writer::write_si_pdus(slot_point                sl_tx,

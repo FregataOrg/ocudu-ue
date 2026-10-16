@@ -39,10 +39,8 @@ public:
       return false;
     }
 
-    // Forward Rx PDU to pcap, if enabled.
-    if (pcap_writer.is_write_enabled()) {
-      pcap_writer.push_pdu(sdu.copy());
-    }
+    // Forward Rx PDU to pcap (the copy is only made if the PCAP is enabled).
+    pcap_writer.push_pdu([&sdu]() { return sdu.copy(); });
 
     // Forward unpacked Rx PDU to the CU-CP.
     cu_cp_rx_pdu_notifier->on_new_message(msg);
@@ -77,10 +75,8 @@ public:
       return false;
     }
 
-    // Push Tx PDU to pcap.
-    if (pcap_writer.is_write_enabled()) {
-      pcap_writer.push_pdu(tx_sdu.copy());
-    }
+    // Push Tx PDU to pcap (the copy is only made if the PCAP is enabled).
+    pcap_writer.push_pdu([&tx_sdu]() { return tx_sdu.copy(); });
 
     // Forward packed Tx PDU to SCTP gateway.
     sctp_rx_pdu_notifier->on_new_sdu(std::move(tx_sdu));
@@ -133,16 +129,16 @@ private:
   {
     using namespace asn1::ngap;
 
-    // Save message to pcap.
-    if (pcap_writer.is_write_enabled()) {
+    // Save message to pcap (the PDU is only encoded if the PCAP is enabled).
+    pcap_writer.push_pdu([this, &msg]() -> std::optional<byte_buffer> {
       byte_buffer   packed_pdu;
       asn1::bit_ref bref{packed_pdu};
-      if (asn1::pack(bref, msg.pdu) == asn1::OCUDUASN_SUCCESS) {
-        pcap_writer.push_pdu(std::move(packed_pdu));
-      } else {
+      if (asn1::pack(bref, msg.pdu) != asn1::OCUDUASN_SUCCESS) {
         logger.warning("Failed to encode NGAP Tx PDU.");
+        return std::nullopt;
       }
-    }
+      return packed_pdu;
+    });
 
     if (msg.pdu.type().value == ngap_pdu_c::types_opts::init_msg and
         msg.pdu.init_msg().value.type().value == ngap_elem_procs_o::init_msg_c::types_opts::ng_setup_request) {
@@ -195,17 +191,17 @@ private:
   {
     ocudu_assert(cu_cp_rx_notifier != nullptr, "Adapter is disconnected");
 
-    if (pcap_writer.is_write_enabled()) {
-      // PCAP writer is enabled. Encode ASN.1 message and send to PCAP.
+    // Encode ASN.1 message and send to PCAP (the PDU is only encoded if the PCAP is enabled).
+    pcap_writer.push_pdu([this, &msg]() -> std::optional<byte_buffer> {
       byte_buffer         bytes;
       asn1::bit_ref       bref{bytes};
       asn1::OCUDUASN_CODE code = asn1::pack(bref, msg.pdu);
       if (code != asn1::OCUDUASN_SUCCESS) {
         logger.warning("Failed to encode NGAP Rx PDU. NGAP PCAP will miss some messages.");
-      } else {
-        pcap_writer.push_pdu(std::move(bytes));
+        return std::nullopt;
       }
-    }
+      return bytes;
+    });
 
     // Push message to CU-CP.
     cu_cp_rx_notifier->on_new_message(msg);

@@ -118,14 +118,14 @@ void gtpu_demux_impl::handle_pdu(byte_buffer pdu, const sockaddr_storage& src_ad
 
 void gtpu_demux_impl::write_pcap(const byte_buffer& pdu)
 {
-  if (gtpu_pcap.is_write_enabled()) {
+  gtpu_pcap.push_pdu([this, &pdu]() {
     auto pdu_copy = pdu.deep_copy();
     if (!pdu_copy.has_value()) {
       logger.warning("Unable to deep copy PDU for PCAP writer");
-    } else {
-      gtpu_pcap.push_pdu(std::move(pdu_copy.value()));
+      return std::optional<byte_buffer>{};
     }
-  }
+    return std::optional<byte_buffer>{std::move(pdu_copy.value())};
+  });
 }
 
 void gtpu_demux_impl::handle_pdu_impl(gtpu_teid_t teid, gtpu_demux_pdu_ctx_t pdu_ctx)

@@ -21,9 +21,7 @@ ngap_asn1_packer::ngap_asn1_packer(sctp_network_gateway_data_handler& gw_,
 // Received packed NGAP PDU that needs to be unpacked and forwarded.
 void ngap_asn1_packer::handle_packed_pdu(const byte_buffer& bytes)
 {
-  if (pcap.is_write_enabled()) {
-    pcap.push_pdu(bytes.copy());
-  }
+  pcap.push_pdu([&bytes]() { return bytes.copy(); });
   asn1::cbit_ref      bref(bytes);
   ocucp::ngap_message msg = {};
   if (asn1::unpack(msg.pdu, bref) != asn1::OCUDUASN_SUCCESS) {
@@ -47,8 +45,6 @@ void ngap_asn1_packer::handle_message(const ocucp::ngap_message& msg)
     return;
   }
 
-  if (pcap.is_write_enabled()) {
-    pcap.push_pdu(tx_pdu.copy());
-  }
+  pcap.push_pdu([&tx_pdu]() { return tx_pdu.copy(); });
   gw.handle_pdu(tx_pdu);
 }

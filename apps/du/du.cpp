@@ -15,6 +15,7 @@
 #include "apps/services/application_tracer.h"
 #include "apps/services/buffer_pool/buffer_pool_manager.h"
 #include "apps/services/cmdline/cmdline.h"
+#include "apps/services/console_metrics/console_metrics_service.h"
 #include "apps/services/metrics/metrics_manager.h"
 #include "apps/services/metrics/metrics_notifier_proxy.h"
 #include "apps/services/remote_control/remote_server.h"
@@ -430,6 +431,14 @@ int main(int argc, char** argv)
                                 *epoll_broker,
                                 workers.get_console_executor(),
                                 gnb_logger);
+
+  // Create the console metrics service. The metrics manager below consumes app_metrics when built.
+  app_services::add_console_metrics_to_app(app_metrics,
+                                           du_inst_and_cmds.commands.cmdline.commands,
+                                           std::move(du_inst_and_cmds.console_metric_sections),
+                                           metrics_notifier_forwarder,
+                                           workers.get_console_executor(),
+                                           cmdline.get_writer());
 
   // Only DU has metrics now.
   app_services::metrics_manager metrics_mngr(

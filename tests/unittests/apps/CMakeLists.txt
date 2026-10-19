@@ -4,6 +4,7 @@
 
 add_subdirectory(units)
 add_subdirectory(helpers)
+add_subdirectory(services)
 
 add_executable(line_editor_test line_editor_test.cpp)
 target_include_directories(line_editor_test PRIVATE ${CMAKE_SOURCE_DIR})

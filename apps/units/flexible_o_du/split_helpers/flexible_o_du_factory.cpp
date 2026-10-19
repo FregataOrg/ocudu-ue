@@ -265,6 +265,8 @@ o_du_unit flexible_o_du_factory::create_flexible_o_du(const o_du_unit_dependenci
     o_du.metrics.emplace_back(std::move(e));
   });
 
+  o_du.console_metric_sections = std::move(odu_hi_unit.console_metric_sections);
+
   // Manage commands.
   o_du.commands = std::move(odu_hi_unit.commands);
 

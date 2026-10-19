@@ -11,10 +11,9 @@
 #include "apps/services/app_execution_metrics/executor_metrics_manager.h"
 #include "apps/services/app_resource_usage/app_resource_usage.h"
 #include "apps/services/application_capabilities.h"
-#include "apps/services/application_message_banners.h"
 #include "apps/services/application_tracer.h"
 #include "apps/services/buffer_pool/buffer_pool_manager.h"
-#include "apps/services/cmdline/cmdline_input.h"
+#include "apps/services/cmdline/cmdline.h"
 #include "apps/services/cmdline/stdout_metrics_command.h"
 #include "apps/services/metrics/metrics_manager.h"
 #include "apps/services/metrics/metrics_notifier_proxy.h"
@@ -140,7 +139,7 @@ static void register_app_logs(const gnb_appconfig&            gnb_cfg,
 
   auto& app_logger = ocudulog::fetch_basic_logger("GNB", false);
   app_logger.set_level(ocudulog::basic_levels::info);
-  app_services::application_message_banners::log_build_info(app_logger);
+  app_services::cmdline::log_build_info(app_logger);
   app_logger.set_level(log_cfg.all_level);
   app_logger.set_hex_dump_max_size(log_cfg.hex_max_size);
 
@@ -220,7 +219,7 @@ int main(int argc, char** argv)
   set_error_handler(app_error_report_handler);
 
   static constexpr std::string_view app_name = "gNB";
-  app_services::application_message_banners::announce_app_and_version(app_name);
+  app_services::cmdline::announce_app_and_version(app_name);
 
   // Set interrupt and cleanup signal handlers.
   register_interrupt_signal_handler(interrupt_signal_handler);
@@ -575,10 +574,13 @@ int main(int argc, char** argv)
     metrics_configs.push_back(std::move(metric));
   }
 
-  // The one writer to the terminal. Outlives everything that prints through it, so a block being
-  // kept is never handed over.
-  app_services::console_terminal console(
-      *epoll_broker, workers.get_console_executor(), ocudulog::fetch_basic_logger("APP"), gnb_cfg.log_cfg.filename);
+  app_services::cmdline cmdline({.app_name         = std::string(app_name),
+                                 .log_filename     = gnb_cfg.log_cfg.filename,
+                                 .log_level        = gnb_cfg.log_cfg.all_level,
+                                 .flush_app_banner = gnb_cfg.log_cfg.flush_app_banner},
+                                *epoll_broker,
+                                workers.get_console_executor(),
+                                gnb_logger);
 
   // Create metrics manager.
   app_services::metrics_manager metrics_mngr(
@@ -607,8 +609,7 @@ int main(int argc, char** argv)
     commands.push_back(std::move(cmd));
   }
 
-  // The command line: what the operator types, and what runs it.
-  app_services::cmdline_input cmdline(console, commands, fmt::format("{}> ", app_name));
+  cmdline.add_commands(commands);
 
   // Connect E1AP to O-CU-CP.
   e1_gw->attach_cu_cp(o_cucp_obj.get_cu_cp().get_e1_handler());
@@ -645,15 +646,7 @@ int main(int argc, char** argv)
   metrics_mngr.start();
 
   {
-    app_services::application_message_banners app_banner(
-        app_name,
-        gnb_cfg.log_cfg.filename == "stdout" ? std::string_view() : gnb_cfg.log_cfg.filename,
-        gnb_logger,
-        gnb_cfg.log_cfg.all_level,
-        gnb_cfg.log_cfg.flush_app_banner);
-
-    // The first prompt goes after the banner, which would otherwise scroll it away.
-    console.draw_first_prompt();
+    auto cmdline_session = cmdline.start();
 
     auto exec_metrics_session = exec_metrics_service.service
                                     ? exec_metrics_service.service->create_session(workers.get_metrics_executor())

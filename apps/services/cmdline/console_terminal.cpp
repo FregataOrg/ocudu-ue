@@ -193,13 +193,6 @@ void console_terminal::clear_prompt()
   prompt = nullptr;
 }
 
-void console_terminal::draw_first_prompt()
-{
-  if (not console_exec.defer([this]() { refresh(); })) {
-    return;
-  }
-}
-
 bool console_terminal::on_input(console_input_notifier& notifier)
 {
   input = &notifier;

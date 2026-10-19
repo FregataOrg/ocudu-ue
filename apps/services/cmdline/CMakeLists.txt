@@ -8,6 +8,7 @@
 set_directory_properties(PROPERTIES EXCLUDE_FROM_ALL TRUE)
 
 set(SOURCES
+        cmdline.cpp
         cmdline_command_dispatcher.cpp
         cmdline_input.cpp
         console_terminal.cpp
@@ -16,3 +17,4 @@ set(SOURCES
 
 add_library(ocudu_cmdline_app_service STATIC ${SOURCES})
 target_include_directories(ocudu_cmdline_app_service PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(ocudu_cmdline_app_service PRIVATE ocudu_support ocudu_versioning ocudulog fmt)

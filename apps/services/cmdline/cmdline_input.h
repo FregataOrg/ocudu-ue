@@ -33,6 +33,9 @@ public:
   /// Takes the prompt back from the terminal, and stops it reading into this.
   ~cmdline_input();
 
+  /// Stops console input and withdraws the prompt.
+  void stop();
+
   /// \brief See \ref console_input_notifier::on_new_input.
   ///
   /// Runs what the terminal read: an edited line, or commands as they were piped in.
@@ -47,9 +50,6 @@ private:
 
   /// Draws the prompt, if this console has one.
   void draw_prompt() const;
-
-  /// Gives up the line editor and asks the terminal to stop reading, leaving the application running.
-  void stop_reading();
 
   ocudulog::basic_logger& logger;
   /// Everything this writes goes here, so it takes turns with whatever else does.

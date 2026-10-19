@@ -13,10 +13,9 @@
 #include "apps/services/app_execution_metrics/executor_metrics_manager.h"
 #include "apps/services/app_resource_usage/app_resource_usage.h"
 #include "apps/services/application_capabilities.h"
-#include "apps/services/application_message_banners.h"
 #include "apps/services/application_tracer.h"
 #include "apps/services/buffer_pool/buffer_pool_manager.h"
-#include "apps/services/cmdline/cmdline_input.h"
+#include "apps/services/cmdline/cmdline.h"
 #include "apps/services/metrics/metrics_manager.h"
 #include "apps/services/metrics/metrics_notifier_proxy.h"
 #include "apps/services/remote_control/remote_server.h"
@@ -121,7 +120,7 @@ static void register_app_logs(const cu_cp_appconfig& cu_cp_cfg, o_cu_cp_applicat
 
   auto& app_logger = ocudulog::fetch_basic_logger("CU-CP", false);
   app_logger.set_level(ocudulog::basic_levels::info);
-  app_services::application_message_banners::log_build_info(app_logger);
+  app_services::cmdline::log_build_info(app_logger);
   app_logger.set_level(log_cfg.all_level);
   app_logger.set_hex_dump_max_size(log_cfg.hex_max_size);
 
@@ -161,7 +160,7 @@ int main(int argc, char** argv)
   set_error_handler(app_error_report_handler);
 
   static constexpr std::string_view app_name = "CU-CP";
-  app_services::application_message_banners::announce_app_and_version(app_name);
+  app_services::cmdline::announce_app_and_version(app_name);
 
   // Set interrupt and cleanup signal handlers.
   register_interrupt_signal_handler(interrupt_signal_handler);
@@ -400,10 +399,13 @@ int main(int argc, char** argv)
     metrics_configs.push_back(std::move(metric));
   }
 
-  // The one writer to the terminal. Outlives everything that prints through it, so a block being
-  // kept is never handed over.
-  app_services::console_terminal console(
-      *epoll_broker, workers.get_console_executor(), ocudulog::fetch_basic_logger("APP"), cu_cp_cfg.log_cfg.filename);
+  app_services::cmdline cmdline({.app_name         = std::string(app_name),
+                                 .log_filename     = cu_cp_cfg.log_cfg.filename,
+                                 .log_level        = cu_cp_cfg.log_cfg.all_level,
+                                 .flush_app_banner = cu_cp_cfg.log_cfg.flush_app_banner},
+                                *epoll_broker,
+                                workers.get_console_executor(),
+                                ocudulog::fetch_basic_logger("CU-CP"));
 
   // Create metrics manager.
   app_services::metrics_manager metrics_mngr(
@@ -422,8 +424,7 @@ int main(int argc, char** argv)
     o_cucp_unit.commands.cmdline.commands.push_back(std::move(cmd));
   }
 
-  // The command line: what the operator types, and what runs it.
-  app_services::cmdline_input cmdline(console, o_cucp_unit.commands.cmdline.commands, fmt::format("{}> ", app_name));
+  cmdline.add_commands(o_cucp_unit.commands.cmdline.commands);
 
   // Connect E1AP to O-CU-CP.
   e1_gw->attach_cu_cp(o_cucp_obj.get_cu_cp().get_e1_handler());
@@ -453,15 +454,7 @@ int main(int argc, char** argv)
   metrics_mngr.start();
 
   {
-    app_services::application_message_banners app_banner(
-        app_name,
-        cu_cp_cfg.log_cfg.filename == "stdout" ? std::string_view() : cu_cp_cfg.log_cfg.filename,
-        ocudulog::fetch_basic_logger("CU-CP"),
-        cu_cp_cfg.log_cfg.all_level,
-        cu_cp_cfg.log_cfg.flush_app_banner);
-
-    // The first prompt goes after the banner, which would otherwise scroll it away.
-    console.draw_first_prompt();
+    auto cmdline_session = cmdline.start();
 
     auto exec_metrics_session = exec_metrics_service.service
                                     ? exec_metrics_service.service->create_session(workers.get_metrics_executor())

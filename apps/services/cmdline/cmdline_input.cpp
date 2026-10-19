@@ -32,10 +32,7 @@ cmdline_input::cmdline_input(console_terminal&                      terminal_,
 
 cmdline_input::~cmdline_input()
 {
-  // Both withdrawn together: the terminal outlives this in every application, and holds a pointer
-  // to it for as long as it reads.
-  terminal.clear_prompt();
-  stop_reading();
+  stop();
 }
 
 void cmdline_input::draw_prompt() const
@@ -66,7 +63,7 @@ void cmdline_input::parse_edited(span<const char> bytes)
       // Ctrl+D on an empty line: stop reading rather than spin on a descriptor that polls readable
       // forever, but leave the application running.
       terminal.write("Console closed.");
-      stop_reading();
+      stop();
       return;
     }
     if (what != line_editor::outcome::line_ready) {
@@ -79,7 +76,7 @@ void cmdline_input::parse_edited(span<const char> bytes)
 
     if (dispatch.quit_requested()) {
       // Given up here rather than at teardown, so shutdown messages print to a normal terminal.
-      stop_reading();
+      stop();
       return;
     }
     draw_prompt();
@@ -99,19 +96,20 @@ void cmdline_input::on_new_input(span<const char> bytes, bool closed)
     for (const std::string& line : lines) {
       run_line(line);
       if (dispatch.quit_requested()) {
-        stop_reading();
+        stop();
         return;
       }
     }
   }
 
   if (closed) {
-    stop_reading();
+    stop();
   }
 }
 
-void cmdline_input::stop_reading()
+void cmdline_input::stop()
 {
   terminal.stop_reading();
+  terminal.clear_prompt();
   editor.reset();
 }

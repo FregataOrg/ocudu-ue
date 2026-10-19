@@ -6,7 +6,7 @@
 #pragma once
 
 #include "external/fmt/include/fmt/core.h"
-#include "ocudu/ocudulog/logger.h"
+#include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/support/format/fmt_to_c_str.h"
 #include "ocudu/support/versioning/build_info.h"
 

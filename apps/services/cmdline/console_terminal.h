@@ -78,11 +78,6 @@ public:
   // See interface for documentation.
   void refresh() override;
 
-  /// \brief Draws the prompt for the first time, from the application's own thread.
-  ///
-  /// Separate from registering it, so it lands after the startup banner rather than above it.
-  void draw_first_prompt();
-
   /// \brief Registers where the bytes read here go, and starts reading.
   ///
   /// \p notifier must outlive the reading. Reading stops at \ref stop_reading, and on a

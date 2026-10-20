@@ -170,7 +170,12 @@ install_uhd_dependencies_rpm() {
         install_rpm_pkgs "${pkgs[@]}"
     fi
 
+<<<<<<< HEAD
     # "all" covers non-Docker installs; Docker runtime copies images from the builder.
+=======
+    # "all" covers non-Docker installs. Docker UBI/RHEL runtime copies images from the
+    # builder and has no Python, so do not run uhd_images_downloader here.
+>>>>>>> ea5de8fa7e (Restrict RH images to ubi10-minimal and tag as ubi10)
     if [[ "$mode" == "all" ]]; then
         download_uhd_images
     fi

@@ -2,10 +2,10 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors
 # SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
-# OCUDU component image build pipeline — Red Hat UBI 10 variant.
+# OCUDU component image build pipeline — Red Hat UBI10 minimal variant.
 #
-# Builds the same component matrix as image-build.yml but on UBI 10 base images
-# for Red Hat container builds. Jobs run on RHEL-registered runners so
+# Builds the same component matrix as image-build.yml but on UBI10 minimal base
+# images for Red Hat container builds. Jobs run on RHEL-registered runners so
 # that EPEL/CRB packages are available via the host subscription bind-mount.
 #
 # To add a driver, component, or SIMD variant: edit the matching .matrix-* template
@@ -24,8 +24,9 @@
     REGISTRY_AUTH_SERVER: docker.io
     REGISTRY_AUTH_USERNAME: ${DOCKERHUB_USERNAME}
     REGISTRY_AUTH_PASSWORD: ${DOCKERHUB_WRITE_TOKEN}
-    OS: registry.access.redhat.com/ubi10
-    OS_VERSION: "10.1"
+    OS: registry.access.redhat.com/ubi10-minimal
+    OS_VERSION: "10.2"
+    # Platform tag (el10), not the base variant (minimal/micro).
     IMAGE_TAG_OS: ubi10
     IMAGE_TAG_DRIVER: "true"
   before_script:

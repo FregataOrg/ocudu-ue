@@ -122,7 +122,7 @@ _ubi10_rhel_crb_repo() {
     return 1
 }
 
-# Prefer entitled RHEL CRB; else a UBI CRB id (full ubi10 / dnf config-manager).
+# Prefer entitled RHEL CRB; else a UBI CRB id when present in the repo list.
 _ubi10_pick_crb_repo() {
     local arch
     arch=$(uname -m)
@@ -201,6 +201,40 @@ _enable_ubi10_repos() {
 update_rpm_pkgs() {
     # shellcheck disable=SC2086
     ${DNF} -y update
+}
+
+# Download all default UHD FPGA/firmware images (same set as bare uhd_images_downloader).
+# On bulk failure, retries each default target so transient network errors can succeed.
+# A missing CDN object fails that target's retry and aborts the download.
+download_uhd_images() {
+    if ! command -v uhd_images_downloader >/dev/null 2>&1; then
+        echo >&2 "uhd_images_downloader not found on PATH"
+        return 1
+    fi
+
+    if uhd_images_downloader -y "$@"; then
+        return 0
+    fi
+
+    echo >&2 "uhd_images_downloader: bulk download failed; downloading each default target"
+    local target
+    local count=0
+    while IFS= read -r target; do
+        [[ -z "$target" ]] && continue
+        count=$((count + 1))
+        if ! uhd_images_downloader -y -t "^${target}\$" "$@"; then
+            echo >&2 "uhd_images_downloader: failed to download target ${target}"
+            return 1
+        fi
+    done < <(
+        uhd_images_downloader --list-targets 2>/dev/null \
+            | awk '/(fpga|fw|windrv)_default/ { print $1 }'
+    )
+
+    if ((count == 0)); then
+        echo >&2 "uhd_images_downloader: no default targets listed after bulk failure"
+        return 1
+    fi
 }
 
 # Install packages via dnf (or microdnf on UBI minimal) on Fedora, CentOS Stream, and UBI10.

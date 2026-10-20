@@ -140,9 +140,6 @@ TEST_P(pdcp_tx_test, pdu_gen)
 TEST_P(pdcp_tx_test, sdu_max_size)
 {
   init(GetParam());
-  if (header_compression.has_value()) {
-    GTEST_SKIP() << "Payload of the test SDUs is not a valid IP packet for ROHC";
-  }
   pdcp_tx->configure_security(sec_cfg, security::integrity_enabled::on, security::ciphering_enabled::on);
 
   // SDU of the maximum size is transmitted.

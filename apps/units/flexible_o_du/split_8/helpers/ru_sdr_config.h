@@ -96,6 +96,12 @@ struct ru_sdr_unit_expert_threads_config {
 
   /// Lower PHY thread configuration of the SDR Radio Unit.
   lower_phy_thread_profile execution_profile;
+  /// Number of threads of the dedicated lower PHY thread pool. Set to zero to use the main thread pool.
+  unsigned nof_pool_threads = 0;
+  /// CPU affinity configuration of the dedicated lower PHY thread pool.
+  os_sched_affinity_config pool_cpu_cfg = {sched_affinity_mask_types::ru, {}, sched_affinity_mask_policy::mask};
+  /// Back-off period of the dedicated lower PHY thread pool workers.
+  std::chrono::microseconds pool_backoff_period{10};
 };
 
 /// Expert configuration of the SDR Radio Unit.

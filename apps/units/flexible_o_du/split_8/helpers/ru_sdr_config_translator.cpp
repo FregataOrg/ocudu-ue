@@ -276,9 +276,13 @@ void ocudu::fill_sdr_worker_manager_config(worker_manager_config& config, const 
                                             ru_cfg.expert_execution_cfg.threads.execution_profile)
                                       : worker_manager_config::ru_sdr_config::lower_phy_thread_profile::sequential;
 
+  const ru_sdr_unit_expert_threads_config& threads_cfg = ru_cfg.expert_execution_cfg.threads;
   config.ru_sdr_cfg.emplace(
       worker_manager_config::ru_sdr_config{.profile                 = thread_profile,
                                            .nof_cells               = nof_cells,
+                                           .nof_pool_threads        = threads_cfg.nof_pool_threads,
+                                           .pool_cpu_cfg            = threads_cfg.pool_cpu_cfg,
+                                           .pool_backoff_period     = threads_cfg.pool_backoff_period,
                                            .executor_tracing_enable = ru_cfg.tracer.executor_tracing_enable});
 
   ocudu_assert(config.config_affinities.size() == ru_cfg.expert_execution_cfg.cell_affinities.size(),

@@ -186,8 +186,39 @@ static void configure_cli11_cell_affinity_args(CLI::App& app, ru_sdr_unit_cpu_af
       "Policy used for assigning CPU cores to the Radio Unit tasks");
 }
 
-static void configure_cli11_lower_phy_threads_args(CLI::App& app, lower_phy_thread_profile& execution_profile)
+static void configure_cli11_lower_phy_threads_args(CLI::App& app, ru_sdr_unit_expert_threads_config& config)
 {
+  lower_phy_thread_profile& execution_profile = config.execution_profile;
+
+  add_option(app,
+             "--nof_pool_threads",
+             config.nof_pool_threads,
+             "Number of threads of the dedicated lower PHY thread pool. Set to zero to use the main thread pool")
+      ->capture_default_str();
+
+  add_option_function<std::string>(
+      app,
+      "--pool_cpus",
+      [&config](const std::string& value) { parse_affinity_mask(config.pool_cpu_cfg.mask, value, "pool_cpus"); },
+      "CPU cores assigned to the dedicated lower PHY thread pool");
+
+  add_option_function<std::string>(
+      app,
+      "--pool_pinning",
+      [&config](const std::string& value) {
+        config.pool_cpu_cfg.pinning_policy = to_affinity_mask_policy(value);
+        if (config.pool_cpu_cfg.pinning_policy == sched_affinity_mask_policy::last) {
+          report_error("Incorrect value={} used in {} property", value, "pool_pinning");
+        }
+      },
+      "Policy used for assigning CPU cores to the dedicated lower PHY thread pool workers");
+
+  add_option(app,
+             "--pool_backoff_period",
+             config.pool_backoff_period,
+             "Dedicated lower PHY thread pool back-off period, in microseconds")
+      ->capture_default_str();
+
   add_option_function<std::string>(
       app,
       "--execution_profile",
@@ -237,7 +268,7 @@ static void configure_cli11_expert_execution_args(CLI::App& app, ru_sdr_unit_exp
   // Lower PHY threads.
   CLI::App* lower_phy_threads_subcmd =
       add_subcommand(*threads_subcmd, "lower_phy", "Lower PHY thread configuration")->configurable();
-  configure_cli11_lower_phy_threads_args(*lower_phy_threads_subcmd, config.threads.execution_profile);
+  configure_cli11_lower_phy_threads_args(*lower_phy_threads_subcmd, config.threads);
 
   // Cell affinity section.
   add_option_object_list<ru_sdr_unit_cpu_affinities_cell_config>(

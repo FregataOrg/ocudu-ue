@@ -40,6 +40,12 @@ static void fill_ru_sdr_expert_execution_section(YAML::Node node, const ru_sdr_u
     YAML::Node threads_node         = node["threads"];
     YAML::Node lower_node           = threads_node["lower_phy"];
     lower_node["execution_profile"] = to_string(config.threads.execution_profile);
+    lower_node["nof_pool_threads"]  = config.threads.nof_pool_threads;
+    if (config.threads.pool_cpu_cfg.mask.any()) {
+      lower_node["pool_cpus"] = fmt::format("{:n}", span<const size_t>(config.threads.pool_cpu_cfg.mask.get_cpu_ids()));
+    }
+    lower_node["pool_pinning"]        = to_string(config.threads.pool_cpu_cfg.pinning_policy);
+    lower_node["pool_backoff_period"] = config.threads.pool_backoff_period.count();
   }
 
   auto cell_affinities_node = node["cell_affinities"];

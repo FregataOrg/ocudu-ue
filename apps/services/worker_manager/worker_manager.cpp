@@ -554,6 +554,40 @@ void worker_manager::create_lower_phy_executors(const worker_manager_config::ru_
                      std::chrono::microseconds{50},
                      affinity_mng.front().calcute_affinity_mask(sched_affinity_mask_types::ru));
 
+  // Executor for the lower PHY modulation, demodulation and PRACH tasks. It uses the main thread pool unless a
+  // dedicated lower PHY thread pool is configured.
+  task_executor* lower_phy_pool_exec = rt_hi_prio_exec;
+  if (config.nof_pool_threads > 0) {
+    std::vector<os_sched_affinity_bitmask> pool_masks;
+    if (config.pool_cpu_cfg.mask.any()) {
+      os_sched_affinity_manager pool_affinity_mng({config.pool_cpu_cfg});
+      // Round-robin pinning assigns one CPU to each worker, otherwise all workers share the same mask.
+      unsigned nof_masks =
+          (config.pool_cpu_cfg.pinning_policy == sched_affinity_mask_policy::round_robin) ? config.nof_pool_threads : 1;
+      for (unsigned i_mask = 0; i_mask != nof_masks; ++i_mask) {
+        pool_masks.push_back(pool_affinity_mng.calcute_affinity_mask(config.pool_cpu_cfg.type));
+      }
+    }
+
+    const worker_pool pool{"lower_phy_pool",
+                           config.nof_pool_threads,
+                           {{"lower_phy_pool_exec", concurrent_queue_policy::lockfree_mpmc, 1024}},
+                           config.pool_backoff_period,
+                           os_thread_realtime_priority::max() - 1,
+                           pool_masks};
+    if (not exec_mng.add_execution_context(create_execution_context(pool))) {
+      report_fatal_error("Failed to instantiate {} execution context", pool.name);
+    }
+    lower_phy_pool_exec = exec_mng.executors().at("lower_phy_pool_exec");
+
+    ocudulog::fetch_basic_logger("CONFIG").info(
+        "Worker pool \"{}\" instantiated with #workers={}, backoff_period={}us and pinning={}.",
+        pool.name,
+        config.nof_pool_threads,
+        config.pool_backoff_period.count(),
+        pool_masks.empty() ? "none" : to_string(config.pool_cpu_cfg.pinning_policy));
+  }
+
   switch (config.profile) {
     case worker_manager_config::ru_sdr_config::lower_phy_thread_profile::sequential: {
       fmt::print("Lower PHY in executor sequential baseband mode.\n");
@@ -573,7 +607,7 @@ void worker_manager::create_lower_phy_executors(const worker_manager_config::ru_
       fmt::print("Lower PHY in single baseband executor mode.\n");
       ru_sdr_executor_mapper_single_configuration ru_sdr_exec_map_config;
       ru_sdr_exec_map_config.radio_exec                    = exec_mng.executors().at("radio_exec");
-      ru_sdr_exec_map_config.high_prio_executor            = rt_hi_prio_exec;
+      ru_sdr_exec_map_config.high_prio_executor            = lower_phy_pool_exec;
       ru_sdr_exec_map_config.exec_metrics_channel_registry = exec_metrics_channel_registry;
       ru_sdr_exec_map_config.executor_tracing_enable       = config.executor_tracing_enable;
 
@@ -599,7 +633,7 @@ void worker_manager::create_lower_phy_executors(const worker_manager_config::ru_
       fmt::print("Lower PHY in dual baseband executor mode.\n");
       ru_sdr_executor_mapper_dual_configuration ru_sdr_exec_map_config;
       ru_sdr_exec_map_config.radio_exec                    = exec_mng.executors().at("radio_exec");
-      ru_sdr_exec_map_config.high_prio_executor            = rt_hi_prio_exec;
+      ru_sdr_exec_map_config.high_prio_executor            = lower_phy_pool_exec;
       ru_sdr_exec_map_config.exec_metrics_channel_registry = exec_metrics_channel_registry;
       ru_sdr_exec_map_config.executor_tracing_enable       = config.executor_tracing_enable;
 
@@ -634,7 +668,7 @@ void worker_manager::create_lower_phy_executors(const worker_manager_config::ru_
       fmt::print("Lower PHY in triple executor mode.\n");
       ru_sdr_executor_mapper_triple_configuration ru_sdr_exec_map_config;
       ru_sdr_exec_map_config.radio_exec                    = exec_mng.executors().at("radio_exec");
-      ru_sdr_exec_map_config.high_prio_executor            = rt_hi_prio_exec;
+      ru_sdr_exec_map_config.high_prio_executor            = lower_phy_pool_exec;
       ru_sdr_exec_map_config.exec_metrics_channel_registry = exec_metrics_channel_registry;
       ru_sdr_exec_map_config.executor_tracing_enable       = config.executor_tracing_enable;
 

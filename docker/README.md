@@ -249,6 +249,41 @@ The install scripts under `docker/scripts/` dispatch on `/etc/os-release` (for e
 `ID=fedora`, `ID=rhel`, `ID=centos`, `ID=arch`). Choosing `OS`/`OS_VERSION` only selects the base image; the same script
 logic applies as long as the distribution is one of the supported families. UBI 9 / RHEL 9 bases are not supported.
 
+### UHD FPGA and firmware images
+
+`build_uhd.sh` downloads FPGA/firmware into the image with `uhd_images_downloader -t` using the **`UHD_IMAGES_TYPES`**
+build arg (a single regex; `uhd_images_downloader` ANDs multiple `-t` flags). The default is **`b2xx_.*_default`**
+(Ettus B2xx). Use **`_default`** for every default family, or alternation for more than one family (for example
+**`b2xx_.*_default|x3xx_.*_default`**).
+
+```bash
+# Default: B2xx default images only
+docker compose -f docker/docker-compose.yml build gnb
+
+# All default FPGA/firmware images
+UHD_IMAGES_TYPES=_default docker compose -f docker/docker-compose.yml build gnb
+
+# B2xx and X3xx defaults (one regex with alternation)
+UHD_IMAGES_TYPES='b2xx_.*_default|x3xx_.*_default' \
+  docker compose -f docker/docker-compose.yml build gnb
+
+# Same with docker build
+docker build -f docker/Dockerfile \
+  --build-arg UHD_IMAGES_TYPES=_default \
+  .
+```
+
+To load images onto a device that was not baked into the container (or to refresh firmware on the host), download the
+family and run the loader:
+
+```bash
+uhd_images_downloader -t 'x3xx_.*_default'
+uhd_image_loader --args "type=x300"
+```
+
+List target names with `uhd_images_downloader --list-targets`. Prefer the UHD-packaged udev rules on the host for USB
+SDRs when the compose image runs as a non-root user.
+
 ### Customizations
 
 - Default docker compose uses `configs/gnb_rf_b200_tdd_n78_20mhz.yml` config file. You can change it by setting the

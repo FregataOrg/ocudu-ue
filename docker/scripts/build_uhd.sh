@@ -42,8 +42,10 @@ main() {
     cmake --build . -- -j"${ncores}"
     cmake --install .
 
-    # Bake default FPGA/firmware images into the UHD prefix so runtime needs no Python.
-    PATH="/opt/uhd/${uhd_version}/bin:${PATH}" download_uhd_images
+    # Bake FPGA/firmware images into the UHD prefix so runtime needs no Python.
+    # UHD_IMAGES_TYPES is one -t regex (default B2xx); use _default for every family.
+    local images_types="${UHD_IMAGES_TYPES:-b2xx_.*_default}"
+    PATH="/opt/uhd/${uhd_version}/bin:${PATH}" download_uhd_images -t "${images_types}"
 
     rm -Rf /tmp/uhd*"${uhd_version}"
 

@@ -203,20 +203,31 @@ update_rpm_pkgs() {
     ${DNF} -y update
 }
 
-# Download all default UHD FPGA/firmware images (same set as bare uhd_images_downloader).
-# On bulk failure, retries each default target so transient network errors can succeed.
-# A missing CDN object fails that target's retry and aborts the download.
+# Download UHD FPGA/firmware images via uhd_images_downloader -y and optional -t args.
+# On bulk failure, retries each matching default target so transient network errors can
+# succeed. A missing CDN object fails that target's retry and aborts the download.
+# uhd_images_downloader ANDs multiple -t flags, so callers pass one regex (use
+# alternation for several families). The last -t value also filters the fallback list.
 download_uhd_images() {
     if ! command -v uhd_images_downloader >/dev/null 2>&1; then
         echo >&2 "uhd_images_downloader not found on PATH"
         return 1
     fi
 
+    local type_pat=""
+    local -a args=("$@")
+    local i
+    for ((i = 0; i < ${#args[@]}; i++)); do
+        if [[ "${args[i]}" == "-t" && -n "${args[i + 1]:-}" ]]; then
+            type_pat="${args[i + 1]}"
+        fi
+    done
+
     if uhd_images_downloader -y "$@"; then
         return 0
     fi
 
-    echo >&2 "uhd_images_downloader: bulk download failed; downloading each default target"
+    echo >&2 "uhd_images_downloader: bulk download failed; downloading each matching default target"
     local target
     local count=0
     while IFS= read -r target; do
@@ -227,12 +238,13 @@ download_uhd_images() {
             return 1
         fi
     done < <(
-        uhd_images_downloader --list-targets 2>/dev/null \
-            | awk '/(fpga|fw|windrv)_default/ { print $1 }'
+        uhd_images_downloader --list-targets 2>/dev/null | awk -v pat="${type_pat}" '
+            $1 ~ /(fpga|fw|windrv)_default/ && (pat == "" || $1 ~ pat) { print $1 }
+        '
     )
 
     if ((count == 0)); then
-        echo >&2 "uhd_images_downloader: no default targets listed after bulk failure"
+        echo >&2 "uhd_images_downloader: no matching default targets listed after bulk failure"
         return 1
     fi
 }

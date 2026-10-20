@@ -46,6 +46,7 @@ services:
         RUNTIME_INSTALL_MODE: ${RUNTIME_INSTALL_MODE:-install}
         RUNTIME_USER: ${RUNTIME_USER:-1001}
         COMPONENT: ${COMPONENT:-}
+        UHD_IMAGES_TYPES: ${UHD_IMAGES_TYPES:-b2xx_.*_default}
     # privileged mode is requred only for accessing usb devices
     privileged: true
     # Extra capabilities always required

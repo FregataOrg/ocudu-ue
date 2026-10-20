@@ -14,6 +14,10 @@
 #                       copy: install on the builder OS and copy into runtime (ubi-micro)
 # RUNTIME_USER          Non-root uid for final runtime targets (default 1001)
 # UHD_VERSION           UHD version number
+# UHD_IMAGES_TYPES      Single regex for uhd_images_downloader -t when baking images
+#                       in build_uhd.sh (default b2xx_.*_default). Use _default for
+#                       all default FPGA/firmware images; use alternation for more
+#                       than one family (uhd_images_downloader ANDs multiple -t flags).
 # DPDK_VERSION          DPDK version number
 # ROHC_VERSION          ROHC version number
 # MARCH                 gcc/clang compatible arch
@@ -27,6 +31,7 @@
 ARG OS=ubuntu
 ARG OS_VERSION=26.04
 ARG UHD_VERSION=4.9.0.1
+ARG UHD_IMAGES_TYPES=b2xx_.*_default
 ARG DPDK_VERSION=25.11.2
 ARG ROHC_VERSION=2.3.1
 ARG MARCH=native
@@ -123,11 +128,13 @@ RUN /src/docker/scripts/build_rohc.sh "${ROHC_VERSION}" ${MARCH} ${NUM_JOBS}
 FROM builder-base-uhd AS builder-uhd
 
 ARG UHD_VERSION
+ARG UHD_IMAGES_TYPES=b2xx_.*_default
 ARG MARCH
 ARG NUM_JOBS
 ARG TARGETARCH
 
 RUN UHD_ARCH=$([ "${TARGETARCH}" = "arm64" ] && echo "-mcpu=${MARCH}" || echo "-march=${MARCH}") && \
+    UHD_IMAGES_TYPES="${UHD_IMAGES_TYPES}" \
     /src/docker/scripts/build_uhd.sh "${UHD_VERSION}" ${UHD_ARCH} ${NUM_JOBS}
 
 

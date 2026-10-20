@@ -24,8 +24,8 @@ install_docker_dependencies_debian_ubuntu() {
     local -x DEBIAN_FRONTEND=noninteractive
     local -a pkgs=()
 
-    local -a build_pkgs=(git ca-certificates)
-    local -a run_pkgs=(curl catatonit)
+    local -a build_pkgs=(git ca-certificates gawk)
+    local -a run_pkgs=(curl catatonit gawk)
 
     case "$mode" in
         build)
@@ -56,8 +56,8 @@ install_docker_dependencies_arch() {
     local mode="${1:?}"
     local -a pkgs=()
 
-    local -a build_pkgs=(git ca-certificates base-devel which)
-    local -a run_pkgs=(curl ntp)
+    local -a build_pkgs=(git ca-certificates base-devel which gawk)
+    local -a run_pkgs=(curl ntp gawk)
 
     case "$mode" in
         build)
@@ -79,8 +79,8 @@ install_docker_dependencies_fedora() {
     local mode="${1:?}"
     local -a pkgs=()
 
-    local -a build_pkgs=(git ca-certificates make gcc gcc-c++ pkgconf-pkg-config which)
-    local -a run_pkgs=(curl chrony catatonit procps-ng)
+    local -a build_pkgs=(git ca-certificates make gcc gcc-c++ pkgconf-pkg-config which gawk)
+    local -a run_pkgs=(curl chrony catatonit procps-ng gawk)
 
     case "$mode" in
         build)
@@ -108,9 +108,8 @@ install_docker_dependencies_centos() {
     local mode="${1:?}"
     local -a pkgs=()
 
-    local -a build_pkgs=(git ca-certificates make gcc gcc-c++ pkgconf-pkg-config which)
-    # tini is not packaged on CentOS Stream 10; use catatonit. chrony is in the base image.
-    local -a run_pkgs=(curl catatonit procps-ng findutils)
+    local -a build_pkgs=(git ca-certificates make gcc gcc-c++ pkgconf-pkg-config which gawk)
+    local -a run_pkgs=(curl catatonit procps-ng findutils gawk)
 
     case "$mode" in
         build)
@@ -145,9 +144,9 @@ install_docker_dependencies_redhat() {
     local -a pkgs=()
 
     # tar/gzip are not in ubi-minimal; required by build_uhd.sh / build_dpdk.sh / build_rohc.sh.
-    local -a build_pkgs=(git ca-certificates make gcc gcc-c++ pkgconf-pkg-config which)
+    local -a build_pkgs=(git ca-certificates make gcc gcc-c++ pkgconf-pkg-config which gawk)
     build_pkgs+=(tar gzip)
-    local -a run_pkgs=(curl-minimal catatonit procps-ng findutils)
+    local -a run_pkgs=(curl-minimal catatonit procps-ng findutils gawk)
 
     case "$mode" in
         build)
@@ -170,6 +169,38 @@ install_docker_dependencies_redhat() {
     else
         install_rpm_pkgs --no-repos "${pkgs[@]}"
     fi
+
+    if [[ "$mode" == "run" ]]; then
+        _install_catatonit_entrypoint
+    fi
+}
+
+install_docker_dependencies_hummingbird() {
+    local mode="${1:?}"
+    local -a pkgs=()
+
+    # gawk provides awk for docker/scripts/builder.sh target discovery.
+    local -a build_pkgs=(git ca-certificates make gcc gcc-c++ pkgconf-pkg-config which gawk)
+    # grep/sed/findutils/gawk/procps-ng: OCUDU entrypoint and runtime scripts on minimal core-runtime.
+    local -a run_pkgs=(curl chrony catatonit grep sed findutils procps-ng gawk)
+
+    case "$mode" in
+        build)
+            pkgs+=( "${build_pkgs[@]}" )
+            ;;
+        run)
+            pkgs+=( "${run_pkgs[@]}" )
+            ;;
+        *)
+            echo >&2 "Unsupported mode: $mode"
+            exit 1
+            ;;
+    esac
+
+    hummingbird_enable_fedora_repos
+    hummingbird_prepare_dnf
+    update_rpm_pkgs
+    install_rpm_pkgs "${pkgs[@]}"
 
     if [[ "$mode" == "run" ]]; then
         _install_catatonit_entrypoint
@@ -207,6 +238,9 @@ main() {
             ;;
         centos)
             install_docker_dependencies_centos "$mode"
+            ;;
+        hummingbird)
+            install_docker_dependencies_hummingbird "$mode"
             ;;
         *)
             echo "OS $ID not supported"

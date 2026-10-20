@@ -155,7 +155,8 @@ OS_VERSION=latest
 Then run `docker compose` as usual; Compose substitutes these into `docker-compose.yml` / `docker-compose.split.yml`
 build args.
 
-**Using `docker build` directly** (from the repository root):
+**Using `docker build` directly** (from the repository root). `RUNTIME_OS` / `RUNTIME_OS_VERSION` default to `OS` /
+`OS_VERSION` when omitted:
 
 ```bash
 docker build -f docker/Dockerfile \
@@ -235,6 +236,46 @@ OS=registry.access.redhat.com/ubi10 OS_VERSION=latest \
 The install scripts under `docker/scripts/` dispatch on `/etc/os-release` (for example `ID=debian`, `ID=ubuntu`,
 `ID=fedora`, `ID=rhel`, `ID=centos`, `ID=arch`). Choosing `OS`/`OS_VERSION` only selects the base image; the same script
 logic applies as long as the distribution is one of the supported families. UBI 9 / RHEL 9 bases are not supported.
+
+### Building on Hummingbird
+
+Hummingbird CI builds with a **`hi/core-runtime`** builder and a package-less runtime base
+(`RUNTIME_INSTALL_MODE=copy`). Runtime RPMs are installed into a seed of that base with **`dnf --installroot`** so the
+RPM database records every package for vulnerability scanners.
+
+```bash
+OS=registry.access.redhat.com/hi/core-runtime OS_VERSION=latest-builder \
+  RUNTIME_OS=registry.access.redhat.com/hi/core-runtime RUNTIME_OS_VERSION=latest \
+  RUNTIME_INSTALL_MODE=copy RUNTIME_USER=65532 \
+  docker compose -f docker/docker-compose.yml build gnb
+```
+
+### Non-root runtime and USB SDRs
+
+Compose images default to a non-root **`RUNTIME_USER`** (uid **1001**, or **65532** on Hummingbird). For USB SDRs such
+as Ettus **B2xx**, install the UHD udev rules on the **host** so the container user can open the device; without those
+rules the device nodes stay root-only and the container cannot access the radio.
+
+Example host rule (from
+[UHD `uhd-usrp.rules`](https://github.com/EttusResearch/uhd/blob/master/host/utils/uhd-usrp.rules)); write it to
+`/etc/udev/rules.d/uhd-usrp.rules` and reload:
+
+```bash
+# B200 / B210 / B200mini / B205mini (Ettus 0x2500 and NI 0x3923 PIDs)
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="2500", ATTRS{idProduct}=="0020", MODE:="0666"
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="2500", ATTRS{idProduct}=="0021", MODE:="0666"
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="2500", ATTRS{idProduct}=="0022", MODE:="0666"
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="2500", ATTRS{idProduct}=="0023", MODE:="0666"
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="3923", ATTRS{idProduct}=="7813", MODE:="0666"
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="3923", ATTRS{idProduct}=="7814", MODE:="0666"
+```
+
+```bash
+sudo udevadm control --reload-rules
+sudo udevadm trigger
+```
+
+Prefer the full rules file shipped with UHD when available (`uhd-usrp.rules` under the UHD install prefix).
 
 ### Customizations
 

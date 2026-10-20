@@ -60,35 +60,31 @@ install_dpdk_dependencies_debian_ubuntu() {
 install_dpdk_dependencies_fedora() {
     local mode="${1:?}"
     local -a pkgs=()
-    local -a pip_pkgs=()
 
+    # meson and python3-pyelftools are RPMs (same as CentOS/UBI); avoid pip so
+    # RUNTIME_INSTALL_MODE=copy registers them in the image RPM database.
     local -a build_pkgs=(
-        curl ca-certificates xz
-        python3-pip ninja-build gcc gcc-c++ make pkgconf-pkg-config numactl-devel libfdt-devel pciutils
-        rdma-core-devel
+        curl ca-certificates xz tar gzip
+        ninja-build gcc gcc-c++ make pkgconf-pkg-config numactl-devel libfdt-devel pciutils
+        rdma-core-devel meson python3-pyelftools
     )
     local -a extra_pkgs=(
         libatomic iproute
     )
     local -a run_pkgs=(
-        python3-pip numactl-libs pciutils libfdt libatomic iproute
-        libibverbs
+        numactl-libs pciutils libfdt libatomic iproute
+        libibverbs python3-pyelftools
     )
-    local -a pip_build_pkgs=(meson pyelftools)
-    local -a pip_run_pkgs=(pyelftools)
 
     case "$mode" in
         all)
             pkgs+=( "${build_pkgs[@]}" "${extra_pkgs[@]}" )
-            pip_pkgs+=( "${pip_build_pkgs[@]}" )
             ;;
         build)
             pkgs+=( "${build_pkgs[@]}" )
-            pip_pkgs+=( "${pip_build_pkgs[@]}" )
             ;;
         run)
             pkgs+=( "${run_pkgs[@]}" )
-            pip_pkgs+=( "${pip_run_pkgs[@]}" )
             ;;
         *)
             echo >&2 "Unsupported mode: $mode"
@@ -97,7 +93,6 @@ install_dpdk_dependencies_fedora() {
     esac
 
     install_rpm_pkgs "${pkgs[@]}"
-    install_pip_pkgs --break-system-packages "${pip_pkgs[@]}"
 }
 
 install_dpdk_dependencies_centos() {
@@ -172,6 +167,12 @@ install_dpdk_dependencies_redhat() {
     install_redhat_pkgs "${pkgs[@]}"
 }
 
+install_dpdk_dependencies_hummingbird() {
+    hummingbird_enable_fedora_repos
+    hummingbird_prepare_dnf
+    install_dpdk_dependencies_fedora "$@"
+}
+
 install_dpdk_dependencies_arch() {
     local mode="${1:?}"
     local -a pkgs=()
@@ -241,6 +242,9 @@ main() {
             ;;
         centos)
             install_dpdk_dependencies_centos "$mode"
+            ;;
+        hummingbird)
+            install_dpdk_dependencies_hummingbird "$mode"
             ;;
         arch)
             install_dpdk_dependencies_arch "$mode"

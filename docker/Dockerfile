@@ -115,6 +115,8 @@ ARG MARCH
 ARG NUM_JOBS
 ARG TARGETARCH
 
+ENV OCUDU_DOWNLOAD_UHD_IMAGES=1
+
 RUN UHD_ARCH=$([ "${TARGETARCH}" = "arm64" ] && echo "-mcpu=${MARCH}" || echo "-march=${MARCH}") && \
     /src/docker/scripts/build_uhd.sh "${UHD_VERSION}" ${UHD_ARCH} ${NUM_JOBS}
 
@@ -415,8 +417,9 @@ COPY --from=builder /opt/uhd/${UHD_VERSION}   /opt/uhd/${UHD_VERSION}
 COPY --from=builder /opt/dpdk/${DPDK_VERSION} /opt/dpdk/${DPDK_VERSION}
 COPY --from=builder /opt/ocudu                /usr/local
 
-# Install UHD/DPDK runtime dependencies after copying binaries — uhd_images_downloader
-# must be on PATH before install_uhd_dependencies.sh run can execute.
+# Install UHD/DPDK runtime dependencies after copying binaries. Debian/Ubuntu run
+# mode downloads images via uhd_images_downloader; UBI/RHEL run mode installs
+# libraries only (images already present from the builder COPY).
 # Only install deps for drivers that were actually built.
 RUN --mount=type=secret,id=rh_entitlement_cert,target=/etc/pki/entitlement/entitlement.pem \
     --mount=type=secret,id=rh_entitlement_key,target=/etc/pki/entitlement/entitlement-key.pem \

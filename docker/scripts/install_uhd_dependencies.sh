@@ -15,14 +15,14 @@ install_uhd_dependencies_debian_ubuntu() {
     local -a pkgs=()
 
     local -a build_pkgs=(
-        curl apt-transport-https ca-certificates xz-utils
+        curl apt-transport-https ca-certificates jq xz-utils
         cmake build-essential pkg-config
         libboost-all-dev libusb-1.0-0-dev
         python3-mako python3-numpy python3-setuptools python3-requests
     )
     local -a run_pkgs=(
         inetutils-tools libboost-all-dev libncurses5-dev libusb-1.0-0 libusb-1.0-0-dev
-        libusb-dev python3-dev python3-requests
+        jq libusb-dev python3-dev python3-requests
     )
 
     # UHD binaries only link these Boost and USB runtime libraries. The image
@@ -32,6 +32,7 @@ install_uhd_dependencies_debian_ubuntu() {
         ubuntu:24.04)
             run_pkgs=(
                 inetutils-tools
+                jq
                 libboost-chrono1.83.0t64 libboost-filesystem1.83.0
                 libboost-program-options1.83.0 libboost-serialization1.83.0
                 libboost-thread1.83.0 libusb-1.0-0
@@ -41,6 +42,7 @@ install_uhd_dependencies_debian_ubuntu() {
         ubuntu:26.04)
             run_pkgs=(
                 inetutils-tools
+                jq
                 libboost-chrono1.90.0 libboost-filesystem1.90.0
                 libboost-program-options1.90.0 libboost-serialization1.90.0
                 libboost-thread1.90.0 libusb-1.0-0
@@ -49,7 +51,7 @@ install_uhd_dependencies_debian_ubuntu() {
             ;;
     esac
     local -a extra_pkgs=(
-        inetutils-tools libncurses5-dev libusb-1.0-0 libusb-1.0-0-dev
+        inetutils-tools jq libncurses5-dev libusb-1.0-0 libusb-1.0-0-dev
         libusb-dev python3-dev
     )
     local -a optional_pkgs=()
@@ -84,7 +86,7 @@ install_uhd_dependencies_debian_ubuntu() {
     fi
 
     if [[ "$mode" == "all" || "$mode" == "run" ]]; then
-        uhd_images_downloader
+        download_uhd_images
     fi
 }
 
@@ -124,7 +126,7 @@ install_uhd_dependencies_arch() {
     install_arch_pkgs "${pkgs[@]}"
 
     if [[ "$mode" == "all" || "$mode" == "run" ]]; then
-        uhd_images_downloader
+        download_uhd_images
     fi
 }
 
@@ -134,16 +136,18 @@ install_uhd_dependencies_rpm() {
     local -a pkgs=()
 
     local -a build_pkgs=(
-        curl-minimal ca-certificates xz tar gzip cmake gcc gcc-c++ make boost-devel libusb1-devel
+        curl-minimal ca-certificates jq xz tar gzip cmake gcc gcc-c++ make boost-devel libusb1-devel
         python3-mako python3-numpy python3-setuptools python3-requests
     )
+    # Firmware is downloaded in build_uhd.sh when requested; runtime only needs the
+    # shared libraries.
     local -a run_pkgs=(
         boost-atomic boost-chrono boost-container boost-date-time
         boost-filesystem boost-serialization boost-thread
-        libusb1 python3-requests
+        jq libusb1
     )
     local -a extra_pkgs=(
-        kernel-tools iputils ncurses-devel libusb1-devel python3-devel
+        jq kernel-tools iputils ncurses-devel libusb1-devel python3-devel
     )
 
     case "$mode" in
@@ -169,9 +173,11 @@ install_uhd_dependencies_rpm() {
         install_rpm_pkgs "${pkgs[@]}"
     fi
 
-    if [[ "$mode" == "all" || "$mode" == "run" ]]; then
+    # "all" covers non-Docker installs. Only run the downloader when it is actually
+    # available so clean systems without a preinstalled UHD prefix still succeed.
+    if [[ "$mode" == "all" ]]; then
         if command -v uhd_images_downloader >/dev/null 2>&1; then
-            uhd_images_downloader
+            download_uhd_images
         fi
     fi
 }

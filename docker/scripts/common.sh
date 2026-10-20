@@ -81,7 +81,7 @@ _enable_centos_repos() {
     fi
 }
 
-# True on RHEL/UBI 10 base images (registry.redhat.io/ubi10, ubi10-minimal, etc.).
+# True on RHEL/UBI 10 base images (for example ubi10-minimal).
 is_ubi10() {
     [[ "${PLATFORM_ID:-}" == "platform:el10" ]] \
         || { [[ "${ID:-}" == "rhel" ]] && [[ "${VERSION_ID%%.*}" == "10" ]]; } # UBI 10 / RHEL 10 (ID=rhel)
@@ -106,7 +106,7 @@ _ubi10_rhel_crb_repo() {
     return 1
 }
 
-# Prefer entitled RHEL CRB; else a UBI CRB id (full ubi10 / dnf config-manager).
+# Prefer entitled RHEL CRB; else a UBI CRB id when present in the repo list.
 _ubi10_pick_crb_repo() {
     local arch
     arch=$(uname -m)
@@ -187,6 +187,59 @@ update_rpm_pkgs() {
     ${DNF} -y update
 }
 
+# Download all default UHD FPGA/firmware images (same set as bare
+# uhd_images_downloader). Retries the bulk download a few times to tolerate
+# transient network failures, then verifies that every default target listed by
+# the downloader exists in the installed inventory.
+download_uhd_images() {
+    if ! command -v uhd_images_downloader >/dev/null 2>&1; then
+        echo >&2 "uhd_images_downloader not found on PATH"
+        return 1
+    fi
+    if ! command -v jq >/dev/null 2>&1; then
+        echo >&2 "jq not found on PATH"
+        return 1
+    fi
+
+    local -a default_targets=()
+    local target
+    while IFS= read -r target; do
+        [[ -z "$target" ]] && continue
+        default_targets+=("$target")
+    done < <(uhd_images_downloader --list-targets 2>/dev/null | awk '/(fpga|fw|windrv)_default/ { print $1 }')
+
+    if ((${#default_targets[@]} == 0)); then
+        echo >&2 "uhd_images_downloader: no default targets listed"
+        return 1
+    fi
+
+    local attempt
+    for attempt in 1 2 3; do
+        if uhd_images_downloader -y "$@"; then
+            break
+        fi
+        if ((attempt == 3)); then
+            echo >&2 "uhd_images_downloader: bulk download failed after ${attempt} attempts"
+            return 1
+        fi
+        sleep 2
+    done
+
+    local inventory
+    inventory=$(find /opt/uhd -path '*/share/uhd/images/inventory.json' -print -quit 2>/dev/null || true)
+    if [[ -z "$inventory" || ! -f "$inventory" ]]; then
+        echo >&2 "uhd_images_downloader: inventory.json not found after download"
+        return 1
+    fi
+
+    for target in "${default_targets[@]}"; do
+        if ! jq -e --arg target "$target" 'type == "object" and has($target)' "$inventory" >/dev/null; then
+            echo >&2 "uhd_images_downloader: target ${target} missing from ${inventory}"
+            return 1
+        fi
+    done
+}
+
 # Install packages via dnf (or microdnf on UBI minimal) on Fedora, CentOS Stream, and UBI10.
 # Optional leading --no-repos skips CentOS/UBI10 repo enablement (base repos only).
 install_rpm_pkgs() {
@@ -239,7 +292,7 @@ install_rpm_pkgs() {
 }
 
 # Install pip packages. Optional leading "--flag" arguments are passed to pip3.
-# Without extra flags, falls back to --break-system-packages on failure (Debian/Ubuntu).
+# Retries with --break-system-packages when the first install fails.
 install_pip_pkgs() {
     local -a pip_extra_args=()
     local -a pkgs=()
@@ -262,7 +315,8 @@ install_pip_pkgs() {
     done
 
     if ((${#pip_extra_args[@]})); then
-        pip3 install "${pip_extra_args[@]}" "${versioned_pip_pkgs[@]}"
+        pip3 install "${pip_extra_args[@]}" "${versioned_pip_pkgs[@]}" || \
+            pip3 install --break-system-packages "${pip_extra_args[@]}" "${versioned_pip_pkgs[@]}"
     else
         pip3 install "${versioned_pip_pkgs[@]}" || pip3 install --break-system-packages "${versioned_pip_pkgs[@]}"
     fi

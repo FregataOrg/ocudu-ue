@@ -12,8 +12,11 @@ using namespace ocudu;
 /// Size of an AVX512 register in complex numbers with 32-bit floating point precision.
 static constexpr unsigned AVX512_CF_SIZE = 8;
 
-/// Size of an AVX512 register in complex numbers with 8-bit fixed point precision.
-static constexpr unsigned AVX512_CI8_SIZE = 32;
+/// Number of resource elements processed per iteration by the layer mapping and precoding loops.
+static constexpr unsigned AVX512_LAYER_MAP_NOF_RE = 16;
+
+/// Scaling applied to the ci8_t symbols when they are placed in the most significant byte of a 32-bit integer.
+static constexpr float CI8_MSB_SCALING = 1.0F / static_cast<float>(1U << 24U);
 
 namespace {
 
@@ -35,189 +38,72 @@ using simd_cf_interleaved = __m512;
 
 } // namespace
 
-static __m256i ps_to_cbf16(simd_cf_interleaved in)
+/// Multiplies two sets of complex numbers stored in split real and imaginary registers.
+static simd_cf_t operator*(const simd_cf_t& in, const simd_cf_t& weight)
 {
-#if __AVX512BF16__
-  return (__m256i)_mm512_cvtneps_pbh(in);
-#else  // __AVX512BF16__
+  return {_mm512_fmsub_ps(in.re, weight.re, _mm512_mul_ps(in.im, weight.im)),
+          _mm512_fmadd_ps(in.re, weight.im, _mm512_mul_ps(in.im, weight.re))};
+}
+
+/// Multiplies two sets of complex numbers stored in split registers and accumulates the result.
+static void simd_cmac(simd_cf_t& acc, const simd_cf_t& in, const simd_cf_t& weight)
+{
+  acc.re = _mm512_fnmadd_ps(in.im, weight.im, _mm512_fmadd_ps(in.re, weight.re, acc.re));
+  acc.im = _mm512_fmadd_ps(in.im, weight.re, _mm512_fmadd_ps(in.re, weight.im, acc.im));
+}
+
+#ifndef __AVX512BF16__
+/// Rounds single precision floating point numbers to the nearest even brain floating point in the upper 16 bits.
+static __m512i simd_f_round_to_bf16(__m512 in)
+{
   const __m512i bias = _mm512_set1_epi32(0x7fff);
   const __m512i one  = _mm512_set1_epi32(0x1);
 
   __m512i a_i32 = _mm512_castps_si512(in);
+  return _mm512_add_epi32(a_i32, _mm512_add_epi32(bias, _mm512_and_si512(_mm512_srli_epi32(a_i32, 16), one)));
+}
+#endif // __AVX512BF16__
 
-  // Round to nearest even.
-  a_i32 = _mm512_add_epi32(a_i32, _mm512_add_epi32(bias, _mm512_and_si512(_mm512_srli_epi32(a_i32, 16), one)));
-
-  // Shift right 16 bits.
-  a_i32 = _mm512_srli_epi32(a_i32, 16);
-
-  // Pack both parts in 32-bit registers.
-  return _mm512_cvtepi32_epi16(a_i32);
+/// Converts a register with interleaved complex numbers into eight consecutive cbf16_t.
+static __m256i simd_cf_to_cbf16(simd_cf_interleaved in)
+{
+#ifdef __AVX512BF16__
+  return (__m256i)_mm512_cvtneps_pbh(in);
+#else  // __AVX512BF16__
+  // Round to nearest even, shift right 16 bits and pack.
+  return _mm512_cvtepi32_epi16(_mm512_srli_epi32(simd_f_round_to_bf16(in), 16));
 #endif // __AVX512BF16__
 }
 
-/// Multiplication operator for the precoding weights.
-static simd_cf_interleaved operator*(const simd_cf_interleaved& re, const simd_cf_t& weight)
+/// Converts two registers with interleaved complex numbers into sixteen consecutive cbf16_t.
+static __m512i simd_cf_to_cbf16(simd_cf_interleaved in0, simd_cf_interleaved in1)
 {
-  return _mm512_fmaddsub_ps(re, weight.re, _mm512_mul_ps(_mm512_shuffle_ps(re, re, 0xb1), weight.im));
+#ifdef __AVX512BF16__
+  // The first operand is converted into the upper half of the result.
+  return (__m512i)_mm512_cvtne2ps_pbh(in1, in0);
+#else  // __AVX512BF16__
+  // The logical shift leaves values within the unsigned 16-bit range, so the unsigned saturation is lossless.
+  __m512i packed = _mm512_packus_epi32(_mm512_srli_epi32(simd_f_round_to_bf16(in0), 16),
+                                       _mm512_srli_epi32(simd_f_round_to_bf16(in1), 16));
+
+  // Restore the order of the 64-bit words after the in-lane packing.
+  return _mm512_permutexvar_epi64(_mm512_setr_epi64(0, 2, 4, 6, 1, 3, 5, 7), packed);
+#endif // __AVX512BF16__
 }
 
-static __m512i _mm512_setr_epi16(int16_t __e0,
-                                 int16_t __e1,
-                                 int16_t __e2,
-                                 int16_t __e3,
-                                 int16_t __e4,
-                                 int16_t __e5,
-                                 int16_t __e6,
-                                 int16_t __e7,
-                                 int16_t __e8,
-                                 int16_t __e9,
-                                 int16_t __e10,
-                                 int16_t __e11,
-                                 int16_t __e12,
-                                 int16_t __e13,
-                                 int16_t __e14,
-                                 int16_t __e15,
-                                 int16_t __e16,
-                                 int16_t __e17,
-                                 int16_t __e18,
-                                 int16_t __e19,
-                                 int16_t __e20,
-                                 int16_t __e21,
-                                 int16_t __e22,
-                                 int16_t __e23,
-                                 int16_t __e24,
-                                 int16_t __e25,
-                                 int16_t __e26,
-                                 int16_t __e27,
-                                 int16_t __e28,
-                                 int16_t __e29,
-                                 int16_t __e30,
-                                 int16_t __e31)
+/// Converts complex numbers stored in split real and imaginary registers into sixteen consecutive cbf16_t.
+static __m512i simd_cf_to_cbf16(const simd_cf_t& in)
 {
-  return __extension__(__m512i)(__v32hi){__e0,  __e1,  __e2,  __e3,  __e4,  __e5,  __e6,  __e7,  __e8,  __e9,  __e10,
-                                         __e11, __e12, __e13, __e14, __e15, __e16, __e17, __e18, __e19, __e20, __e21,
-                                         __e22, __e23, __e24, __e25, __e26, __e27, __e28, __e29, __e30, __e31};
-}
-
-static void from_ci8_to_cf(simd_cf_interleaved& out0,
-                           simd_cf_interleaved& out1,
-                           simd_cf_interleaved& out2,
-                           simd_cf_interleaved& out3,
-                           __m512i              in)
-{
-  __m512i in16_0 = _mm512_cvtepi8_epi16(_mm512_extracti64x4_epi64(in, 0));
-  __m512i in16_1 = _mm512_cvtepi8_epi16(_mm512_extracti64x4_epi64(in, 1));
-
-  __m512i in32_0 = _mm512_cvtepi16_epi32(_mm512_extracti64x4_epi64(in16_0, 0));
-  __m512i in32_1 = _mm512_cvtepi16_epi32(_mm512_extracti64x4_epi64(in16_0, 1));
-  __m512i in32_2 = _mm512_cvtepi16_epi32(_mm512_extracti64x4_epi64(in16_1, 0));
-  __m512i in32_3 = _mm512_cvtepi16_epi32(_mm512_extracti64x4_epi64(in16_1, 1));
-
-  const int rounding = _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC;
-  out0               = _mm512_cvt_roundepi32_ps(in32_0, rounding);
-  out1               = _mm512_cvt_roundepi32_ps(in32_1, rounding);
-  out2               = _mm512_cvt_roundepi32_ps(in32_2, rounding);
-  out3               = _mm512_cvt_roundepi32_ps(in32_3, rounding);
-}
-
-static void layer2_map_and_ci8_to_cf(simd_cf_interleaved& out0,
-                                     simd_cf_interleaved& out1,
-                                     simd_cf_interleaved& out2,
-                                     simd_cf_interleaved& out3,
-                                     const __m512i&       in)
-{
-  __m512i idx = _mm512_setr_epi16(0,
-                                  2,
-                                  4,
-                                  6,
-                                  8,
-                                  10,
-                                  12,
-                                  14,
-                                  16,
-                                  18,
-                                  20,
-                                  22,
-                                  24,
-                                  26,
-                                  28,
-                                  30,
-                                  1,
-                                  3,
-                                  5,
-                                  7,
-                                  9,
-                                  11,
-                                  13,
-                                  15,
-                                  17,
-                                  19,
-                                  21,
-                                  23,
-                                  25,
-                                  27,
-                                  29,
-                                  31);
-  __m512i tmp = _mm512_permutexvar_epi16(idx, in);
-
-  from_ci8_to_cf(out0, out1, out2, out3, tmp);
-}
-
-static void layer3_map_and_ci8_to_cf(simd_cf_interleaved& out0,
-                                     simd_cf_interleaved& out1,
-                                     simd_cf_interleaved& out2,
-                                     const __m512i&       in)
-{
-  __m512i idx = _mm512_setr_epi16(
-      0, 3, 6, 9, 12, 15, 18, 21, 1, 4, 7, 10, 13, 16, 19, 22, 2, 5, 8, 11, 14, 17, 20, 23, 0, 0, 0, 0, 0, 0, 0, 0);
-  __m512i tmp = _mm512_permutexvar_epi16(idx, in);
-
-  __m512 unused;
-  from_ci8_to_cf(out0, out1, out2, unused, tmp);
-}
-
-static void layer4_map_and_ci8_to_cf(simd_cf_interleaved& out0,
-                                     simd_cf_interleaved& out1,
-                                     simd_cf_interleaved& out2,
-                                     simd_cf_interleaved& out3,
-                                     const __m512i&       in)
-{
-  __m512i idx = _mm512_setr_epi16(0,
-                                  4,
-                                  8,
-                                  12,
-                                  16,
-                                  20,
-                                  24,
-                                  28,
-                                  1,
-                                  5,
-                                  9,
-                                  13,
-                                  17,
-                                  21,
-                                  25,
-                                  29,
-                                  2,
-                                  6,
-                                  10,
-                                  14,
-                                  18,
-                                  22,
-                                  26,
-                                  30,
-                                  3,
-                                  7,
-                                  11,
-                                  15,
-                                  19,
-                                  23,
-                                  27,
-                                  31);
-  __m512i tmp = _mm512_permutexvar_epi16(idx, in);
-
-  from_ci8_to_cf(out0, out1, out2, out3, tmp);
+#ifdef __AVX512BF16__
+  // Convert the real parts into the lower half and the imaginary parts into the upper half, then interleave them.
+  alignas(64) static constexpr int16_t idx[32] = {0, 16, 1, 17, 2,  18, 3,  19, 4,  20, 5,  21, 6,  22, 7,  23,
+                                                  8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31};
+  return _mm512_permutexvar_epi16(_mm512_load_si512(idx), (__m512i)_mm512_cvtne2ps_pbh(in.im, in.re));
+#else  // __AVX512BF16__
+  // The real part goes to the lower 16 bits and the imaginary part to the upper 16 bits of each 32-bit word.
+  return _mm512_mask_blend_epi16(
+      0xaaaaaaaa, _mm512_srli_epi32(simd_f_round_to_bf16(in.re), 16), simd_f_round_to_bf16(in.im));
+#endif // __AVX512BF16__
 }
 
 void channel_precoder_avx512::apply_precoding_port(span<cbf16_t>             port_re,
@@ -230,8 +116,9 @@ void channel_precoder_avx512::apply_precoding_port(span<cbf16_t>             por
   // Create a list of all the input layer RE views.
   std::array<span<const cf_t>, precoding_constants::MAX_NOF_LAYERS> layer_re_view_list;
 
-  // Array holding SIMD registers initialized with the precoding weights. Use C-style for GCC compatibility in Debug.
-  simd_cf_t port_weights_simd[precoding_constants::MAX_NOF_LAYERS];
+  // Array holding SIMD registers initialized with the precoding weights. The sign of the imaginary part of the weights
+  // is negated in the even positions, so the products by the swapped input are added to the result.
+  std::array<simd_cf_t, precoding_constants::MAX_NOF_LAYERS> port_weights_simd;
 
   for (unsigned i_layer = 0; i_layer != nof_layers; ++i_layer) {
     // Fill the RE view list.
@@ -239,27 +126,37 @@ void channel_precoder_avx512::apply_precoding_port(span<cbf16_t>             por
 
     // Set the SIMD registers with the port weights.
     port_weights_simd[i_layer].set1(port_weights[i_layer]);
+    port_weights_simd[i_layer].im = _mm512_castsi512_ps(_mm512_xor_si512(
+        _mm512_castps_si512(port_weights_simd[i_layer].im), _mm512_set1_epi64(static_cast<int64_t>(0x80000000))));
   }
+
+  // Applies the port weights to AVX512_CF_SIZE consecutive RE. The products by the real and imaginary parts of the
+  // weights are accumulated separately and combined at the end.
+  auto precode = [&layer_re_view_list, &port_weights_simd, nof_layers](unsigned i_re) {
+    simd_cf_interleaved re_in  = _mm512_loadu_ps(reinterpret_cast<const float*>(&layer_re_view_list[0][i_re]));
+    simd_cf_interleaved acc_re = _mm512_mul_ps(re_in, port_weights_simd[0].re);
+    simd_cf_interleaved acc_im = _mm512_mul_ps(_mm512_permute_ps(re_in, 0xb1), port_weights_simd[0].im);
+
+    for (unsigned i_layer = 1; i_layer != nof_layers; ++i_layer) {
+      re_in  = _mm512_loadu_ps(reinterpret_cast<const float*>(&layer_re_view_list[i_layer][i_re]));
+      acc_re = _mm512_fmadd_ps(re_in, port_weights_simd[i_layer].re, acc_re);
+      acc_im = _mm512_fmadd_ps(_mm512_permute_ps(re_in, 0xb1), port_weights_simd[i_layer].im, acc_im);
+    }
+
+    return _mm512_add_ps(acc_re, acc_im);
+  };
 
   unsigned i_re = 0;
 
-  for (unsigned max_re = (nof_re / AVX512_CF_SIZE) * AVX512_CF_SIZE; i_re != max_re; i_re += AVX512_CF_SIZE) {
-    // Load layer 0 RE.
-    simd_cf_interleaved re_in = _mm512_loadu_ps(reinterpret_cast<const float*>(&layer_re_view_list[0][i_re]));
+  for (unsigned max_re = (nof_re / (2 * AVX512_CF_SIZE)) * (2 * AVX512_CF_SIZE); i_re != max_re;
+       i_re += 2 * AVX512_CF_SIZE) {
+    _mm512_storeu_si512(reinterpret_cast<__m512i*>(&port_re[i_re]),
+                        simd_cf_to_cbf16(precode(i_re), precode(i_re + AVX512_CF_SIZE)));
+  }
 
-    // Multiply the input REs by the precoding coefficient.
-    simd_cf_interleaved re_out = re_in * port_weights_simd[0];
-
-    for (unsigned i_layer = 1; i_layer != nof_layers; ++i_layer) {
-      // Load layer RE.
-      re_in = _mm512_loadu_ps(reinterpret_cast<const float*>(&layer_re_view_list[i_layer][i_re]));
-
-      // Multiply the input REs by the coefficient and add to the contributions of other layers.
-      re_out += re_in * port_weights_simd[i_layer];
-    }
-
-    // Store.
-    _mm256_storeu_si256(reinterpret_cast<__m256i*>(&port_re[i_re]), ps_to_cbf16(re_out));
+  if (nof_re - i_re >= AVX512_CF_SIZE) {
+    _mm256_storeu_si256(reinterpret_cast<__m256i*>(&port_re[i_re]), simd_cf_to_cbf16(precode(i_re)));
+    i_re += AVX512_CF_SIZE;
   }
 
   for (; i_re != nof_re; ++i_re) {
@@ -271,6 +168,112 @@ void channel_precoder_avx512::apply_precoding_port(span<cbf16_t>             por
   }
 }
 
+/// \brief Converts the ci8_t symbol in the lower 16 bits of each 32-bit word into split complex floats.
+///
+/// Each byte is moved to the most significant byte of the 32-bit word and converted to float. The result is scaled
+/// by \ref CI8_MSB_SCALING, which is compensated in the precoding weights.
+static simd_cf_t simd_ci8_lo_to_cf(__m512i in)
+{
+  const __m512i mask = _mm512_set1_epi32(0xff000000);
+  return {_mm512_cvtepi32_ps(_mm512_slli_epi32(in, 24)),
+          _mm512_cvtepi32_ps(_mm512_and_si512(_mm512_slli_epi32(in, 16), mask))};
+}
+
+/// Converts the ci8_t symbol in the upper 16 bits of each 32-bit word into split complex floats.
+static simd_cf_t simd_ci8_hi_to_cf(__m512i in)
+{
+  const __m512i mask = _mm512_set1_epi32(0xff000000);
+  return {_mm512_cvtepi32_ps(_mm512_and_si512(_mm512_slli_epi32(in, 8), mask)),
+          _mm512_cvtepi32_ps(_mm512_and_si512(in, mask))};
+}
+
+/// Applies layer mapping for one layer and converts sixteen symbols to split complex floats.
+static void simd_layer1_map_and_ci8_to_cf(simd_cf_t* out, const ci8_t* in)
+{
+  out[0] = simd_ci8_lo_to_cf(_mm512_cvtepu16_epi32(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(in))));
+}
+
+/// Applies layer mapping for two layers and converts sixteen RE to split complex floats.
+static void simd_layer2_map_and_ci8_to_cf(simd_cf_t* out, const ci8_t* in)
+{
+  // Each 32-bit word already contains the symbols of both layers for one RE.
+  __m512i tmp = _mm512_loadu_si512(in);
+
+  out[0] = simd_ci8_lo_to_cf(tmp);
+  out[1] = simd_ci8_hi_to_cf(tmp);
+}
+
+/// Applies layer mapping for three layers and converts sixteen RE to split complex floats.
+static void simd_layer3_map_and_ci8_to_cf(simd_cf_t* out, const ci8_t* in)
+{
+  // Load symbols 0 to 31 and symbols 16 to 47. The second load ends on the last input byte, so no data is read past
+  // the input.
+  __m512i a = _mm512_loadu_si512(in);
+  __m512i b = _mm512_loadu_si512(in + 16);
+
+  // Indices of the 16-bit symbols for layers 0 and 1, and for layer 2, of REs 0 to 15. Symbols 32 to 47 are selected
+  // from the second register with indices 48 to 63. The upper 16 bits of each layer 2 word are not used.
+  alignas(64) static constexpr int16_t idx_l01[32] = {0,  1,  3,  4,  6,  7,  9,  10, 12, 13, 15, 16, 18, 19, 21, 22,
+                                                      24, 25, 27, 28, 30, 31, 49, 50, 52, 53, 55, 56, 58, 59, 61, 62};
+  alignas(64) static constexpr int16_t idx_l2[32]  = {2,  2,  5,  5,  8,  8,  11, 11, 14, 14, 17, 17, 20, 20, 23, 23,
+                                                      26, 26, 29, 29, 48, 48, 51, 51, 54, 54, 57, 57, 60, 60, 63, 63};
+
+  __m512i l01 = _mm512_permutex2var_epi16(a, _mm512_load_si512(idx_l01), b);
+  __m512i l2  = _mm512_permutex2var_epi16(a, _mm512_load_si512(idx_l2), b);
+
+  out[0] = simd_ci8_lo_to_cf(l01);
+  out[1] = simd_ci8_hi_to_cf(l01);
+  out[2] = simd_ci8_lo_to_cf(l2);
+}
+
+/// Applies layer mapping for four layers and converts sixteen RE to split complex floats.
+static void simd_layer4_map_and_ci8_to_cf(simd_cf_t* out, const ci8_t* in)
+{
+  __m512i a = _mm512_loadu_si512(in);
+  __m512i b = _mm512_loadu_si512(in + 32);
+
+  // Gather layers 0 and 1, and layers 2 and 3, for REs 0 to 15.
+  __m512i l01 =
+      _mm512_permutex2var_epi32(a, _mm512_setr_epi32(0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30), b);
+  __m512i l23 =
+      _mm512_permutex2var_epi32(a, _mm512_setr_epi32(1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31), b);
+
+  out[0] = simd_ci8_lo_to_cf(l01);
+  out[1] = simd_ci8_hi_to_cf(l01);
+  out[2] = simd_ci8_lo_to_cf(l23);
+  out[3] = simd_ci8_hi_to_cf(l23);
+}
+
+/// Applies layer mapping and precoding to all the RE that fill complete AVX512 registers.
+template <unsigned NofLayers, typename LayerMapFunction>
+static unsigned simd_layer_map_and_precode(span<span<cbf16_t>> outputs,
+                                           span<const ci8_t>   input,
+                                           const simd_cf_t (*weights)[precoding_constants::MAX_NOF_LAYERS],
+                                           LayerMapFunction&& layer_map)
+{
+  unsigned nof_re   = outputs.front().size();
+  unsigned i_re_end = (nof_re / AVX512_LAYER_MAP_NOF_RE) * AVX512_LAYER_MAP_NOF_RE;
+
+  for (unsigned i_re = 0; i_re != i_re_end; i_re += AVX512_LAYER_MAP_NOF_RE) {
+    // Layer map and convert to complex float.
+    simd_cf_t in[NofLayers];
+    layer_map(in, &input[NofLayers * i_re]);
+
+    for (unsigned i_port = 0, nof_ports = outputs.size(); i_port != nof_ports; ++i_port) {
+      // Apply precoding.
+      simd_cf_t result = in[0] * weights[i_port][0];
+      for (unsigned i_layer = 1; i_layer != NofLayers; ++i_layer) {
+        simd_cmac(result, in[i_layer], weights[i_port][i_layer]);
+      }
+
+      // Store.
+      _mm512_storeu_si512(&outputs[i_port][i_re], simd_cf_to_cbf16(result));
+    }
+  }
+
+  return i_re_end;
+}
+
 void channel_precoder_avx512::apply_layer_map_and_precoding(re_buffer_writer<cbf16_t>&     output,
                                                             span<const ci8_t>              input,
                                                             const precoding_weight_matrix& precoding) const
@@ -278,105 +281,52 @@ void channel_precoder_avx512::apply_layer_map_and_precoding(re_buffer_writer<cbf
   unsigned nof_re     = output.get_nof_re();
   unsigned nof_layers = precoding.get_nof_layers();
   unsigned nof_ports  = precoding.get_nof_ports();
-  unsigned i_re       = 0;
 
-  simd_cf_t     weights[precoding_constants::MAX_NOF_PORTS][precoding_constants::MAX_NOF_LAYERS];
-  span<cbf16_t> outputs[precoding_constants::MAX_NOF_PORTS];
+  // Registers to load the precoding weights, scaled to compensate the ci8_t to float conversion.
+  simd_cf_t weights[precoding_constants::MAX_NOF_PORTS][precoding_constants::MAX_NOF_LAYERS];
+
+  // Views to store the precoded symbols.
+  std::array<span<cbf16_t>, precoding_constants::MAX_NOF_PORTS> outputs;
+
   for (unsigned i_port = 0; i_port != nof_ports; ++i_port) {
     span<const cf_t> port_coeff = precoding.get_port_coefficients(i_port);
     outputs[i_port]             = output.get_slice(i_port);
     for (unsigned i_layer = 0; i_layer != nof_layers; ++i_layer) {
-      weights[i_port][i_layer].set1(port_coeff[i_layer]);
+      weights[i_port][i_layer].set1(port_coeff[i_layer] * CI8_MSB_SCALING);
     }
   }
 
-  if (nof_layers == 1) {
-    for (unsigned i_re_end = (nof_re / AVX512_CI8_SIZE) * AVX512_CI8_SIZE; i_re != i_re_end; i_re += AVX512_CI8_SIZE) {
-      __m512i in8 = _mm512_loadu_si512(reinterpret_cast<const __m512i*>(input.data() + i_re));
+  span<span<cbf16_t>> port_outputs = span<span<cbf16_t>>(outputs).first(nof_ports);
 
-      simd_cf_interleaved infp_0, infp_1, infp_2, infp_3;
-      from_ci8_to_cf(infp_0, infp_1, infp_2, infp_3, in8);
-
-      for (unsigned i_port = 0; i_port != nof_ports; ++i_port) {
-        simd_cf_interleaved result0 = infp_0 * weights[i_port][0];
-        simd_cf_interleaved result1 = infp_1 * weights[i_port][0];
-        simd_cf_interleaved result2 = infp_2 * weights[i_port][0];
-        simd_cf_interleaved result3 = infp_3 * weights[i_port][0];
-
-        _mm256_storeu_si256(reinterpret_cast<__m256i*>(&outputs[i_port][i_re + 0]), ps_to_cbf16(result0));
-        _mm256_storeu_si256(reinterpret_cast<__m256i*>(&outputs[i_port][i_re + 8]), ps_to_cbf16(result1));
-        _mm256_storeu_si256(reinterpret_cast<__m256i*>(&outputs[i_port][i_re + 16]), ps_to_cbf16(result2));
-        _mm256_storeu_si256(reinterpret_cast<__m256i*>(&outputs[i_port][i_re + 24]), ps_to_cbf16(result3));
-      }
-    }
+  unsigned i_re = 0;
+  switch (nof_layers) {
+    case 1:
+      i_re = simd_layer_map_and_precode<1>(port_outputs, input, weights, simd_layer1_map_and_ci8_to_cf);
+      break;
+    case 2:
+      i_re = simd_layer_map_and_precode<2>(port_outputs, input, weights, simd_layer2_map_and_ci8_to_cf);
+      break;
+    case 3:
+      i_re = simd_layer_map_and_precode<3>(port_outputs, input, weights, simd_layer3_map_and_ci8_to_cf);
+      break;
+    case 4:
+      i_re = simd_layer_map_and_precode<4>(port_outputs, input, weights, simd_layer4_map_and_ci8_to_cf);
+      break;
+    default:
+      break;
   }
 
-  if (nof_layers == 2) {
-    static constexpr unsigned AVX512_NOF_RE = AVX512_CI8_SIZE / 2;
-    for (unsigned i_re_end = (nof_re / AVX512_NOF_RE) * AVX512_NOF_RE; i_re != i_re_end; i_re += AVX512_NOF_RE) {
-      __m512i in8 = _mm512_loadu_si512(reinterpret_cast<const __m512i*>(&input[2 * i_re]));
+  // Process remaining symbols.
+  for (unsigned i_port = 0; i_port != nof_ports; ++i_port) {
+    span<const cf_t> port_weights = precoding.get_port_coefficients(i_port);
+    span<cbf16_t>    port_re      = outputs[i_port];
 
-      simd_cf_interleaved infp_0, infp_1, infp_2, infp_3;
-      layer2_map_and_ci8_to_cf(infp_0, infp_1, infp_2, infp_3, in8);
-
-      for (unsigned i_port = 0; i_port != nof_ports; ++i_port) {
-        simd_cf_interleaved result0 = infp_0 * weights[i_port][0] + infp_2 * weights[i_port][1];
-        simd_cf_interleaved result1 = infp_1 * weights[i_port][0] + infp_3 * weights[i_port][1];
-
-        _mm256_storeu_si256(reinterpret_cast<__m256i*>(&outputs[i_port][i_re]), ps_to_cbf16(result0));
-        _mm256_storeu_si256(reinterpret_cast<__m256i*>(&outputs[i_port][i_re + AVX512_CF_SIZE]), ps_to_cbf16(result1));
-      }
-    }
-  }
-
-  if (nof_layers == 3) {
-    static constexpr unsigned AVX512_NOF_RE = AVX512_CI8_SIZE / 4;
-
-    // For three layers, more input symbols are loaded than those actually used. The last loop iteration must be skipped
-    // in order to avoid exceeding the input buffer boundaries.
-    unsigned i_re_end = (nof_re > AVX512_NOF_RE) ? (nof_re / AVX512_NOF_RE) * AVX512_NOF_RE - AVX512_NOF_RE : 0U;
-    for (; i_re != i_re_end; i_re += 8) {
-      __m512i in8 = _mm512_loadu_si512(reinterpret_cast<const __m512i*>(&input[3 * i_re]));
-
-      simd_cf_interleaved infp_0, infp_1, infp_2;
-      layer3_map_and_ci8_to_cf(infp_0, infp_1, infp_2, in8);
-
-      for (unsigned i_port = 0; i_port != nof_ports; ++i_port) {
-        simd_cf_interleaved result =
-            infp_0 * weights[i_port][0] + infp_1 * weights[i_port][1] + infp_2 * weights[i_port][2];
-        _mm256_storeu_si256(reinterpret_cast<__m256i*>(&outputs[i_port][i_re]), ps_to_cbf16(result));
-      }
-    }
-  }
-
-  if (nof_layers == 4) {
-    static constexpr unsigned AVX512_NOF_RE = AVX512_CI8_SIZE / 4;
-    for (unsigned i_re_end = (nof_re / AVX512_NOF_RE) * AVX512_NOF_RE; i_re != i_re_end; i_re += AVX512_NOF_RE) {
-      __m512i in8 = _mm512_loadu_si512(reinterpret_cast<const __m512i*>(&input[4 * i_re]));
-
-      simd_cf_interleaved infp_0, infp_1, infp_2, infp_3;
-      layer4_map_and_ci8_to_cf(infp_0, infp_1, infp_2, infp_3, in8);
-
-      for (unsigned i_port = 0; i_port != nof_ports; ++i_port) {
-        simd_cf_interleaved result = infp_0 * weights[i_port][0] + infp_1 * weights[i_port][1] +
-                                     infp_2 * weights[i_port][2] + infp_3 * weights[i_port][3];
-
-        _mm256_storeu_si256(reinterpret_cast<__m256i*>(&outputs[i_port][i_re]), ps_to_cbf16(result));
-      }
-    }
-  }
-
-  // Generic implementation.
-  for (; i_re != nof_re; ++i_re) {
-    for (unsigned i_port = 0; i_port != nof_ports; ++i_port) {
-      span<const cf_t> port_weights = precoding.get_port_coefficients(i_port);
-      span<cbf16_t>    port_re      = output.get_slice(i_port);
-
-      cf_t sum = to_cf(input[nof_layers * i_re]) * port_weights[0];
+    for (unsigned i_re_tail = i_re; i_re_tail != nof_re; ++i_re_tail) {
+      cf_t sum = to_cf(input[nof_layers * i_re_tail]) * port_weights[0];
       for (unsigned i_layer = 1; i_layer != nof_layers; ++i_layer) {
-        sum += to_cf(input[nof_layers * i_re + i_layer]) * port_weights[i_layer];
+        sum += to_cf(input[nof_layers * i_re_tail + i_layer]) * port_weights[i_layer];
       }
-      port_re[i_re] = to_cbf16(sum);
+      port_re[i_re_tail] = to_cbf16(sum);
     }
   }
 }

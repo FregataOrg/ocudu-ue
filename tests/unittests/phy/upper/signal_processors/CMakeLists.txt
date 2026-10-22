@@ -35,3 +35,22 @@ if (TARGET ocudu_doa_estimator)
             ocudu_gtest_main)
     gtest_discover_tests(srs_estimator_test)
 endif (TARGET ocudu_doa_estimator)
+
+if (ENABLE_CUDA)
+    add_executable(srs_estimator_cuda_test srs/srs_estimator_cuda_test.cpp)
+    target_link_libraries(srs_estimator_cuda_test
+            ocudu_srs_estimator
+            ocudu_phy_support
+            ocudu_signal_processors
+            ocudu_dft
+            ocudu_sequence_generators
+            ocudu_ran
+            ocuduvec
+            ocudulog
+            GTest::gtest
+            GTest::gtest_main)
+    # The test drives the accelerated estimator directly, to reach the forced GPU path and the
+    # counters that the factory does not expose.
+    target_include_directories(srs_estimator_cuda_test PRIVATE ${CMAKE_SOURCE_DIR})
+    add_cuda_test(srs_estimator_cuda_test srs_estimator_cuda_test)
+endif (ENABLE_CUDA)

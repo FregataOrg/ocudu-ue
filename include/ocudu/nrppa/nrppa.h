@@ -10,6 +10,7 @@
 #include "ocudu/ran/positioning/e_cid_measurement.h"
 #include "ocudu/ran/positioning/positioning_messages.h"
 #include "ocudu/support/async/async_task.h"
+#include "ocudu/support/timers.h"
 #include <map>
 
 namespace ocudu::ocucp {
@@ -23,6 +24,7 @@ struct cell_measurement_positioning_info {
 
   nr_cell_global_id_t                                 serving_cell_id;
   std::map<nr_cell_identity, cell_measurement_item_t> cell_measurements;
+  std::optional<tick_point_t>                         received_at;
 };
 
 /// NRPPA notifier to the CU-CP UE

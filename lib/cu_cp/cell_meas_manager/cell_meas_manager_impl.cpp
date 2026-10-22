@@ -31,7 +31,8 @@ cell_meas_manager::cell_meas_manager(const cell_meas_manager_config&       cfg_,
   cfg(cfg_),
   mobility_mng_notifier(dependencies.mobility_mng_notifier),
   ue_mng(dependencies.ue_mng),
-  logger(dependencies.logger)
+  logger(dependencies.logger),
+  now(dependencies.now)
 {
   ocudu_assert(is_valid_configuration(cfg, logger, ssb_freq_to_meas_object), "Invalid cell measurement configuration");
   generate_measurement_objects_for_serving_cells();
@@ -937,4 +938,7 @@ void cell_meas_manager::store_measurement_results(cu_cp_ue_index_t ue_index, con
   // Store measurement results in measurement context.
   logger.info("ue={}: Storing positioning measurement", ue_index);
   ue_meas_context.meas_results = pos_info.value();
+  if (now) {
+    ue_meas_context.meas_results->received_at = now();
+  }
 }

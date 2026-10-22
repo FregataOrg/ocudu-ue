@@ -212,8 +212,12 @@ void e_cid_measurement_initiation_procedure::get_measurement_result()
   meas_result.serving_cell_tac = plmn_to_tac.at(serving_cell_id.value().plmn_id);
 
   if (ue_measurement_results.has_value()) {
-    meas_result.measured_results =
-        fill_rrc_measured_results(ue_measurement_results.value(), e_cid_meas_init_request.meas_quantities);
+    if (!is_rrc_measurement_fresh(ue_measurement_results.value(), parent.get_current_tick())) {
+      logger.warning("ue={}: Stored RRC positioning measurement is stale", ue_index);
+    } else {
+      meas_result.measured_results =
+          fill_rrc_measured_results(ue_measurement_results.value(), e_cid_meas_init_request.meas_quantities);
+    }
   }
 
   e_cid_meas_results = meas_result;

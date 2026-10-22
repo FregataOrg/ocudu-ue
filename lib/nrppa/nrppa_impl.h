@@ -31,6 +31,9 @@ public:
              task_executor&                              task_exec_);
   ~nrppa_impl();
 
+  /// \brief Returns the current NRPPa/CU-CP timer tick.
+  tick_point_t get_current_tick() const { return timers.now(); }
+
   // See nrppa_message_handler for documentation.
   void handle_new_nrppa_pdu(const byte_buffer&                                nrppa_pdu,
                             std::variant<cu_cp_ue_index_t, cu_cp_amf_index_t> ue_or_amf_index) override;

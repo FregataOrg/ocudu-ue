@@ -166,6 +166,11 @@ void nrppa_impl::on_meas_report_timer_expired(cu_cp_ue_index_t ue_index)
     return;
   }
 
+  if (!is_rrc_measurement_fresh(ue_measurement_results.value(), get_current_tick())) {
+    logger.warning("ue={}: Stored RRC positioning measurement is stale", ue_index);
+    return;
+  }
+
   if (ue_measurement_results.value().cell_measurements.empty()) {
     logger.warning("ue={}: No measurement results available", ue_index);
     return;

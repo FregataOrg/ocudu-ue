@@ -388,14 +388,14 @@ unsigned intra_slice_scheduler::schedule_ul_retx_candidates(ul_ran_slice_candida
     }
 
     if (result.has_value()) {
-      vrb_interval alloc_vrbs = result.value().vrbs;
-      used_ul_vrbs.fill(alloc_vrbs.start(), alloc_vrbs.stop());
-      slice.store_grant(alloc_vrbs.length());
+      const vrb_alloc& alloc_vrbs = result.value().vrbs;
+      mark_used_ul_vrbs(alloc_vrbs);
+      slice.store_grant(alloc_vrbs.nof_vrbs());
       // PUSCH repetition occasions land in future slots that are not covered by this slice candidate's own
       // remaining_rbs() budget (scoped to pusch_slot); register their RB usage against the slice's budget for those
       // slots directly.
       for (slot_point occasion_slot : result.value().repetition_slots) {
-        slice.store_grant(alloc_vrbs.length(), occasion_slot);
+        slice.store_grant(alloc_vrbs.nof_vrbs(), occasion_slot);
       }
       if (++alloc_count >= max_ue_grants_to_alloc or slice.remaining_rbs() == 0) {
         // Maximum number of allocations reached.
@@ -646,6 +646,16 @@ unsigned intra_slice_scheduler::schedule_ul_newtx_candidates(ul_ran_slice_candid
   // Stage 1: Pre-select UEs with the highest priority and reserve control-plane space for their UL grants.
   unsigned rb_count = 0;
   for (const auto& ue_candidate : newtx_candidates) {
+    // A grant with resource allocation type 0 only takes whole RBGs, which may not fit in the RBs left in the slice.
+    // [Implementation-defined] UE UL grants of this scheduler always use SearchSpace 2.
+    static constexpr search_space_id ue_ded_ss_id      = to_search_space_id(2);
+    const ue_cell_configuration&     ue_cell_cfg       = ue_candidate.ue->get_cc().cfg();
+    const unsigned                   min_grant_nof_rbs = sched_helper::get_min_newtx_ul_nof_vrbs(
+        ue_cell_cfg.search_space(ue_ded_ss_id), ue_cell_cfg.use_pusch_transform_precoding_dci_0_1());
+    if (rbs_to_alloc - rb_count < min_grant_nof_rbs) {
+      continue;
+    }
+
     // Create UL grant builder.
     // NOTE: the symbols passed to the grant are the symbols that are available for PUSCH and for which the used VRBs
     // have been computed.
@@ -655,7 +665,8 @@ unsigned intra_slice_scheduler::schedule_ul_newtx_candidates(ul_ran_slice_candid
     if (result.has_value()) {
       // Allocation was successful. Move grant builder to list of pending newTx grants.
       auto& grant_builder = result.value();
-      rb_count += std::min(grant_builder.context().expected_nof_rbs, expected_rbs_per_grant);
+      rb_count +=
+          std::max(std::min(grant_builder.context().expected_nof_rbs, expected_rbs_per_grant), min_grant_nof_rbs);
       pending_ul_newtxs.push_back(std::move(grant_builder));
       if (rb_count >= rbs_to_alloc) {
         // Enough UEs have been allocated to ensure that the grid is filled. Move to stage 2.
@@ -700,17 +711,28 @@ unsigned intra_slice_scheduler::schedule_ul_newtx_candidates(ul_ran_slice_candid
     } else {
       max_grant_size = expected_rbs_per_grant + rbs_missing;
     }
-    ocudu_assert(max_grant_size > 0, "Invalid grant size.");
+    if (max_grant_size <= 0) {
+      // Earlier type 0 grants exceeded their share by more than this grant's share, to fit whole RBGs.
+      logger.debug("ue={} c-rnti={}: Skipping PUSCH grant at slot={}. Cause: RB share taken by earlier RBG grants",
+                   grant_builder.ue().ue_index(),
+                   grant_builder.ue().crnti(),
+                   slice.get_slot_tx());
+      grant_builder.set_pusch_params(vrb_interval{});
+      // The skipped grant takes no RBs, so its share carries over to the next grants.
+      rbs_missing = max_grant_size;
+      continue;
+    }
 
-    // Derive recommended parameters for the DL newTx grant.
-    vrb_interval alloc_vrbs = grant_builder.recommended_vrbs(used_ul_vrbs, max_grant_size);
+    // Derive recommended parameters for the UL newTx grant. A type 0 grant may exceed its share to fit whole RBGs, as
+    // long as it fits in the RBs left in the slice.
+    const vrb_alloc alloc_vrbs = grant_builder.recommended_vrbs(used_ul_vrbs, max_grant_size, rbs_to_alloc - rb_count);
     if (alloc_vrbs.empty()) {
       logger.error("ue={} c-rnti={}: Failed to allocate RBs for PUSCH grant at slot={}",
                    grant_builder.ue().ue_index(),
                    grant_builder.ue().crnti(),
                    slice.get_slot_tx());
       // We let the grant be empty. It will be skipped in the post-processing scheduling step.
-      grant_builder.set_pusch_params({});
+      grant_builder.set_pusch_params(vrb_interval{});
       continue;
     }
 
@@ -718,8 +740,8 @@ unsigned intra_slice_scheduler::schedule_ul_newtx_candidates(ul_ran_slice_candid
     auto committed_repetition_slots = grant_builder.set_pusch_params(alloc_vrbs);
 
     // Fill used CRBs.
-    unsigned nof_rbs_alloc = alloc_vrbs.length();
-    used_ul_vrbs.fill(alloc_vrbs.start(), alloc_vrbs.stop());
+    const unsigned nof_rbs_alloc = alloc_vrbs.nof_vrbs();
+    mark_used_ul_vrbs(alloc_vrbs);
 
     // Update slice state.
     slice.store_grant(nof_rbs_alloc);
@@ -728,7 +750,7 @@ unsigned intra_slice_scheduler::schedule_ul_newtx_candidates(ul_ran_slice_candid
       slice.store_grant(nof_rbs_alloc, occasion_slot);
     }
     rb_count += nof_rbs_alloc;
-    rbs_missing = max_grant_size - nof_rbs_alloc;
+    rbs_missing = max_grant_size - static_cast<int>(nof_rbs_alloc);
   }
 
   // Clear grant builders.
@@ -955,6 +977,15 @@ void intra_slice_scheduler::mark_used_dl_vrbs(const vrb_alloc& vrbs)
     used_dl_vrbs |= vrbs.type0();
   } else {
     used_dl_vrbs |= vrbs.type1();
+  }
+}
+
+void intra_slice_scheduler::mark_used_ul_vrbs(const vrb_alloc& vrbs)
+{
+  if (vrbs.is_type0()) {
+    used_ul_vrbs |= vrbs.type0();
+  } else {
+    used_ul_vrbs |= vrbs.type1();
   }
 }
 

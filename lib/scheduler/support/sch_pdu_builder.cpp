@@ -612,7 +612,7 @@ void ocudu::build_pusch_f0_1_c_rnti(pusch_information&           pusch,
                                     const ue_cell_configuration& ue_cell_cfg,
                                     search_space_id              ss_id,
                                     const dci_0_1_configuration& dci_cfg,
-                                    const vrb_interval&          vrbs,
+                                    const vrb_alloc&             vrbs,
                                     bool                         is_new_data)
 {
   const cell_configuration&                cell_cfg      = ue_cell_cfg.cell_cfg_common;

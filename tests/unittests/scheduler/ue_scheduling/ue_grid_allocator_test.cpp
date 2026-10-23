@@ -231,9 +231,9 @@ protected:
                                        init_ul_bwp.generic_params.crbs,
                                        init_ul_bwp.pusch_cfg_common->pusch_td_alloc_list[0].symbols)
                             .convert_to<vrb_bitmap>();
-    vrb_interval vrbs = builder.recommended_vrbs(used_ul_vrbs, max_nof_rbs.value_or(MAX_NOF_PRBS));
+    const unsigned  max_rbs = max_nof_rbs.value_or(MAX_NOF_PRBS);
+    const vrb_alloc vrbs    = builder.recommended_vrbs(used_ul_vrbs, max_rbs, max_rbs);
     builder.set_pusch_params(vrbs);
-    used_ul_vrbs.fill(vrbs.start(), vrbs.stop());
     return alloc_status::success;
   }
 
@@ -1216,6 +1216,173 @@ INSTANTIATE_TEST_SUITE_P(ue_grid_allocator_test,
                          ue_grid_allocator_ra_type0_test,
                          testing::Values(duplex_mode::FDD, duplex_mode::TDD));
 
+class ue_grid_allocator_pusch_ra_type0_test : public ue_grid_allocator_default_cfg_test
+{
+protected:
+  const bwp_configuration& ul_bwp   = cell_cfg.params.ul_cfg_common.init_ul_bwp.generic_params;
+  const crb_interval       bwp_crbs = ul_bwp.crbs;
+  const nominal_rbg_size   P        = get_nominal_rbg_size(bwp_crbs.length(), rbg_size::config1);
+
+  const ue& add_ue_with_res_alloc(pusch_config::resource_allocation res_alloc)
+  {
+    sched_ue_creation_request_message req =
+        sched_config_helper::create_default_sched_ue_creation_request(cell_cfg.params);
+    req.ue_index            = to_du_ue_index(0);
+    req.crnti               = to_rnti(0x4601);
+    pusch_config& pusch_cfg = (*req.cfg.cells)[0].ded->serv_cell_cfg.ul_config->init_ul_bwp.pusch_cfg.value();
+    pusch_cfg.res_alloc     = res_alloc;
+    pusch_cfg.rbg_sz        = rbg_size::config1;
+    return add_ue(req);
+  }
+
+  // Occupies the first PRB of every even RBG in the UL grid of the given slot, so that only the odd RBGs are free.
+  vrb_bitmap block_even_rbgs(slot_point pusch_slot)
+  {
+    vrb_bitmap blocked(bwp_crbs.length());
+    for (unsigned rbg_idx = 0, nof_rbgs = get_nof_rbgs(bwp_crbs, P); rbg_idx < nof_rbgs; rbg_idx += 2) {
+      rbg_bitmap rbg(nof_rbgs);
+      rbg.set(rbg_idx);
+      blocked.set(convert_rbgs_to_vrbs(rbg, bwp_crbs, P).find_lowest());
+    }
+    for_each_interval(blocked, [&](size_t start, size_t stop) {
+      res_grid[pusch_slot].ul_res_grid.fill(grant_info{ul_bwp.scs,
+                                                       ofdm_symbol_range{0, NOF_OFDM_SYM_PER_SLOT_NORMAL_CP},
+                                                       prb_to_crb(bwp_crbs, prb_interval(start, stop))});
+    });
+    return blocked;
+  }
+
+  // Allocates a UL newTx until a DCI is sent, and returns the slot of its PUSCH.
+  slot_point allocate_ul_newtx(const ue& u, units::bytes pending_bytes, bool fragment_grid)
+  {
+    slot_point pusch_slot;
+    EXPECT_TRUE(run_until(
+        [&]() {
+          pusch_slot = get_next_ul_slot(current_slot);
+          if (fragment_grid) {
+            block_even_rbgs(pusch_slot);
+          }
+          allocate_ul_newtx_grant(pusch_slot, slice_ues[u.ue_index], pending_bytes);
+        },
+        [&]() { return find_ue_ul_pdcch(u.crnti, res_grid[0].result.dl) != nullptr; }));
+    return pusch_slot;
+  }
+
+  const ul_sched_info* ue_pusch(rnti_t rnti, slot_point pusch_slot) const
+  {
+    return find_ue_pusch(rnti, res_grid[pusch_slot].result.ul);
+  }
+
+  const dci_0_1_configuration& ue_dci(rnti_t rnti) const
+  {
+    return find_ue_ul_pdcch(rnti, res_grid[0].result.dl)->dci.as_c_rnti_f0_1();
+  }
+};
+
+TEST_P(ue_grid_allocator_pusch_ra_type0_test,
+       when_free_rbgs_fit_more_vrbs_than_any_free_interval_then_dynamic_switch_selects_type0)
+{
+  const ue&        u          = add_ue_with_res_alloc(pusch_config::resource_allocation::dynamic_switch);
+  const slot_point pusch_slot = allocate_ul_newtx(u, units::bytes{100000}, true);
+  ASSERT_NE(ue_pusch(u.crnti, pusch_slot), nullptr);
+
+  const vrb_alloc& rbs = ue_pusch(u.crnti, pusch_slot)->pusch_cfg.rbs;
+  ASSERT_TRUE(rbs.is_type0());
+  // The largest free VRB interval spans the end of an even RBG and a full odd RBG.
+  ASSERT_GT(rbs.nof_vrbs(), 2 * to_underlying(P) - 1);
+  const rbg_bitmap rbgs = convert_vrbs_to_rbgs(rbs.type0(), bwp_crbs, P);
+  ASSERT_EQ(convert_rbgs_to_vrbs(rbgs, bwp_crbs, P), rbs.type0()) << "Type 0 grants must span whole RBGs";
+
+  const dci_0_1_configuration& dci = ue_dci(u.crnti);
+  ASSERT_EQ(dci.dynamic_pusch_res_allocation_type, dynamic_resource_allocation::type_0);
+  ASSERT_EQ(dci.frequency_resource, rbgs.to_uint64());
+}
+
+TEST_P(ue_grid_allocator_pusch_ra_type0_test, when_a_free_interval_fits_the_grant_then_dynamic_switch_selects_type1)
+{
+  const ue&        u          = add_ue_with_res_alloc(pusch_config::resource_allocation::dynamic_switch);
+  const slot_point pusch_slot = allocate_ul_newtx(u, units::bytes{20}, false);
+  ASSERT_NE(ue_pusch(u.crnti, pusch_slot), nullptr);
+
+  const vrb_alloc& rbs = ue_pusch(u.crnti, pusch_slot)->pusch_cfg.rbs;
+  ASSERT_TRUE(rbs.is_type1());
+  const dci_0_1_configuration& dci = ue_dci(u.crnti);
+  ASSERT_EQ(dci.dynamic_pusch_res_allocation_type, dynamic_resource_allocation::type_1);
+  ASSERT_EQ(dci.frequency_resource,
+            ra_frequency_type1_get_riv(
+                ra_frequency_type1_configuration{bwp_crbs.length(), rbs.type1().start(), rbs.type1().length()}));
+}
+
+TEST_P(ue_grid_allocator_pusch_ra_type0_test, when_only_type0_is_configured_then_grants_use_whole_rbgs)
+{
+  const ue&        u          = add_ue_with_res_alloc(pusch_config::resource_allocation::resource_allocation_type_0);
+  const slot_point pusch_slot = allocate_ul_newtx(u, units::bytes{20}, false);
+  ASSERT_NE(ue_pusch(u.crnti, pusch_slot), nullptr);
+
+  const vrb_alloc& rbs = ue_pusch(u.crnti, pusch_slot)->pusch_cfg.rbs;
+  ASSERT_TRUE(rbs.is_type0());
+  const rbg_bitmap rbgs = convert_vrbs_to_rbgs(rbs.type0(), bwp_crbs, P);
+  ASSERT_EQ(convert_rbgs_to_vrbs(rbgs, bwp_crbs, P), rbs.type0()) << "Type 0 grants must span whole RBGs";
+  const dci_0_1_configuration& dci = ue_dci(u.crnti);
+  ASSERT_FALSE(dci.dynamic_pusch_res_allocation_type.has_value());
+  ASSERT_EQ(dci.frequency_resource, rbgs.to_uint64());
+}
+
+TEST_P(ue_grid_allocator_pusch_ra_type0_test,
+       when_type0_newtx_is_retransmitted_then_retx_keeps_nof_vrbs_and_can_use_type1)
+{
+  const ue&        u          = add_ue_with_res_alloc(pusch_config::resource_allocation::dynamic_switch);
+  ue_cell&         ue_cc      = ues[u.ue_index].get_pcell();
+  const slot_point pusch_slot = allocate_ul_newtx(u, units::bytes{100000}, true);
+  ASSERT_NE(ue_pusch(u.crnti, pusch_slot), nullptr);
+  const pusch_information& newtx = ue_pusch(u.crnti, pusch_slot)->pusch_cfg;
+  ASSERT_TRUE(newtx.rbs.is_type0());
+  const unsigned nof_vrbs = newtx.rbs.nof_vrbs();
+
+  // Wait for the PUSCH slot and report a CRC KO.
+  while (current_slot != pusch_slot) {
+    slot_indication();
+  }
+  std::optional<ul_harq_process_handle> h_ul = ue_cc.harqs.ul_harq(to_harq_id(newtx.harq_id));
+  ASSERT_TRUE(h_ul.has_value());
+  ASSERT_TRUE(h_ul->ul_crc_info(false).has_value());
+
+  // Without fragmentation, the reTx fits in a contiguous VRB interval.
+  slot_point retx_slot;
+  ASSERT_TRUE(run_until(
+      [&]() {
+        std::optional<ul_harq_process_handle> h_retx = ue_cc.harqs.find_pending_ul_retx();
+        if (not h_retx.has_value()) {
+          return;
+        }
+        retx_slot                = get_next_ul_slot(current_slot);
+        const auto& init_ul_bwp  = cell_cfg.params.ul_cfg_common.init_ul_bwp;
+        auto        used_ul_vrbs = res_grid[retx_slot]
+                                .ul_res_grid
+                                .used_prbs(init_ul_bwp.generic_params.scs,
+                                           init_ul_bwp.generic_params.crbs,
+                                           init_ul_bwp.pusch_cfg_common->pusch_td_alloc_list[0].symbols)
+                                .convert_to<vrb_bitmap>();
+        alloc.allocate_ul_grant(ue_retx_ul_grant_request{slice_ues[u.ue_index],
+                                                         retx_slot,
+                                                         *h_retx,
+                                                         used_ul_vrbs,
+                                                         ofdm_symbol_range{0, NOF_OFDM_SYM_PER_SLOT_NORMAL_CP}});
+      },
+      [&]() { return find_ue_ul_pdcch(u.crnti, res_grid[0].result.dl) != nullptr; }));
+
+  const ul_sched_info* retx = ue_pusch(u.crnti, retx_slot);
+  ASSERT_NE(retx, nullptr);
+  ASSERT_GT(retx->context.nof_retxs, 0);
+  ASSERT_TRUE(retx->pusch_cfg.rbs.is_type1());
+  ASSERT_EQ(retx->pusch_cfg.rbs.nof_vrbs(), nof_vrbs);
+  ASSERT_EQ(ue_dci(u.crnti).dynamic_pusch_res_allocation_type, dynamic_resource_allocation::type_1);
+}
+
+INSTANTIATE_TEST_SUITE_P(ue_grid_allocator_test,
+                         ue_grid_allocator_pusch_ra_type0_test,
+                         testing::Values(duplex_mode::FDD, duplex_mode::TDD));
+
 class ue_grid_allocator_dl_harq_feedback_test : public ue_grid_allocator_test
 {
 protected:
@@ -1431,11 +1598,8 @@ protected:
                                        init_ul_bwp.generic_params.crbs,
                                        init_ul_bwp.pusch_cfg_common->pusch_td_alloc_list[0].symbols)
                             .convert_to<vrb_bitmap>();
-    auto result = alloc.allocate_ul_grant(ue_retx_ul_grant_request{
+    alloc.allocate_ul_grant(ue_retx_ul_grant_request{
         user, pusch_slot, h_ul, used_ul_vrbs, ofdm_symbol_range{0, NOF_OFDM_SYM_PER_SLOT_NORMAL_CP}});
-    if (result.has_value()) {
-      used_ul_vrbs.fill(result.value().vrbs.start(), result.value().vrbs.stop());
-    }
   }
 };
 
@@ -1595,11 +1759,8 @@ protected:
                                        init_ul_bwp.generic_params.crbs,
                                        init_ul_bwp.pusch_cfg_common->pusch_td_alloc_list[0].symbols)
                             .convert_to<vrb_bitmap>();
-    auto result = alloc.allocate_ul_grant(ue_retx_ul_grant_request{
+    alloc.allocate_ul_grant(ue_retx_ul_grant_request{
         user, pusch_slot, h_ul, used_ul_vrbs, ofdm_symbol_range{0, NOF_OFDM_SYM_PER_SLOT_NORMAL_CP}});
-    if (result.has_value()) {
-      used_ul_vrbs.fill(result.value().vrbs.start(), result.value().vrbs.stop());
-    }
   }
 
   uint8_t rep_time_resource = 0;

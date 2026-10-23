@@ -55,12 +55,49 @@ static prb_bitmap compute_pdsch_prbs(const search_space_info& ss_info, const vrb
   return prbs;
 }
 
-/// Calls \c func with each CRB interval of the PDSCH PRBs.
-template <typename Func>
-static void for_each_pdsch_crb_interval(const search_space_info& ss_info, const prb_bitmap& prbs, Func&& func)
+/// Computes the PRBs of a PUSCH allocation, relative to the start of the RB limits of the searchSpace.
+static prb_bitmap compute_pusch_prbs(const search_space_info& ss_info, const vrb_alloc& vrbs)
 {
-  for_each_interval(
-      prbs, [&](size_t start, size_t stop) { func(prb_to_crb(ss_info.dl_crb_lims, prb_interval(start, stop))); });
+  // PUSCH always uses the non-interleaved VRB-to-PRB mapping, as per TS 38.211, Section 6.3.1.7.
+  if (vrbs.is_type0()) {
+    // Resource allocation type 0 requires DCI format 0_1, whose RB limits are the BWP CRBs, as per TS 38.214, Section
+    // 6.1.2.2.
+    ocudu_sanity_check(ss_info.ul_crb_lims == ss_info.bwp->ul.cfg().crbs, "Type 0 RB limits must match the BWP CRBs");
+    return vrbs.type0().convert_to<prb_bitmap>();
+  }
+  prb_bitmap prbs(ss_info.ul_crb_lims.length());
+  prbs |= vrbs.type1().convert_to<prb_interval>();
+  return prbs;
+}
+
+/// Calls \c func with each CRB interval of PRBs relative to \c rb_lims.
+template <typename Func>
+static void for_each_crb_interval(crb_interval rb_lims, const prb_bitmap& prbs, Func&& func)
+{
+  for_each_interval(prbs, [&](size_t start, size_t stop) { func(prb_to_crb(rb_lims, prb_interval(start, stop))); });
+}
+
+/// Checks whether any PRB, relative to \c rb_lims, collides with other allocations of the resource grid.
+static bool prbs_collide(const cell_slot_resource_grid& grid,
+                         subcarrier_spacing             scs,
+                         crb_interval                   rb_lims,
+                         ofdm_symbol_range              symbols,
+                         const prb_bitmap&              prbs)
+{
+  bool collides = false;
+  for_each_crb_interval(
+      rb_lims, prbs, [&](crb_interval crbs) { collides = collides or grid.collides(scs, symbols, crbs); });
+  return collides;
+}
+
+/// Marks the PRBs, relative to \c rb_lims, as used in the resource grid.
+static void fill_prbs(cell_slot_resource_grid& grid,
+                      subcarrier_spacing       scs,
+                      crb_interval             rb_lims,
+                      ofdm_symbol_range        symbols,
+                      const prb_bitmap&        prbs)
+{
+  for_each_crb_interval(rb_lims, prbs, [&](crb_interval crbs) { grid.fill(grant_info{scs, symbols, crbs}); });
 }
 
 /// Checks whether any PRB of the PDSCH collides with other allocations of the resource grid.
@@ -69,11 +106,7 @@ static bool pdsch_collides(const cell_slot_resource_grid& grid,
                            ofdm_symbol_range              symbols,
                            const prb_bitmap&              prbs)
 {
-  const subcarrier_spacing scs      = ss_info.bwp->dl.cfg().scs;
-  bool                     collides = false;
-  for_each_pdsch_crb_interval(
-      ss_info, prbs, [&](crb_interval crbs) { collides = collides or grid.collides(scs, symbols, crbs); });
-  return collides;
+  return prbs_collide(grid, ss_info.bwp->dl.cfg().scs, ss_info.dl_crb_lims, symbols, prbs);
 }
 
 /// Marks the PRBs of the PDSCH as used in the resource grid.
@@ -82,8 +115,7 @@ static void fill_pdsch_prbs(cell_slot_resource_grid& grid,
                             ofdm_symbol_range        symbols,
                             const prb_bitmap&        prbs)
 {
-  const subcarrier_spacing scs = ss_info.bwp->dl.cfg().scs;
-  for_each_pdsch_crb_interval(ss_info, prbs, [&](crb_interval crbs) { grid.fill(grant_info{scs, symbols, crbs}); });
+  fill_prbs(grid, ss_info.bwp->dl.cfg().scs, ss_info.dl_crb_lims, symbols, prbs);
 }
 
 std::optional<sch_mcs_tbs> ue_cell_grid_allocator::calculate_dl_mcs_tbs(const cell_slot_resource_allocator& pdsch_alloc,
@@ -118,7 +150,7 @@ std::optional<sch_mcs_tbs> ue_cell_grid_allocator::calculate_dl_mcs_tbs(const ce
   const std::optional<unsigned>& tx_dc =
       cell_alloc.cfg.params.dl_cfg_common.freq_info_dl.scs_carrier_list.back().tx_direct_current_location;
   if (tx_dc.has_value()) {
-    for_each_pdsch_crb_interval(ss_info, prbs, [&](crb_interval crbs) {
+    for_each_crb_interval(ss_info.dl_crb_lims, prbs, [&](crb_interval crbs) {
       contains_dc = contains_dc or dc_offset_helper::is_contained(tx_dc.value(), crbs);
     });
   }
@@ -927,11 +959,13 @@ ue_cell_grid_allocator::allocate_ul_grant(const ue_retx_ul_grant_request& reques
   }
 
   // Select UL CRBs. For a bundle, the VRBs are repeated on every occasion, so they must be free in all of its slots.
-  vrb_interval vrbs =
-      reps.has_value()
-          ? sched_helper::compute_retx_ul_vrbs(
-                sched_ctxt.value(), bundle_used_vrbs(request.used_ul_vrbs, request.user, sched_ctxt.value(), *reps))
-          : sched_helper::compute_retx_ul_vrbs(sched_ctxt.value(), request.used_ul_vrbs);
+  const search_space_info& ctxt_ss_info = ue_cc.cfg().search_space(sched_ctxt->ss_id);
+  const vrb_alloc          vrbs =
+      reps.has_value() ? sched_helper::compute_retx_ul_vrbs(
+                             sched_ctxt.value(),
+                             ctxt_ss_info,
+                             bundle_used_vrbs(request.used_ul_vrbs, request.user, sched_ctxt.value(), *reps))
+                                : sched_helper::compute_retx_ul_vrbs(sched_ctxt.value(), ctxt_ss_info, request.used_ul_vrbs);
   if (vrbs.empty()) {
     return make_unexpected(alloc_status::skip_ue);
   }
@@ -1058,7 +1092,7 @@ ue_cell_grid_allocator::setup_ul_grant_builder(const slice_ue&                  
 }
 
 ue_cell_grid_allocator::ul_repetition_occasion_list
-ue_cell_grid_allocator::set_pusch_params(ul_grant_info& grant, const vrb_interval& vrbs) const
+ue_cell_grid_allocator::set_pusch_params(ul_grant_info& grant, const vrb_alloc& vrbs) const
 {
   ue&      u     = ues[grant.user->ue_index()];
   ue_cell& ue_cc = *u.find_cell(cell_alloc.cell_index());
@@ -1116,8 +1150,7 @@ ue_cell_grid_allocator::set_pusch_params(ul_grant_info& grant, const vrb_interva
 
   // Compute exact MCS and TBS for this transmission.
   expected<sch_mcs_tbs, compute_ul_mcs_tbs_error> mcs_tbs_info;
-  // TODO: find TS reference for -> Since, PUSCH always uses non interleaved mapping, prbs = vrbs.
-  const auto crbs = prb_to_crb(ss_info.ul_crb_lims, vrbs.convert_to<prb_interval>());
+  const prb_bitmap                                prbs = compute_pusch_prbs(ss_info, vrbs);
   if (not is_retx) {
     // If it's a new Tx, compute the MCS and TBS from SNR, payload size, and available RBs.
 
@@ -1127,14 +1160,14 @@ ue_cell_grid_allocator::set_pusch_params(ul_grant_info& grant, const vrb_interva
     // limits. We do this to simplify the search for available RBs during HARQ retxs.
     constexpr bool contains_dc = true;
     mcs_tbs_info =
-        compute_ul_mcs_tbs(pusch_cfg, ue_cc.active_bwp(), grant.cfg.recommended_mcs, vrbs.length(), contains_dc);
+        compute_ul_mcs_tbs(pusch_cfg, ue_cc.active_bwp(), grant.cfg.recommended_mcs, vrbs.nof_vrbs(), contains_dc);
 
     // If there is not MCS-TBS info, it means no MCS exists such that the effective code rate is <= 0.95.
     if (not mcs_tbs_info.has_value()) {
       // We cannot cancel this allocation at this point. So, we will proceed as normal, but set an invalid coderate.
       mcs_tbs_info.emplace();
       mcs_tbs_info->mcs = 0;
-      mcs_tbs_info->tbs = compute_ul_tbs_unsafe(pusch_cfg, grant.cfg.recommended_mcs, vrbs.length());
+      mcs_tbs_info->tbs = compute_ul_tbs_unsafe(pusch_cfg, grant.cfg.recommended_mcs, vrbs.nof_vrbs());
 
       logger.warning(
           "ue={} rnti={}: Failed to allocate PUSCH. Cause: {} with this "
@@ -1167,13 +1200,13 @@ ue_cell_grid_allocator::set_pusch_params(ul_grant_info& grant, const vrb_interva
     ocudu_sanity_check(prev_params.mcs_table == pusch_cfg.mcs_table, "MCS table cannot change across HARQ reTxs");
   }
 
-  ocudu_sanity_check(not pusch_alloc.ul_res_grid.collides(scs, pusch_td_cfg.symbols, crbs),
-                     "Invalid calculation of PUSCH RBs. Used CRBs={:i}. Allocated CRBs={}.",
+  ocudu_sanity_check(not prbs_collide(pusch_alloc.ul_res_grid, scs, ss_info.ul_crb_lims, pusch_td_cfg.symbols, prbs),
+                     "Invalid calculation of PUSCH RBs. Used CRBs={:i}. Allocated CRBs={:i}.",
                      pusch_alloc.ul_res_grid.used_crbs(scs, {0, cell_cfg.nof_ul_prbs}, pusch_td_cfg.symbols),
-                     crbs);
+                     prb_to_crb(ss_info.ul_crb_lims, prbs));
 
   // Mark resources as occupied in the ResourceGrid.
-  pusch_alloc.ul_res_grid.fill(grant_info{scs, pusch_td_cfg.symbols, crbs});
+  fill_prbs(pusch_alloc.ul_res_grid, scs, ss_info.ul_crb_lims, pusch_td_cfg.symbols, prbs);
 
   // Compute total DAI. See TS 38.213, 9.1.3.2.
   // Note: We assume k2 <= k1, which means that all the HARQ bits are set at this point for this UL slot and UE.
@@ -1222,7 +1255,7 @@ ue_cell_grid_allocator::set_pusch_params(ul_grant_info& grant, const vrb_interva
       build_dci_f0_0_c_rnti(grant.pdcch->dci,
                             ss_info,
                             cell_cfg.params.ul_cfg_common.init_ul_bwp,
-                            vrbs,
+                            vrbs.type1(),
                             grant.cfg.pusch_td_res_index,
                             mcs_tbs_info.value().mcs,
                             rv,
@@ -1273,7 +1306,7 @@ ue_cell_grid_allocator::set_pusch_params(ul_grant_info& grant, const vrb_interva
                                u.crnti,
                                cell_cfg,
                                grant.pdcch->dci.as_tc_rnti_f0_0(),
-                               vrbs,
+                               vrbs.type1(),
                                not is_retx);
       break;
     case dci_ul_rnti_config_type::c_rnti_f0_0:
@@ -1284,7 +1317,7 @@ ue_cell_grid_allocator::set_pusch_params(ul_grant_info& grant, const vrb_interva
                               cell_cfg,
                               bwp_ul_cmn,
                               grant.pdcch->dci.as_c_rnti_f0_0(),
-                              vrbs,
+                              vrbs.type1(),
                               not is_retx);
       break;
     case dci_ul_rnti_config_type::c_rnti_f0_1:
@@ -1325,7 +1358,7 @@ ue_cell_grid_allocator::set_pusch_params(ul_grant_info& grant, const vrb_interva
   u.drx_controller().on_new_ul_pdcch_alloc(pdcch_alloc.slot, pusch_alloc.slot);
 
   // Update the number of PRBs used in the PUSCH allocation.
-  ue_cc.get_pusch_power_controller().update_pusch_pw_ctrl_state(pusch_alloc.slot, vrbs.length());
+  ue_cc.get_pusch_power_controller().update_pusch_pw_ctrl_state(pusch_alloc.slot, vrbs.nof_vrbs());
 
   if (pusch_cfg.aperiodic_csi and pusch_cfg.nof_csi_part1_bits != 0) {
     // Notify the channel state manager about the scheduled PUSCH for aperiodic CSI reporting.
@@ -1349,7 +1382,7 @@ ue_cell_grid_allocator::set_pusch_params(ul_grant_info& grant, const vrb_interva
                    u.crnti,
                    rep_alloc.slot);
       // An occasion must reuse the base grant's exact PRBs; they were picked against every slot of the bundle.
-      ocudu_assert(not rep_alloc.ul_res_grid.collides(scs, pusch_td_cfg.symbols, crbs),
+      ocudu_assert(not prbs_collide(rep_alloc.ul_res_grid, scs, ss_info.ul_crb_lims, pusch_td_cfg.symbols, prbs),
                    "rnti={}: PUSCH repetition occasion at slot={} lands on PRBs taken by another grant",
                    u.crnti,
                    rep_alloc.slot);
@@ -1357,7 +1390,7 @@ ue_cell_grid_allocator::set_pusch_params(ul_grant_info& grant, const vrb_interva
                    "rnti={}: no room left for the PUSCH repetition occasion at slot={}",
                    u.crnti,
                    rep_alloc.slot);
-      rep_alloc.ul_res_grid.fill(grant_info{scs, pusch_td_cfg.symbols, crbs});
+      fill_prbs(rep_alloc.ul_res_grid, scs, ss_info.ul_crb_lims, pusch_td_cfg.symbols, prbs);
       ul_sched_info& rep_msg     = rep_alloc.result.ul.puschs.emplace_back();
       rep_msg                    = msg;
       rep_msg.uci                = std::nullopt;
@@ -1427,7 +1460,7 @@ ue_cell_grid_allocator::dl_newtx_grant_builder::set_pdsch_params(const vrb_alloc
 }
 
 ue_cell_grid_allocator::ul_repetition_occasion_list
-ue_cell_grid_allocator::ul_newtx_grant_builder::set_pusch_params(const vrb_interval& alloc_vrbs)
+ue_cell_grid_allocator::ul_newtx_grant_builder::set_pusch_params(const vrb_alloc& alloc_vrbs)
 {
   // Transfer the PUSCH parameters to the parent UL grant.
   ul_repetition_occasion_list committed_repetition_slots =

@@ -151,6 +151,18 @@ std::vector<test_grant_info> ocudu::get_dl_grants(const cell_configuration& cell
 
   // Register UE PDSCHs.
   for (const dl_msg_alloc& ue_pdsch : dl_res.ue_grants) {
+    if (ue_pdsch.pdsch_cfg.rbs.is_type0()) {
+      // Resource allocation type 0 is non-interleaved and relative to the BWP. Register each contiguous VRB range.
+      const bwp_configuration& bwp_cfg = *ue_pdsch.pdsch_cfg.bwp_cfg;
+      for_each_interval(ue_pdsch.pdsch_cfg.rbs.type0(), [&](size_t start, size_t stop) {
+        grants.emplace_back();
+        grants.back().type = test_grant_info::UE_DL;
+        grants.back().rnti = ue_pdsch.pdsch_cfg.rnti;
+        grants.back().grant =
+            grant_info{bwp_cfg.scs, ue_pdsch.pdsch_cfg.symbols, prb_to_crb(bwp_cfg.crbs, prb_interval(start, stop))};
+      });
+      continue;
+    }
     const auto pdsch_grants = get_pdsch_grant_info(
         cell_cfg.params.dl_cfg_common.init_dl_bwp, ue_pdsch, cell_cfg.expert_cfg.ue.pdsch_interleaving_bundle_size);
     grants.emplace_back();
@@ -192,8 +204,21 @@ std::vector<test_grant_info> ocudu::get_ul_grants(const cell_configuration& cell
   for (const ul_sched_info& pusch : ul_res.puschs) {
     const bool is_msga_pusch = pusch.context.ue_index == INVALID_DU_UE_INDEX and
                                not pusch.context.msg3_delay.has_value() and pusch.context.nof_retxs == 0;
+    const test_grant_info::type_t type = is_msga_pusch ? test_grant_info::MSGA_PUSCH : test_grant_info::UE_UL;
+    if (pusch.pusch_cfg.rbs.is_type0()) {
+      // Resource allocation type 0 is relative to the BWP. Register each contiguous VRB range.
+      const bwp_configuration& bwp_cfg = *pusch.pusch_cfg.bwp_cfg;
+      for_each_interval(pusch.pusch_cfg.rbs.type0(), [&](size_t start, size_t stop) {
+        grants.emplace_back();
+        grants.back().type = type;
+        grants.back().rnti = pusch.pusch_cfg.rnti;
+        grants.back().grant =
+            grant_info{bwp_cfg.scs, pusch.pusch_cfg.symbols, prb_to_crb(bwp_cfg.crbs, prb_interval(start, stop))};
+      });
+      continue;
+    }
     grants.emplace_back();
-    grants.back().type  = is_msga_pusch ? test_grant_info::MSGA_PUSCH : test_grant_info::UE_UL;
+    grants.back().type  = type;
     grants.back().rnti  = pusch.pusch_cfg.rnti;
     grants.back().grant = get_pusch_grant_info(pusch);
   }

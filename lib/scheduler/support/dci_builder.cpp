@@ -433,7 +433,7 @@ void ocudu::build_dci_f0_0_c_rnti(dci_ul_info&                  dci,
 void ocudu::build_dci_f0_1_c_rnti(dci_ul_info&                  dci,
                                   const ue_cell_configuration&  ue_cell_cfg,
                                   search_space_id               ss_id,
-                                  const vrb_interval&           vrbs,
+                                  const vrb_alloc&              vrbs,
                                   unsigned                      time_resource,
                                   sch_mcs_index                 mcs_index,
                                   uint8_t                       rv,
@@ -468,9 +468,24 @@ void ocudu::build_dci_f0_1_c_rnti(dci_ul_info&                  dci,
       static_cast<srs_resource_configuration::one_two_four_enum>(ue_cell_cfg.get_srs_nof_ports()),
       tpmi);
 
-  // See 38.212, clause 7.3.1.1.2 - N^{UL,BWP}_RB for C-RNTI.
-  f0_1.frequency_resource = ra_frequency_type1_get_riv(
-      ra_frequency_type1_configuration{active_ul_bwp.crbs.length(), vrbs.start(), vrbs.length()});
+  const dci_size_config& dci_sz_cfg = ss_info.dci_sz_cfg;
+  if (vrbs.is_type0()) {
+    ocudu_assert(dci_sz_cfg.pusch_res_allocation_type != resource_allocation::resource_allocation_type_1,
+                 "Resource allocation type 0 is not configured");
+    // See 38.214, clause 6.1.2.2.1 - The RBG bitmap maps RBG 0 to the MSB.
+    const nominal_rbg_size P = get_nominal_rbg_size(active_ul_bwp.crbs.length(), ss_info.bwp->ul.pusch_ded()->rbg_sz);
+    f0_1.frequency_resource  = convert_vrbs_to_rbgs(vrbs.type0(), active_ul_bwp.crbs, P).to_uint64();
+  } else {
+    ocudu_assert(dci_sz_cfg.pusch_res_allocation_type != resource_allocation::resource_allocation_type_0,
+                 "Resource allocation type 1 is not configured");
+    // See 38.212, clause 7.3.1.1.2 - N^{UL,BWP}_RB for C-RNTI.
+    f0_1.frequency_resource = ra_frequency_type1_get_riv(
+        ra_frequency_type1_configuration{active_ul_bwp.crbs.length(), vrbs.type1().start(), vrbs.type1().length()});
+  }
+  if (dci_sz_cfg.pusch_res_allocation_type == resource_allocation::dynamic_switch) {
+    f0_1.dynamic_pusch_res_allocation_type =
+        vrbs.is_type0() ? dynamic_resource_allocation::type_0 : dynamic_resource_allocation::type_1;
+  }
   f0_1.time_resource = time_resource;
 
   f0_1.modulation_coding_scheme = mcs_index.value();
@@ -538,8 +553,13 @@ void ocudu::build_dci_f0_1_cg_activation(dci_ul_info&                 dci,
       default_tpmi);
 
   // See 38.212, clause 7.3.1.1.2 - N^{UL,BWP}_RB for C-RNTI.
+  ocudu_assert(ss_info.dci_sz_cfg.pusch_res_allocation_type != resource_allocation::resource_allocation_type_0,
+               "Configured grant activation requires resource allocation type 1");
   f0_1.frequency_resource = ra_frequency_type1_get_riv(
       ra_frequency_type1_configuration{active_ul_bwp.crbs.length(), vrbs.start(), vrbs.length()});
+  if (ss_info.dci_sz_cfg.pusch_res_allocation_type == resource_allocation::dynamic_switch) {
+    f0_1.dynamic_pusch_res_allocation_type = dynamic_resource_allocation::type_1;
+  }
   f0_1.time_resource = time_resource;
 
   f0_1.modulation_coding_scheme = mcs_index.value();

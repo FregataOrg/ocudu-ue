@@ -162,7 +162,7 @@ public:
   /// Result of a successful reTx UL grant allocation.
   struct ul_retx_grant_result {
     /// Allocated VRBs for the (direct) reTx grant.
-    vrb_interval vrbs;
+    vrb_alloc vrbs;
     /// Slots of any PUSCH repetition occasions committed to the resource grid (see \ref ul_repetition_occasion_list).
     ul_repetition_occasion_list repetition_slots;
   };
@@ -227,18 +227,23 @@ public:
 
     /// \brief Sets the final VRBs for the PUSCH allocation. Returns the slots of any PUSCH repetition occasions that
     /// were committed to the resource grid (see \ref ul_repetition_occasion_list).
-    ul_repetition_occasion_list set_pusch_params(const vrb_interval& alloc_vrbs);
+    ul_repetition_occasion_list set_pusch_params(const vrb_alloc& alloc_vrbs);
 
-    /// For a given max number of RBs and a bitmap of used VRBs, returns the recommended parameters for the PUSCH grant.
-    vrb_interval recommended_vrbs(const vrb_bitmap& used_vrbs, unsigned max_nof_rbs = MAX_NOF_PRBS) const
+    /// \brief Returns the recommended VRBs of the PUSCH grant, of resource allocation type 0 or 1.
+    ///
+    /// \param[in] max_nof_rbs Maximum number of VRBs of the grant.
+    /// \param[in] nof_rbs_remaining Hard limit on the VRBs of a type 0 grant, which may exceed \c max_nof_rbs to fit
+    /// whole RBGs.
+    vrb_alloc recommended_vrbs(const vrb_bitmap& used_vrbs, unsigned max_nof_rbs, unsigned nof_rbs_remaining) const
     {
-      const ul_grant_info& grant = grant_info();
+      const ul_grant_info&     grant   = grant_info();
+      const search_space_info& ss_info = grant.user->get_cc().cfg().search_space(grant.cfg.ss_id);
       if (grant.reps.has_value()) {
         // The picked VRBs are repeated on every occasion of the bundle, so they must be free in all of its slots.
         const vrb_bitmap bundle_used = parent->bundle_used_vrbs(used_vrbs, *grant.user, grant.cfg, *grant.reps);
-        return compute_newtx_ul_vrbs(grant.cfg, bundle_used, max_nof_rbs);
+        return compute_newtx_ul_vrbs(grant.cfg, ss_info, bundle_used, max_nof_rbs, nof_rbs_remaining);
       }
-      return compute_newtx_ul_vrbs(grant.cfg, used_vrbs, max_nof_rbs);
+      return compute_newtx_ul_vrbs(grant.cfg, ss_info, used_vrbs, max_nof_rbs, nof_rbs_remaining);
     }
 
     /// Getters for grant immutable parameters.
@@ -338,7 +343,7 @@ private:
   set_pdsch_params(dl_grant_info& grant, const vrb_alloc& vrbs, bool enable_interleaving) const;
 
   // Set final PUSCH parameters and allocate remaining UL grant resources. Returns the committed occasion slots.
-  ul_repetition_occasion_list set_pusch_params(ul_grant_info& grant, const vrb_interval& vrbs) const;
+  ul_repetition_occasion_list set_pusch_params(ul_grant_info& grant, const vrb_alloc& vrbs) const;
 
   std::optional<sch_mcs_tbs> calculate_dl_mcs_tbs(const cell_slot_resource_allocator& pdsch_alloc,
                                                   const search_space_info&            ss_info,

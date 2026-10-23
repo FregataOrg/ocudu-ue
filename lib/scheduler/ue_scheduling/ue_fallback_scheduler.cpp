@@ -400,7 +400,8 @@ ue_fallback_scheduler::schedule_dl_srb(cell_resource_allocator&              res
                                        : u.get_pcell().ntn_koffset();
 
   // Search for empty HARQ in normal mode in case of newTx.
-  if (not is_retx and not u.get_pcell().harqs.has_empty_dl_harqs(harq_utils::harq_mode_t::normal)) {
+  if (not is_retx and
+      not u.get_pcell().harqs.has_empty_dl_harqs(harq_utils::harq_mode_t::normal, MAX_NOF_HARQS_FALLBACK_DCI)) {
     logger.debug("rnti={}: Skipped fallback PDSCH allocation. Cause: every empty DL HARQ process has its feedback "
                  "disabled",
                  u.crnti);
@@ -640,7 +641,8 @@ ue_fallback_scheduler::alloc_grant(ue&                                   u,
   const bool                                   is_retx      = h_dl_retx.has_value();
 
   // Search for empty HARQ in normal mode in case of newTx.
-  if (not is_retx and not ue_pcell.harqs.has_empty_dl_harqs(harq_utils::harq_mode_t::normal)) {
+  if (not is_retx and
+      not ue_pcell.harqs.has_empty_dl_harqs(harq_utils::harq_mode_t::normal, MAX_NOF_HARQS_FALLBACK_DCI)) {
     logger.warning("rnti={}: UE must have empty HARQs in normal mode during fallback newtx allocation", u.crnti);
     return {};
   }
@@ -959,7 +961,11 @@ dl_harq_process_handle ue_fallback_scheduler::fill_dl_srb_grant(ue&             
                                              pdsch_slot,
                                              cell_cfg.ul_delay(uci.k1 + ntn_koffset),
                                              expert_cfg.max_nof_dl_harq_retxs,
-                                             uci.harq_bit_idx);
+                                             uci.harq_bit_idx,
+                                             harq_utils::harq_mode_t::normal,
+                                             /* nof_repetitions */ 1,
+                                             /* last_ack_delay */ std::nullopt,
+                                             MAX_NOF_HARQS_FALLBACK_DCI);
     ocudu_assert(h_dl.has_value(), "Failed to allocate DL HARQ");
   } else {
     bool result = h_dl->new_retx(pdsch_slot, cell_cfg.ul_delay(uci.k1 + ntn_koffset), uci.harq_bit_idx);
@@ -1227,7 +1233,8 @@ ue_fallback_scheduler::schedule_ul_srb(ue&                                      
   const bool is_retx = h_ul_retx.has_value();
 
   // Search for empty HARQ.
-  if (not is_retx and not ue_pcell.harqs.has_empty_ul_harqs(harq_utils::harq_mode_t::normal)) {
+  if (not is_retx and
+      not ue_pcell.harqs.has_empty_ul_harqs(harq_utils::harq_mode_t::normal, MAX_NOF_HARQS_FALLBACK_DCI)) {
     logger.debug("ue={} rnti={} PUSCH allocation skipped. Cause: no HARQ available", u.ue_index, u.crnti);
     return ul_srb_sched_outcome::next_ue;
   }
@@ -1404,8 +1411,13 @@ void ue_fallback_scheduler::fill_ul_srb_grant(ue&                               
     ocudu_sanity_check(result, "Failed to setup HARQ retx");
   } else {
     // It is a new tx.
-    h_ul = u.get_pcell().harqs.alloc_ul_harq(
-        pdcch_slot, pdcch_slot + cell_cfg.ul_delay(k2 + u.get_pcell().ntn_koffset()), expert_cfg.max_nof_ul_harq_retxs);
+    h_ul = u.get_pcell().harqs.alloc_ul_harq(pdcch_slot,
+                                             pdcch_slot + cell_cfg.ul_delay(k2 + u.get_pcell().ntn_koffset()),
+                                             expert_cfg.max_nof_ul_harq_retxs,
+                                             /* cg_params */ std::nullopt,
+                                             harq_utils::harq_mode_t::normal,
+                                             /* nof_repetitions */ 1,
+                                             MAX_NOF_HARQS_FALLBACK_DCI);
     ocudu_assert(h_ul.has_value(), "Failed to allocate UL HARQ");
   }
 

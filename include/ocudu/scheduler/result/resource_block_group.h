@@ -7,16 +7,13 @@
 
 #include "ocudu/adt/bounded_bitset.h"
 #include "ocudu/ran/resource_allocation/rb_interval.h"
+#include "ocudu/ran/resource_allocation/rbg_size.h"
 #include "ocudu/ran/resource_block.h"
 #include "ocudu/support/enum_utils.h"
 #include "ocudu/support/math/math_utils.h"
 #include "ocudu/support/ocudu_assert.h"
 
 namespace ocudu {
-
-/// \brief RBG size types for PDSCH.
-/// \remark See TS 38.331, "rbg-Size".
-enum class rbg_size : uint8_t { config1, config2 };
 
 /// Nominal RBG-size (P value).
 /// \remark See TS 38.214, Sections 5.1.2.2 and 6.1.2.2.

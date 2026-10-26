@@ -56,6 +56,10 @@ static validator_result validate_cg_cfg(const uplink_config& ul_cfg, const cell_
                                       cell_cfg.use_msg3_transform_precoder());
     VERIFY(not ded_tp_enabled,
            "Configured Grant Type 2 is not supported with transform precoding enabled for the dynamic PUSCH");
+    // The activation DCI format 0_1 carries the configured grant RBs as a RIV, which needs resource allocation type 1.
+    VERIFY(not bwp_ul_ded_cfg.pusch_cfg.has_value() or
+               bwp_ul_ded_cfg.pusch_cfg->res_alloc != pusch_config::resource_allocation::resource_allocation_type_0,
+           "Configured Grant Type 2 is not supported with PUSCH resource allocation type 0");
   }
 
   // The CG scheduler requires all UL HARQ processes to operate in mode A, i.e. \c ul_harq_mode must keep its default
@@ -129,6 +133,13 @@ validator_result validate_bwp_ded_cfg(const serving_cell_config& ue_cell_cfg, co
              ue_bwp_ded.pdsch_cfg->res_alloc == pdsch_config::resource_allocation::resource_allocation_type_1 or
              cell_cfg.expert_cfg.ue.pdsch_interleaving_bundle_size == vrb_to_prb::mapping_type::non_interleaved,
          "PDSCH resource allocation type 0 is not supported with interleaved VRB-to-PRB mapping");
+  // Resource allocation type 0 is not available with transform precoding, as per TS 38.214, Section 6.1.2.2.
+  if (ue_cell_cfg.ul_config.has_value() and ue_cell_cfg.ul_config->init_ul_bwp.pusch_cfg.has_value()) {
+    const pusch_config& pusch_cfg = *ue_cell_cfg.ul_config->init_ul_bwp.pusch_cfg;
+    VERIFY(pusch_cfg.res_alloc == pusch_config::resource_allocation::resource_allocation_type_1 or
+               not use_pusch_transform_precoding(&pusch_cfg, cell_cfg.use_msg3_transform_precoder()),
+           "PUSCH resource allocation type 0 is not supported with transform precoding");
+  }
   return {};
 }
 

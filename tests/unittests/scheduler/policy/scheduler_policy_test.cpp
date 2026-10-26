@@ -863,6 +863,66 @@ TEST_F(scheduler_policy_ra_type0_interleaving_test, when_cell_uses_interleaving_
   ASSERT_NE(cfg_mng.add_ue(make_ue_req(pdsch_config::resource_allocation::resource_allocation_type_1)), nullptr);
 }
 
+class scheduler_policy_pusch_ra_type0_test : public base_scheduler_policy_test, public ::testing::Test
+{
+protected:
+  scheduler_policy_pusch_ra_type0_test() :
+    base_scheduler_policy_test(test_params{policy_scheduler_type::time_rr, make_cfg()})
+  {
+  }
+
+  static scheduler_expert_config make_cfg()
+  {
+    scheduler_expert_config cfg = config_helpers::make_default_scheduler_expert_config();
+    // Fewer PUSCH CRBs than the RBG size of the BWP, away from the PUCCH resources at the BWP edges.
+    cfg.ue.pusch_crb_limits = {20, 23};
+    return cfg;
+  }
+
+  sched_ue_creation_request_message make_ue_req(pusch_config::resource_allocation res_alloc,
+                                                bool                              transform_precoding = false)
+  {
+    sched_ue_creation_request_message req =
+        make_ue_create_req(to_du_ue_index(0), to_rnti(0x4601), {LCID_MIN_DRB}, uint_to_lcg_id(2));
+    pusch_config& pusch_cfg = (*req.cfg.cells)[0].ded->serv_cell_cfg.ul_config->init_ul_bwp.pusch_cfg.value();
+    pusch_cfg.res_alloc     = res_alloc;
+    if (transform_precoding) {
+      pusch_cfg.trans_precoder = pusch_config::transform_precoder::enabled;
+    }
+    return req;
+  }
+};
+
+TEST_F(scheduler_policy_pusch_ra_type0_test,
+       when_slice_has_fewer_rbs_than_an_rbg_then_type0_only_ue_is_not_given_an_ul_pdcch)
+{
+  const ue&          u        = add_ue(make_ue_req(pusch_config::resource_allocation::resource_allocation_type_0));
+  const crb_interval bwp_crbs = cell_cfg.params.ul_cfg_common.init_ul_bwp.generic_params.crbs;
+  ASSERT_GT(to_underlying(get_nominal_rbg_size(bwp_crbs.length(), rbg_size::config1)),
+            cell_cfg.expert_cfg.ue.pusch_crb_limits.length());
+  notify_ul_bsr(u.ue_index, uint_to_lcg_id(2), 1000);
+
+  for (unsigned i = 0; i != 20; ++i) {
+    run_slot();
+    ASSERT_TRUE(res_grid[0].result.dl.ul_pdcchs.empty());
+  }
+}
+
+TEST_F(scheduler_policy_pusch_ra_type0_test, when_slice_has_fewer_rbs_than_an_rbg_then_type1_ue_is_still_scheduled)
+{
+  const ue& u = add_ue(make_ue_req(pusch_config::resource_allocation::resource_allocation_type_1));
+  notify_ul_bsr(u.ue_index, uint_to_lcg_id(2), 1000);
+
+  ASSERT_TRUE(run_until([&]() { return find_ue_ul_pdcch(u.crnti, res_grid[0].result.dl) != nullptr; }));
+}
+
+TEST_F(scheduler_policy_pusch_ra_type0_test, when_transform_precoding_is_enabled_then_ue_with_type0_is_rejected)
+{
+  ASSERT_EQ(cfg_mng.add_ue(make_ue_req(pusch_config::resource_allocation::resource_allocation_type_0, true)), nullptr);
+  ASSERT_EQ(cfg_mng.add_ue(make_ue_req(pusch_config::resource_allocation::dynamic_switch, true)), nullptr);
+  ASSERT_NE(cfg_mng.add_ue(make_ue_req(pusch_config::resource_allocation::resource_allocation_type_1, true)), nullptr);
+}
+
 INSTANTIATE_TEST_SUITE_P(scheduler_policy,
                          scheduler_policy_css_test,
                          testing::Values(policy_scheduler_type::time_rr, policy_scheduler_type::time_qos));

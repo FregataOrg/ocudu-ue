@@ -11,6 +11,7 @@
 #include "ocudu/ran/pusch/pusch_mcs.h"
 #include "ocudu/ran/pusch/pusch_time_domain_resource.h"
 #include "ocudu/ran/pusch/tx_scheme_configuration.h"
+#include "ocudu/ran/resource_allocation/rbg_size.h"
 #include "ocudu/ran/ssb/ssb_configuration.h"
 #include "ocudu/ran/uci/uci_configuration.h"
 #include <optional>
@@ -154,6 +155,8 @@ struct pusch_config {
   std::optional<dmrs_uplink_config>  pusch_mapping_type_b_dmrs;
   std::optional<pusch_power_control> pusch_pwr_ctrl;
   resource_allocation                res_alloc;
+  /// RBG size configuration for resource allocation type 0. See TS 38.214, Section 6.1.2.2.1.
+  rbg_size rbg_sz = rbg_size::config1;
   /// \brief PUSCH time domain resource allocations, i.e., the Rel-16 \e pusch-TimeDomainAllocationListDCI-0-1-r16,
   /// which replaces the common lists for DCI format 0_1. Size: (0..maxNrofUL-Allocations-r16=64).
   std::vector<pusch_time_domain_resource_allocation> pusch_td_alloc_list;
@@ -180,8 +183,9 @@ struct pusch_config {
     return data_scrambling_id_pusch == rhs.data_scrambling_id_pusch && tx_cfg == rhs.tx_cfg &&
            pusch_mapping_type_a_dmrs == rhs.pusch_mapping_type_a_dmrs &&
            pusch_mapping_type_b_dmrs == rhs.pusch_mapping_type_b_dmrs && pusch_pwr_ctrl == rhs.pusch_pwr_ctrl &&
-           res_alloc == rhs.res_alloc && mcs_table == rhs.mcs_table && trans_precoder == rhs.trans_precoder &&
-           uci_cfg == rhs.uci_cfg && pusch_td_alloc_list == rhs.pusch_td_alloc_list &&
+           res_alloc == rhs.res_alloc && rbg_sz == rhs.rbg_sz && mcs_table == rhs.mcs_table &&
+           trans_precoder == rhs.trans_precoder && uci_cfg == rhs.uci_cfg &&
+           pusch_td_alloc_list == rhs.pusch_td_alloc_list &&
            harq_process_num_size_dci_0_1 == rhs.harq_process_num_size_dci_0_1 &&
            harq_process_num_size_dci_0_2 == rhs.harq_process_num_size_dci_0_2;
   }

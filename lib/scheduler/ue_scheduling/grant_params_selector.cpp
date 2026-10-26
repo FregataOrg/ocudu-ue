@@ -378,14 +378,13 @@ static pdsch_config::resource_allocation get_dl_resource_allocation(const search
 /// \brief Selects free RBGs of the BWP, from lowest to highest, until \c target_nof_rbs VRBs are reached.
 ///
 /// RBGs with any used VRB are skipped, and so are RBGs that would make the allocation exceed \c max_nof_rbs VRBs.
-static vrb_bitmap find_available_rbgs(const search_space_info& ss_info,
-                                      const vrb_bitmap&        used_vrbs,
-                                      unsigned                 target_nof_rbs,
-                                      unsigned                 max_nof_rbs)
+static vrb_bitmap find_available_rbgs(crb_interval      bwp_crbs,
+                                      nominal_rbg_size  P,
+                                      const vrb_bitmap& used_vrbs,
+                                      unsigned          target_nof_rbs,
+                                      unsigned          max_nof_rbs)
 {
-  const crb_interval     bwp_crbs  = ss_info.bwp->dl.cfg().crbs;
-  const nominal_rbg_size P         = get_nominal_rbg_size(bwp_crbs.length(), ss_info.bwp->dl.pdsch().ded()->rbg_sz);
-  const rbg_bitmap       used_rbgs = convert_vrbs_to_rbgs(used_vrbs, bwp_crbs, P);
+  const rbg_bitmap used_rbgs = convert_vrbs_to_rbgs(used_vrbs, bwp_crbs, P);
 
   rbg_bitmap selected_rbgs(used_rbgs.size());
   unsigned   nof_rbs = 0;
@@ -398,6 +397,17 @@ static vrb_bitmap find_available_rbgs(const search_space_info& ss_info,
     nof_rbs += rbg_size;
   }
   return convert_rbgs_to_vrbs(selected_rbgs, bwp_crbs, P);
+}
+
+/// \brief Selects free RBGs of the DL BWP, from lowest to highest, until \c target_nof_rbs VRBs are reached.
+static vrb_bitmap find_available_dl_rbgs(const search_space_info& ss_info,
+                                         const vrb_bitmap&        used_vrbs,
+                                         unsigned                 target_nof_rbs,
+                                         unsigned                 max_nof_rbs)
+{
+  const crb_interval     bwp_crbs = ss_info.bwp->dl.cfg().crbs;
+  const nominal_rbg_size P        = get_nominal_rbg_size(bwp_crbs.length(), ss_info.bwp->dl.pdsch().ded()->rbg_sz);
+  return find_available_rbgs(bwp_crbs, P, used_vrbs, target_nof_rbs, max_nof_rbs);
 }
 
 /// \brief Selects the VRBs of a DL grant.
@@ -413,7 +423,7 @@ static vrb_alloc find_available_vrbs(const search_space_info& ss_info,
 {
   const pdsch_config::resource_allocation res_alloc = get_dl_resource_allocation(ss_info, interleaving_enabled);
   if (res_alloc == pdsch_config::resource_allocation::resource_allocation_type_0) {
-    return find_available_rbgs(ss_info, used_vrbs, target_nof_rbs, nof_rbs_remaining);
+    return find_available_dl_rbgs(ss_info, used_vrbs, target_nof_rbs, nof_rbs_remaining);
   }
 
   const vrb_interval vrbs = rb_helper::find_empty_interval_of_length(used_vrbs, target_nof_rbs);
@@ -422,7 +432,7 @@ static vrb_alloc find_available_vrbs(const search_space_info& ss_info,
   }
 
   // [Implementation-defined] With dynamic switch, type 0 is only used when it fits more VRBs than type 1.
-  const vrb_bitmap rbg_vrbs = find_available_rbgs(ss_info, used_vrbs, target_nof_rbs, nof_rbs_remaining);
+  const vrb_bitmap rbg_vrbs = find_available_dl_rbgs(ss_info, used_vrbs, target_nof_rbs, nof_rbs_remaining);
   if (rbg_vrbs.count() > vrbs.length()) {
     return rbg_vrbs;
   }
@@ -580,6 +590,44 @@ static bool size_ul_grant(ul_sched_context&                            ctxt,
   return true;
 }
 
+/// Gets the PUSCH resource allocation type that can be used in a UL grant.
+static pusch_config::resource_allocation get_ul_resource_allocation(const search_space_info& ss_info,
+                                                                    bool                     use_transform_precoder)
+{
+  const pusch_config* pusch_ded = ss_info.bwp->ul.pusch_ded();
+  // Resource allocation type 0 is only available in DCI format 0_1 and without transform precoding, as per TS 38.212,
+  // Section 7.3.1.1.2, and TS 38.214, Section 6.1.2.2.
+  if (pusch_ded == nullptr or ss_info.get_ul_dci_format() != dci_ul_format::f0_1 or use_transform_precoder) {
+    return pusch_config::resource_allocation::resource_allocation_type_1;
+  }
+  return pusch_ded->res_alloc;
+}
+
+/// Gets the UL BWP CRBs and the nominal RBG size of resource allocation type 0.
+static std::pair<crb_interval, nominal_rbg_size> get_ul_rbg_params(const search_space_info& ss_info)
+{
+  const crb_interval bwp_crbs = ss_info.bwp->ul.cfg().crbs;
+  return {bwp_crbs, get_nominal_rbg_size(bwp_crbs.length(), ss_info.bwp->ul.pusch_ded()->rbg_sz)};
+}
+
+/// Marks as used the VRBs outside the RB limits of the UL grant.
+static vrb_bitmap get_used_vrbs_within_lims(const vrb_bitmap& used_vrbs, vrb_interval vrb_lims)
+{
+  vrb_bitmap used = used_vrbs;
+  used.fill(0, std::min<unsigned>(vrb_lims.start(), used.size()));
+  used.fill(std::min<unsigned>(vrb_lims.stop(), used.size()), used.size());
+  return used;
+}
+
+/// Checks whether the RB limits of a UL grant contain at least one complete RBG.
+static bool ul_rb_lims_contain_rbg(const search_space_info& ss_info, vrb_interval vrb_lims)
+{
+  const auto [bwp_crbs, P] = get_ul_rbg_params(ss_info);
+  const rbg_bitmap used_rbgs =
+      convert_vrbs_to_rbgs(get_used_vrbs_within_lims(vrb_bitmap(bwp_crbs.length()), vrb_lims), bwp_crbs, P);
+  return not used_rbgs.all();
+}
+
 static std::optional<ul_sched_context> get_ul_sched_context(const slice_ue&               u,
                                                             slot_point                    pdcch_slot,
                                                             slot_point                    pusch_slot,
@@ -638,6 +686,12 @@ static std::optional<ul_sched_context> get_ul_sched_context(const slice_ue&     
   nof_rb_lims         = nof_rb_lims & interval<unsigned>{0, vrb_lims.length()};
   if (nof_rb_lims.empty()) {
     // Invalid RB allocation range.
+    return std::nullopt;
+  }
+  if (get_ul_resource_allocation(ss, ue_cell_cfg.use_pusch_transform_precoding_dci_0_1()) ==
+          pusch_config::resource_allocation::resource_allocation_type_0 and
+      not ul_rb_lims_contain_rbg(ss, vrb_lims)) {
+    // A UE with only resource allocation type 0 cannot be scheduled within RB limits that hold no complete RBG.
     return std::nullopt;
   }
 
@@ -792,45 +846,94 @@ bool sched_helper::resize_retx_ul_grant_for_uci(ul_sched_context&             ct
   return resize_ul_grant_for_uci(ctxt, u, pusch_slot, uci_nof_harq_bits, &h_ul, bundle_tx_offsets);
 }
 
-static vrb_interval
-find_available_vrbs(const ul_sched_context& sched_ctxt, const vrb_bitmap& used_vrbs, unsigned max_rbs = MAX_NOF_PRBS)
+/// \brief Selects the VRBs of a UL grant.
+///
+/// \param[in] target_nof_rbs Number of VRBs to allocate.
+/// \param[in] max_nof_rbg_rbs Hard limit on the VRBs of a type 0 grant, which may exceed \c target_nof_rbs to fit
+/// whole RBGs.
+static vrb_alloc find_available_ul_vrbs(const ul_sched_context&  sched_ctxt,
+                                        const search_space_info& ss_info,
+                                        const vrb_bitmap&        used_vrbs,
+                                        unsigned                 target_nof_rbs,
+                                        unsigned                 max_nof_rbg_rbs)
 {
-  // Compute recommended number of layers, MCS and VRBs.
-  unsigned nof_rbs = std::min(sched_ctxt.expected_nof_rbs, max_rbs);
-  nof_rbs          = sched_ctxt.nof_rb_lims.clamp(nof_rbs);
+  const pusch_config::resource_allocation res_alloc =
+      get_ul_resource_allocation(ss_info, sched_ctxt.pusch_cfg.use_transform_precoder);
 
-  // Compute VRB allocation interval.
-  vrb_interval vrbs = rb_helper::find_empty_interval_of_length(used_vrbs, nof_rbs, sched_ctxt.vrb_lims);
-  if (vrbs.empty()) {
-    return vrb_interval{};
+  vrb_interval vrbs;
+  if (res_alloc != pusch_config::resource_allocation::resource_allocation_type_0) {
+    vrbs = rb_helper::find_empty_interval_of_length(used_vrbs, target_nof_rbs, sched_ctxt.vrb_lims);
+    if (not vrbs.empty() and sched_ctxt.pusch_cfg.use_transform_precoder) {
+      // At this point we need to ensure a valid number of RBs is selected to be used with transform precoding.
+      auto valid_nof_rbs = transform_precoding::get_nof_prbs_lower_bound(vrbs.length());
+      if (not valid_nof_rbs.has_value()) {
+        return vrb_interval{};
+      }
+      vrbs.resize(valid_nof_rbs.value());
+    }
+    if (res_alloc == pusch_config::resource_allocation::resource_allocation_type_1 or vrbs.length() >= target_nof_rbs) {
+      return vrbs;
+    }
   }
 
-  if (sched_ctxt.pusch_cfg.use_transform_precoder) {
-    // At this point we need to ensure a valid number of RBs is selected to be used with transform precoding.
-    auto valid_nof_rbs = transform_precoding::get_nof_prbs_lower_bound(vrbs.length());
-    if (not valid_nof_rbs.has_value()) {
+  const auto [bwp_crbs, P]  = get_ul_rbg_params(ss_info);
+  const vrb_bitmap rbg_vrbs = find_available_rbgs(
+      bwp_crbs, P, get_used_vrbs_within_lims(used_vrbs, sched_ctxt.vrb_lims), target_nof_rbs, max_nof_rbg_rbs);
+  // [Implementation-defined] With dynamic switch, type 0 is only used when it fits more VRBs than type 1.
+  if (res_alloc == pusch_config::resource_allocation::resource_allocation_type_0 or rbg_vrbs.count() > vrbs.length()) {
+    return rbg_vrbs;
+  }
+  return vrbs;
+}
+
+unsigned sched_helper::get_min_newtx_ul_nof_vrbs(const search_space_info& ss_info, bool use_transform_precoder)
+{
+  if (get_ul_resource_allocation(ss_info, use_transform_precoder) !=
+      pusch_config::resource_allocation::resource_allocation_type_0) {
+    return 1;
+  }
+  return to_underlying(get_ul_rbg_params(ss_info).second);
+}
+
+vrb_alloc sched_helper::compute_newtx_ul_vrbs(const ul_sched_context&  decision_ctxt,
+                                              const search_space_info& ss_info,
+                                              const vrb_bitmap&        used_vrbs,
+                                              unsigned                 max_nof_rbs,
+                                              unsigned                 nof_rbs_remaining)
+{
+  const unsigned target_nof_rbs =
+      decision_ctxt.nof_rb_lims.clamp(std::min(decision_ctxt.expected_nof_rbs, max_nof_rbs));
+  // A reTx keeps the VRB count of the newTx, so rounding up to whole RBGs must not exceed the UE RB limits.
+  const unsigned max_type0_nof_rbs =
+      std::min(std::max(max_nof_rbs, nof_rbs_remaining), decision_ctxt.nof_rb_lims.stop());
+  return find_available_ul_vrbs(decision_ctxt, ss_info, used_vrbs, target_nof_rbs, max_type0_nof_rbs);
+}
+
+vrb_alloc sched_helper::compute_retx_ul_vrbs(const ul_sched_context&  decision_ctxt,
+                                             const search_space_info& ss_info,
+                                             const vrb_bitmap&        used_vrbs)
+{
+  // In case of Retx, the #VRBs need to stay the same.
+  const unsigned                          nof_rbs = decision_ctxt.expected_nof_rbs;
+  const pusch_config::resource_allocation res_alloc =
+      get_ul_resource_allocation(ss_info, decision_ctxt.pusch_cfg.use_transform_precoder);
+  if (res_alloc != pusch_config::resource_allocation::resource_allocation_type_0) {
+    const vrb_interval vrbs = rb_helper::find_empty_interval_of_length(used_vrbs, nof_rbs, decision_ctxt.vrb_lims);
+    if (vrbs.length() == nof_rbs) {
+      return vrbs;
+    }
+    if (res_alloc == pusch_config::resource_allocation::resource_allocation_type_1) {
       return vrb_interval{};
     }
-    vrbs.resize(valid_nof_rbs.value());
   }
-
-  // Successful VRB interval derivation.
-  return vrbs;
-}
-
-vrb_interval sched_helper::compute_newtx_ul_vrbs(const ul_sched_context& decision_ctxt,
-                                                 const vrb_bitmap&       used_vrbs,
-                                                 unsigned                max_nof_rbs)
-{
-  return find_available_vrbs(decision_ctxt, used_vrbs, max_nof_rbs);
-}
-
-vrb_interval sched_helper::compute_retx_ul_vrbs(const ul_sched_context& decision_ctxt, const vrb_bitmap& used_vrbs)
-{
-  vrb_interval vrbs = find_available_vrbs(decision_ctxt, used_vrbs, decision_ctxt.expected_nof_rbs);
-  if (vrbs.length() != decision_ctxt.expected_nof_rbs) {
-    // In case of Retx, the #VRBs need to stay the same.
+  const auto [bwp_crbs, P] = get_ul_rbg_params(ss_info);
+  const rbg_bitmap rbgs    = find_free_rbgs_with_nof_vrbs(
+      convert_vrbs_to_rbgs(get_used_vrbs_within_lims(used_vrbs, decision_ctxt.vrb_lims), bwp_crbs, P),
+      bwp_crbs,
+      P,
+      nof_rbs);
+  if (rbgs.none()) {
     return vrb_interval{};
   }
-  return vrbs;
+  return convert_rbgs_to_vrbs(rbgs, bwp_crbs, P);
 }

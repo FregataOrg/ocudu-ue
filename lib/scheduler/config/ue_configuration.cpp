@@ -181,8 +181,7 @@ static dci_size_config get_dci_size_config(const ue_cell_configuration& ue_cell_
       switch (opt_pusch_cfg.value().res_alloc) {
         case pusch_config::resource_allocation::resource_allocation_type_0: {
           dci_sz_cfg.pusch_res_allocation_type = resource_allocation::resource_allocation_type_0;
-          // TODO: Once rbg-Size is declared in PUSCH-Config, use the value from config.
-          dci_sz_cfg.nof_ul_rb_groups = get_nof_rbgs(active_ul_bwp.crbs, rbg_size::config1);
+          dci_sz_cfg.nof_ul_rb_groups          = get_nof_rbgs(active_ul_bwp.crbs, opt_pusch_cfg->rbg_sz);
           break;
         }
         case pusch_config::resource_allocation::resource_allocation_type_1: {
@@ -191,8 +190,7 @@ static dci_size_config get_dci_size_config(const ue_cell_configuration& ue_cell_
         }
         case pusch_config::resource_allocation::dynamic_switch: {
           dci_sz_cfg.pusch_res_allocation_type = resource_allocation::dynamic_switch;
-          // TODO: Once rbg-Size is defined in PUSCH-Config, use the value from config.
-          dci_sz_cfg.nof_ul_rb_groups = get_nof_rbgs(active_ul_bwp.crbs, rbg_size::config1);
+          dci_sz_cfg.nof_ul_rb_groups          = get_nof_rbgs(active_ul_bwp.crbs, opt_pusch_cfg->rbg_sz);
           break;
         }
       }

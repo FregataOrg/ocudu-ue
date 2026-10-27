@@ -54,11 +54,11 @@ struct cell_pucch_resources {
   /// Gets a UE-dedicated PUCCH resource by its resource ID.
   const pucch_resource& get(pucch_res_id_t res_id) const
   {
-    ocudu_assert(res_id.cell_res_id() < resources.size(),
+    ocudu_assert(res_id.ded_id() < resources.size(),
                  "PUCCH cell resource ID {} exceeds the size of the dedicated cell resource list ({})",
-                 res_id.cell_res_id(),
+                 res_id.ded_id(),
                  resources.size());
-    return resources[res_id.cell_res_id()];
+    return resources[res_id.ded_id()];
   }
 
   /// Gets the HARQ-ACK resource sets of a resource set configuration.

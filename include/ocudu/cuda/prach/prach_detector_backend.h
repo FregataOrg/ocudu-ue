@@ -10,6 +10,7 @@
 #include "ocudu/adt/static_vector.h"
 #include "ocudu/cuda/adt/cuda_error.h"
 #include "ocudu/cuda/adt/cuda_stream.h"
+#include "ocudu/cuda/support/vkfft_kernel_cache.h"
 #include "ocudu/ran/prach/prach_constants.h"
 #include <cstdint>
 #include <memory>
@@ -83,8 +84,10 @@ class prach_detector_backend
 {
 public:
   /// \brief Creates a detector backend on the CUDA device currently selected.
+  ///
+  /// \param[in] kernel_cache Cache holding the compiled inverse DFT kernels.
   /// \return A backend on success, otherwise the reason of the failure.
-  static cuda_expected<prach_detector_backend> create();
+  static cuda_expected<prach_detector_backend> create(vkfft_kernel_cache kernel_cache);
 
   ~prach_detector_backend();
 

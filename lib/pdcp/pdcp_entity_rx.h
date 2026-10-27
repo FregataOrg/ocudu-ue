@@ -79,6 +79,7 @@ public:
                  pdcp_rx_upper_control_notifier& upper_cn_,
                  timer_factory                   ue_ctrl_timer_factory_,
                  task_executor&                  ue_ul_executor_,
+                 task_executor&                  ue_ctrl_executor_,
                  task_executor&                  crypto_executor_,
                  uint32_t                        max_nof_crypto_workers_,
                  const rohc::rohc_factory&       rohc_decomp_factory_,

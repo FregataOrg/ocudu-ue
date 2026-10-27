@@ -43,8 +43,6 @@ protected:
     std::map<five_qi_t, ocuup::cu_up_qos_config> qos;
     qos[uint_to_five_qi(9)] = {};
 
-    manual_task_worker teid_worker{128};
-
     const uint64_t ue_dl_ambr = 1000000000;
     pdu_session_mng =
         std::make_unique<pdu_session_manager_impl>(MIN_CU_UP_UE_INDEX,
@@ -96,6 +94,7 @@ protected:
   bool                                                        with_xnu_socket        = true;
   bool                                                        direct_forwarding_path = false;
   std::unique_ptr<dummy_gtpu_teid_pool>                       f1u_allocator;
+  manual_task_worker                                          teid_worker{128};
   std::unique_ptr<pdu_session_manager_ctrl>                   pdu_session_mng;
   null_dlt_pcap                                               gtpu_pcap;
   security::sec_as_config                                     security_info;

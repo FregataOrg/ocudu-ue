@@ -118,8 +118,11 @@ public:
 class pdcp_tx_test_helper
 {
 public:
-  pdcp_tx_test_helper(uint32_t nof_crypto_threads_, task_executor& crypto_exec_, manual_task_worker& dl_worker) :
-    nof_crypto_threads(nof_crypto_threads_), worker(dl_worker), crypto_exec(crypto_exec_)
+  pdcp_tx_test_helper(uint32_t            nof_crypto_threads_,
+                      task_executor&      crypto_exec_,
+                      manual_task_worker& dl_worker,
+                      task_executor&      ctrl_exec_) :
+    nof_crypto_threads(nof_crypto_threads_), worker(dl_worker), ctrl_exec(ctrl_exec_), crypto_exec(crypto_exec_)
   {
   }
   virtual ~pdcp_tx_test_helper() = default;
@@ -193,6 +196,7 @@ protected:
                                                test_frame,
                                                timer_factory{timers, worker},
                                                worker,
+                                               ctrl_exec,
                                                crypto_exec,
                                                nof_crypto_threads,
                                                *pdcp_rohc_factory,
@@ -221,6 +225,11 @@ protected:
 
   ocudulog::basic_logger& logger = ocudulog::fetch_basic_logger("TEST", false);
 
+  const uint32_t      nof_crypto_threads;
+  manual_task_worker& worker;
+  task_executor&      ctrl_exec;
+  task_executor&      crypto_exec;
+
   pdcp_sn_size               sn_size = {};
   unsigned                   algo    = {};
   std::optional<rohc_config> header_compression;
@@ -240,49 +249,87 @@ protected:
   std::unique_ptr<pdcp_metrics_aggregator>  metrics_agg;
   std::unique_ptr<rohc::dummy_rohc_factory> pdcp_rohc_factory;
   std::unique_ptr<pdcp_entity_tx>           pdcp_tx;
+};
 
-  const uint32_t      nof_crypto_threads;
-  manual_task_worker& worker;
-  task_executor&      crypto_exec;
+struct pdcp_tx_default_crypto_workers {
+  static constexpr uint32_t                                         nof_crypto_threads = 2;
+  manual_task_worker                                                dl_worker{64};
+  task_worker_pool<concurrent_queue_policy::lockfree_mpmc>          crypto_pool{"crypto", nof_crypto_threads, 128};
+  task_worker_pool_executor<concurrent_queue_policy::lockfree_mpmc> crypto_exec{crypto_pool};
+};
+
+struct pdcp_tx_manual_crypto_workers {
+  static constexpr uint32_t nof_crypto_threads  = 1;
+  static constexpr uint32_t crypto_worker_qsize = 128;
+  static constexpr uint32_t dl_worker_qsize     = 256;
+  manual_task_worker        crypto_exec{crypto_worker_qsize, false, true};
+  manual_task_worker        dl_worker{dl_worker_qsize, false, true};
 };
 
 /// Fixture class for PDCP tests
-class pdcp_tx_test_helper_default_crypto : public pdcp_tx_test_helper
+class pdcp_tx_test_helper_default_crypto : private pdcp_tx_default_crypto_workers, public pdcp_tx_test_helper
 {
 public:
-  pdcp_tx_test_helper_default_crypto() : pdcp_tx_test_helper(2, crypto_worker, dl_worker) {}
+  pdcp_tx_test_helper_default_crypto() :
+    pdcp_tx_test_helper(pdcp_tx_default_crypto_workers::nof_crypto_threads,
+                        pdcp_tx_default_crypto_workers::crypto_exec,
+                        pdcp_tx_default_crypto_workers::dl_worker,
+                        pdcp_tx_default_crypto_workers::dl_worker)
+  {
+  }
 
 protected:
-  void wait_pending_crypto() { crypto_worker_pool.wait_pending_tasks(); }
-
-private:
-  manual_task_worker dl_worker{64};
-  unsigned           crypto_queue_size = 128;
-
-  task_worker_pool<concurrent_queue_policy::lockfree_mpmc>          crypto_worker_pool{"crypto",
-                                                                              nof_crypto_threads,
-                                                                              crypto_queue_size};
-  task_worker_pool_executor<concurrent_queue_policy::lockfree_mpmc> crypto_worker =
-      task_worker_pool_executor<concurrent_queue_policy::lockfree_mpmc>(crypto_worker_pool);
+  void wait_pending_crypto() { crypto_pool.wait_pending_tasks(); }
 };
 
-class pdcp_tx_test_helper_manual_crypto : public pdcp_tx_test_helper
+class pdcp_tx_test_helper_manual_crypto : private pdcp_tx_manual_crypto_workers, public pdcp_tx_test_helper
 {
 public:
-  pdcp_tx_test_helper_manual_crypto() : pdcp_tx_test_helper(1, crypto_worker, dl_worker) {}
+  pdcp_tx_test_helper_manual_crypto() :
+    pdcp_tx_test_helper(pdcp_tx_manual_crypto_workers::nof_crypto_threads,
+                        pdcp_tx_manual_crypto_workers::crypto_exec,
+                        pdcp_tx_manual_crypto_workers::dl_worker,
+                        pdcp_tx_manual_crypto_workers::dl_worker)
+  {
+  }
 
 protected:
-  void wait_pending_crypto() { crypto_worker.run_pending_tasks(); }
-  void wait_one_crypto_task() { crypto_worker.try_run_next(); }
+  using pdcp_tx_manual_crypto_workers::crypto_worker_qsize;
+  using pdcp_tx_manual_crypto_workers::dl_worker_qsize;
 
+  void wait_pending_crypto() { pdcp_tx_manual_crypto_workers::crypto_exec.run_pending_tasks(); }
+  void wait_one_crypto_task() { pdcp_tx_manual_crypto_workers::crypto_exec.try_run_next(); }
   void wait_one_dl_worker_task() { dl_worker.try_run_next(); }
   void wait_pending_dl() { dl_worker.run_pending_tasks(); }
+};
 
-  const uint32_t crypto_worker_qsize{128};
-  const uint32_t dl_worker_qsize{256};
+struct pdcp_tx_separate_ctrl_workers {
+  static constexpr uint32_t nof_crypto_threads  = 1;
+  static constexpr uint32_t crypto_worker_qsize = 4;
+  static constexpr uint32_t dl_worker_qsize     = 4;
+  manual_task_worker        crypto_exec{crypto_worker_qsize, false, true};
+  manual_task_worker        dl_worker{dl_worker_qsize, false, true};
+  manual_task_worker        ctrl_worker{128};
+};
 
-private:
-  manual_task_worker dl_worker{dl_worker_qsize, false, true};
-  manual_task_worker crypto_worker{crypto_worker_qsize, false, true};
+class pdcp_tx_test_helper_separate_ctrl_crypto : private pdcp_tx_separate_ctrl_workers, public pdcp_tx_test_helper
+{
+public:
+  pdcp_tx_test_helper_separate_ctrl_crypto() :
+    pdcp_tx_test_helper(pdcp_tx_separate_ctrl_workers::nof_crypto_threads,
+                        pdcp_tx_separate_ctrl_workers::crypto_exec,
+                        pdcp_tx_separate_ctrl_workers::dl_worker,
+                        pdcp_tx_separate_ctrl_workers::ctrl_worker)
+  {
+  }
+
+protected:
+  using pdcp_tx_separate_ctrl_workers::crypto_worker_qsize;
+  using pdcp_tx_separate_ctrl_workers::ctrl_worker;
+  using pdcp_tx_separate_ctrl_workers::dl_worker_qsize;
+
+  void wait_one_crypto_task() { pdcp_tx_separate_ctrl_workers::crypto_exec.try_run_next(); }
+  void wait_one_dl_task() { pdcp_tx_separate_ctrl_workers::dl_worker.try_run_next(); }
+  void wait_pending_dl() { pdcp_tx_separate_ctrl_workers::dl_worker.run_pending_tasks(); }
 };
 } // namespace ocudu

@@ -63,6 +63,8 @@ TEST_P(pdcp_tx_empty_pool_test, empty_pool)
   };
 
   test_empty_pool(0);
+  wait_pending_crypto();
+  worker.run_pending_tasks();
 }
 
 ///////////////////////////////////////////////////////////////////

@@ -103,6 +103,9 @@ TEST_P(pdcp_tx_suspend_test, when_suspend_called_state_is_reset)
   EXPECT_EQ(pdcp_rohc_factory->get_nof_compressors(), exp_nof_compressors);
   EXPECT_EQ(pdcp_rohc_factory->get_nof_decompressors(), 0);
 
+  wait_pending_crypto();
+  worker.run_pending_tasks();
+
   EXPECT_EQ(test_spy.get_warning_counter(), 0);
   EXPECT_EQ(test_spy.get_error_counter(), 0);
 }

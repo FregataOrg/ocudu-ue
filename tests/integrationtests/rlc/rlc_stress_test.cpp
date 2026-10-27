@@ -17,6 +17,8 @@ stress_stack::stress_stack(const stress_test_args& args_, uint32_t id, rb_id_t r
   pcell_name("PCell-Worker-" + std::to_string(id)),
   ue_worker{ue_name, task_worker_queue_size},
   pcell_worker{pcell_name, task_worker_queue_size},
+  crypto_pool{"crypto-" + std::to_string(id), nof_crypto_workers, crypto_worker_qsize},
+  crypto_exec{crypto_pool},
   pdcp_metrics_notifier(),
   logger("STACK", {gnb_du_id_t::min, id, rb_id, "DL/UL"})
 {
@@ -54,6 +56,11 @@ stress_stack::stress_stack(const stress_test_args& args_, uint32_t id, rb_id_t r
   pdcp_msg.rx_upper_dn                  = traffic_sink.get();
   pdcp_msg.rx_upper_cn                  = rrc.get();
   pdcp_msg.ue_ctrl_timer_factory        = timer_factory{timers, *ue_executor};
+  pdcp_msg.ue_dl_executor               = ue_executor.get();
+  pdcp_msg.ue_ul_executor               = ue_executor.get();
+  pdcp_msg.ue_ctrl_executor             = ue_executor.get();
+  pdcp_msg.crypto_executor              = &crypto_exec;
+  pdcp_msg.max_nof_crypto_workers       = nof_crypto_workers;
   pdcp                                  = create_pdcp_entity(pdcp_msg);
   traffic_source->set_pdcp_tx_upper(&pdcp->get_tx_upper_data_interface());
   f1ap->set_pdcp_rx_lower(&pdcp->get_rx_lower_interface());
@@ -134,6 +141,11 @@ void stress_stack::wait_for_finish()
     cv_ue.wait(lk_ue, [this] { return stopping_ue.load(); });
   }
   logger.log_debug("Upper thread no longer processing. Stack id={}", stack_id);
+
+  // Stop the PDCP entity before stopping the executors. pdcp_entity_tx::stop()
+  // dispatches a task to ue_executor (via pdcp_crypto_token_manager::stop()), so
+  // the UE worker must still be running and accepting tasks at this point.
+  pdcp.reset();
 
   pcell_worker.stop();
   ue_worker.stop();

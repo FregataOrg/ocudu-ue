@@ -22,8 +22,9 @@ struct p5_transaction_outcome_manager;
 
 /// MAC-FAPI configure procedure configuration.
 struct mac_fapi_configure_cell_procedure_config {
-  const fapi::cell_configuration& cell_cfg;
-  std::chrono::milliseconds       timeout;
+  const fapi::cell_configuration&     cell_cfg;
+  const fapi::precoding_matrix_table* pm_table;
+  std::chrono::milliseconds           timeout;
 };
 
 /// MAC-FAPI configure procedure dependencies.

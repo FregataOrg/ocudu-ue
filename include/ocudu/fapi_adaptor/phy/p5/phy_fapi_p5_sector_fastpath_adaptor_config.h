@@ -34,6 +34,8 @@ struct phy_fapi_p5_sector_fastpath_adaptor_dependencies {
   task_executor& executor;
   /// Upper PHY operation controller.
   upper_phy_operation_controller& upper_phy_controller;
+  /// Repository that holds the precoding table of the cell.
+  std::shared_ptr<precoding_codebook_repository> pm_repo;
 };
 
 } // namespace fapi_adaptor

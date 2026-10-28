@@ -88,6 +88,7 @@ protected:
   p5_transaction_outcome_manager              transaction_manager;
   std::unique_ptr<config_message_gateway_spy> gateway_spy;
   fapi::cell_configuration                    cell_cfg;
+  fapi::precoding_matrix_table                pm_table;
   std::chrono::milliseconds                   timeout{100};
   /// Procedure objects.
   async_task<bool>                                      proc;
@@ -114,7 +115,7 @@ public:
     sync_event start;
 
     (void)mac_executor.defer([this, token = start.get_token()]() {
-      mac_fapi_configure_cell_procedure_config       config{cell_cfg, timeout};
+      mac_fapi_configure_cell_procedure_config       config{cell_cfg, &pm_table, timeout};
       mac_fapi_configure_cell_procedure_dependencies dependencies = {.logger     = ocudulog::fetch_basic_logger("TEST"),
                                                                      .p5_gateway = *gateway_spy,
                                                                      .transaction_manager = transaction_manager,

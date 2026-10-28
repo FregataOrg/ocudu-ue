@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "ocudu/fapi/cell_config.h"
+#include "ocudu/fapi/p5/p5_messages.h"
 #include "ocudu/ocudulog/logger.h"
 #include "ocudu/support/timers.h"
 
@@ -21,6 +21,8 @@ namespace fapi_adaptor {
 struct mac_fapi_p5_sector_fastpath_adaptor_config {
   bool                     is_rt_mode_enabled;
   fapi::cell_configuration cell_cfg;
+  /// Precoding table that the cell configuration installs in the physical layer.
+  fapi::precoding_matrix_table pm_table;
 };
 
 /// MAC-FAPI P5 sector fastpath adaptor dependencies.

@@ -73,8 +73,26 @@ generate_fapi_p5_cell_config(const du_cell_config& du_cell, bool is_rt_mode_enab
   return {.is_rt_mode_enabled = is_rt_mode_enabled, .cell_cfg = cell_cfg};
 }
 
+/// Generates the precoding table of every cell.
+///
+/// The table and the codebook offsets that address it are generated once and then shared: the offsets configure the
+/// codebook mapper of the P7 adaptor, and the table travels to the physical layer in the CONFIG.request message.
+static std::vector<fapi_adaptor::generated_precoding_table> generate_precoding_tables(const o_du_high_config& config)
+{
+  std::vector<fapi_adaptor::generated_precoding_table> tables;
+  tables.reserve(config.du_hi.ran.cells.size());
+
+  for (const du_cell_config& cell : config.du_hi.ran.cells) {
+    tables.push_back(fapi_adaptor::generate_precoding_table(
+        fapi_adaptor::get_pmi_codebook_config(cell.ran.dl_carrier.nof_ant), cell.ran.dl_carrier.topology));
+  }
+
+  return tables;
+}
+
 static fapi_adaptor::mac_fapi_fastpath_adaptor_config
-generate_fapi_fastpath_adaptor_config(const o_du_high_config& config)
+generate_fapi_fastpath_adaptor_config(const o_du_high_config&                                     config,
+                                      const std::vector<fapi_adaptor::generated_precoding_table>& tables)
 {
   fapi_adaptor::mac_fapi_fastpath_adaptor_config out_config;
 
@@ -86,22 +104,20 @@ generate_fapi_fastpath_adaptor_config(const o_du_high_config& config)
     fapi_adaptor::mac_fapi_p7_sector_fastpath_adaptor_config p7_cfg = {
         .sector_id = i, .cell_nof_prbs = nof_prb, .scs = scs_common};
 
-    out_config.sectors.push_back(
-        {.p5_config = generate_fapi_p5_cell_config(du_cell, config.is_rt_mode_enabled), .p7_config = p7_cfg});
+    auto p5_cfg     = generate_fapi_p5_cell_config(du_cell, config.is_rt_mode_enabled);
+    p5_cfg.pm_table = fapi::precoding_matrix_table{tables[i].matrices};
+
+    out_config.sectors.push_back({.p5_config = p5_cfg, .p7_config = p7_cfg});
   }
 
   return out_config;
 }
 
 static fapi_adaptor::mac_fapi_p7_sector_fastpath_adaptor_dependencies
-generate_mac_fapi_p7_sector_adaptor_dependencies(const o_du_high_sector_dependencies& sector_dependencies,
-                                                 unsigned                             nof_ant_ports,
-                                                 antenna_topology                     topology,
-                                                 unsigned                             sector)
+generate_mac_fapi_p7_sector_adaptor_dependencies(const o_du_high_sector_dependencies&           sector_dependencies,
+                                                 const fapi_adaptor::generated_precoding_table& table,
+                                                 unsigned                                       sector)
 {
-  fapi_adaptor::generated_precoding_table table =
-      fapi_adaptor::generate_precoding_table(fapi_adaptor::get_pmi_codebook_config(nof_ant_ports), topology);
-
   return {.p7_gateway           = sector_dependencies.p7_gateway,
           .p7_last_req_notifier = sector_dependencies.p7_last_req_notifier,
           .pm_mapper    = std::make_unique<fapi_adaptor::precoding_codebook_mapper>(sector, table.mapper_offsets),
@@ -111,7 +127,9 @@ generate_mac_fapi_p7_sector_adaptor_dependencies(const o_du_high_sector_dependen
 }
 
 static fapi_adaptor::mac_fapi_fastpath_adaptor_dependencies
-generate_fapi_fastpath_adaptor_dependencies(const o_du_high_config& config, o_du_high_dependencies& odu_dependencies)
+generate_fapi_fastpath_adaptor_dependencies(const o_du_high_config& config,
+                                            o_du_high_dependencies& odu_dependencies,
+                                            const std::vector<fapi_adaptor::generated_precoding_table>& tables)
 {
   fapi_adaptor::mac_fapi_fastpath_adaptor_dependencies out_dependencies;
 
@@ -119,11 +137,7 @@ generate_fapi_fastpath_adaptor_dependencies(const o_du_high_config& config, o_du
     const auto& sector_dependencies = odu_dependencies.sectors[i];
     out_dependencies.sectors.push_back(
         {.p5_dependencies = generate_mac_fapi_p5_sector_adaptor_dependencies(sector_dependencies),
-         .p7_dependencies =
-             generate_mac_fapi_p7_sector_adaptor_dependencies(sector_dependencies,
-                                                              config.du_hi.ran.cells[i].ran.dl_carrier.nof_ant,
-                                                              config.du_hi.ran.cells[i].ran.dl_carrier.topology,
-                                                              i)});
+         .p7_dependencies = generate_mac_fapi_p7_sector_adaptor_dependencies(sector_dependencies, tables[i], i)});
   }
 
   return out_dependencies;
@@ -133,11 +147,13 @@ std::unique_ptr<o_du_high> ocudu::odu::make_o_du_high(const o_du_high_config&  c
                                                       o_du_high_dependencies&& odu_dependencies)
 {
   o_du_high_impl_dependencies dependencies;
-  ocudulog::basic_logger*     logger = &ocudulog::fetch_basic_logger("DU");
-  dependencies.logger                = logger;
+  ocudulog::basic_logger*     logger                                    = &ocudulog::fetch_basic_logger("DU");
+  dependencies.logger                                                   = logger;
+  std::vector<fapi_adaptor::generated_precoding_table> precoding_tables = generate_precoding_tables(config);
+
   dependencies.fapi_fastpath_adaptor = fapi_adaptor::create_mac_fapi_fastpath_adaptor_factory()->create(
-      generate_fapi_fastpath_adaptor_config(config),
-      generate_fapi_fastpath_adaptor_dependencies(config, odu_dependencies));
+      generate_fapi_fastpath_adaptor_config(config, precoding_tables),
+      generate_fapi_fastpath_adaptor_dependencies(config, odu_dependencies, precoding_tables));
   dependencies.metrics_notifier = odu_dependencies.du_hi.du_notifier;
 
   logger->debug("FAPI adaptors created successfully");

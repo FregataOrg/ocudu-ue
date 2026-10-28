@@ -11,10 +11,15 @@
 using namespace ocudu;
 using namespace fapi_adaptor;
 
-static fapi::config_request generate_config_request(const fapi::cell_configuration& cell_cfg)
+static fapi::config_request generate_config_request(const fapi::cell_configuration&     cell_cfg,
+                                                    const fapi::precoding_matrix_table* pm_table)
 {
   fapi::config_request request;
   request.cell_cfg = cell_cfg;
+
+  if (pm_table != nullptr) {
+    request.pm_table = *pm_table;
+  }
 
   return request;
 }
@@ -23,7 +28,7 @@ mac_fapi_configure_cell_procedure::mac_fapi_configure_cell_procedure(
     const mac_fapi_configure_cell_procedure_config&       config,
     const mac_fapi_configure_cell_procedure_dependencies& dependencies) :
   param_req(),
-  config_req(generate_config_request(config.cell_cfg)),
+  config_req(generate_config_request(config.cell_cfg, config.pm_table)),
   timeout(config.timeout),
   logger(dependencies.logger),
   p5_gateway(dependencies.p5_gateway),

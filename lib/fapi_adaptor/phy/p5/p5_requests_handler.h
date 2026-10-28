@@ -5,10 +5,14 @@
 
 #pragma once
 
+#include "ocudu/fapi/common/error_indication.h"
 #include "ocudu/fapi/p5/p5_messages.h"
 #include "ocudu/fapi/p5/p5_requests_gateway.h"
+#include "ocudu/fapi_adaptor/p5_compat/p5_cell_state_machine.h"
+#include "ocudu/fapi_adaptor/precoding_codebook_repository.h"
 #include "ocudu/ocudulog/logger.h"
 #include "ocudu/support/synchronization/stop_event.h"
+#include <memory>
 
 namespace ocudu {
 class task_executor;
@@ -30,8 +34,10 @@ struct phy_fapi_p5_sector_fastpath_adaptor_dependencies;
 /// Processes the incoming FAPI P5 request messages (PARAM.request, CONFIG.request, START.request and STOP.request) on
 /// behalf of the upper physical layer.
 ///
-/// The upper physical layer reports no capabilities of its own, so the handler reports the ones given in its
-/// configuration on its behalf, and dispatches the start and stop to the operation controller.
+/// The upper physical layer implements neither the P5 cell state machine nor the capability exchange. The handler
+/// holds both, so that the layer 2 observes the message exchanges that SCF-222 Section 2.1 defines. It reports the
+/// capabilities given in its configuration, admits each request against the cell state, configures the precoding
+/// table that a CONFIG.request carries, and dispatches the start and stop to the operation controller.
 class p5_requests_handler : public fapi::p5_requests_gateway
 {
 public:
@@ -59,14 +65,22 @@ public:
   void set_error_indication_notifier(fapi::error_indication_notifier& err_notifier) { error_notifier = &err_notifier; }
 
 private:
-  const unsigned                   sector;
-  ocudulog::basic_logger&          logger;
-  task_executor&                   executor;
-  upper_phy_operation_controller&  upper_phy_controller;
-  const fapi::phy_capabilities     caps;
-  fapi::p5_responses_notifier*     p5_notifier    = nullptr;
-  fapi::error_indication_notifier* error_notifier = nullptr;
-  stop_event_source                stop_manager;
+  /// Applies the contents of the given configuration request. Returns the response to send back.
+  fapi::config_response apply_config_request(const fapi::config_request& msg);
+
+  /// Notifies an error indication for the given message.
+  void notify_error(fapi::message_type_id msg_id, fapi::error_code_id error_code);
+
+  const unsigned                                 sector;
+  ocudulog::basic_logger&                        logger;
+  task_executor&                                 executor;
+  upper_phy_operation_controller&                upper_phy_controller;
+  const fapi::phy_capabilities                   caps;
+  std::shared_ptr<precoding_codebook_repository> pm_repo;
+  p5_cell_state_machine                          state_machine;
+  fapi::p5_responses_notifier*                   p5_notifier    = nullptr;
+  fapi::error_indication_notifier*               error_notifier = nullptr;
+  stop_event_source                              stop_manager;
 };
 
 } // namespace fapi_adaptor

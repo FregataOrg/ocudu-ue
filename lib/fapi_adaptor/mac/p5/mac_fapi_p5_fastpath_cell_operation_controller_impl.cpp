@@ -16,6 +16,7 @@ mac_fapi_p5_fastpath_cell_operation_controller_impl::mac_fapi_p5_fastpath_cell_o
     const mac_fapi_p5_fastpath_cell_operation_controller_impl_dependencies& dependencies) :
   is_rt_mode_enabled(config.is_rt_mode_enabled),
   cell_cfg(config.cell_cfg),
+  pm_table(config.pm_table),
   caps_store(dependencies.caps_store),
   logger(dependencies.logger),
   p5_gateway(dependencies.p5_gateway),
@@ -28,7 +29,8 @@ mac_fapi_p5_fastpath_cell_operation_controller_impl::mac_fapi_p5_fastpath_cell_o
 
 async_task<bool> mac_fapi_p5_fastpath_cell_operation_controller_impl::configure()
 {
-  mac_fapi_configure_cell_procedure_config       config = {.cell_cfg = cell_cfg, .timeout = TIMEOUT_IN_MILLISECONDS};
+  mac_fapi_configure_cell_procedure_config config = {
+      .cell_cfg = cell_cfg, .pm_table = &pm_table, .timeout = TIMEOUT_IN_MILLISECONDS};
   mac_fapi_configure_cell_procedure_dependencies dependencies = {.logger              = logger,
                                                                  .p5_gateway          = p5_gateway,
                                                                  .transaction_manager = transaction_manager,

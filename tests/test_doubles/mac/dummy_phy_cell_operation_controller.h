@@ -14,8 +14,12 @@ namespace ocudu {
 class dummy_phy_cell_operation_controller : public phy_cell_operation_controller
 {
 public:
-  async_task<bool> start() override { return launch_no_op_task(true); }
-  async_task<bool> stop() override { return launch_no_op_task(true); }
+  const phy_cell_capabilities& get_capabilities() const override { return caps; }
+  async_task<bool>             start() override { return launch_no_op_task(true); }
+  async_task<bool>             stop() override { return launch_no_op_task(true); }
+
+private:
+  phy_cell_capabilities caps;
 };
 
 /// PHY cell operation controller that counts the starts and stops it accepts.

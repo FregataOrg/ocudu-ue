@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "ocudu/fapi/p5/p5_messages.h"
 #include "ocudu/fapi/p5/p5_requests_gateway.h"
 #include "ocudu/ocudulog/logger.h"
 #include "ocudu/support/synchronization/stop_event.h"
@@ -26,9 +27,11 @@ struct phy_fapi_p5_sector_fastpath_adaptor_dependencies;
 
 /// \brief FAPI P5 requests handler.
 ///
-/// This class process incoming FAPI P5 request messages (PARAM.request, CONFIG.request, START.request and STOP.request)
-/// by dispatching the start/stop to the upper PHY operation controller and generating dummy responses for the
-/// param/config requests.
+/// Processes the incoming FAPI P5 request messages (PARAM.request, CONFIG.request, START.request and STOP.request) on
+/// behalf of the upper physical layer.
+///
+/// The upper physical layer reports no capabilities of its own, so the handler reports the ones given in its
+/// configuration on its behalf, and dispatches the start and stop to the operation controller.
 class p5_requests_handler : public fapi::p5_requests_gateway
 {
 public:
@@ -60,6 +63,7 @@ private:
   ocudulog::basic_logger&          logger;
   task_executor&                   executor;
   upper_phy_operation_controller&  upper_phy_controller;
+  const fapi::phy_capabilities     caps;
   fapi::p5_responses_notifier*     p5_notifier    = nullptr;
   fapi::error_indication_notifier* error_notifier = nullptr;
   stop_event_source                stop_manager;

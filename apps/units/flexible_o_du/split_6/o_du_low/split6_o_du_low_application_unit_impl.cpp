@@ -21,6 +21,8 @@
 #include "split6_o_du_low_unit_config_validator.h"
 #include "split6_o_du_low_unit_logger_registrator.h"
 #include "ocudu/adt/format.h"
+#include "ocudu/fapi_adaptor/p5_compat/phy_capability_source.h"
+#include "ocudu/ran/precoding/precoding_constants.h"
 
 using namespace ocudu;
 
@@ -136,7 +138,13 @@ split6_o_du_low_unit split6_o_du_low_application_unit_impl::create_flexible_o_du
 
   // Split 6 flexible O-DU low manager dependencies.
   split6_flexible_o_du_low_dependencies dependencies;
-  dependencies.phy_p5_adaptor = std::make_unique<fapi_adaptor::phy_fapi_p5_sector_operation_request_adaptor>(logger);
+  // The cell is only known once the CONFIG.request arrives, so the capabilities report what the physical layer can
+  // serve rather than what the cell uses, as per SCF-222 Table 2.1.1.1-1.
+  fapi::phy_capabilities caps = fapi_adaptor::synthesize_phy_capabilities(
+      {.dl_topology = antenna_topology::eight_ports, .nof_ul_ports = precoding_constants::MAX_NOF_PORTS});
+
+  dependencies.phy_p5_adaptor =
+      std::make_unique<fapi_adaptor::phy_fapi_p5_sector_operation_request_adaptor>(logger, caps);
   dependencies.mac_p5_adaptor = plugin->create_fapi_p5_sector_adaptor(
       dependencies.phy_p5_adaptor->get_p5_requests_gateway(), *workers.split6_exec, *workers.split6_crtl_exec);
   dependencies.odu_low_session_factory = std::make_unique<split6_flexible_o_du_low_session_factory>(

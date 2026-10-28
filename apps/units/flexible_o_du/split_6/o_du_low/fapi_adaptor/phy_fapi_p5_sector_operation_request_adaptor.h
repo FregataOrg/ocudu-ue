@@ -20,7 +20,10 @@ class phy_fapi_p5_sector_operation_request_adaptor : public phy_fapi_p5_sector_a
   fapi::configuration_procedure gateway;
 
 public:
-  explicit phy_fapi_p5_sector_operation_request_adaptor(ocudulog::basic_logger& logger) : gateway(logger) {}
+  phy_fapi_p5_sector_operation_request_adaptor(ocudulog::basic_logger& logger, const fapi::phy_capabilities& caps) :
+    gateway(logger, caps)
+  {
+  }
 
   // See interface for documentation.
   fapi::p5_requests_gateway& get_p5_requests_gateway() override;

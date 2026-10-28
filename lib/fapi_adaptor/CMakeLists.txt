@@ -14,6 +14,8 @@ set(PRECODING_SOURCES
 
 set(P5_COMPAT_SOURCES
         p5_compat/p5_cell_state_machine.cpp
+        p5_compat/phy_capability_source.cpp
+        p5_compat/phy_capability_translator.cpp
         )
 
 set(UCI_SOURCES
@@ -29,4 +31,4 @@ add_library(ocudu_fapi_uci_part2_tools STATIC ${UCI_SOURCES})
 target_link_libraries(ocudu_fapi_uci_part2_tools ocudu_ran ocudulog)
 
 add_library(ocudu_fapi_p5_compat STATIC ${P5_COMPAT_SOURCES})
-target_link_libraries(ocudu_fapi_p5_compat ocudu_ran ocudulog)
+target_link_libraries(ocudu_fapi_p5_compat ocudu_fapi_precoding_codebook_tools ocudu_ran ocudulog)

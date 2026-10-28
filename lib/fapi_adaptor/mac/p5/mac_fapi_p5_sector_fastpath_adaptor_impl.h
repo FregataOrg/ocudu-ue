@@ -38,6 +38,7 @@ public:
   mac_cell_slot_handler& get_mac_cell_slot_handler() { return responses_handler; }
 
 private:
+  phy_capability_store                                caps_store;
   p5_transaction_outcome_manager                      transaction_manager;
   p5_responses_handler                                responses_handler;
   mac_fapi_p5_fastpath_cell_operation_controller_impl controller;

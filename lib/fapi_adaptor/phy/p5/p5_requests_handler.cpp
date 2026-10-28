@@ -5,7 +5,6 @@
 
 #include "p5_requests_handler.h"
 #include "ocudu/fapi/common/error_indication_notifier.h"
-#include "ocudu/fapi/p5/p5_messages.h"
 #include "ocudu/fapi/p5/p5_responses_notifier.h"
 #include "ocudu/fapi_adaptor/phy/p5/phy_fapi_p5_sector_fastpath_adaptor_config.h"
 #include "ocudu/phy/upper/upper_phy_operation_controller.h"
@@ -41,6 +40,7 @@ p5_requests_handler::p5_requests_handler(const phy_fapi_p5_sector_fastpath_adapt
   logger(dependencies.logger),
   executor(dependencies.executor),
   upper_phy_controller(dependencies.upper_phy_controller),
+  caps(config.caps),
   p5_notifier(&p5_dummy_notifier),
   error_notifier(&dummy_error_notifier)
 {
@@ -55,6 +55,7 @@ void p5_requests_handler::send_param_request(const fapi::param_request& msg)
 {
   fapi::param_response response;
   response.error_code = fapi::error_code_id::msg_ok;
+  response.caps       = caps;
 
   p5_notifier->on_param_response(response);
 }

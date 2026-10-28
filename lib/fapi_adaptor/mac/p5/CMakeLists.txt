@@ -12,4 +12,4 @@ set(SOURCES
         p5_responses_handler.cpp)
 
 add_library(ocudu_mac_to_fapi_p5_sector_fastpath_adaptor STATIC ${SOURCES})
-target_link_libraries(ocudu_mac_to_fapi_p5_sector_fastpath_adaptor PRIVATE ocudu_support)
+target_link_libraries(ocudu_mac_to_fapi_p5_sector_fastpath_adaptor PRIVATE ocudu_support ocudu_fapi_p5_compat)

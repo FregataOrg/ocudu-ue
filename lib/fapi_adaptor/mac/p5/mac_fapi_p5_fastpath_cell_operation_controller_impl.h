@@ -5,7 +5,8 @@
 
 #pragma once
 
-#include "ocudu/fapi/cell_config.h"
+#include "ocudu/fapi/p5/p5_messages.h"
+#include "ocudu/fapi_adaptor/phy_capability_store.h"
 #include "ocudu/mac/phy_cell_operation_controller.h"
 #include "ocudu/ocudulog/logger.h"
 
@@ -31,7 +32,9 @@ struct mac_fapi_p5_fastpath_cell_operation_controller_impl_config {
 
 /// MAC-FAPI P5 fastpath cell operation controller implementation dependencies.
 struct mac_fapi_p5_fastpath_cell_operation_controller_impl_dependencies {
-  ocudulog::basic_logger&         logger;
+  ocudulog::basic_logger& logger;
+  /// Store that holds the capabilities reported in the PARAM.response.
+  const phy_capability_store&     caps_store;
   fapi::p5_requests_gateway&      p5_gateway;
   p5_transaction_outcome_manager& transaction_manager;
   timer_manager&                  timers;
@@ -51,6 +54,9 @@ public:
       const mac_fapi_p5_fastpath_cell_operation_controller_impl_dependencies& dependencies);
 
   // See interface for documentation.
+  const phy_cell_capabilities& get_capabilities() const override { return caps_store.get(); }
+
+  // See interface for documentation.
   async_task<bool> start() override;
 
   // See interface for documentation.
@@ -59,6 +65,7 @@ public:
 private:
   const bool                      is_rt_mode_enabled;
   const fapi::cell_configuration  cell_cfg;
+  const phy_capability_store&     caps_store;
   ocudulog::basic_logger&         logger;
   fapi::p5_requests_gateway&      p5_gateway;
   p5_transaction_outcome_manager& transaction_manager;

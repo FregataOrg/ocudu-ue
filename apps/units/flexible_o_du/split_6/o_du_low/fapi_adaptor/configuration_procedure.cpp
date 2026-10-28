@@ -56,8 +56,9 @@ static p5_notifier_dummy                            p5_dummy_notifier;
 static error_indication_notifier_dummy              p5_error_notifier;
 static p5_operational_change_request_notifier_dummy p5_operational_change_notifier;
 
-configuration_procedure::configuration_procedure(ocudulog::basic_logger& logger_) :
+configuration_procedure::configuration_procedure(ocudulog::basic_logger& logger_, const phy_capabilities& caps_) :
   logger(logger_),
+  caps(caps_),
   p5_notifier(&p5_dummy_notifier),
   error_notifier(&p5_error_notifier),
   cell_operation_notifier(&p5_operational_change_notifier)
@@ -68,6 +69,11 @@ void configuration_procedure::send_param_request(const fapi::param_request& msg)
 {
   param_response response;
   response.error_code = state_machine.admit_param_request();
+
+  // A running PHY reports no capabilities, as per SCF-222 Table 2.1.1.1-1.
+  if (response.error_code == error_code_id::msg_ok) {
+    response.caps = caps;
+  }
 
   p5_notifier->on_param_response(response);
 }

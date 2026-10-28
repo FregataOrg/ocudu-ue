@@ -15,6 +15,7 @@ mac_fapi_p5_fastpath_cell_operation_controller_impl::mac_fapi_p5_fastpath_cell_o
     const mac_fapi_p5_fastpath_cell_operation_controller_impl_dependencies& dependencies) :
   is_rt_mode_enabled(config.is_rt_mode_enabled),
   cell_cfg(config.cell_cfg),
+  caps_store(dependencies.caps_store),
   logger(dependencies.logger),
   p5_gateway(dependencies.p5_gateway),
   transaction_manager(dependencies.transaction_manager),

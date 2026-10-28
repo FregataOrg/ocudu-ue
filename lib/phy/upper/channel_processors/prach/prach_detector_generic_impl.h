@@ -47,6 +47,13 @@ public:
 private:
   /// Maximum IDFT size allowed.
   static constexpr unsigned MAX_IDFT_SIZE = 4096;
+  /// [Implementation-defined] Largest sidelobe level, relative to the main peak, that a detected peak can have.
+  static constexpr float max_sidelobe_level = 0.1F;
+  /// [Implementation-defined] Margin over the sinc sidelobe envelope below which a peak is a sidelobe of a stronger
+  /// one.
+  static constexpr float sidelobe_margin = 4.0F;
+  /// [Implementation-defined] Ratio to the median above which a sample is excluded from the reference noise level.
+  static constexpr float reference_outlier_factor = 10.0F;
 
   /// \brief Estimates and accumulates the noise estimation.
   ///
@@ -94,6 +101,10 @@ private:
   std::array<float, MAX_IDFT_SIZE> mod_square_global_storage;
   std::array<cf_t, MAX_IDFT_SIZE>  combined_symbols_storage;
   std::array<float, MAX_IDFT_SIZE> mod_square_storage;
+  /// Samples of the reference noise level window.
+  std::array<float, MAX_IDFT_SIZE> reference_storage;
+  /// Samples of the reference noise level window, partially sorted to find the median.
+  std::array<float, MAX_IDFT_SIZE> reference_sorted_storage;
 
   std::unique_ptr<dft_processor>   idft_long;
   std::unique_ptr<dft_processor>   idft_short;

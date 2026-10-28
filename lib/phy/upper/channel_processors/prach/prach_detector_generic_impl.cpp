@@ -21,6 +21,8 @@
 #include "ocudu/ran/prach/prach_cyclic_shifts.h"
 #include "ocudu/ran/prach/prach_preamble_information.h"
 #include "ocudu/support/math/math_utils.h"
+#include <algorithm>
+#include <limits>
 
 using namespace ocudu;
 
@@ -295,15 +297,12 @@ prach_detection_result prach_detector_generic_impl::detect(const prach_buffer& i
         window_margin = std::min(window_margin_default, window_width);
       }
 
-      // Calculate reference energy.
-      unsigned reference_width = window_width + window_margin + 1;
-      unsigned reference_start = ((window_start + dft_size) - window_margin) % dft_size;
-      unsigned reference_end   = reference_start + reference_width;
-      float    reference       = ocuduvec::accumulate(
-          mod_square_global.subspan(reference_start, std::min(reference_end, dft_size) - reference_start));
-      if (reference_end > dft_size) {
-        reference += ocuduvec::accumulate(mod_square_global.first(reference_end - dft_size));
-      }
+      // Circular access to the correlation, with indices relative to the window start.
+      auto correlation_at = [&mod_square_global, window_start, dft_size](int i_sample) {
+        int dft_size_int = static_cast<int>(dft_size);
+        return mod_square_global[((static_cast<int>(window_start) + i_sample) % dft_size_int + dft_size_int) %
+                                 dft_size_int];
+      };
 
       // Select modulus square view for the window.
       span<float> window_mod_square = mod_square_global.subspan(window_start, window_width);
@@ -329,14 +328,111 @@ prach_detection_result prach_detector_generic_impl::detect(const prach_buffer& i
         lobe_energy += ocuduvec::accumulate(mod_square_global.first(lobe_end - dft_size));
       }
 
-      float correction_coefficient = static_cast<float>(reference_width) / lobe_width - 1.0F;
-      float metric                 = lobe_energy * correction_coefficient / (reference - lobe_energy);
+      // Calculate the reference noise level over the window, extended by window_margin samples to the left. The
+      // extension overlaps the window of the next preamble index, so a preamble detected there would inflate the
+      // reference and mask a preamble in this window. Samples well above the median are therefore excluded, together
+      // with the lobe of the current peak.
+      unsigned reference_width = window_width + window_margin + 1;
+      ocudu_assert(reference_width <= reference_storage.size(),
+                   "PRACH: reference width {} exceeds the maximum of {}.",
+                   reference_width,
+                   reference_storage.size());
+      span<float> reference_samples = span<float>(reference_storage).first(reference_width);
+      // The reference wraps around the correlation, more than once if it is longer than the correlation itself.
+      for (unsigned i_copied = 0, i_source = ((window_start + dft_size) - window_margin) % dft_size;
+           i_copied != reference_width;
+           i_source = 0) {
+        unsigned nof_samples = std::min(reference_width - i_copied, dft_size - i_source);
+        ocuduvec::copy(reference_samples.subspan(i_copied, nof_samples),
+                       mod_square_global.subspan(i_source, nof_samples));
+        i_copied += nof_samples;
+      }
+      unsigned lobe_first = window_margin + delay - lobe_width / 2;
+      auto     is_in_lobe = [lobe_first, lobe_width](unsigned i_sample) {
+        return (i_sample >= lobe_first) && (i_sample < lobe_first + lobe_width);
+      };
+
+      // A sample exceeds the outlier level only if the median is below the largest sample outside the lobe divided by
+      // the outlier factor, that is, if more than half of the samples are below that value. Most windows do not meet
+      // that condition, so the median is only calculated when needed.
+      float max_outside_lobe = 0.0F;
+      for (unsigned i_sample = 0; i_sample != reference_width; ++i_sample) {
+        if (!is_in_lobe(i_sample)) {
+          max_outside_lobe = std::max(max_outside_lobe, reference_samples[i_sample]);
+        }
+      }
+      unsigned nof_below_bound = 0;
+      for (float value : reference_samples) {
+        nof_below_bound += (value * reference_outlier_factor < max_outside_lobe) ? 1 : 0;
+      }
+      float outlier_level = std::numeric_limits<float>::infinity();
+      if (nof_below_bound > reference_width / 2) {
+        span<float> reference_sorted = span<float>(reference_sorted_storage).first(reference_width);
+        ocuduvec::copy(reference_sorted, reference_samples);
+        std::nth_element(
+            reference_sorted.begin(), reference_sorted.begin() + reference_width / 2, reference_sorted.end());
+        outlier_level = reference_outlier_factor * reference_sorted[reference_width / 2];
+      }
+
+      float    reference      = 0.0F;
+      unsigned nof_ref_sample = 0;
+      for (unsigned i_sample = 0; i_sample != reference_width; ++i_sample) {
+        float value = reference_samples[i_sample];
+        if (is_in_lobe(i_sample) || (value > outlier_level)) {
+          continue;
+        }
+        reference += value;
+        ++nof_ref_sample;
+      }
+      if (nof_ref_sample == 0) {
+        continue;
+      }
+
+      float metric = (lobe_energy / static_cast<float>(lobe_width)) / (reference / static_cast<float>(nof_ref_sample));
 
       // Compare with the threshold.
       if (metric > threshold) {
+        // A strong preamble in an adjacent window leaks into this one through the sidelobes of its correlation peak.
+        // Since the reference excludes the adjacent peak, at high SNR the leakage alone can exceed the threshold.
+        // Discard the peak if a sample outside the window is stronger than the peak by more than the sidelobe
+        // attenuation at that distance. The correlation is a periodic sinc whose sidelobes decay with the square of the
+        // distance.
+        bool  is_sidelobe     = false;
+        float lobe_spacing    = static_cast<float>(L_ra) / static_cast<float>(dft_size);
+        int   sidelobe_search = 2 * static_cast<int>(window_width);
+        for (int offset = -sidelobe_search; (offset <= sidelobe_search) && !is_sidelobe; ++offset) {
+          int i_window_sample = static_cast<int>(delay) + offset;
+          if ((i_window_sample >= 0) && (i_window_sample < static_cast<int>(window_width))) {
+            continue;
+          }
+          float sinc_arg       = static_cast<float>(M_PI) * static_cast<float>(std::abs(offset)) * lobe_spacing;
+          float sidelobe_level = std::min(max_sidelobe_level, sidelobe_margin / (sinc_arg * sinc_arg));
+          is_sidelobe          = (peak < correlation_at(i_window_sample) * sidelobe_level);
+        }
+        if (is_sidelobe) {
+          continue;
+        }
+
+        // Refine the delay with a parabolic interpolation of the correlation amplitude around the peak.
+        float amplitude_prev = std::sqrt(correlation_at(static_cast<int>(delay) - 1));
+        float amplitude_peak = std::sqrt(peak);
+        float amplitude_next = std::sqrt(correlation_at(static_cast<int>(delay) + 1));
+        float curvature      = amplitude_prev - 2.0F * amplitude_peak + amplitude_next;
+        float fine_delay     = 0.0F;
+        if (curvature < 0.0F) {
+          fine_delay = std::clamp(0.5F * (amplitude_prev - amplitude_next) / curvature, -0.5F, 0.5F);
+        }
+
+        // The window starts up to one sample before the position of a preamble without delay, since the cyclic shift
+        // does not fall on an integer sample of the correlation.
+        double window_offset =
+            static_cast<double>(divide_ceil(N_cs * i_window * dft_size, L_ra)) -
+            static_cast<double>(N_cs * i_window) * static_cast<double>(dft_size) / static_cast<double>(L_ra);
+        double delay_samples = std::max(0.0, static_cast<double>(delay) + fine_delay - window_offset);
+
         prach_detection_result::preamble_indication& info = result.preambles.emplace_back();
         info.preamble_index                               = preamble_index;
-        info.time_advance = phy_time_unit::from_seconds(static_cast<double>(delay) / sampling_rate_Hz);
+        info.time_advance = phy_time_unit::from_seconds(delay_samples / sampling_rate_Hz);
         // Normalize the detection metric with respect to the threshold.
         info.detection_metric = metric / threshold;
 

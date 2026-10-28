@@ -5,6 +5,7 @@
 
 #include "helpers.h"
 #include "pdsch.h"
+#include "tests/test_doubles/fapi_adaptor/precoding_codebook_test_tools.h"
 #include "ocudu/fapi_adaptor/precoding_codebook_generator.h"
 #include "ocudu/mac/mac_cell_result.h"
 #include <gtest/gtest.h>
@@ -58,7 +59,7 @@ TEST(mac_fapi_pdsch_pdu_conversor_test, valid_sib1_pdu_should_pass)
 
   fapi::dl_pdsch_pdu         fapi_pdu;
   fapi::dl_pdsch_pdu_builder builder(fapi_pdu);
-  auto pm_tools = generate_precoding_codebooks(pmi_codebook_one_port{}, antenna_topology::one_port, 0);
+  auto pm_tools = make_precoding_codebooks(pmi_codebook_one_port{}, antenna_topology::one_port, 0);
   convert_pdsch_mac_to_fapi(builder, pdu, nof_csi_pdus, *std::get<0>(pm_tools), nof_prbs);
 
   validate_pdsch_information(pdu.pdsch_cfg, fapi_pdu);
@@ -75,7 +76,7 @@ TEST(mac_fapi_pdsch_pdu_conversor_test, valid_rar_pdu_should_pass)
 
   fapi::dl_pdsch_pdu         fapi_pdu;
   fapi::dl_pdsch_pdu_builder builder(fapi_pdu);
-  auto pm_tools = generate_precoding_codebooks(pmi_codebook_two_port{}, antenna_topology::two_port, 0);
+  auto pm_tools = make_precoding_codebooks(pmi_codebook_two_port{}, antenna_topology::two_port, 0);
   convert_pdsch_mac_to_fapi(builder, pdu, nof_csi_pdus, *std::get<0>(pm_tools), nof_prbs);
 
   validate_pdsch_information(pdu.pdsch_cfg, fapi_pdu);
@@ -98,7 +99,7 @@ TEST(mac_fapi_pdsch_pdu_conversor_test, valid_dl_paging_pdu_should_pass)
 
   fapi::dl_pdsch_pdu         fapi_pdu;
   fapi::dl_pdsch_pdu_builder builder(fapi_pdu);
-  auto pm_tools = generate_precoding_codebooks(pmi_codebook_one_port{}, antenna_topology::one_port, 0);
+  auto pm_tools = make_precoding_codebooks(pmi_codebook_one_port{}, antenna_topology::one_port, 0);
   convert_pdsch_mac_to_fapi(builder, pdu, nof_csi_pdus, *std::get<0>(pm_tools), nof_prbs);
 
   validate_pdsch_information(pdu.pdsch_cfg, fapi_pdu);
@@ -115,7 +116,7 @@ TEST(mac_fapi_pdsch_pdu_conversor_test, valid_dl_msg_alloc_pdu_should_pass)
 
   fapi::dl_pdsch_pdu         fapi_pdu;
   fapi::dl_pdsch_pdu_builder builder(fapi_pdu);
-  auto                       pm_tools = generate_precoding_codebooks(
+  auto                       pm_tools = make_precoding_codebooks(
       pmi_codebook_typeI_single_panel{pmi_codebook_single_panel_config::two_one, pmi_codebook_typeI_mode::one},
       antenna_topology::four_ports,
       0);
@@ -151,7 +152,7 @@ TEST(mac_fapi_pdsch_pdu_conversor_test, dl_msg_alloc_pdu_with_type0_allocation_c
 
   fapi::dl_pdsch_pdu         fapi_pdu;
   fapi::dl_pdsch_pdu_builder builder(fapi_pdu);
-  auto                       pm_tools = generate_precoding_codebooks(
+  auto                       pm_tools = make_precoding_codebooks(
       pmi_codebook_typeI_single_panel{pmi_codebook_single_panel_config::two_one, pmi_codebook_typeI_mode::one},
       antenna_topology::four_ports,
       0);
@@ -174,7 +175,7 @@ TEST(mac_fapi_pdsch_pdu_conversor_test, beamformed_rar_carries_its_beam)
 
   fapi::dl_pdsch_pdu         fapi_pdu;
   fapi::dl_pdsch_pdu_builder builder(fapi_pdu);
-  auto pm_tools = generate_precoding_codebooks(pmi_codebook_two_port{}, antenna_topology::two_port, 0);
+  auto pm_tools = make_precoding_codebooks(pmi_codebook_two_port{}, antenna_topology::two_port, 0);
   convert_pdsch_mac_to_fapi(builder, pdu, nof_csi_pdus, *std::get<0>(pm_tools), nof_prbs);
 
   ASSERT_EQ(nof_prbs, fapi_pdu.precoding_and_beamforming.prg_size);

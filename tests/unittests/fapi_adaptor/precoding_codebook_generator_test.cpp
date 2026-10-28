@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
+#include "tests/test_doubles/fapi_adaptor/precoding_codebook_test_tools.h"
 #include "ocudu/fapi_adaptor/precoding_codebook_generator.h"
 #include "ocudu/ran/precoding/precoding_codebook_configuration.h"
 #include "ocudu/ran/precoding/precoding_codebook_type1_helpers.h"
@@ -35,7 +36,7 @@ TEST(precoding_codebook_generator, one_port)
 {
   std::unique_ptr<precoding_codebook_mapper>     mapper;
   std::unique_ptr<precoding_codebook_repository> repository;
-  std::tie(mapper, repository) = generate_precoding_codebooks(pmi_codebook_one_port{}, antenna_topology::one_port, 0);
+  std::tie(mapper, repository) = make_precoding_codebooks(pmi_codebook_one_port{}, antenna_topology::one_port, 0);
 
   mac_pdsch_precoding_info info;
   info.report.reset();
@@ -53,7 +54,7 @@ TEST(precoding_codebook_generator, two_port_one_layer)
 {
   std::unique_ptr<precoding_codebook_mapper>     mapper;
   std::unique_ptr<precoding_codebook_repository> repository;
-  std::tie(mapper, repository) = generate_precoding_codebooks(pmi_codebook_two_port{}, antenna_topology::two_port, 0);
+  std::tie(mapper, repository) = make_precoding_codebooks(pmi_codebook_two_port{}, antenna_topology::two_port, 0);
 
   // Iterate over all possible PMI.
   for (uint8_t pmi = 0; pmi != 4; ++pmi) {
@@ -74,7 +75,7 @@ TEST(precoding_codebook_generator, two_port_two_layer)
 {
   std::unique_ptr<precoding_codebook_mapper>     mapper;
   std::unique_ptr<precoding_codebook_repository> repository;
-  std::tie(mapper, repository) = generate_precoding_codebooks(pmi_codebook_two_port{}, antenna_topology::two_port, 0);
+  std::tie(mapper, repository) = make_precoding_codebooks(pmi_codebook_two_port{}, antenna_topology::two_port, 0);
 
   // Iterate over all possible PMI.
   for (uint8_t pmi = 0; pmi != 2; ++pmi) {
@@ -103,7 +104,7 @@ TEST_P(typeI_single_panel_fixture, TypeI_single_panel)
 
   std::unique_ptr<precoding_codebook_mapper>     mapper;
   std::unique_ptr<precoding_codebook_repository> repository;
-  std::tie(mapper, repository) = generate_precoding_codebooks(codebook_config, topology, 0);
+  std::tie(mapper, repository) = make_precoding_codebooks(codebook_config, topology, 0);
 
   for (unsigned nof_layers = 1; nof_layers <= nof_ports; ++nof_layers) {
     pmi_typeI_single_panel_param_ranges param_ranges = get_pmi_ranges_typeI_single_panel(codebook_config, nof_layers);

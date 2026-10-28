@@ -51,3 +51,12 @@ target_link_libraries(prach_detector_benchmark
         ocuduvec)
 add_test(prach_detector_benchmark prach_detector_benchmark -R 1)
 
+add_executable(prach_detector_multi_ue_benchmark prach_detector_multi_ue_benchmark.cpp)
+target_link_libraries(prach_detector_multi_ue_benchmark
+        ocudu_phy_support
+        ocudu_prach_detector
+        ocudu_dft
+        ocudulog
+        ocuduvec)
+add_test(prach_detector_multi_ue_benchmark prach_detector_multi_ue_benchmark -R 10 -N 0,4 -s 0)
+

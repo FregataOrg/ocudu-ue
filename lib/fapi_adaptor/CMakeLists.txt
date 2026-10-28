@@ -12,6 +12,10 @@ set(PRECODING_SOURCES
         precoding_codebook_generator.cpp
         )
 
+set(P5_COMPAT_SOURCES
+        p5_compat/p5_cell_state_machine.cpp
+        )
+
 set(UCI_SOURCES
         uci_part2_correspondence_generator.cpp
         uci_part2_correspondence_mapper.cpp
@@ -23,3 +27,6 @@ target_link_libraries(ocudu_fapi_precoding_codebook_tools ocudu_ran ocudulog)
 
 add_library(ocudu_fapi_uci_part2_tools STATIC ${UCI_SOURCES})
 target_link_libraries(ocudu_fapi_uci_part2_tools ocudu_ran ocudulog)
+
+add_library(ocudu_fapi_p5_compat STATIC ${P5_COMPAT_SOURCES})
+target_link_libraries(ocudu_fapi_p5_compat ocudu_ran ocudulog)

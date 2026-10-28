@@ -66,32 +66,23 @@ configuration_procedure::configuration_procedure(ocudulog::basic_logger& logger_
 
 void configuration_procedure::send_param_request(const fapi::param_request& msg)
 {
-  // Do nothing for the PARAM.response.
   param_response response;
-
-  // If current status is running, report back error code, as per SCF-222 v4.0 section 3.3.1.3.
-  response.error_code = (status == cell_status::RUNNING) ? error_code_id::msg_invalid_state : error_code_id::msg_ok;
+  response.error_code = state_machine.admit_param_request();
 
   p5_notifier->on_param_response(response);
 }
 
 void configuration_procedure::send_config_request(const fapi::config_request& msg)
 {
-  cell_status current_status = status;
+  config_response response;
+  state_machine.admit_config_request(msg, response);
 
-  bool config_updated = false;
-
-  // [Implementation defined] Do not allow configuring the cell in the running state.
-  if (current_status != cell_status::RUNNING) {
-    config_updated = update_cell_config(msg);
+  if ((response.error_code == error_code_id::msg_ok) && !update_cell_config(msg)) {
+    response.error_code = error_code_id::msg_invalid_config;
   }
 
-  config_response response;
-  response.error_code = config_updated ? error_code_id::msg_ok : error_code_id::msg_invalid_config;
-
-  // Move cell to configured status if current status is idle and the configuration update was successful.
-  if ((current_status == cell_status::IDLE) && config_updated) {
-    status = cell_status::CONFIGURED;
+  if (response.error_code == error_code_id::msg_ok) {
+    state_machine.on_config_applied();
   }
 
   p5_notifier->on_config_response(response);
@@ -99,10 +90,8 @@ void configuration_procedure::send_config_request(const fapi::config_request& ms
 
 void configuration_procedure::send_start_request(const fapi::start_request& msg)
 {
-  cell_status current_status = status;
-
   // Unexpected status, notify error.
-  if (current_status != cell_status::CONFIGURED) {
+  if (!state_machine.admit_start_request()) {
     error_indication indication;
     indication.message_id = message_type_id::start_request;
     indication.error_code = error_code_id::msg_invalid_state;
@@ -119,19 +108,15 @@ void configuration_procedure::send_start_request(const fapi::start_request& msg)
     indication.error_code = error_code_id::msg_invalid_config;
     error_notifier->on_error_indication(indication);
 
-    return;
+    // The cell did not start, so return it to the configured state.
+    state_machine.admit_stop_request();
   }
-
-  // Set the cell status to running.
-  status = cell_status::RUNNING;
 }
 
 void configuration_procedure::send_stop_request(const fapi::stop_request& msg)
 {
-  cell_status current_status = status;
-
   // Unexpected status, notify error.
-  if (current_status != cell_status::RUNNING) {
+  if (!state_machine.admit_stop_request()) {
     error_indication indication;
     indication.message_id = message_type_id::stop_request;
     indication.error_code = error_code_id::msg_invalid_state;
@@ -140,11 +125,7 @@ void configuration_procedure::send_stop_request(const fapi::stop_request& msg)
     return;
   }
 
-  // Status is configured. Create DU low and set the status to start.
   cell_operation_notifier->on_stop_request();
-
-  // Set the cell status to configured.
-  status = cell_status::CONFIGURED;
 
   stop_indication indication;
   p5_notifier->on_stop_indication(indication);

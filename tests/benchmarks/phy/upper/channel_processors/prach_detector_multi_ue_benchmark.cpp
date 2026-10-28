@@ -9,6 +9,9 @@
 /// Each occasion carries a number of preambles with distinct indices, random delays, random phases and a configurable
 /// SNR spread, plus AWGN. The benchmark reports the probability of detection of the transmitted preambles and the false
 /// detections, that is, detected preambles that were not transmitted.
+///
+/// In calibration mode, the benchmark only generates noise and reports the factor by which the detection threshold of
+/// the configuration must be scaled to reach a target false alarm probability per occasion.
 
 #include "ocudu/phy/support/support_factories.h"
 #include "ocudu/phy/upper/channel_processors/prach/factories.h"
@@ -19,6 +22,7 @@
 #include "ocudu/support/math/complex_normal_random.h"
 #include "ocudu/support/math/math_utils.h"
 #include <algorithm>
+#include <functional>
 #include <getopt.h>
 #include <limits>
 #include <numeric>
@@ -30,18 +34,20 @@
 using namespace ocudu;
 
 // General test configuration parameters.
-static unsigned              nof_occasions         = 1000;
-static std::vector<unsigned> list_nof_ues          = {0, 1, 2, 4, 8};
-static std::vector<float>    list_snr_dB           = {-20, -15, -10, 0, 10, 20};
-static prach_format_type     format                = prach_format_type::zero;
-static unsigned              zero_correlation_zone = 1;
-static unsigned              nof_rx_ports          = 1;
-static unsigned              root_sequence_index   = 0;
-static unsigned              nof_preamble_indices  = 64;
-static float                 max_delay_us          = 1.0F;
-static float                 power_spread_dB       = 0.0F;
-static float                 ta_tolerance_us       = 1.04F;
-static unsigned              seed                  = 0;
+static unsigned                 nof_occasions         = 1000;
+static std::vector<unsigned>    list_nof_ues          = {0, 1, 2, 4, 8};
+static std::vector<float>       list_snr_dB           = {-20, -15, -10, 0, 10, 20};
+static prach_format_type        format                = prach_format_type::zero;
+static unsigned                 zero_correlation_zone = 1;
+static unsigned                 nof_rx_ports          = 1;
+static unsigned                 root_sequence_index   = 0;
+static unsigned                 nof_preamble_indices  = 64;
+static float                    max_delay_us          = 1.0F;
+static float                    power_spread_dB       = 0.0F;
+static float                    ta_tolerance_us       = 1.04F;
+static unsigned                 seed                  = 0;
+static float                    calibration_target_fa = 0.0F;
+static prach_subcarrier_spacing ra_scs_override       = prach_subcarrier_spacing::invalid;
 
 // Global pseudo-random generator.
 static std::mt19937 rgen;
@@ -49,7 +55,7 @@ static std::mt19937 rgen;
 static void usage(const char* prog)
 {
   fmt::print("Usage: {} [-R occasions] [-N UEs] [-s SNRs] [-f format] [-z ZCZ] [-p ports] [-r root] [-P preambles] "
-             "[-d max delay] [-D power spread] [-T TA tolerance] [-S seed]\n",
+             "[-d max delay] [-D power spread] [-T TA tolerance] [-S seed] [-a RA SCS] [-C target FA]\n",
              prog);
   fmt::print("\t-R Number of PRACH occasions per point [Default {}]\n", nof_occasions);
   fmt::print("\t-N Comma-separated list of UEs transmitting in each occasion [Default {}]\n",
@@ -65,6 +71,9 @@ static void usage(const char* prog)
   fmt::print("\t-D UE power spread in dB, drawn uniformly around the SNR [Default {}]\n", power_spread_dB);
   fmt::print("\t-T Time advance tolerance for a correct detection in microseconds [Default {}]\n", ta_tolerance_us);
   fmt::print("\t-S Random generator seed [Default {}]\n", seed);
+  fmt::print("\t-a Random access subcarrier spacing in kHz [Default depends on the format]\n");
+  fmt::print(
+      "\t-C Calibration mode: report the threshold scaling for the given false alarm probability per occasion\n");
   fmt::print("\t-h Show this message\n");
 }
 
@@ -84,7 +93,7 @@ static std::vector<T> parse_list(const char* arg)
 static int parse_args(int argc, char** argv)
 {
   int opt = 0;
-  while ((opt = getopt(argc, argv, "R:N:s:f:z:p:r:P:d:D:T:S:h")) != -1) {
+  while ((opt = getopt(argc, argv, "R:N:s:f:z:p:r:P:d:D:T:S:a:C:h")) != -1) {
     switch (opt) {
       case 'R':
         nof_occasions = std::strtol(optarg, nullptr, 10);
@@ -121,6 +130,12 @@ static int parse_args(int argc, char** argv)
         break;
       case 'S':
         seed = std::strtol(optarg, nullptr, 10);
+        break;
+      case 'a':
+        ra_scs_override = to_ra_subcarrier_spacing(optarg);
+        break;
+      case 'C':
+        calibration_target_fa = std::strtof(optarg, nullptr);
         break;
       case 'h':
       default:
@@ -288,8 +303,14 @@ int main(int argc, char** argv)
   report_fatal_error_if_not(dft_factory, "Failed to create DFT processor factory.");
   std::shared_ptr<prach_generator_factory> generator_factory = create_prach_generator_factory_sw();
   report_fatal_error_if_not(generator_factory, "Failed to create PRACH generator factory.");
+  // In calibration mode, a negligible threshold makes the detector report the metric of every window.
+  static constexpr float                  calibration_threshold_scaling = 1e-6F;
+  prach_detector_factory_sw_configuration detector_factory_config;
+  if (calibration_target_fa > 0) {
+    detector_factory_config.threshold_scaling = calibration_threshold_scaling;
+  }
   std::shared_ptr<prach_detector_factory> detector_factory =
-      create_prach_detector_factory_sw(dft_factory, generator_factory);
+      create_prach_detector_factory_sw(dft_factory, generator_factory, detector_factory_config);
   report_fatal_error_if_not(detector_factory, "Failed to create PRACH detector factory.");
 
   std::unique_ptr<prach_detector>           detector  = detector_factory->create();
@@ -303,9 +324,9 @@ int main(int argc, char** argv)
   config.zero_correlation_zone = zero_correlation_zone;
   config.start_preamble_index  = 0;
   config.nof_preamble_indices  = prach_constants::MAX_NUM_PREAMBLES;
-  config.ra_scs                = get_ra_scs(format);
-  config.nof_rx_ports          = nof_rx_ports;
-  config.slot                  = slot_point(0, 0, 0);
+  config.ra_scs       = (ra_scs_override != prach_subcarrier_spacing::invalid) ? ra_scs_override : get_ra_scs(format);
+  config.nof_rx_ports = nof_rx_ports;
+  config.slot         = slot_point(0, 0, 0);
   report_fatal_error_if_not(validator->is_valid(config), "Invalid PRACH detector configuration {}.", config);
 
   report_fatal_error_if_not(nof_preamble_indices <= prach_constants::MAX_NUM_PREAMBLES,
@@ -327,6 +348,30 @@ int main(int argc, char** argv)
   std::unique_ptr<prach_buffer> buffer = is_long_preamble(format) ? create_prach_buffer_long(nof_rx_ports, 1)
                                                                   : create_prach_buffer_short(nof_rx_ports, 1, 1);
   report_fatal_error_if_not(buffer, "Failed to create PRACH buffer.");
+
+  if (calibration_target_fa > 0) {
+    // Collect the largest normalized detection metric of each noise-only occasion.
+    std::vector<float> max_metrics;
+    for (unsigned i_occasion = 0; i_occasion != nof_occasions; ++i_occasion) {
+      generate_occasion(*buffer, *generator, {}, config, preamble_info.nof_symbols, ra_scs_Hz);
+      prach_detection_result result     = detector->detect(*buffer, config);
+      float                  max_metric = 0.0F;
+      for (const prach_detection_result::preamble_indication& detection : result.preambles) {
+        max_metric = std::max(max_metric, detection.detection_metric);
+      }
+      max_metrics.push_back(max_metric);
+    }
+
+    // The threshold scaling is the quantile of the largest metric that the target false alarm probability leaves above.
+    auto nof_above = std::min(static_cast<std::size_t>(calibration_target_fa * nof_occasions), max_metrics.size() - 1);
+    std::nth_element(max_metrics.begin(), max_metrics.begin() + nof_above, max_metrics.end(), std::greater<>());
+    fmt::print("{}; occasions={}; target_fa={}; threshold_scaling={:.4f}\n",
+               config,
+               nof_occasions,
+               calibration_target_fa,
+               max_metrics[nof_above] * calibration_threshold_scaling);
+    return 0;
+  }
 
   fmt::print("Configuration: {}; N_cs={}; preambles=[0, {}); max_delay={}us; power_spread={}dB; TA tolerance={}us; "
              "occasions={}\n\n",

@@ -14,6 +14,9 @@
 namespace ocudu {
 namespace fapi {
 
+/// Maximum number of precoding matrices carried in a single CONFIG.request.
+static constexpr unsigned MAX_NOF_PM_ENTRIES_PER_REQUEST = 16;
+
 /// Maximum number of TLV tags reported in a single CONFIG.response list.
 static constexpr unsigned MAX_NOF_REPORTED_TLVS = 16;
 
@@ -41,8 +44,14 @@ struct param_response {
 struct config_request {
   /// Cell configuration. Mandatory while the PHY is idle.
   std::optional<cell_configuration> cell_cfg;
-  /// Precoding matrix table. Carried in TLV 0x104b.
+  /// \brief Whole precoding matrix table. Carried in TLV 0x104b.
+  ///
+  /// Establishes the static entries of the table, so it only applies while the cell is not running.
   std::optional<precoding_matrix_table> pm_table;
+  /// \brief Individual precoding matrices. Carried in TLV 0x1044.
+  ///
+  /// Each entry addresses one index. A running cell only admits entries that address a dynamic index.
+  static_vector<precoding_matrix_entry, MAX_NOF_PM_ENTRIES_PER_REQUEST> pm_entries;
   /// Slot where the configuration applies. Only set for a reconfiguration of a running PHY.
   std::optional<sfn_slot_activation> activation;
 };

@@ -274,6 +274,11 @@ struct codebook_table_generator {
 
 } // namespace
 
+unsigned ocudu::fapi_adaptor::get_nof_static_precoding_matrices(unsigned nof_ant_ports)
+{
+  return get_max_num_codebooks(nof_ant_ports);
+}
+
 unsigned ocudu::fapi_adaptor::get_max_nof_precoding_weights(unsigned nof_ant_ports)
 {
   // A precoding matrix maps at most one layer per port onto the ports.

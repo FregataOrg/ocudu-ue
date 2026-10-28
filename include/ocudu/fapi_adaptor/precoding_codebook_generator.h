@@ -30,6 +30,9 @@ struct generated_precoding_table {
 generated_precoding_table generate_precoding_table(const pmi_codebook_config& codebook_config,
                                                    antenna_topology           topology);
 
+/// Returns the number of static entries that the codebook of the given port count enumerates.
+unsigned get_nof_static_precoding_matrices(unsigned nof_ant_ports);
+
 /// \brief Returns the number of precoding weights that a full codebook of the given port count needs.
 ///
 /// Bounds the storage that a physical layer must provide to hold the precoding table of a cell with this many

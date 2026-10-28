@@ -20,6 +20,17 @@ struct precoding_matrix_table {
   std::vector<precoding_beamforming_composite> matrices;
 };
 
+/// \brief One precoding matrix and the index it occupies, as per SCF-222 Table 3.3.7-2.
+///
+/// Signalled in the CONFIG.request message as TLV 0x1044. Writing an index that already holds a matrix overwrites
+/// it, as per SCF-222 Section 3.3.7.
+struct precoding_matrix_entry {
+  /// Index the matrix occupies in the precoding table.
+  uint16_t pm_idx;
+  /// Precoding configuration stored at that index.
+  precoding_beamforming_composite matrix;
+};
+
 /// \brief Activation time of a minor reconfiguration, as per SCF-222 CONFIG TLV 0x103d.
 ///
 /// Gives the slot where a CONFIG.request sent while the PHY is running takes effect, as per SCF-222 Section 2.1.5.

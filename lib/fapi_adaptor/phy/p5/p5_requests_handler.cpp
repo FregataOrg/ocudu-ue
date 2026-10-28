@@ -89,19 +89,30 @@ fapi::config_response p5_requests_handler::apply_config_request(const fapi::conf
     return response;
   }
 
-  // The precoding table addresses the matrices that the P7 messages reference by index. Configuring it while the
-  // cell runs would race with the slot path, so the running state does not admit it until the repository is double
-  // buffered.
+  // The static entries establish the index space, so they are only set while the cell is not running. The state
+  // machine has already rejected a table that arrives in the running state.
   if (msg.pm_table.has_value()) {
-    if (state_machine.get_state() == p5_cell_state::running) {
-      response.running_only_tlvs.push_back(to_value(fapi::config_tlv_tag::precoding_table));
+    pm_repo->reserve(caps.precoding_and_beamforming.num_precoding_matrices);
+    pm_repo->configure(msg.pm_table->matrices);
+    logger.info("Sector #{}: configured {} static precoding matrices out of a capacity of {}",
+                sector,
+                msg.pm_table->matrices.size(),
+                pm_repo->capacity());
+  }
+
+  // A dynamic entry is written in place, which the slot path tolerates because the table never moves. An index that
+  // the static codebook owns would race with a transmission in flight, so it is rejected instead.
+  for (const fapi::precoding_matrix_entry& entry : msg.pm_entries) {
+    if (!pm_repo->is_dynamic_entry(entry.pm_idx)) {
+      response.invalid_or_unsupported_tlvs.push_back(to_value(fapi::config_tlv_tag::precoding_matrix));
       response.error_code = fapi::error_code_id::msg_invalid_config;
+      logger.warning("Sector #{}: rejected precoding matrix index={}, it is not a dynamic entry", sector, entry.pm_idx);
 
       return response;
     }
-
-    pm_repo->configure(msg.pm_table->matrices);
-    logger.info("Sector #{}: configured a precoding table of {} matrices", sector, msg.pm_table->matrices.size());
+  }
+  for (const fapi::precoding_matrix_entry& entry : msg.pm_entries) {
+    pm_repo->configure_entry(entry.pm_idx, entry.matrix);
   }
 
   return response;

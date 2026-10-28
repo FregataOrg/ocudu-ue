@@ -85,6 +85,10 @@ struct precoding_and_beamforming_capabilities {
   uint32_t num_precoding_weights = 0;
   /// Bitmap of the supported beam identifier scopes, built from \ref beam_id_scope. TLV 0x0173.
   uint16_t scope_of_beam_ids = 0;
+  /// \brief Number of precoding matrices the physical layer stores for a cell.
+  ///
+  /// Bounds the index space of the precoding table, static and dynamic entries together.
+  uint32_t num_precoding_matrices = 0;
 };
 
 /// Carrier capabilities, as per SCF-222 Table 3.3.1.4-7.

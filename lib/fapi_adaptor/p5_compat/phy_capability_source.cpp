@@ -8,6 +8,16 @@
 using namespace ocudu;
 using namespace fapi_adaptor;
 
+namespace {
+
+/// \brief Number of precoding matrices a cell holds beyond the static codebook.
+///
+/// Bounds how many reported matrices can be live at once, for the codebooks that only exist once a user equipment
+/// reports them.
+constexpr unsigned NOF_DYNAMIC_PRECODING_MATRICES = 64;
+
+} // namespace
+
 fapi::phy_capabilities ocudu::fapi_adaptor::synthesize_phy_capabilities(const synthesized_capabilities_config& config)
 {
   const antenna_topology topology  = config.dl_topology;
@@ -39,6 +49,8 @@ fapi::phy_capabilities ocudu::fapi_adaptor::synthesize_phy_capabilities(const sy
   caps.precoding_and_beamforming.num_beam_weights =
       beamforms ? static_cast<uint32_t>(get_total_nof_beams(topology)) * nof_ports : 0;
   caps.precoding_and_beamforming.scope_of_beam_ids = static_cast<uint16_t>(fapi::beam_id_scope::local_lookup);
+  caps.precoding_and_beamforming.num_precoding_matrices =
+      get_nof_static_precoding_matrices(nof_ports) + NOF_DYNAMIC_PRECODING_MATRICES;
 
   return caps;
 }

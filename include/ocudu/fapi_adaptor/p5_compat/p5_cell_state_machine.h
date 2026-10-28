@@ -34,7 +34,9 @@ public:
 
   /// \brief Reports the fields of the given request that the current state does not admit.
   ///
-  /// Fills the TLV tag lists of the response and sets its error code. Leaves the cell state unchanged.
+  /// Fills the TLV tag lists of the response and sets its error code. Leaves the cell state unchanged. Individual
+  /// precoding matrices are admitted in every state, because they address one index each. The index itself is
+  /// checked by the holder of the table.
   void admit_config_request(const fapi::config_request& request, fapi::config_response& response) const;
 
   /// Moves the cell out of the idle state after a configuration that the PHY accepted.

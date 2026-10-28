@@ -42,6 +42,11 @@ void p5_cell_state_machine::admit_config_request(const fapi::config_request& req
     response.missing_tlvs.push_back(to_value(fapi::config_tlv_tag::dl_bandwidth));
   }
 
+  // The whole table establishes the static entries of the index space, which a running cell cannot move.
+  if (request.pm_table.has_value() && (state == p5_cell_state::running)) {
+    response.idle_only_tlvs.push_back(to_value(fapi::config_tlv_tag::precoding_table));
+  }
+
   // The activation slot only applies to the minor reconfiguration procedure, as per SCF-222 Section 2.1.5.
   if (request.activation.has_value() && (state != p5_cell_state::running)) {
     response.invalid_or_unsupported_tlvs.push_back(to_value(fapi::config_tlv_tag::sfn_slot));

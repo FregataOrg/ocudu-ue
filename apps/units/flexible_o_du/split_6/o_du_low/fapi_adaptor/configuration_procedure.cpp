@@ -152,8 +152,10 @@ void configuration_procedure::send_stop_request(const fapi::stop_request& msg)
 
 bool configuration_procedure::update_cell_config(const fapi::config_request& msg)
 {
-  // Update the configuration.
-  cell_cfg = msg.cell_cfg;
+  // A reconfiguration that carries no cell configuration leaves the current one in place.
+  if (msg.cell_cfg.has_value()) {
+    cell_cfg = *msg.cell_cfg;
+  }
 
   return true;
 }

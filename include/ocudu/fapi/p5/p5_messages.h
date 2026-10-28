@@ -4,11 +4,21 @@
 
 #pragma once
 
+#include "ocudu/adt/static_vector.h"
 #include "ocudu/fapi/cell_config.h"
 #include "ocudu/fapi/common/error_code.h"
+#include "ocudu/fapi/p5/phy_capabilities.h"
+#include "ocudu/fapi/p5/precoding_tables.h"
+#include <optional>
 
 namespace ocudu {
 namespace fapi {
+
+/// Maximum number of TLV tags reported in a single CONFIG.response list.
+static constexpr unsigned MAX_NOF_REPORTED_TLVS = 16;
+
+/// List of TLV tags reported in a CONFIG.response message.
+using reported_tlv_list = static_vector<uint16_t, MAX_NOF_REPORTED_TLVS>;
 
 /// Param request message.
 struct param_request {};
@@ -16,16 +26,40 @@ struct param_request {};
 /// Param response message.
 struct param_response {
   error_code_id error_code;
+  /// \brief Capabilities the PHY reports.
+  ///
+  /// Present when the PHY is in the idle or configured state, as per SCF-222 Table 2.1.1.1-1. Empty when the PHY
+  /// reports an error, and when the PHY does not implement the capability exchange.
+  std::optional<phy_capabilities> caps;
 };
 
-/// Config request message.
+/// \brief Config request message.
+///
+/// Carries the fields that the configuration changes. A configuration of an idle PHY must carry the cell
+/// configuration. A reconfiguration of a running PHY carries only the fields the running state admits, as per
+/// SCF-222 Section 2.1.5.
 struct config_request {
-  cell_configuration cell_cfg;
+  /// Cell configuration. Mandatory while the PHY is idle.
+  std::optional<cell_configuration> cell_cfg;
+  /// Precoding matrix table. Carried in TLV 0x104b.
+  std::optional<precoding_matrix_table> pm_table;
+  /// Slot where the configuration applies. Only set for a reconfiguration of a running PHY.
+  std::optional<sfn_slot_activation> activation;
 };
 
-/// Config response message.
+/// \brief Config response message, as per SCF-222 Table 3.3.2.2-1.
+///
+/// The four TLV lists are always present, and are empty when the configuration succeeds.
 struct config_response {
   error_code_id error_code;
+  /// Tags of the invalid or unsupported TLVs.
+  reported_tlv_list invalid_or_unsupported_tlvs;
+  /// Tags of the TLVs that may only be configured while the PHY is idle.
+  reported_tlv_list idle_only_tlvs;
+  /// Tags of the TLVs that may only be configured while the PHY is running.
+  reported_tlv_list running_only_tlvs;
+  /// Tags of the mandatory TLVs missing from the request.
+  reported_tlv_list missing_tlvs;
 };
 
 /// Start request message.

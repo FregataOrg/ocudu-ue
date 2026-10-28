@@ -10,10 +10,11 @@
 
 namespace ocudu {
 
-/// PHY cell operation controller that accepts every start and stop without doing anything.
+/// PHY cell operation controller that accepts every configure, start and stop without doing anything.
 class dummy_phy_cell_operation_controller : public phy_cell_operation_controller
 {
 public:
+  async_task<bool>             configure() override { return launch_no_op_task(true); }
   const phy_cell_capabilities& get_capabilities() const override { return caps; }
   async_task<bool>             start() override { return launch_no_op_task(true); }
   async_task<bool>             stop() override { return launch_no_op_task(true); }
@@ -22,13 +23,20 @@ private:
   phy_cell_capabilities caps;
 };
 
-/// PHY cell operation controller that counts the starts and stops it accepts.
+/// PHY cell operation controller that counts the configures, starts and stops it accepts.
 class phy_cell_operation_controller_spy : public dummy_phy_cell_operation_controller
 {
-  unsigned start_count = 0;
-  unsigned stop_count  = 0;
+  unsigned configure_count = 0;
+  unsigned start_count     = 0;
+  unsigned stop_count      = 0;
 
 public:
+  async_task<bool> configure() override
+  {
+    ++configure_count;
+    return dummy_phy_cell_operation_controller::configure();
+  }
+
   async_task<bool> start() override
   {
     ++start_count;
@@ -41,6 +49,7 @@ public:
     return dummy_phy_cell_operation_controller::stop();
   }
 
+  unsigned get_configure_count() const { return configure_count; }
   unsigned get_start_count() const { return start_count; }
   unsigned get_stop_count() const { return stop_count; }
 };

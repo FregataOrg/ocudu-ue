@@ -128,6 +128,20 @@ void du_setup_procedure::operator()(coro_context<async_task<void>>& ctx)
 
   proc_logger.log_proc_started();
 
+  // Configure every cell in the physical layer before the cells are activated. The configuration collects the
+  // that the physical layer reports and installs the precoding table, both of which the cell needs before its first
+  // slot, as per SCF-222 Section 2.1.1.
+  for (; cell_to_configure != ctxt.params.mac.phy_cell_op_controllers.size(); ++cell_to_configure) {
+    CORO_AWAIT_VALUE(bool cell_configured, ctxt.params.mac.phy_cell_op_controllers[cell_to_configure]->configure());
+    if (not cell_configured) {
+      cell_config_failed = true;
+      break;
+    }
+  }
+  if (cell_config_failed) {
+    report_error("DU setup failed. Cause: configuration of cell={} in the physical layer failed", cell_to_configure);
+  }
+
   // Establish TNL association with the CU-CP.
   for (; not ctxt.ctxt.stop_command_received and not ctxt.params.f1ap.conn_mng.connect_to_cu_cp(); ++count) {
     if (count + 1 >= request.max_f1c_tnl_connection_retries) {

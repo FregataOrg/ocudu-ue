@@ -87,9 +87,8 @@ protected:
   io_timer_source                             timer_source;
   p5_transaction_outcome_manager              transaction_manager;
   std::unique_ptr<config_message_gateway_spy> gateway_spy;
-  fapi::cell_configuration                    cell_cfg;
   std::chrono::milliseconds                   timeout{100};
-  mac_fapi_start_cell_procedure_config        config{true, cell_cfg, timeout};
+  mac_fapi_start_cell_procedure_config        config{true, timeout};
   /// Procedure objects.
   async_task<bool>                                      proc;
   std::optional<unittest::waitable_task_launcher<bool>> proc_launcher;
@@ -106,12 +105,10 @@ public:
   {
   }
 
-  void start_procedure(const std::optional<bool>& reply_to_param_request,
-                       const std::optional<bool>& reply_to_config_request,
-                       const std::optional<bool>& reply_to_start_request)
+  void start_procedure(const std::optional<bool>& reply_to_start_request)
   {
     gateway_spy = std::make_unique<config_message_gateway_spy>(
-        reply_to_param_request, reply_to_config_request, reply_to_start_request, transaction_manager);
+        std::optional<bool>{}, std::optional<bool>{}, reply_to_start_request, transaction_manager);
 
     sync_event start;
 
@@ -139,95 +136,34 @@ public:
 
 } // namespace
 
-TEST_F(mac_fapi_p5_start_cell_procedure_fixture, param_request_is_sent_and_no_response_triggers_timeout)
-{
-  start_procedure({}, {}, {});
-  wait_procedure_to_finish();
-
-  // Procedure completion checks.
-  ASSERT_TRUE(gateway_spy->has_param_request_been_sent());
-  ASSERT_FALSE(gateway_spy->has_config_request_been_sent());
-  ASSERT_FALSE(gateway_spy->has_start_request_been_sent());
-  ASSERT_FALSE(*proc_launcher->result);
-}
-
-TEST_F(mac_fapi_p5_start_cell_procedure_fixture, config_request_is_sent_and_no_response_triggers_timeout)
-{
-  start_procedure({true}, {}, {});
-  wait_procedure_to_finish();
-
-  // Procedure completion checks.
-  ASSERT_TRUE(gateway_spy->has_param_request_been_sent());
-  ASSERT_TRUE(gateway_spy->has_config_request_been_sent());
-  ASSERT_FALSE(gateway_spy->has_start_request_been_sent());
-  ASSERT_FALSE(*proc_launcher->result);
-}
-
 TEST_F(mac_fapi_p5_start_cell_procedure_fixture, start_request_is_sent_and_no_response_triggers_timeout)
 {
-  start_procedure({true}, {true}, {});
+  start_procedure({});
   wait_procedure_to_finish();
 
-  // Procedure completion checks.
-  ASSERT_TRUE(gateway_spy->has_param_request_been_sent());
-  ASSERT_TRUE(gateway_spy->has_config_request_been_sent());
+  // The procedure sends no PARAM or CONFIG: the cell is configured before it runs.
+  ASSERT_FALSE(gateway_spy->has_param_request_been_sent());
+  ASSERT_FALSE(gateway_spy->has_config_request_been_sent());
   ASSERT_TRUE(gateway_spy->has_start_request_been_sent());
   ASSERT_FALSE(*proc_launcher->result);
 }
 
 TEST_F(mac_fapi_p5_start_cell_procedure_fixture, start_procedure_completes_correctly)
 {
-  start_procedure({true}, {true}, {true});
+  start_procedure({true});
   wait_procedure_to_finish();
 
-  ASSERT_TRUE(gateway_spy->has_param_request_been_sent());
-  ASSERT_TRUE(gateway_spy->has_config_request_been_sent());
   ASSERT_TRUE(gateway_spy->has_start_request_been_sent());
-  // Check that the procedure has finished.
   ASSERT_TRUE(proc_launcher->finished());
-
-  // Procedure completion checks.
   ASSERT_TRUE(*proc_launcher->result);
-}
-
-TEST_F(mac_fapi_p5_start_cell_procedure_fixture, param_response_contain_error_then_procedure_returns_error)
-{
-  start_procedure({false}, {true}, {true});
-  wait_procedure_to_finish();
-
-  // Procedure completion checks.
-  ASSERT_TRUE(gateway_spy->has_param_request_been_sent());
-  ASSERT_FALSE(gateway_spy->has_config_request_been_sent());
-  ASSERT_FALSE(gateway_spy->has_start_request_been_sent());
-  ASSERT_FALSE(*proc_launcher->result);
-}
-
-TEST_F(mac_fapi_p5_start_cell_procedure_fixture, config_response_contain_error_then_procedure_returns_error)
-{
-  start_procedure({true}, {false}, {});
-  wait_procedure_to_finish();
-
-  // Check that the procedure has finished.
-  ASSERT_TRUE(proc_launcher->finished());
-
-  // Procedure completion checks.
-  ASSERT_TRUE(gateway_spy->has_param_request_been_sent());
-  ASSERT_TRUE(gateway_spy->has_config_request_been_sent());
-  ASSERT_FALSE(gateway_spy->has_start_request_been_sent());
-  ASSERT_FALSE(*proc_launcher->result);
 }
 
 TEST_F(mac_fapi_p5_start_cell_procedure_fixture, start_request_produces_error_then_procedure_returns_error)
 {
-  start_procedure({true}, {true}, {false});
+  start_procedure({false});
   wait_procedure_to_finish();
 
-  // Check that the procedure has finished.
   ASSERT_TRUE(proc_launcher->finished());
-
-  // Procedure completion checks.
-  ASSERT_TRUE(gateway_spy->has_param_request_been_sent());
-  ASSERT_TRUE(gateway_spy->has_config_request_been_sent());
   ASSERT_TRUE(gateway_spy->has_start_request_been_sent());
   ASSERT_FALSE(*proc_launcher->result);
 }

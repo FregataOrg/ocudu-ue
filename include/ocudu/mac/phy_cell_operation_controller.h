@@ -16,6 +16,11 @@ class phy_cell_operation_controller
 public:
   virtual ~phy_cell_operation_controller() = default;
 
+  /// \brief Configures the cell and collects the capabilities of the physical layer.
+  ///
+  /// Runs once before the cell is activated for the first time. A cell that is not configured cannot be started.
+  virtual async_task<bool> configure() = 0;
+
   /// \brief Returns the capabilities that the physical layer reported for the cell.
   ///
   /// Only valid once \ref configure completed successfully.

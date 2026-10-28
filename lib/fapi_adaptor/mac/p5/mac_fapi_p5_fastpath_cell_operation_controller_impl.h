@@ -54,6 +54,9 @@ public:
       const mac_fapi_p5_fastpath_cell_operation_controller_impl_dependencies& dependencies);
 
   // See interface for documentation.
+  async_task<bool> configure() override;
+
+  // See interface for documentation.
   const phy_cell_capabilities& get_capabilities() const override { return caps_store.get(); }
 
   // See interface for documentation.

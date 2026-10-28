@@ -5,6 +5,7 @@
 
 
 set(SOURCES
+        mac_fapi_p5_configure_cell_procedure.cpp
         mac_fapi_p5_fastpath_cell_operation_controller_impl.cpp
         mac_fapi_p5_sector_fastpath_adaptor_impl.cpp
         mac_fapi_p5_start_cell_procedure.cpp

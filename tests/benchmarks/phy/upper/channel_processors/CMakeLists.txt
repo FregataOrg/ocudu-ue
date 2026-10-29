@@ -58,5 +58,5 @@ target_link_libraries(prach_detector_multi_ue_benchmark
         ocudu_dft
         ocudulog
         ocuduvec)
-add_test(prach_detector_multi_ue_benchmark prach_detector_multi_ue_benchmark -R 10 -N 0,4 -s 0)
+add_test(prach_detector_multi_ue_benchmark prach_detector_multi_ue_benchmark -R 10 -N 0,4 -s 0 -z 1,8 -W 0.5 -F 400)
 

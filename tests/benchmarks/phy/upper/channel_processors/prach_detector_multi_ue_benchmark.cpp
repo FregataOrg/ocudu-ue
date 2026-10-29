@@ -6,13 +6,14 @@
 /// \file
 /// \brief PRACH detector performance with several UEs transmitting in the same occasion.
 ///
-/// Each occasion carries a number of preambles with distinct indices, random delays, random phases and a configurable
-/// SNR spread, plus AWGN. The benchmark reports the probability of detection of the transmitted preambles and the false
-/// detections, that is, detected preambles that were not transmitted.
+/// Each occasion carries a number of preambles with distinct indices, random delays, random carrier frequency offsets,
+/// random phases and a configurable SNR spread, plus AWGN. The benchmark reports the probability of detection of the
+/// transmitted preambles and the false detections, that is, detected preambles that were not transmitted.
 ///
 /// In calibration mode, the benchmark only generates noise and reports the factor by which the detection threshold of
 /// the configuration must be scaled to reach a target false alarm probability per occasion.
 
+#include "ocudu/phy/generic_functions/generic_functions_factories.h"
 #include "ocudu/phy/support/support_factories.h"
 #include "ocudu/phy/upper/channel_processors/prach/factories.h"
 #include "ocudu/phy/upper/channel_processors/prach/formatters.h"
@@ -38,11 +39,13 @@ static unsigned                 nof_occasions         = 1000;
 static std::vector<unsigned>    list_nof_ues          = {0, 1, 2, 4, 8};
 static std::vector<float>       list_snr_dB           = {-20, -15, -10, 0, 10, 20};
 static prach_format_type        format                = prach_format_type::zero;
-static unsigned                 zero_correlation_zone = 1;
+static std::vector<unsigned>    list_zcz              = {1};
 static unsigned                 nof_rx_ports          = 1;
 static unsigned                 root_sequence_index   = 0;
 static unsigned                 nof_preamble_indices  = 64;
 static float                    max_delay_us          = 1.0F;
+static float                    max_delay_fraction    = 0.0F;
+static float                    max_cfo_Hz            = 0.0F;
 static float                    power_spread_dB       = 0.0F;
 static float                    ta_tolerance_us       = 1.04F;
 static unsigned                 seed                  = 0;
@@ -51,23 +54,35 @@ static prach_subcarrier_spacing ra_scs_override       = prach_subcarrier_spacing
 
 // Global pseudo-random generator.
 static std::mt19937 rgen;
+// Pseudo-random generator of the carrier frequency offsets, separate so that the offsets do not change the other random
+// realizations.
+static std::mt19937 cfo_rgen;
 
 static void usage(const char* prog)
 {
-  fmt::print("Usage: {} [-R occasions] [-N UEs] [-s SNRs] [-f format] [-z ZCZ] [-p ports] [-r root] [-P preambles] "
-             "[-d max delay] [-D power spread] [-T TA tolerance] [-S seed] [-a RA SCS] [-C target FA]\n",
-             prog);
+  fmt::print(
+      "Usage: {} [-R occasions] [-N UEs] [-s SNRs] [-f format] [-z ZCZ] [-p ports] [-r root] [-P preambles] "
+      "[-d max delay] [-W max delay fraction] [-F max CFO] [-D power spread] [-T TA tolerance] [-S seed] [-a RA SCS] "
+      "[-C target FA]\n",
+      prog);
   fmt::print("\t-R Number of PRACH occasions per point [Default {}]\n", nof_occasions);
   fmt::print("\t-N Comma-separated list of UEs transmitting in each occasion [Default {}]\n",
              fmt::join(list_nof_ues, ","));
   fmt::print("\t-s Comma-separated list of SNRs per UE, in dB per resource element [Default {}]\n",
              fmt::join(list_snr_dB, ","));
   fmt::print("\t-f PRACH format [Default {}]\n", to_string(format));
-  fmt::print("\t-z Zero Correlation Zone configuration index [Default {}]\n", zero_correlation_zone);
+  fmt::print("\t-z Comma-separated list of Zero Correlation Zone configuration indices, or \"all\" [Default {}]\n",
+             fmt::join(list_zcz, ","));
   fmt::print("\t-p Number of receive ports [Default {}]\n", nof_rx_ports);
   fmt::print("\t-r Root sequence index [Default {}]\n", root_sequence_index);
   fmt::print("\t-P Number of preamble indices the UEs choose from, starting at 0 [Default {}]\n", nof_preamble_indices);
   fmt::print("\t-d Maximum UE delay in microseconds, drawn uniformly from zero [Default {}]\n", max_delay_us);
+  fmt::print(
+      "\t-W Maximum UE delay as a fraction of the largest delay the configuration supports, that is, the cyclic\n"
+      "\t   shift or the cyclic prefix, whichever is shorter. Overrides -d when larger than zero [Default {}]\n",
+      max_delay_fraction);
+  fmt::print("\t-F Maximum UE carrier frequency offset in hertz, drawn uniformly from [-F, F] [Default {}]\n",
+             max_cfo_Hz);
   fmt::print("\t-D UE power spread in dB, drawn uniformly around the SNR [Default {}]\n", power_spread_dB);
   fmt::print("\t-T Time advance tolerance for a correct detection in microseconds [Default {}]\n", ta_tolerance_us);
   fmt::print("\t-S Random generator seed [Default {}]\n", seed);
@@ -93,7 +108,7 @@ static std::vector<T> parse_list(const char* arg)
 static int parse_args(int argc, char** argv)
 {
   int opt = 0;
-  while ((opt = getopt(argc, argv, "R:N:s:f:z:p:r:P:d:D:T:S:a:C:h")) != -1) {
+  while ((opt = getopt(argc, argv, "R:N:s:f:z:p:r:P:d:W:F:D:T:S:a:C:h")) != -1) {
     switch (opt) {
       case 'R':
         nof_occasions = std::strtol(optarg, nullptr, 10);
@@ -108,7 +123,12 @@ static int parse_args(int argc, char** argv)
         format = to_prach_format_type(optarg);
         break;
       case 'z':
-        zero_correlation_zone = std::strtol(optarg, nullptr, 10);
+        if (std::string(optarg) == "all") {
+          list_zcz.resize(16);
+          std::iota(list_zcz.begin(), list_zcz.end(), 0);
+        } else {
+          list_zcz = parse_list<unsigned>(optarg);
+        }
         break;
       case 'p':
         nof_rx_ports = std::strtol(optarg, nullptr, 10);
@@ -121,6 +141,12 @@ static int parse_args(int argc, char** argv)
         break;
       case 'd':
         max_delay_us = std::strtof(optarg, nullptr);
+        break;
+      case 'W':
+        max_delay_fraction = std::strtof(optarg, nullptr);
+        break;
+      case 'F':
+        max_cfo_Hz = std::strtof(optarg, nullptr);
         break;
       case 'D':
         power_spread_dB = std::strtof(optarg, nullptr);
@@ -155,6 +181,8 @@ struct ue_transmission {
   unsigned preamble_index;
   /// Propagation delay in seconds.
   double delay_s;
+  /// Carrier frequency offset in hertz.
+  double cfo_Hz;
   /// Linear amplitude of the preamble relative to the noise.
   float amplitude;
 };
@@ -199,16 +227,21 @@ static prach_subcarrier_spacing get_ra_scs(prach_format_type fmt)
 // element.
 static void generate_occasion(prach_buffer&                        buffer,
                               prach_generator&                     generator,
+                              dft_processor&                       idft,
+                              dft_processor&                       dft,
                               span<const ue_transmission>          transmissions,
                               const prach_detector::configuration& config,
-                              unsigned                             nof_symbols,
-                              unsigned                             ra_scs_Hz)
+                              const prach_preamble_information&    preamble_info)
 {
   unsigned L_ra =
       is_long_preamble(config.format) ? prach_constants::LONG_SEQUENCE_LENGTH : prach_constants::SHORT_SEQUENCE_LENGTH;
-  unsigned half = L_ra / 2;
+  unsigned half        = L_ra / 2;
+  unsigned nof_symbols = preamble_info.nof_symbols;
+  double   ra_scs_Hz   = ra_scs_to_Hz(preamble_info.scs);
+  unsigned dft_size    = dft.get_size();
 
   std::vector<cf_t> received(L_ra * nof_symbols * config.nof_rx_ports, cf_t());
+  std::vector<cf_t> ue_signal(L_ra * nof_symbols);
 
   std::uniform_real_distribution<float> phase_dist(0.0F, 2.0F * static_cast<float>(M_PI));
   for (const ue_transmission& tx : transmissions) {
@@ -223,18 +256,47 @@ static void generate_occasion(prach_buffer&                        buffer,
     // The generator output has a power of L_ra per resource element.
     float scaling = tx.amplitude / std::sqrt(static_cast<float>(L_ra));
 
+    // The sequence maps onto the subcarriers -half, ..., half, so a delay is a linear phase ramp around the central
+    // subcarrier.
+    for (unsigned i_re = 0; i_re != L_ra; ++i_re) {
+      double freq_Hz = (static_cast<double>(i_re) - static_cast<double>(half)) * ra_scs_Hz;
+      cf_t   sample  = sequence[i_re] * std::polar(scaling, -static_cast<float>(2.0 * M_PI * freq_Hz * tx.delay_s));
+      for (unsigned i_symbol = 0; i_symbol != nof_symbols; ++i_symbol) {
+        ue_signal[i_symbol * L_ra + i_re] = sample;
+      }
+    }
+
+    // A frequency offset rotates the time-domain signal, which spreads each subcarrier over its neighbours. Each symbol
+    // also starts with a different phase, given by the time elapsed since the start of the preamble.
+    if (tx.cfo_Hz != 0.0) {
+      span<cf_t> time_domain = idft.get_input();
+      std::fill(time_domain.begin(), time_domain.end(), cf_t());
+      for (unsigned i_re = 0; i_re != L_ra; ++i_re) {
+        time_domain[(i_re + dft_size - half) % dft_size] = ue_signal[i_re];
+      }
+      span<const cf_t> time_signal = idft.run();
+      span<cf_t>       rotated     = dft.get_input();
+      for (unsigned i_sample = 0; i_sample != dft_size; ++i_sample) {
+        double phase = 2.0 * M_PI * tx.cfo_Hz * static_cast<double>(i_sample) / (ra_scs_Hz * dft_size);
+        rotated[i_sample] =
+            time_signal[i_sample] * std::polar(1.0F / static_cast<float>(dft_size), static_cast<float>(phase));
+      }
+      span<const cf_t> freq_signal   = dft.run();
+      double           cp_duration_s = preamble_info.cp_length.to_seconds();
+      for (unsigned i_symbol = 0; i_symbol != nof_symbols; ++i_symbol) {
+        double symbol_start_s = cp_duration_s + static_cast<double>(i_symbol) / ra_scs_Hz;
+        cf_t   symbol_phase   = std::polar(1.0F, static_cast<float>(2.0 * M_PI * tx.cfo_Hz * symbol_start_s));
+        for (unsigned i_re = 0; i_re != L_ra; ++i_re) {
+          ue_signal[i_symbol * L_ra + i_re] = freq_signal[(i_re + dft_size - half) % dft_size] * symbol_phase;
+        }
+      }
+    }
+
     for (unsigned i_port = 0; i_port != config.nof_rx_ports; ++i_port) {
       // Each port sees an independent random phase.
-      float port_phase = phase_dist(rgen);
-      for (unsigned i_re = 0; i_re != L_ra; ++i_re) {
-        // The sequence maps onto the subcarriers -half, ..., half, so a delay is a linear phase ramp around the
-        // central subcarrier.
-        double freq_Hz = (static_cast<double>(i_re) - static_cast<double>(half)) * ra_scs_Hz;
-        float  phase   = port_phase - static_cast<float>(2.0 * M_PI * freq_Hz * tx.delay_s);
-        cf_t   sample  = sequence[i_re] * std::polar(scaling, phase);
-        for (unsigned i_symbol = 0; i_symbol != nof_symbols; ++i_symbol) {
-          received[(i_port * nof_symbols + i_symbol) * L_ra + i_re] += sample;
-        }
+      cf_t port_rotation = std::polar(1.0F, phase_dist(rgen));
+      for (unsigned i_sample = 0, i_end = L_ra * nof_symbols; i_sample != i_end; ++i_sample) {
+        received[i_port * i_end + i_sample] += ue_signal[i_sample] * port_rotation;
       }
     }
   }
@@ -298,6 +360,7 @@ int main(int argc, char** argv)
     return ret;
   }
   rgen.seed(seed);
+  cfo_rgen.seed(seed + 1);
 
   std::shared_ptr<dft_processor_factory> dft_factory = create_dft_processor_factory();
   report_fatal_error_if_not(dft_factory, "Failed to create DFT processor factory.");
@@ -317,18 +380,6 @@ int main(int argc, char** argv)
   std::unique_ptr<prach_detector_validator> validator = detector_factory->create_validator();
   std::unique_ptr<prach_generator>          generator = generator_factory->create();
 
-  prach_detector::configuration config;
-  config.root_sequence_index   = root_sequence_index;
-  config.format                = format;
-  config.restricted_set        = restricted_set_config::UNRESTRICTED;
-  config.zero_correlation_zone = zero_correlation_zone;
-  config.start_preamble_index  = 0;
-  config.nof_preamble_indices  = prach_constants::MAX_NUM_PREAMBLES;
-  config.ra_scs       = (ra_scs_override != prach_subcarrier_spacing::invalid) ? ra_scs_override : get_ra_scs(format);
-  config.nof_rx_ports = nof_rx_ports;
-  config.slot         = slot_point(0, 0, 0);
-  report_fatal_error_if_not(validator->is_valid(config), "Invalid PRACH detector configuration {}.", config);
-
   report_fatal_error_if_not(nof_preamble_indices <= prach_constants::MAX_NUM_PREAMBLES,
                             "The number of preamble indices (i.e., {}) exceeds {}.",
                             nof_preamble_indices,
@@ -340,102 +391,151 @@ int main(int argc, char** argv)
                               nof_preamble_indices);
   }
 
+  prach_subcarrier_spacing ra_scs =
+      (ra_scs_override != prach_subcarrier_spacing::invalid) ? ra_scs_override : get_ra_scs(format);
   prach_preamble_information preamble_info = is_long_preamble(format)
                                                  ? get_prach_preamble_long_info(format)
-                                                 : get_prach_preamble_short_info(format, config.ra_scs, false);
-  unsigned                   ra_scs_Hz     = ra_scs_to_Hz(preamble_info.scs);
+                                                 : get_prach_preamble_short_info(format, ra_scs, false);
+  unsigned                   L_ra =
+      is_long_preamble(format) ? prach_constants::LONG_SEQUENCE_LENGTH : prach_constants::SHORT_SEQUENCE_LENGTH;
+  double ra_scs_Hz = ra_scs_to_Hz(preamble_info.scs);
 
   std::unique_ptr<prach_buffer> buffer = is_long_preamble(format) ? create_prach_buffer_long(nof_rx_ports, 1)
                                                                   : create_prach_buffer_short(nof_rx_ports, 1, 1);
   report_fatal_error_if_not(buffer, "Failed to create PRACH buffer.");
 
-  if (calibration_target_fa > 0) {
-    // Collect the largest normalized detection metric of each noise-only occasion.
-    std::vector<float> max_metrics;
-    for (unsigned i_occasion = 0; i_occasion != nof_occasions; ++i_occasion) {
-      generate_occasion(*buffer, *generator, {}, config, preamble_info.nof_symbols, ra_scs_Hz);
-      prach_detection_result result     = detector->detect(*buffer, config);
-      float                  max_metric = 0.0F;
-      for (const prach_detection_result::preamble_indication& detection : result.preambles) {
-        max_metric = std::max(max_metric, detection.detection_metric);
-      }
-      max_metrics.push_back(max_metric);
-    }
+  // DFT processors that model the carrier frequency offset in the time domain.
+  unsigned                       cfo_dft_size = is_long_preamble(format) ? 1024 : 256;
+  std::unique_ptr<dft_processor> idft         = dft_factory->create({cfo_dft_size, dft_processor::direction::INVERSE});
+  std::unique_ptr<dft_processor> dft          = dft_factory->create({cfo_dft_size, dft_processor::direction::DIRECT});
+  report_fatal_error_if_not(idft && dft, "Failed to create DFT processors.");
 
-    // The threshold scaling is the quantile of the largest metric that the target false alarm probability leaves above.
-    auto nof_above = std::min(static_cast<std::size_t>(calibration_target_fa * nof_occasions), max_metrics.size() - 1);
-    std::nth_element(max_metrics.begin(), max_metrics.begin() + nof_above, max_metrics.end(), std::greater<>());
-    fmt::print("{}; occasions={}; target_fa={}; threshold_scaling={:.4f}\n",
-               config,
-               nof_occasions,
-               calibration_target_fa,
-               max_metrics[nof_above] * calibration_threshold_scaling);
-    return 0;
+  if (calibration_target_fa == 0) {
+    fmt::print("{:>4} {:>4} {:>7} {:>8} {:>8} {:>10} {:>8} {:>10} {:>9} {:>9} {:>10}\n",
+               "ZCZ",
+               "UEs",
+               "SNR_dB",
+               "Pd",
+               "Pd_idx",
+               "false/occ",
+               "FDR",
+               "P_occ_fa",
+               "false_r+1",
+               "false_r-1",
+               "TA_rms_us");
   }
 
-  fmt::print("Configuration: {}; N_cs={}; preambles=[0, {}); max_delay={}us; power_spread={}dB; TA tolerance={}us; "
-             "occasions={}\n\n",
-             config,
-             prach_cyclic_shifts_get(config.ra_scs, config.restricted_set, config.zero_correlation_zone),
-             nof_preamble_indices,
-             max_delay_us,
-             power_spread_dB,
-             ta_tolerance_us,
-             nof_occasions);
-  fmt::print("{:>4} {:>7} {:>8} {:>8} {:>10} {:>8} {:>10} {:>9} {:>9} {:>10}\n",
-             "UEs",
-             "SNR_dB",
-             "Pd",
-             "Pd_idx",
-             "false/occ",
-             "FDR",
-             "P_occ_fa",
-             "false_r+1",
-             "false_r-1",
-             "TA_rms_us");
+  for (unsigned zero_correlation_zone : list_zcz) {
+    prach_detector::configuration config;
+    config.root_sequence_index   = root_sequence_index;
+    config.format                = format;
+    config.restricted_set        = restricted_set_config::UNRESTRICTED;
+    config.zero_correlation_zone = zero_correlation_zone;
+    config.start_preamble_index  = 0;
+    config.nof_preamble_indices  = prach_constants::MAX_NUM_PREAMBLES;
+    config.ra_scs                = ra_scs;
+    config.nof_rx_ports          = nof_rx_ports;
+    config.slot                  = slot_point(0, 0, 0);
+    if (!validator->is_valid(config)) {
+      fmt::print("# Skipping unsupported configuration {}.\n", config);
+      continue;
+    }
 
-  std::vector<unsigned>                  indices(nof_preamble_indices);
-  std::uniform_real_distribution<double> delay_dist(0.0, max_delay_us * 1e-6);
-  std::uniform_real_distribution<float>  spread_dist(-power_spread_dB / 2, power_spread_dB / 2);
-  std::vector<ue_transmission>           transmissions;
-
-  for (unsigned nof_ues : list_nof_ues) {
-    for (float snr_dB : list_snr_dB) {
-      point_statistics stats;
+    if (calibration_target_fa > 0) {
+      // Collect the largest normalized detection metric of each noise-only occasion.
+      std::vector<float> max_metrics;
       for (unsigned i_occasion = 0; i_occasion != nof_occasions; ++i_occasion) {
-        // Draw distinct preamble indices, so that the results do not include collisions between UEs.
-        std::iota(indices.begin(), indices.end(), 0);
-        std::shuffle(indices.begin(), indices.end(), rgen);
-
-        transmissions.clear();
-        for (unsigned i_ue = 0; i_ue != nof_ues; ++i_ue) {
-          float ue_snr_dB = snr_dB + ((power_spread_dB > 0) ? spread_dist(rgen) : 0.0F);
-          transmissions.push_back({.preamble_index = indices[i_ue],
-                                   .delay_s        = delay_dist(rgen),
-                                   .amplitude      = std::sqrt(convert_dB_to_power(ue_snr_dB))});
+        generate_occasion(*buffer, *generator, *idft, *dft, {}, config, preamble_info);
+        prach_detection_result result     = detector->detect(*buffer, config);
+        float                  max_metric = 0.0F;
+        for (const prach_detection_result::preamble_indication& detection : result.preambles) {
+          max_metric = std::max(max_metric, detection.detection_metric);
         }
-
-        generate_occasion(*buffer, *generator, transmissions, config, preamble_info.nof_symbols, ra_scs_Hz);
-        prach_detection_result result = detector->detect(*buffer, config);
-        evaluate_occasion(stats, transmissions, result);
+        max_metrics.push_back(max_metric);
       }
 
-      auto ratio = [](unsigned num, unsigned den) {
-        return (den == 0) ? std::numeric_limits<double>::quiet_NaN()
-                          : static_cast<double>(num) / static_cast<double>(den);
-      };
-      fmt::print("{:>4} {:>7.1f} {:>8.4f} {:>8.4f} {:>10.4f} {:>8.4f} {:>10.4f} {:>9} {:>9} {:>10.3f}\n",
-                 nof_ues,
-                 snr_dB,
-                 ratio(stats.nof_detected, stats.nof_transmitted),
-                 ratio(stats.nof_detected_index, stats.nof_transmitted),
-                 ratio(stats.nof_false, nof_occasions),
-                 ratio(stats.nof_false, stats.nof_detections),
-                 ratio(stats.nof_occasions_with_false, nof_occasions),
-                 stats.nof_false_next,
-                 stats.nof_false_prev,
-                 std::sqrt(stats.sum_ta_error_sq_us / std::max(1U, stats.nof_detected_index)));
+      // The threshold scaling is the quantile of the largest metric that the target false alarm probability leaves
+      // above.
+      auto nof_above =
+          std::min(static_cast<std::size_t>(calibration_target_fa * nof_occasions), max_metrics.size() - 1);
+      std::nth_element(max_metrics.begin(), max_metrics.begin() + nof_above, max_metrics.end(), std::greater<>());
+      fmt::print("{}; occasions={}; target_fa={}; threshold_scaling={:.4f}\n",
+                 config,
+                 nof_occasions,
+                 calibration_target_fa,
+                 max_metrics[nof_above] * calibration_threshold_scaling);
+      continue;
     }
+
+    // The largest delay the configuration supports is the cyclic shift, or the cyclic prefix if it is shorter.
+    unsigned N_cs     = prach_cyclic_shifts_get(config.ra_scs, config.restricted_set, config.zero_correlation_zone);
+    auto     cp_prach = static_cast<unsigned>(std::floor(preamble_info.cp_length.to_seconds() * L_ra * ra_scs_Hz));
+    unsigned max_supported_delay   = (N_cs == 0) ? cp_prach : std::min(N_cs, cp_prach);
+    double   max_supported_delay_s = static_cast<double>(max_supported_delay) / (L_ra * ra_scs_Hz);
+    double   max_delay_s = (max_delay_fraction > 0) ? max_delay_fraction * max_supported_delay_s : max_delay_us * 1e-6;
+    fmt::print("# {}; N_cs={}; supported delay={:.2f}us; UE delay=[0, {:.2f}]us; CFO=[-{}, {}]Hz; power_spread={}dB; "
+               "TA tolerance={}us; preambles=[0, {}); occasions={}\n",
+               config,
+               N_cs,
+               max_supported_delay_s * 1e6,
+               max_delay_s * 1e6,
+               max_cfo_Hz,
+               max_cfo_Hz,
+               power_spread_dB,
+               ta_tolerance_us,
+               nof_preamble_indices,
+               nof_occasions);
+
+    std::vector<unsigned>                  indices(nof_preamble_indices);
+    std::uniform_real_distribution<double> delay_dist(0.0, max_delay_s);
+    std::uniform_real_distribution<double> cfo_dist(-max_cfo_Hz, max_cfo_Hz);
+    std::uniform_real_distribution<float>  spread_dist(-power_spread_dB / 2, power_spread_dB / 2);
+    std::vector<ue_transmission>           transmissions;
+
+    for (unsigned nof_ues : list_nof_ues) {
+      for (float snr_dB : list_snr_dB) {
+        point_statistics stats;
+        for (unsigned i_occasion = 0; i_occasion != nof_occasions; ++i_occasion) {
+          // Draw distinct preamble indices, so that the results do not include collisions between UEs.
+          std::iota(indices.begin(), indices.end(), 0);
+          std::shuffle(indices.begin(), indices.end(), rgen);
+
+          transmissions.clear();
+          for (unsigned i_ue = 0; i_ue != nof_ues; ++i_ue) {
+            float ue_snr_dB = snr_dB + ((power_spread_dB > 0) ? spread_dist(rgen) : 0.0F);
+            transmissions.push_back({.preamble_index = indices[i_ue],
+                                     .delay_s        = delay_dist(rgen),
+                                     .cfo_Hz         = (max_cfo_Hz > 0) ? cfo_dist(cfo_rgen) : 0.0,
+                                     .amplitude      = std::sqrt(convert_dB_to_power(ue_snr_dB))});
+          }
+
+          generate_occasion(*buffer, *generator, *idft, *dft, transmissions, config, preamble_info);
+          prach_detection_result result = detector->detect(*buffer, config);
+          evaluate_occasion(stats, transmissions, result);
+        }
+
+        auto ratio = [](unsigned num, unsigned den) {
+          return (den == 0) ? std::numeric_limits<double>::quiet_NaN()
+                            : static_cast<double>(num) / static_cast<double>(den);
+        };
+        fmt::print("{:>4} {:>4} {:>7.1f} {:>8.4f} {:>8.4f} {:>10.4f} {:>8.4f} {:>10.4f} {:>9} {:>9} {:>10.3f}\n",
+                   zero_correlation_zone,
+                   nof_ues,
+                   snr_dB,
+                   ratio(stats.nof_detected, stats.nof_transmitted),
+                   ratio(stats.nof_detected_index, stats.nof_transmitted),
+                   ratio(stats.nof_false, nof_occasions),
+                   ratio(stats.nof_false, stats.nof_detections),
+                   ratio(stats.nof_occasions_with_false, nof_occasions),
+                   stats.nof_false_next,
+                   stats.nof_false_prev,
+                   std::sqrt(stats.sum_ta_error_sq_us / std::max(1U, stats.nof_detected_index)));
+      }
+    }
+  }
+
+  if (calibration_target_fa > 0) {
+    return 0;
   }
 
   fmt::print("\nPd: transmitted preambles detected with the right index and |TA error| <= tolerance.\n"

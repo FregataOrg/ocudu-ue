@@ -164,17 +164,20 @@ void downlink_handler_impl::handle_dl_data(const resource_grid_context& context,
       continue;
     }
 
-    unsigned eaxc = dl_eaxc[eaxc_index++];
+    const eaxc_id_t eaxc   = dl_eaxc[eaxc_index];
+    const auto      index = eaxc_index++;
 
     // Control-Plane data flow.
-    cplane_context.eaxc    = eaxc;
-    cplane_context.beam_id = to_beam_id(i_beam);
+    cplane_context.eaxc       = eaxc;
+    cplane_context.eaxc_index = eaxc_index_t{static_cast<uint8_t>(index)};
+    cplane_context.beam_id    = to_beam_id(i_beam);
     data_flow_cplane->enqueue_section_type_1_message(cplane_context);
 
     // User-Plane data flow. Note that the port of the resource grid is a beam-port, which in Category A, where no
     // beamforming is applied, coincides with the antenna port.
-    uplane_context.port = i_beam;
-    uplane_context.eaxc = eaxc;
+    uplane_context.port       = i_beam;
+    uplane_context.eaxc       = eaxc;
+    uplane_context.eaxc_index = eaxc_index_t{static_cast<uint8_t>(index)};
     data_flow_uplane->enqueue_section_type_1_message(uplane_context, grid);
   }
 

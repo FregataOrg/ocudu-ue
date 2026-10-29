@@ -78,6 +78,52 @@ static bool validate_beamforming_config(const ru_ofh_beamforming_config& bf_cfg)
   return true;
 }
 
+/// Validates the eAxC identifier composition configuration of a cell. Returns true on success, otherwise false.
+static bool validate_eaxc_composition(const ru_ofh_unit_cell_config& ofh_cell)
+{
+  const ru_ofh_unit_eaxc_composition_config& composition = *ofh_cell.eaxc_composition;
+
+  if (!ofh::is_valid_eaxc_id_bit_layout(composition.layout)) {
+    fmt::println("Invalid eAxC identifier layout: the subfield widths must sum up to {} bits", ofh::EAXC_ID_WIDTH);
+
+    return false;
+  }
+
+  auto validate_subfield = [](unsigned value, unsigned bits, const char* name) {
+    bool result = ofh::fits_in_eaxc_id_subfield(value, bits);
+    if (!result) {
+      fmt::println("eAxC {} value '{}' does not fit into a subfield of '{}' bits", name, value, bits);
+    }
+
+    return result;
+  };
+
+  if (!validate_subfield(composition.du_port_id, composition.layout.du_port_id_bits, "DU Port ID") ||
+      !validate_subfield(composition.bandsector_id, composition.layout.bandsector_id_bits, "BandSector ID") ||
+      !validate_subfield(composition.cc_id, composition.layout.cc_id_bits, "CC ID")) {
+    return false;
+  }
+
+  // With a composition configured, the RU port identifier lists hold RU Port ID subfield values.
+  for (unsigned port : ofh_cell.ru_dl_port_id) {
+    if (!validate_subfield(port, composition.layout.ru_port_id_bits, "RU Port ID")) {
+      return false;
+    }
+  }
+  for (unsigned port : ofh_cell.ru_ul_port_id) {
+    if (!validate_subfield(port, composition.layout.ru_port_id_bits, "RU Port ID")) {
+      return false;
+    }
+  }
+  for (unsigned port : ofh_cell.ru_prach_port_id) {
+    if (!validate_subfield(port, composition.layout.ru_port_id_bits, "RU Port ID")) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 /// Validates the given Open Fronthaul Radio Unit application configuration. Returns true on success, otherwise
 /// false.
 static bool validate_ru_ofh_unit_config(span<const ru_ofh_unit_cell_config>       ofh_cells,
@@ -115,6 +161,10 @@ static bool validate_ru_ofh_unit_config(span<const ru_ofh_unit_cell_config>     
     }
 
     if (ofh_cell.cell.dl_beamforming.has_value() && !validate_beamforming_config(*ofh_cell.cell.dl_beamforming)) {
+      return false;
+    }
+
+    if (ofh_cell.eaxc_composition.has_value() && !validate_eaxc_composition(ofh_cell)) {
       return false;
     }
 

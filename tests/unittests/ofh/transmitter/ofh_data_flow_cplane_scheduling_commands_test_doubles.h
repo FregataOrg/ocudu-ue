@@ -36,7 +36,7 @@ public:
   {
     has_enqueue_section_type_1_message_method_been_called = true;
     info.slot                                             = context.slot;
-    info.eaxc                                             = context.eaxc;
+    info.eaxc = context.eaxc.value();
     info.direction                                        = context.direction;
     info.filter_type                                      = context.filter_type;
     info.beam_id                                          = context.beam_id;
@@ -47,7 +47,7 @@ public:
   {
     has_enqueue_section_type_3_message_method_been_called = true;
     info.slot                                             = context.slot;
-    info.eaxc                                             = context.eaxc;
+    info.eaxc = context.eaxc.value();
     info.direction                                        = data_direction::uplink;
     info.filter_type                                      = context.filter_type;
     info.start_symbol                                     = context.start_symbol;

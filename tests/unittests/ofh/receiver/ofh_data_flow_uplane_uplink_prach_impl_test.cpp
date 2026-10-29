@@ -37,15 +37,17 @@ class data_flow_uplane_uplink_prach_impl_fixture
   : public ::testing::TestWithParam<std::tuple<prach_format_type, bool, bool>>
 {
 protected:
-  const static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> ul_eaxc = {5, 1, 2, 3};
+  const static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> ul_eaxc = {eaxc_id_t{5}, eaxc_id_t{1}, eaxc_id_t{2}, eaxc_id_t{3}};
   std::tuple<prach_format_type, bool, bool>             params  = GetParam();
   slot_point                                            slot;
-  unsigned                                              symbol                    = 0;
-  unsigned                                              sector                    = 0;
-  unsigned                                              eaxc                      = 5;
-  bool                                                  is_cplane_enabled         = std::get<1>(params);
-  bool                                                  ignore_prach_start_symbol = std::get<2>(params);
-  prach_format_type                                     format                    = std::get<0>(params);
+  unsigned                                              symbol = 0;
+  unsigned                                              sector = 0;
+  unsigned                                              eaxc   = 5;
+  /// Position of \c eaxc in \c ul_eaxc.
+  eaxc_index_t      eaxc_index                = eaxc_index_t{0};
+  bool              is_cplane_enabled         = std::get<1>(params);
+  bool              ignore_prach_start_symbol = std::get<2>(params);
+  prach_format_type format                    = std::get<0>(params);
 
   std::unique_ptr<prach_buffer_pool>                prach_pool;
   shared_prach_buffer                               buffer;
@@ -95,7 +97,7 @@ public:
                                  .nof_symbols  = static_cast<uint8_t>(nof_symbols)};
 
     // Fill the contexts
-    ul_cplane_context_repo_ptr->add(slot, eaxc, context);
+    ul_cplane_context_repo_ptr->add(slot, eaxc_index, context);
     prach_context_repo->add(buffer_context, buffer.clone(), ocudulog::fetch_basic_logger("TEST"), std::nullopt);
     prach_context_repo->process_pending_contexts();
   }
@@ -106,7 +108,7 @@ public:
                                                      .is_prach_cplane_enabled   = is_cplane_enabled,
                                                      .ignore_prach_start_symbol = ignore_prach_start_symbol,
                                                      .are_metrics_enabled       = false,
-                                                     .prach_eaxcs               = ul_eaxc};
+                                                     .nof_prach_eaxcs          = static_cast<unsigned>(ul_eaxc.size())};
   }
 
   data_flow_uplane_uplink_prach_impl_dependencies get_dependencies()
@@ -158,7 +160,7 @@ TEST_P(data_flow_uplane_uplink_prach_impl_fixture, valid_message_containing_all_
     deco_results.params.symbol_id               = i;
     uplane_decoder->set_results(deco_results);
 
-    data_flow.decode_type1_message(eaxc, {}, true);
+    data_flow.decode_type1_message(ul_eaxc[eaxc_index.value()], eaxc_index, {}, true);
   }
 
   ASSERT_FALSE(notifier->has_new_uplink_symbol_function_been_called());
@@ -170,7 +172,7 @@ TEST_P(data_flow_uplane_uplink_prach_impl_fixture, invalid_filter_index_does_not
   uplane_message_decoder_results deco_results = build_valid_decoder_results();
   deco_results.params.filter_index            = ocudu::ofh::filter_index_type::standard_channel_filter;
   uplane_decoder->set_results(deco_results);
-  data_flow.decode_type1_message(eaxc, {}, true);
+  data_flow.decode_type1_message(ul_eaxc[eaxc_index.value()], eaxc_index, {}, true);
 
   ASSERT_FALSE(notifier->has_new_uplink_symbol_function_been_called());
   ASSERT_FALSE(notifier->has_new_prach_function_been_called());
@@ -185,7 +187,7 @@ TEST_P(data_flow_uplane_uplink_prach_impl_fixture, prbs_outside_prach_range_does
     deco_results.sections.front().nof_prbs      = 1;
     uplane_decoder->set_results(deco_results);
 
-    data_flow.decode_type1_message(eaxc, {}, true);
+    data_flow.decode_type1_message(ul_eaxc[eaxc_index.value()], eaxc_index, {}, true);
   }
 
   ASSERT_FALSE(notifier->has_new_uplink_symbol_function_been_called());

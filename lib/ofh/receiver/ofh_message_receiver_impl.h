@@ -37,9 +37,9 @@ struct message_receiver_config {
   /// VLAN ethernet frame parameters.
   ether::vlan_frame_params vlan_params;
   /// Uplink PRACH eAxC.
-  static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> prach_eaxc;
+  static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> prach_eaxc;
   /// Uplink eAxC.
-  static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> ul_eaxc;
+  static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> ul_eaxc;
   /// Warn unreceived Open Fronthaul messages.
   warn_unreceived_ru_frames warn_unreceived_frames = warn_unreceived_ru_frames::after_traffic_detection;
   /// If set to true, metrics are enabled in the message receiver.
@@ -64,8 +64,10 @@ struct message_receiver_dependencies {
   std::unique_ptr<data_flow_uplane_uplink_data> data_flow_uplink;
   /// User-Plane uplink PRACH data flow.
   std::unique_ptr<data_flow_uplane_uplink_prach> data_flow_prach;
-  /// Sequence id checker.
-  std::unique_ptr<sequence_id_checker> seq_id_checker;
+  /// Sequence id checker of the uplink data eAxCs.
+  std::unique_ptr<sequence_id_checker> ul_seq_id_checker;
+  /// Sequence id checker of the PRACH eAxCs.
+  std::unique_ptr<sequence_id_checker> prach_seq_id_checker;
 };
 
 /// Open Fronthaul message receiver interface implementation.
@@ -90,6 +92,13 @@ private:
   /// Processes an Ethernet frame received from the underlying Ethernet link.
   void process_new_frame(ether::unique_rx_buffer buff);
 
+  /// \brief Verifies the eCPRI sequence identifier of the received message for the given eAxC with the given
+  /// sequence identifier checker.
+  ///
+  /// Returns the number of skipped sequence identifiers, a negative value when the identifier is from the past and a
+  /// positive value when identifiers were skipped.
+  int verify_sequence_identifier(sequence_id_checker& checker, eaxc_id_t eaxc, eaxc_index_t eaxc_index, uint8_t seq_id);
+
   /// Returns true if the ethernet frame represented by the given eth parameters should be filtered, otherwise false.
   bool should_ethernet_frame_be_filtered(const ether::vlan_frame_params& eth_params) const;
 
@@ -102,12 +111,13 @@ private:
   const unsigned                                        nof_symbols;
   const subcarrier_spacing                              scs;
   const ether::vlan_frame_params                        vlan_params;
-  const static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> ul_prach_eaxc;
-  const static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> ul_eaxc;
+  const static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> ul_prach_eaxc;
+  const static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> ul_eaxc;
   bool                                                  warn_unreceived_frames_on_first_rx_message;
   rx_window_checker&                                    window_checker;
   closed_rx_window_handler&                             window_handler;
-  std::unique_ptr<sequence_id_checker>                  seq_id_checker;
+  std::unique_ptr<sequence_id_checker>                  ul_seq_id_checker;
+  std::unique_ptr<sequence_id_checker>                  prach_seq_id_checker;
   std::unique_ptr<ether::vlan_frame_decoder>            vlan_decoder;
   std::unique_ptr<ecpri::packet_decoder>                ecpri_decoder;
   std::unique_ptr<data_flow_uplane_uplink_data>         data_flow_uplink;

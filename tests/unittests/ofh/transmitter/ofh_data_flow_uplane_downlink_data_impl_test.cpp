@@ -94,6 +94,7 @@ protected:
     data_flow_uplane_downlink_data_impl_config config;
     config.ru_nof_prbs  = ru_nof_prbs;
     config.compr_params = compr_params;
+    config.nof_dl_eaxcs = 1;
 
     return config;
   }
@@ -150,7 +151,8 @@ TEST_P(ofh_data_flow_uplane_downlink_data_impl_fixture, calling_enqueue_section_
   context.port         = 0;
   context.sector       = 0;
   context.slot         = slot_point(0, 0, 0);
-  context.eaxc         = 2;
+  context.eaxc         = eaxc_id_t{2};
+  context.eaxc_index   = eaxc_index_t{0};
   context.symbol_range = {0, 3};
 
   data_flow.enqueue_section_type_1_message(context, shared_rg_spy.get_grid());
@@ -172,8 +174,8 @@ TEST_P(ofh_data_flow_uplane_downlink_data_impl_fixture, calling_enqueue_section_
   ASSERT_EQ(data_params.size(), nof_symbols * segmented_prbs[static_cast<unsigned>(compr_params.type)].size());
   sequence_identifier_generator generator;
   for (const auto& param : data_params) {
-    ASSERT_EQ(param.seq_id >> 8U, generator.generate(context.eaxc));
-    ASSERT_EQ(param.pc_id, context.eaxc);
+    ASSERT_EQ(param.seq_id >> 8U, generator.generate(eaxc_index_t{0}));
+    ASSERT_EQ(param.pc_id, context.eaxc.value());
   }
 
   // Assert Open Fronthaul parameters.
@@ -218,13 +220,15 @@ TEST(ofh_data_flow_uplane_downlink_data_impl,
   context.port         = 0;
   context.sector       = 0;
   context.slot         = slot_point(0, 0, 0);
-  context.eaxc         = 2;
+  context.eaxc         = eaxc_id_t{2};
+  context.eaxc_index   = eaxc_index_t{0};
   context.symbol_range = {0, 3};
 
   data_flow_uplane_downlink_data_impl_config config;
 
   config.ru_nof_prbs  = 273;
   config.compr_params = {compression_type::BFP, 9};
+  config.nof_dl_eaxcs = 1;
 
   ether::vlan_frame_params vlan_params = {{0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0x11},
                                           {0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0x22},
@@ -284,13 +288,15 @@ TEST(ofh_data_flow_uplane_downlink_data_impl, frame_buffer_size_of_nof_prbs_gene
   context.port         = 0;
   context.sector       = 0;
   context.slot         = slot_point(0, 0, 0);
-  context.eaxc         = 2;
+  context.eaxc         = eaxc_id_t{2};
+  context.eaxc_index   = eaxc_index_t{0};
   context.symbol_range = {0, 3};
 
   data_flow_uplane_downlink_data_impl_config config;
 
   config.ru_nof_prbs  = 273;
   config.compr_params = {compression_type::BFP, 9};
+  config.nof_dl_eaxcs = 1;
 
   ether::vlan_frame_params vlan_params = {{0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0x11},
                                           {0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0x22},

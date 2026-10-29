@@ -584,10 +584,6 @@ void ngap_impl::handle_ul_nas_transport_message(const cu_cp_ul_nas_transport& ms
   ul_nas_transport_msg->ran_ue_ngap_id = to_underlying(ue_ctxt.ue_ids.ran_ue_id);
 
   amf_ue_id_t amf_ue_id = ue_ctxt.ue_ids.amf_ue_id;
-  if (amf_ue_id == amf_ue_id_t::invalid) {
-    logger.warning("ue={}: Dropping ULNAStransport. UE AMF ID not found", msg.ue_index);
-    return;
-  }
   ul_nas_transport_msg->amf_ue_ngap_id = to_underlying(amf_ue_id);
 
   fill_asn1_ul_nas_transport(ul_nas_transport_msg, msg);

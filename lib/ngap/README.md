@@ -644,6 +644,12 @@ The procedure fails at once if the UE has no PDU session.
 NGAP waits for the outcome for the TNGRELOCprep time of 1000 ms. If the time expires, NGAP starts a Handover Cancel. If
 the AMF answers with a HandoverPreparationFailure, the procedure fails.
 
+The source proposes every handed-over QoS flow for DL data forwarding in the Source to Target Transparent Container. The
+target decides which flows it accepts and over which tunnel (TS 38.300 section 9.2.3.2.3). The source does not indicate
+a direct forwarding path, so the 5GC either inserts a UPF for indirect forwarding or rules out forwarding. NGAP decodes
+the forwarding tunnels of the Handover Command for each PDU session (TS 38.413 section 9.3.4.10). The CU-CP relays them
+to the source CU-UP.
+
 ```mermaid
 sequenceDiagram
     box CU-CP
@@ -679,6 +685,12 @@ after the CU-CP acknowledges the request. NGAP then tells the CU-CP to start the
 the RRCReconfigurationComplete and the DL RAN Status Transfer.
 
 If the request is not valid, or if one of these steps fails, NGAP sends a HandoverFailure.
+
+The Handover Request Acknowledge reports the DL forwarding tunnel that the CU-UP allocated for each admitted PDU session
+(TS 38.413 section 9.3.4.11). It also lists the QoS flows that the target accepts for forwarding over that tunnel (TS
+38.413 section 9.3.2.13). The target advertises a tunnel only if it accepts forwarding for at least one QoS flow, as TS
+38.413 section 8.4.2.2 allows. The target skips a PDU session that the 5GC marks with `DataForwardingNotPossible` (TS
+38.413 section 9.3.1.63).
 
 ```mermaid
 sequenceDiagram

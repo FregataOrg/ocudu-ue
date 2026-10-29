@@ -116,6 +116,15 @@ Establishes bearer contexts (PDCP + GTP-U tunnels) on the CU-UP for a UE's PDU s
 layer allocates a gNB-CU-CP UE E1AP ID and creates the E1AP UE context before it sends the request. It stores the
 gNB-CU-UP UE E1AP ID from the response or the failure. A failure or a timeout gives an unsuccessful result to the CU-CP.
 
+At a handover target, the request also asks the CU-UP for DL data forwarding tunnels (TS 37.483 section 9.3.2.5). A DRB
+gets its own tunnel when a direct forwarding path to the source exists and the DRB carries the same QoS flows as at the
+source. The other QoS flows that the source proposes for forwarding share one tunnel per PDU session. When a direct path
+exists, the request also includes the Direct Forwarding Path Availability IE (TS 37.483 section 9.3.1.98). An Xn
+handover always has a direct path.
+
+The CU-UP allocates a GTP-U endpoint for each forwarding tunnel and reports it in the response. The CU-CP sends these
+endpoints to the source node over NG or over Xn.
+
 ```mermaid
 sequenceDiagram
     participant CUCP as CU-CP
@@ -139,6 +148,11 @@ sequenceDiagram
 
 Modifies existing bearer contexts on the CU-UP, for example to add or remove DRBs (TS 37.483 section 8.3.2). A failure,
 a timeout or a cancellation gives an unsuccessful result to the CU-CP.
+
+At a handover source, the request that asks for the PDCP SN status also gives the CU-UP the forwarding tunnels that the
+target reported (TS 37.483 section 9.3.2.6). A PDU-session-level tunnel comes with the QoS flows to forward over it. A
+DRB-level tunnel goes into the DRB item, and the CU-UP forwards the PDCP SDUs of that DRB over it. The source receives
+the tunnels over NG or over Xn.
 
 ```mermaid
 sequenceDiagram

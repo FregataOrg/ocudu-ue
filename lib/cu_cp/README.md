@@ -787,12 +787,15 @@ sequenceDiagram
     participant AMF
 
     Note over SrcCUCP: Mobility Manager decides the HO
+    Note over SrcCUCP: Propose DL forwarding for every QoS flow
     SrcCUCP->>AMF: NGAP HandoverRequired (RRC container)
     Note over AMF: Select the target gNB
+    Note over AMF: Insert a UPF for indirect forwarding or decline
     AMF->>TgtCUCP: NGAP HandoverRequest
     Note over TgtCUCP: Allocate the UE, derive the AS keys from the received security context
     TgtCUCP->>TgtCUUP: E1AP BearerContextSetupRequest
     Note over TgtCUUP: Allocate NG-U endpoints
+    Note over TgtCUUP: Allocate the requested DL forwarding endpoints
     TgtCUUP->>TgtCUCP: E1AP BearerContextSetupResponse
     TgtCUCP->>TgtDU: F1AP UEContextSetupRequest (HandoverPreparationInformation)
     Note over TgtDU: Allocate radio resources in the target cell
@@ -800,11 +803,13 @@ sequenceDiagram
     Note over TgtCUCP: Create SRB1 and SRB2
     TgtCUCP->>TgtCUUP: E1AP BearerContextModificationRequest (F1-U tunnel endpoints)
     Note over TgtCUCP: Pack the RRC HandoverCommand
+    Note over TgtCUCP: Add the DL forwarding tunnels and the accepted QoS flows
     TgtCUCP->>AMF: NGAP HandoverRequestAcknowledge (RRC container)
     AMF->>SrcCUCP: NGAP HandoverCommand
     Note over SrcCUCP: Start the release timer, unpack the HandoverCommand into an RRCReconfiguration
     SrcCUCP->>SrcDU: F1AP UEContextModificationRequest (RRCReconfiguration, stop data transmission)
     SrcDU->>UE: RRCReconfiguration (DL-DCCH)
+    Note over SrcCUCP: Add the DL forwarding tunnels of the HandoverCommand
     SrcCUCP->>SrcCUUP: E1AP BearerContextModificationRequest (PDCP SN status query)
     SrcCUUP->>SrcCUCP: E1AP BearerContextModificationResponse (PDCP SN status)
     SrcCUCP->>AMF: NGAP ULRANStatusTransfer
@@ -852,10 +857,12 @@ sequenceDiagram
     participant AMF
 
     Note over SrcCUCP: Mobility Manager decides the HO
+    Note over SrcCUCP: Propose DL forwarding for every QoS flow, report the DRB mapping
     SrcCUCP->>TgtCUCP: XnAP HandoverRequest (RRC container)
     Note over TgtCUCP: Allocate the UE, take over the AS keys the source derived
     TgtCUCP->>TgtCUUP: E1AP BearerContextSetupRequest
     Note over TgtCUUP: Allocate NG-U endpoints
+    Note over TgtCUUP: Allocate the requested DL forwarding endpoints
     TgtCUUP->>TgtCUCP: E1AP BearerContextSetupResponse
     TgtCUCP->>TgtDU: F1AP UEContextSetupRequest (HandoverPreparationInformation)
     Note over TgtDU: Allocate radio resources in the target cell
@@ -863,12 +870,15 @@ sequenceDiagram
     Note over TgtCUCP: Create SRB1 and SRB2
     TgtCUCP->>TgtCUUP: E1AP BearerContextModificationRequest (F1-U tunnel endpoints)
     Note over TgtCUCP: Pack the RRC HandoverCommand
+    Note over TgtCUCP: Add the DL forwarding tunnels and the accepted QoS flows
     TgtCUCP->>SrcCUCP: XnAP HandoverRequestAcknowledge (RRC container)
     Note over SrcCUCP: Start the release timer, unpack the HandoverCommand into an RRCReconfiguration
     SrcCUCP->>SrcDU: F1AP UEContextModificationRequest (RRCReconfiguration, stop data transmission)
     SrcDU->>UE: RRCReconfiguration (DL-DCCH)
+    Note over SrcCUCP: Add the DL forwarding tunnels of the HandoverRequestAcknowledge
     SrcCUCP->>SrcCUUP: E1AP BearerContextModificationRequest (PDCP SN status query)
     SrcCUUP->>SrcCUCP: E1AP BearerContextModificationResponse (PDCP SN status)
+    Note over SrcCUUP: Forward the DL data over the DRB level tunnels
     SrcCUCP->>TgtCUCP: XnAP SNStatusTransfer
     Note over UE: Detach from the source cell, attach to the target cell
     par
@@ -886,6 +896,27 @@ sequenceDiagram
     TgtCUCP->>TgtDU: F1AP UEContextModificationRequest (RRC reconfiguration complete indication)
     Note over TgtDU: Activate data traffic in the target cell
 ```
+
+#### Inter-gNB Handover Data Forwarding
+
+Both inter-gNB handover paths forward the downlink data that the source still holds for the UE to the target (TS 38.300
+section 9.2.3.2.3). The handover messages negotiate the forwarding tunnels in four steps:
+
+1. The source proposes DL forwarding for every QoS flow that it hands over. Over Xn, the source also reports the mapping
+   of its DRBs to QoS flows.
+2. The target asks its CU-UP for the forwarding tunnels in the Bearer Context Setup. A DRB gets its own tunnel when
+   three conditions are true: the source has a direct forwarding path, the target keeps the source DRB ID, and the
+   source proposed all QoS flows of the DRB. The forwarded PDCP SDUs of this DRB keep their sequence numbers. The other
+   proposed QoS flows of the PDU session share one PDU session level tunnel, and travel as SDAP SDUs. The target asks
+   for no tunnel for a PDU session that the 5GC marks with Data Forwarding Not Possible.
+3. The target sends the tunnels and the accepted QoS flows to the source in the Handover Request Acknowledge.
+4. The source gives the tunnels to its CU-UP in the Bearer Context Modification that queries the PDCP SN status. For
+   each DRB level tunnel, the source CU-UP creates an Xn-U GTP-U tunnel and starts the PDCP DL forwarding. For a PDU
+   session level tunnel, the source CU-UP stores the endpoint.
+
+Over Xn, the source always has a direct path to the target. Over N2, the source reports no direct path, so a 5GC that
+forwards inserts a UPF, and the target gets PDU session level tunnels only. The source, the 5GC and the target can each
+decline the forwarding. A PDU session without a forwarding tunnel loses the downlink data that the source holds.
 
 #### Handover Cancel (Target)
 

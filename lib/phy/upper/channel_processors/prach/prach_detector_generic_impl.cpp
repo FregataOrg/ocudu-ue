@@ -134,7 +134,10 @@ prach_detection_result prach_detector_generic_impl::detect(const prach_buffer& i
   if (window_width == L_ra) {
     window_width -= 20;
   }
-  window_width = (window_width * dft_size) / L_ra - 2;
+  // Length of the window in correlation samples. A peak belongs to the window that contains its interpolated position,
+  // so the search covers the whole window plus the samples where the window boundaries fall.
+  float window_length = static_cast<float>(window_width * dft_size) / static_cast<float>(L_ra);
+  window_width        = static_cast<unsigned>(std::floor(window_length)) + 2;
 
   // Select window margin and threshold.
   detail::threshold_params th_params;
@@ -218,6 +221,12 @@ prach_detection_result prach_detector_generic_impl::detect(const prach_buffer& i
     // Generate root sequence.
     span<const cf_t> root = generator->generate(generator_config);
 
+    // A carrier frequency offset of one subcarrier cyclically shifts the correlation by the inverse of the root modulo
+    // L_ra. The shift follows from the phase increment between consecutive subcarriers of the root sequence, which
+    // grows linearly with the subcarrier index.
+    float  phase_slope   = std::arg((root[2] * std::conj(root[1])) * std::conj(root[1] * std::conj(root[0])));
+    double alias_spacing = static_cast<double>(phase_slope) * static_cast<double>(dft_size) / (2.0 * M_PI);
+
     // Reserve memory for the LSEs.
     span<float> mod_square_global = span<float>(mod_square_global_storage).first(dft_size);
 
@@ -287,11 +296,13 @@ prach_detection_result prach_detector_generic_impl::detect(const prach_buffer& i
         continue;
       }
 
-      // window_start corresponds to the ideal position of the current preamble, however, because of channel and delay,
-      // we look for it in a window of size window_width, which is computed to be shorter than the NCS because a
-      // preamble in the next window may cause undesired peaks and false alarms. The window is extended by window_margin
-      // units to the left (before the start) when computing the reference noise level.
-      unsigned window_start  = (dft_size - divide_ceil(N_cs * i_window * dft_size, L_ra)) % dft_size;
+      // window_start is the last correlation sample before the position of a preamble without delay, since the cyclic
+      // shift does not fall on an integer sample of the correlation. window_offset is the distance between them.
+      unsigned window_start = (dft_size - divide_ceil(N_cs * i_window * dft_size, L_ra)) % dft_size;
+      double   window_offset =
+          static_cast<double>(divide_ceil(N_cs * i_window * dft_size, L_ra)) -
+          static_cast<double>(N_cs * i_window) * static_cast<double>(dft_size) / static_cast<double>(L_ra);
+      // The reference noise level is calculated over the window, extended by window_margin samples to the left.
       unsigned window_margin = window_width;
       if (short_window) {
         window_margin = std::min(window_margin_default, window_width);
@@ -304,34 +315,7 @@ prach_detection_result prach_detector_generic_impl::detect(const prach_buffer& i
                                  dft_size_int];
       };
 
-      // Select modulus square view for the window.
-      span<float> window_mod_square = mod_square_global.subspan(window_start, window_width);
-
-      // Find maximum.
-      // unsigned delay  - index of the maximum mod square element
-      // float    peak   - value of the maximum mod square element
-      auto [delay, peak] = ocuduvec::max_element(window_mod_square);
-
-      // We assume that the energy of the correlation is concentrated in lobe_width samples (the Sinc resulting from
-      // taking the iDFT of the samples after matching the root sequence is very "tall", i.e. the main lobe is very
-      // short, since L_ra is close to dft_size).
-      unsigned lobe_width = 3;
-      ocudu_assert(lobe_width < window_margin,
-                   "PRACH: window width {} and lobe width {} are incompatible.",
-                   window_width,
-                   lobe_width);
-      unsigned lobe_start = ((window_start + delay + dft_size) - lobe_width / 2) % dft_size;
-      unsigned lobe_end   = lobe_start + lobe_width;
-      float    lobe_energy =
-          ocuduvec::accumulate(mod_square_global.subspan(lobe_start, std::min(lobe_end, dft_size) - lobe_start));
-      if (lobe_end > dft_size) {
-        lobe_energy += ocuduvec::accumulate(mod_square_global.first(lobe_end - dft_size));
-      }
-
-      // Calculate the reference noise level over the window, extended by window_margin samples to the left. The
-      // extension overlaps the window of the next preamble index, so a preamble detected there would inflate the
-      // reference and mask a preamble in this window. Samples well above the median are therefore excluded, together
-      // with the lobe of the current peak.
+      // Copy the samples of the reference, which also contains the window and one sample after it.
       unsigned reference_width = window_width + window_margin + 1;
       ocudu_assert(reference_width <= reference_storage.size(),
                    "PRACH: reference width {} exceeds the maximum of {}.",
@@ -347,11 +331,62 @@ prach_detection_result prach_detector_generic_impl::detect(const prach_buffer& i
                        mod_square_global.subspan(i_source, nof_samples));
         i_copied += nof_samples;
       }
-      unsigned lobe_first = window_margin + delay - lobe_width / 2;
-      auto     is_in_lobe = [lobe_first, lobe_width](unsigned i_sample) {
+      span<const float> window_samples = reference_samples.subspan(window_margin - 1, window_width + 2);
+
+      // Find the strongest local maximum of the correlation that belongs to the window. A sample that is not a local
+      // maximum belongs to the lobe of a peak. A local maximum belongs to the window only if its interpolated position
+      // is between the position of the preamble without delay and the window length after it, both moved back by a
+      // tolerance for estimation errors and UEs slightly ahead in time. The search covers one or two samples of the
+      // adjacent windows, whose peaks are therefore skipped.
+      unsigned delay         = 0;
+      float    peak          = 0.0F;
+      double   delay_samples = 0.0;
+      for (unsigned i_sample = 1; i_sample != window_width + 1; ++i_sample) {
+        float value = window_samples[i_sample];
+        if ((value <= peak) || (value < window_samples[i_sample - 1]) || (value <= window_samples[i_sample + 1])) {
+          continue;
+        }
+
+        // Refine the position with a parabolic interpolation of the correlation amplitude around the local maximum.
+        float amplitude_prev = std::sqrt(window_samples[i_sample - 1]);
+        float amplitude_peak = std::sqrt(value);
+        float amplitude_next = std::sqrt(window_samples[i_sample + 1]);
+        float curvature      = amplitude_prev - 2.0F * amplitude_peak + amplitude_next;
+        float fine_delay     = 0.0F;
+        if (curvature < 0.0F) {
+          fine_delay = std::clamp(0.5F * (amplitude_prev - amplitude_next) / curvature, -0.5F, 0.5F);
+        }
+        double candidate_delay = static_cast<double>(i_sample - 1) + fine_delay - window_offset;
+        if ((candidate_delay < -window_tolerance) || (candidate_delay >= window_length - window_tolerance)) {
+          continue;
+        }
+
+        delay         = i_sample - 1;
+        peak          = value;
+        delay_samples = candidate_delay;
+      }
+      if (peak == 0.0F) {
+        continue;
+      }
+
+      // We assume that the energy of the correlation is concentrated in lobe_width samples (the Sinc resulting from
+      // taking the iDFT of the samples after matching the root sequence is very "tall", i.e. the main lobe is very
+      // short, since L_ra is close to dft_size).
+      unsigned lobe_width = 3;
+      ocudu_assert(lobe_width < window_margin,
+                   "PRACH: window width {} and lobe width {} are incompatible.",
+                   window_width,
+                   lobe_width);
+      unsigned lobe_first  = window_margin + delay - lobe_width / 2;
+      float    lobe_energy = ocuduvec::accumulate(reference_samples.subspan(lobe_first, lobe_width));
+      auto     is_in_lobe  = [lobe_first, lobe_width](unsigned i_sample) {
         return (i_sample >= lobe_first) && (i_sample < lobe_first + lobe_width);
       };
 
+      // The extension of the reference overlaps the window of the next preamble index, so a preamble detected there
+      // would inflate the reference and mask a preamble in this window. Samples well above the median are therefore
+      // excluded, together with the lobe of the current peak.
+      //
       // A sample exceeds the outlier level only if the median is below the largest sample outside the lobe divided by
       // the outlier factor, that is, if more than half of the samples are below that value. Most windows do not meet
       // that condition, so the median is only calculated when needed.
@@ -394,41 +429,103 @@ prach_detection_result prach_detector_generic_impl::detect(const prach_buffer& i
       if (metric > threshold) {
         // A strong preamble in an adjacent window leaks into this one through the sidelobes of its correlation peak.
         // Since the reference excludes the adjacent peak, at high SNR the leakage alone can exceed the threshold.
-        // Discard the peak if a sample outside the window is stronger than the peak by more than the sidelobe
-        // attenuation at that distance. The correlation is a periodic sinc whose sidelobes decay with the square of the
-        // distance.
+        // Discard the peak if another sample is stronger than the peak by more than the sidelobe attenuation at that
+        // distance. The correlation is a periodic sinc whose sidelobes decay with the square of the distance. Two peaks
+        // two samples apart cannot be resolved, so the peak must also be the strongest sample at that distance.
         bool  is_sidelobe     = false;
         float lobe_spacing    = static_cast<float>(L_ra) / static_cast<float>(dft_size);
         int   sidelobe_search = 2 * static_cast<int>(window_width);
         for (int offset = -sidelobe_search; (offset <= sidelobe_search) && !is_sidelobe; ++offset) {
-          int i_window_sample = static_cast<int>(delay) + offset;
-          if ((i_window_sample >= 0) && (i_window_sample < static_cast<int>(window_width))) {
+          // Skip the lobe of the peak itself.
+          if (std::abs(offset) <= 1) {
             continue;
           }
-          float sinc_arg       = static_cast<float>(M_PI) * static_cast<float>(std::abs(offset)) * lobe_spacing;
-          float sidelobe_level = std::min(max_sidelobe_level, sidelobe_margin / (sinc_arg * sinc_arg));
-          is_sidelobe          = (peak < correlation_at(i_window_sample) * sidelobe_level);
+          int   i_window_sample = static_cast<int>(delay) + offset;
+          float sinc_arg        = static_cast<float>(M_PI) * static_cast<float>(std::abs(offset)) * lobe_spacing;
+          float sidelobe_level =
+              (std::abs(offset) == 2) ? 1.0F : std::min(max_sidelobe_level, sidelobe_margin / (sinc_arg * sinc_arg));
+          is_sidelobe = (peak < correlation_at(i_window_sample) * sidelobe_level);
         }
         if (is_sidelobe) {
           continue;
         }
 
-        // Refine the delay with a parabolic interpolation of the correlation amplitude around the peak.
-        float amplitude_prev = std::sqrt(correlation_at(static_cast<int>(delay) - 1));
-        float amplitude_peak = std::sqrt(peak);
-        float amplitude_next = std::sqrt(correlation_at(static_cast<int>(delay) + 1));
-        float curvature      = amplitude_prev - 2.0F * amplitude_peak + amplitude_next;
-        float fine_delay     = 0.0F;
-        if (curvature < 0.0F) {
-          fine_delay = std::clamp(0.5F * (amplitude_prev - amplitude_next) / curvature, -0.5F, 0.5F);
+        // A carrier frequency offset leaks the correlation peak of a preamble into aliases at multiples of
+        // alias_spacing. For an offset of epsilon subcarriers, the alias of order m carries the power of the main lobe
+        // scaled by sinc(m - epsilon)^2 / sinc(epsilon)^2. Discard the peak if its lobe is weaker than that bound,
+        // evaluated for the largest supported offset, with respect to a local maximum at one of its alias positions.
+        // An alias is a shifted copy of the main lobe, so the interpolated positions must also match.
+        bool  is_alias = false;
+        float sinc_max_cfo =
+            std::sin(static_cast<float>(M_PI) * max_cfo_fraction) / (static_cast<float>(M_PI) * max_cfo_fraction);
+        auto lobe_energy_at = [&correlation_at](int i_center) {
+          return correlation_at(i_center - 1) + correlation_at(i_center) + correlation_at(i_center + 1);
+        };
+        double peak_position = delay_samples + window_offset;
+        for (unsigned alias_order = 1; (alias_order <= max_alias_order) && !is_alias; ++alias_order) {
+          float order_arg   = static_cast<float>(M_PI) * (static_cast<float>(alias_order) - max_cfo_fraction);
+          float margin      = (alias_order == 1) ? first_alias_margin : alias_margin;
+          float alias_level = std::min(1.0F, margin / (order_arg * order_arg * sinc_max_cfo * sinc_max_cfo));
+          for (double sign : {-1.0, 1.0}) {
+            double alias_offset =
+                std::remainder(sign * static_cast<double>(alias_order) * alias_spacing, static_cast<double>(dft_size));
+            // Skip the aliases that fall on the lobe of the peak itself.
+            if (std::abs(alias_offset) < 2.0) {
+              continue;
+            }
+            // Find the strongest local maximum around the alias position.
+            double alias_position = peak_position + alias_offset;
+            int    alias_center   = static_cast<int>(std::lround(alias_position));
+            int    alias_sample   = alias_center;
+            float  alias_peak     = 0.0F;
+            for (int i_sample = alias_center - 1; i_sample != alias_center + 2; ++i_sample) {
+              float value = correlation_at(i_sample);
+              if ((value > alias_peak) && (value >= correlation_at(i_sample - 1)) &&
+                  (value > correlation_at(i_sample + 1))) {
+                alias_sample = i_sample;
+                alias_peak   = value;
+              }
+            }
+            if (alias_peak == 0.0F) {
+              continue;
+            }
+            float amplitude_prev = std::sqrt(correlation_at(alias_sample - 1));
+            float amplitude_peak = std::sqrt(alias_peak);
+            float amplitude_next = std::sqrt(correlation_at(alias_sample + 1));
+            float curvature      = amplitude_prev - 2.0F * amplitude_peak + amplitude_next;
+            float fine_position  = 0.0F;
+            if (curvature < 0.0F) {
+              fine_position = std::clamp(0.5F * (amplitude_prev - amplitude_next) / curvature, -0.5F, 0.5F);
+            }
+            double position_tolerance =
+                (alias_order == 1) ? alias_position_tolerance : high_order_alias_position_tolerance;
+            if (std::abs(static_cast<double>(alias_sample) + fine_position - alias_position) >= position_tolerance) {
+              continue;
+            }
+            if (lobe_energy >= lobe_energy_at(alias_sample) * alias_level) {
+              continue;
+            }
+            // A first-order alias comes with the alias of the opposite order, on the other side of the peak it comes
+            // from, which is weaker by a bounded amount. A preamble that only happens to sit at the position of a
+            // first-order alias does not have it.
+            if (alias_order == 1) {
+              int   opposite_center = static_cast<int>(std::lround(alias_position + alias_offset));
+              float opposite_energy = std::max({lobe_energy_at(opposite_center - 1),
+                                                lobe_energy_at(opposite_center),
+                                                lobe_energy_at(opposite_center + 1)});
+              if (opposite_energy * max_first_alias_asymmetry < lobe_energy) {
+                continue;
+              }
+            }
+            is_alias = true;
+            break;
+          }
+        }
+        if (is_alias) {
+          continue;
         }
 
-        // The window starts up to one sample before the position of a preamble without delay, since the cyclic shift
-        // does not fall on an integer sample of the correlation.
-        double window_offset =
-            static_cast<double>(divide_ceil(N_cs * i_window * dft_size, L_ra)) -
-            static_cast<double>(N_cs * i_window) * static_cast<double>(dft_size) / static_cast<double>(L_ra);
-        double delay_samples = std::max(0.0, static_cast<double>(delay) + fine_delay - window_offset);
+        delay_samples = std::max(0.0, delay_samples);
 
         prach_detection_result::preamble_indication& info = result.preambles.emplace_back();
         info.preamble_index                               = preamble_index;

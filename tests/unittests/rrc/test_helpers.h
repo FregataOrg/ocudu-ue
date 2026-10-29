@@ -34,7 +34,8 @@ public:
   void on_initial_ue_message(const cu_cp_initial_ue_message& msg) override
   {
     logger.info("Received Initial UE Message");
-    initial_ue_msg_received = true;
+    initial_ue_msg_received  = true;
+    initial_ue_msg_is_redcap = msg.is_redcap;
   }
 
   bool on_ul_nas_transport_message(const cu_cp_ul_nas_transport& msg) override
@@ -43,7 +44,8 @@ public:
     return true;
   }
 
-  bool initial_ue_msg_received = false;
+  bool initial_ue_msg_received  = false;
+  bool initial_ue_msg_is_redcap = false;
 
 private:
   bool                    ue_context_release_outcome = false;

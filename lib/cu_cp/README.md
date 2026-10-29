@@ -1381,9 +1381,12 @@ sequenceDiagram
 Pages a UE that the CU-CP suspended to RRC Inactive, so that it resumes and the buffered downlink data can be delivered
 (TS 38.473 section 8.7.1). Two events start it: an E1AP DL Data Notification from the CU-UP, and a DL NAS Transport for
 the inactive UE. The RRC UE stores the NAS PDU and sends it after the resume. The paging addresses the UE by the full
-I-RNTI stored at suspend time, and needs the Core Network Assist Info for Inactive that the AMF supplied. The CU-CP
-lists the RAN area cells of the UE's DU as recommended cells. The message carries no TAI list, so the paging message
-handler sends the F1AP Paging to every DU, on all its served cells.
+I-RNTI stored at suspend time, and needs the Core Network Assist Info for Inactive that the AMF supplied.
+
+The paging covers the RAN-based notification area (RNA) of the UE (TS 38.300 section 9.2.2.3). The RNA is the list of
+cells of the DU that served the UE at suspend time. The CU-CP lists these cells as recommended cells and sends no TAI
+list. For each DU, the paging message handler keeps the recommended cells that the DU serves, and pages only these
+cells. A DU that serves no cell of the RNA gets no F1AP Paging.
 
 The CU-CP drops a new request while the RAN paging timer of the UE runs. The timer lasts one hyper frame. If it expires
 before the UE resumes, the CU-CP sends a UE Context Release Request with the cause UE in RRC Inactive state not
@@ -1410,12 +1413,15 @@ sequenceDiagram
         RRC->>CUCPP: on_ran_paging_required()
     end
     Note over CUCPP: Look up the UE's I-RNTI, drop if the RAN paging timer is running
-    CUCPP->>Paging: handle_paging_message() (I-RNTI, RAN area cells)
+    CUCPP->>Paging: handle_paging_message() (I-RNTI, RNA cells)
     loop For each connected DU
-        Paging->>F1AP: handle_paging()
-        F1AP->>DU: F1AP Paging
+        Note over Paging: Keep the RNA cells that the DU serves
+        opt DU serves a cell of the RNA
+            Paging->>F1AP: handle_paging()
+            F1AP->>DU: F1AP Paging (RNA cells of this DU)
+            DU->>UE: Paging
+        end
     end
-    DU->>UE: Paging
     Note over CUCPP: Start the RAN paging timer
     alt UE resumes
         Note over UE: Resume with an RRCResumeRequest

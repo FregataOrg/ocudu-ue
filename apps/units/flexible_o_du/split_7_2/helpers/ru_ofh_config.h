@@ -229,8 +229,8 @@ struct ru_ofh_unit_config {
   unsigned gps_Alpha = 0;
   /// GPS Beta - Valid value range: [-32768, 32767].
   int gps_Beta = 0;
-  /// Downlink processing time in microseconds.
-  unsigned dl_processing_time = 400U;
+  /// Downlink processing time.
+  std::chrono::microseconds dl_processing_time{400};
   /// Uplink request processing time in microseconds.
   unsigned ul_processing_time = 30U;
   /// Loggers.

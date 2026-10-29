@@ -390,6 +390,9 @@ static void configure_cli11_ru_ofh_args(CLI::App& app, ru_ofh_unit_parsed_config
   ru_ofh_unit_config& ofh_cfg = config.config;
   add_option(app, "--gps_alpha", ofh_cfg.gps_Alpha, "GPS Alpha")->capture_default_str()->range(0.0, 1.2288e7);
   add_option(app, "--gps_beta", ofh_cfg.gps_Beta, "GPS Beta")->capture_default_str()->range(-32768, 32767);
+  add_option(app, "--dl_processing_time", ofh_cfg.dl_processing_time, "Downlink processing time in microseconds")
+      ->capture_default_str()
+      ->range(0, 1960);
 
   // Common cell parameters.
   auto* base_cell_group = add_option_group(app, "base_cell");

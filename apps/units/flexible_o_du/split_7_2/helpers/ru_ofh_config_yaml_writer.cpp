@@ -159,8 +159,9 @@ static YAML::Node build_ru_ofh_cell_section(const ru_ofh_unit_cell_config& confi
 
 static void fill_ru_ofh_section(YAML::Node node, const ru_ofh_unit_config& config)
 {
-  node["gps_alpha"] = config.gps_Alpha;
-  node["gps_beta"]  = config.gps_Beta;
+  node["gps_alpha"]          = config.gps_Alpha;
+  node["gps_beta"]           = config.gps_Beta;
+  node["dl_processing_time"] = config.dl_processing_time.count();
 
   // Mirror the first cell's base configuration at the ru_ofh top level. The CLI schema treats those
   // fields as the common template that propagates to every cell during parsing, so emitting them here

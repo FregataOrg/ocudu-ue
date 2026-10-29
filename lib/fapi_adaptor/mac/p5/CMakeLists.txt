@@ -5,6 +5,7 @@
 
 
 set(SOURCES
+        mac_fapi_p5_configure_cell_procedure.cpp
         mac_fapi_p5_fastpath_cell_operation_controller_impl.cpp
         mac_fapi_p5_sector_fastpath_adaptor_impl.cpp
         mac_fapi_p5_start_cell_procedure.cpp
@@ -12,4 +13,4 @@ set(SOURCES
         p5_responses_handler.cpp)
 
 add_library(ocudu_mac_to_fapi_p5_sector_fastpath_adaptor STATIC ${SOURCES})
-target_link_libraries(ocudu_mac_to_fapi_p5_sector_fastpath_adaptor PRIVATE ocudu_support)
+target_link_libraries(ocudu_mac_to_fapi_p5_sector_fastpath_adaptor PRIVATE ocudu_support ocudu_fapi_p5_compat)

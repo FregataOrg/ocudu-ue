@@ -8,6 +8,8 @@
 #include "ocudu/fapi/cell_config.h"
 #include "ocudu/fapi/p5/p5_operational_change_request_notifier.h"
 #include "ocudu/fapi/p5/p5_requests_gateway.h"
+#include "ocudu/fapi/p5/phy_capabilities.h"
+#include "ocudu/fapi_adaptor/p5_compat/p5_cell_state_machine.h"
 #include "ocudu/ocudulog/logger.h"
 
 namespace ocudu {
@@ -19,10 +21,8 @@ class p5_responses_notifier;
 /// FAPI configuration procedure.
 class configuration_procedure : public p5_requests_gateway
 {
-  enum class cell_status : uint8_t { IDLE, CONFIGURED, RUNNING };
-
 public:
-  explicit configuration_procedure(ocudulog::basic_logger& logger_);
+  configuration_procedure(ocudulog::basic_logger& logger_, const phy_capabilities& caps_);
 
   // See interface for documentation.
   void send_param_request(const fapi::param_request& msg) override;
@@ -55,11 +55,12 @@ private:
 
 private:
   ocudulog::basic_logger&                 logger;
+  const phy_capabilities                  caps;
   cell_configuration                      cell_cfg;
   p5_responses_notifier*                  p5_notifier             = nullptr;
   error_indication_notifier*              error_notifier          = nullptr;
   p5_operational_change_request_notifier* cell_operation_notifier = nullptr;
-  cell_status                             status                  = cell_status::IDLE;
+  fapi_adaptor::p5_cell_state_machine     state_machine;
 };
 
 } // namespace fapi

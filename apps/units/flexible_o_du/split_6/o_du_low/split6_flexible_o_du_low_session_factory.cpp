@@ -19,6 +19,7 @@
 #include "ocudu/adt/format.h"
 #include "ocudu/du/du_low/o_du_low_config.h"
 #include "ocudu/fapi/cell_config.h"
+#include "ocudu/fapi_adaptor/p5_compat/phy_capability_source.h"
 #include "ocudu/fapi_adaptor/phy/p7/phy_fapi_p7_sector_fastpath_adaptor.h"
 #include "ocudu/fapi_adaptor/phy/phy_fapi_fastpath_adaptor.h"
 #include "ocudu/fapi_adaptor/phy/phy_fapi_sector_fastpath_adaptor.h"
@@ -177,7 +178,13 @@ split6_flexible_o_du_low_session_factory::create_o_du_low(const fapi::cell_confi
           unit_config.du_low_cfg.power_calibration.dbfs_to_dbm_conversion_factor - rx_gain_dB,
       .db_to_dbfs_conversion_factor = unit_config.du_low_cfg.power_calibration.db_to_dbfs_conversion_factor};
 
-  odu_low_cfg.fapi_cfg.sectors.push_back({.p5_config = {.sector_id = 0}, .p7_config = p7_cfg});
+  fapi_adaptor::phy_fapi_p5_sector_fastpath_adaptor_config p5_cfg{
+      .sector_id = 0,
+      .caps      = fapi_adaptor::synthesize_phy_capabilities(
+          {.dl_topology  = get_tx_antenna_topology(config.carrier_cfg.num_tx_ant),
+                .nof_ul_ports = config.carrier_cfg.num_rx_ant})};
+
+  odu_low_cfg.fapi_cfg.sectors.push_back({.p5_config = p5_cfg, .p7_config = p7_cfg});
 
   auto& du_low_cell = odu_low_cfg.cells.emplace_back();
 

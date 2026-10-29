@@ -274,10 +274,35 @@ struct codebook_table_generator {
 
 } // namespace
 
-std::pair<std::unique_ptr<precoding_codebook_mapper>, std::unique_ptr<precoding_codebook_repository>>
-ocudu::fapi_adaptor::generate_precoding_codebooks(const pmi_codebook_config& codebook_config,
-                                                  antenna_topology           topology,
-                                                  unsigned                   sector_id)
+unsigned ocudu::fapi_adaptor::get_nof_static_precoding_matrices(unsigned nof_ant_ports)
+{
+  return get_max_num_codebooks(nof_ant_ports);
+}
+
+unsigned ocudu::fapi_adaptor::get_max_nof_precoding_weights(unsigned nof_ant_ports)
+{
+  // A precoding matrix maps at most one layer per port onto the ports.
+  return get_max_num_codebooks(nof_ant_ports) * nof_ant_ports * nof_ant_ports;
+}
+
+pmi_codebook_config ocudu::fapi_adaptor::get_pmi_codebook_config(unsigned nof_ant_ports)
+{
+  switch (nof_ant_ports) {
+    case 1:
+      return pmi_codebook_one_port{};
+    case 2:
+      return pmi_codebook_two_port{};
+    case 4:
+      return pmi_codebook_typeI_single_panel{pmi_codebook_single_panel_config::two_one, pmi_codebook_typeI_mode::one};
+    case 8:
+      return pmi_codebook_typeI_single_panel{pmi_codebook_single_panel_config::four_one, pmi_codebook_typeI_mode::one};
+    default:
+      report_fatal_error("Unsupported number of antenna ports={}", nof_ant_ports);
+  }
+}
+
+generated_precoding_table ocudu::fapi_adaptor::generate_precoding_table(const pmi_codebook_config& codebook_config,
+                                                                        antenna_topology           topology)
 {
   unsigned nof_ports = get_precoding_codebook_antenna_ports(codebook_config);
 
@@ -286,10 +311,12 @@ ocudu::fapi_adaptor::generate_precoding_codebooks(const pmi_codebook_config& cod
                             get_total_nof_ports(topology),
                             nof_ports);
 
-  precoding_codebook_mapper_codebook_offset_configuration mapper_offsets;
-  precoding_codebook_repository_builder                   repo_builder(get_max_num_codebooks(nof_ports));
+  generated_precoding_table             result;
+  precoding_codebook_repository_builder repo_builder(get_max_num_codebooks(nof_ports));
 
-  std::visit(codebook_table_generator{mapper_offsets, repo_builder, topology}, codebook_config);
+  std::visit(codebook_table_generator{result.mapper_offsets, repo_builder, topology}, codebook_config);
 
-  return {std::make_unique<precoding_codebook_mapper>(sector_id, mapper_offsets), repo_builder.build()};
+  result.matrices = repo_builder.take();
+
+  return result;
 }

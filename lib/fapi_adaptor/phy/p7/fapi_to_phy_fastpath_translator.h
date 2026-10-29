@@ -21,6 +21,7 @@
 #include "ocudu/phy/upper/uplink_pdu_slot_repository.h"
 #include "ocudu/ran/prach/rach_config_common.h"
 #include <atomic>
+#include <memory>
 
 namespace ocudu {
 
@@ -70,8 +71,10 @@ struct fapi_to_phy_fastpath_translator_dependencies {
   uplink_pdu_slot_repository_pool& ul_pdu_repository;
   /// Uplink PDU validator.
   const uplink_pdu_validator& ul_pdu_validator;
-  /// Precoding codebook repository.
-  std::unique_ptr<precoding_codebook_repository> pm_repo;
+  /// \brief Precoding codebook repository.
+  ///
+  /// Shared with the P5 adaptor, which installs the precoding table that a CONFIG.request carries.
+  std::shared_ptr<precoding_codebook_repository> pm_repo;
   /// UCI Part2 correspondence repository.
   std::unique_ptr<uci_part2_correspondence_repository> part2_repo;
 };
@@ -261,8 +264,10 @@ private:
   std::atomic<slot_point> current_slot_point;
   /// Slot controller manager.
   slot_based_upper_phy_controller_manager slot_controller_mngr;
-  /// Precoding codebook repository.
-  std::unique_ptr<precoding_codebook_repository> pm_repo;
+  /// \brief Precoding codebook repository.
+  ///
+  /// Shared with the P5 adaptor, which installs the precoding table that a CONFIG.request carries.
+  std::shared_ptr<precoding_codebook_repository> pm_repo;
   /// UCI Part2 correspondence repository.
   std::unique_ptr<uci_part2_correspondence_repository> part2_repo;
   /// Error indication notifier.

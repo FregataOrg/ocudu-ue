@@ -22,6 +22,7 @@
 #include "ocudu/fapi_adaptor/mac/mac_fapi_sector_fastpath_adaptor.h"
 #include "ocudu/fapi_adaptor/mac/p5/mac_fapi_p5_sector_fastpath_adaptor.h"
 #include "ocudu/fapi_adaptor/mac/p7/mac_fapi_p7_sector_fastpath_adaptor.h"
+#include "ocudu/fapi_adaptor/p5_compat/phy_capability_source.h"
 #include "ocudu/fapi_adaptor/phy/p5/phy_fapi_p5_sector_adaptor.h"
 #include "ocudu/fapi_adaptor/phy/p7/phy_fapi_p7_sector_fastpath_adaptor.h"
 #include "ocudu/fapi_adaptor/phy/phy_fapi_fastpath_adaptor.h"
@@ -72,7 +73,12 @@ static o_du_low_unit_config generate_o_du_low_config(const du_low_unit_config&  
     const auto&              du_hi_cell = du_hi_cells[i];
     const subcarrier_spacing scs_common = cell.ran.dl_cfg_common.init_dl_bwp.generic_params.scs;
 
-    fapi_adaptor::phy_fapi_p5_sector_fastpath_adaptor_config p5_cfg{.sector_id = i};
+    // The upper physical layer reports no capabilities of its own, so the adaptor derives them from the antenna
+    // configuration of the cell and reports them in its place.
+    fapi_adaptor::phy_fapi_p5_sector_fastpath_adaptor_config p5_cfg{
+        .sector_id = i,
+        .caps      = fapi_adaptor::synthesize_phy_capabilities(
+            {.dl_topology = cell.ran.dl_carrier.topology, .nof_ul_ports = cell.ran.ul_carrier.nof_ant})};
 
     fapi_adaptor::phy_fapi_p7_sector_fastpath_adaptor_config p7_cfg = {
         .sector_id                     = i,

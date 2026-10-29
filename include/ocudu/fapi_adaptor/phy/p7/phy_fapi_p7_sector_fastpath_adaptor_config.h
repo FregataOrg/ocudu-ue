@@ -11,6 +11,7 @@
 #include "ocudu/ocudulog/logger.h"
 #include "ocudu/ran/antenna_topology.h"
 #include "ocudu/ran/prach/rach_config_common.h"
+#include <memory>
 
 namespace ocudu {
 
@@ -76,8 +77,10 @@ struct phy_fapi_p7_sector_fastpath_adaptor_dependencies {
   uplink_pdu_slot_repository_pool& ul_pdu_repository;
   /// Uplink PDU validator.
   const uplink_pdu_validator& ul_pdu_validator;
-  /// Precoding codebook repository.
-  std::unique_ptr<precoding_codebook_repository> pm_repo;
+  /// \brief Precoding codebook repository.
+  ///
+  /// Shared with the P5 adaptor, which installs the precoding table that a CONFIG.request carries.
+  std::shared_ptr<precoding_codebook_repository> pm_repo;
   /// UCI Part2 correspondence repository.
   std::unique_ptr<uci_part2_correspondence_repository> part2_repo;
 };

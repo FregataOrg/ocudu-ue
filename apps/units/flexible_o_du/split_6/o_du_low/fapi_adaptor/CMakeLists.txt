@@ -10,3 +10,4 @@ set(SOURCES
 
 add_library(ocudu_split6_flexible_o_du_low_unit_phy_fapi_p5_adaptor STATIC ${SOURCES})
 target_include_directories(ocudu_split6_flexible_o_du_low_unit_phy_fapi_p5_adaptor PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(ocudu_split6_flexible_o_du_low_unit_phy_fapi_p5_adaptor PRIVATE ocudu_fapi_p5_compat)

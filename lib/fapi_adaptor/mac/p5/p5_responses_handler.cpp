@@ -7,6 +7,7 @@
 #include "p5_transaction_outcome_manager.h"
 #include "ocudu/fapi/common/error_indication.h"
 #include "ocudu/fapi/p5/p5_messages.h"
+#include "ocudu/fapi_adaptor/p5_compat/phy_capability_translator.h"
 
 using namespace ocudu;
 using namespace fapi_adaptor;
@@ -18,9 +19,19 @@ void p5_responses_handler::on_param_response(const fapi::param_response& msg)
     return;
   }
 
-  if (!fapi_ctrl_executor.defer([this, error_code = msg.error_code, tk = std::move(token)]() {
+  if (!fapi_ctrl_executor.defer([this, error_code = msg.error_code, caps = msg.caps, tk = std::move(token)]() {
+        bool success = error_code == fapi::error_code_id::msg_ok;
+
+        // Publish the capabilities before the transaction completes, so that the procedure that awaits it observes
+        // them.
+        if (success && caps.has_value()) {
+          caps_store.store(to_phy_cell_capabilities(*caps));
+        } else if (success) {
+          logger.warning("PARAM.response carries no capabilities");
+        }
+
         // Set the transaction result.
-        transaction_manager.param_response_outcome.set(error_code == fapi::error_code_id::msg_ok);
+        transaction_manager.param_response_outcome.set(success);
       })) {
     logger.warning("FAPI control executor: failed to enqueue task to set the PARAM.response awaitable");
   }
@@ -36,7 +47,26 @@ void p5_responses_handler::on_config_response(const fapi::config_response& msg)
     return;
   }
 
-  if (!fapi_ctrl_executor.defer([this, error_code = msg.error_code, tk = std::move(token)]() {
+  if (!fapi_ctrl_executor.defer([this,
+                                 error_code   = msg.error_code,
+                                 invalid      = msg.invalid_or_unsupported_tlvs,
+                                 idle_only    = msg.idle_only_tlvs,
+                                 running_only = msg.running_only_tlvs,
+                                 missing      = msg.missing_tlvs,
+                                 tk           = std::move(token)]() {
+        for (uint16_t tag : invalid) {
+          logger.warning("CONFIG.response reports TLV 0x{:04x} as invalid or unsupported", tag);
+        }
+        for (uint16_t tag : idle_only) {
+          logger.warning("CONFIG.response reports TLV 0x{:04x} as configurable only while the PHY is idle", tag);
+        }
+        for (uint16_t tag : running_only) {
+          logger.warning("CONFIG.response reports TLV 0x{:04x} as configurable only while the PHY is running", tag);
+        }
+        for (uint16_t tag : missing) {
+          logger.warning("CONFIG.response reports TLV 0x{:04x} as missing", tag);
+        }
+
         // Set the transaction result.
         transaction_manager.config_response_outcome.set(error_code == fapi::error_code_id::msg_ok);
       })) {

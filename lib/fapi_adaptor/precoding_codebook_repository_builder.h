@@ -35,11 +35,8 @@ public:
     add(index, precoding_beamforming_composite{precoding, get_default_beam_list(precoding.get_nof_ports())});
   }
 
-  /// Builds and returns a precoding codebook repository.
-  std::unique_ptr<precoding_codebook_repository> build()
-  {
-    return std::make_unique<precoding_codebook_repository>(std::move(repository));
-  }
+  /// Returns the generated precoding configurations, leaving the builder empty.
+  std::vector<precoding_beamforming_composite> take() { return std::move(repository); }
 
 private:
   std::vector<precoding_beamforming_composite> repository;

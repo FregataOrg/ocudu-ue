@@ -57,6 +57,11 @@ private:
 
   unsigned    count = 0;
   std::string failure_cause;
+
+  /// Index of the cell being configured in the physical layer.
+  unsigned cell_to_configure = 0;
+  /// Set when the configuration of a cell in the physical layer fails.
+  bool cell_config_failed = false;
 };
 
 } // namespace odu

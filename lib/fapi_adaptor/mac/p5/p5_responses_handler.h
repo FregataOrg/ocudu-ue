@@ -7,6 +7,7 @@
 
 #include "ocudu/fapi/common/error_indication_notifier.h"
 #include "ocudu/fapi/p5/p5_responses_notifier.h"
+#include "ocudu/fapi_adaptor/phy_capability_store.h"
 #include "ocudu/mac/mac_cell_slot_handler.h"
 #include "ocudu/ocudulog/logger.h"
 #include "ocudu/support/synchronization/stop_event.h"
@@ -31,8 +32,12 @@ class p5_responses_handler : public fapi::p5_responses_notifier,
 public:
   p5_responses_handler(ocudulog::basic_logger&         logger_,
                        p5_transaction_outcome_manager& transaction_manager_,
-                       task_executor&                  fapi_ctrl_executor_) :
-    logger(logger_), transaction_manager(transaction_manager_), fapi_ctrl_executor(fapi_ctrl_executor_)
+                       task_executor&                  fapi_ctrl_executor_,
+                       phy_capability_store&           caps_store_) :
+    logger(logger_),
+    transaction_manager(transaction_manager_),
+    fapi_ctrl_executor(fapi_ctrl_executor_),
+    caps_store(caps_store_)
   {
   }
 
@@ -69,6 +74,7 @@ private:
   ocudulog::basic_logger&         logger;
   p5_transaction_outcome_manager& transaction_manager;
   task_executor&                  fapi_ctrl_executor;
+  phy_capability_store&           caps_store;
   stop_event_source               stop_manager;
   std::atomic<bool>               slot_indication_processed{false};
 };

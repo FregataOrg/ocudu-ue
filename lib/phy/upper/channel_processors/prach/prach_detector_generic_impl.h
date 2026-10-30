@@ -32,8 +32,8 @@ public:
   /// \param[in] idft_short_      Inverse DFT processor for short preambles.
   /// \param[in] generator_       PRACH frequency-domain sequence generator.
   /// \param[in] th_scaling       PRACH threshold scaling factor.
-  /// \remark Assertions are triggered if the IDFT sizes are smaller than their sequences or greater than \ref
-  /// MAX_IDFT_SIZE.
+  /// \remark Assertions are triggered if the IDFT sizes are not \ref IDFT_LONG_SIZE and \ref IDFT_SHORT_SIZE, or if the
+  /// threshold scaling factor is not positive.
   prach_detector_generic_impl(std::unique_ptr<dft_processor>   idft_long_,
                               std::unique_ptr<dft_processor>   idft_short_,
                               std::unique_ptr<prach_generator> generator_,
@@ -43,20 +43,26 @@ public:
   prach_detection_result detect(const prach_buffer& input, const configuration& config) override;
 
 private:
-  /// Maximum IDFT size allowed.
-  static constexpr unsigned MAX_IDFT_SIZE = 4096;
+  /// IDFT size for long preambles, for which the detection thresholds are calibrated.
+  static constexpr unsigned IDFT_LONG_SIZE = 1024;
+  /// IDFT size for short preambles, for which the detection thresholds are calibrated.
+  static constexpr unsigned IDFT_SHORT_SIZE = 256;
 
   /// \brief Detection threshold correction factor.
   ///
   /// The actual detection threshold is given by the default value multiplied by this scaling factor.
   float threshold_scaling = 1.0F;
 
-  /// Temporal storage.
-  std::array<float, MAX_IDFT_SIZE> mod_square_global_storage;
-  std::array<cf_t, MAX_IDFT_SIZE>  combined_symbols_storage;
+  /// Temporary storage for the modulus square of the correlation, accumulated across ports and symbols.
+  std::array<float, IDFT_LONG_SIZE> mod_square_global_storage;
+  /// Temporary storage for the preamble symbols, combined if required.
+  std::array<cf_t, prach_constants::LONG_SEQUENCE_LENGTH> combined_symbols_storage;
 
-  std::unique_ptr<dft_processor>   idft_long;
-  std::unique_ptr<dft_processor>   idft_short;
+  /// Inverse DFT processor for long preambles.
+  std::unique_ptr<dft_processor> idft_long;
+  /// Inverse DFT processor for short preambles.
+  std::unique_ptr<dft_processor> idft_short;
+  /// PRACH frequency-domain sequence generator.
   std::unique_ptr<prach_generator> generator;
 };
 

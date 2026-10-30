@@ -184,7 +184,7 @@ static constexpr auto all_threshold_and_margins = to_array<threshold_and_margin_
     {{/* nof_rx_ports */ 2, prach_subcarrier_spacing::kHz1_25, prach_format_type::zero, /* ZCZ */ 14}, {4.9250F, /* combine symbols */ true, 5}, th_flag::orange},
     {{/* nof_rx_ports */ 2, prach_subcarrier_spacing::kHz1_25, prach_format_type::zero, /* ZCZ */ 15}, {4.9250F, /* combine symbols */ true, 5}, th_flag::orange},
     {{/* nof_rx_ports */ 4, prach_subcarrier_spacing::kHz1_25, prach_format_type::zero, /* ZCZ */ 0},  {3.3675F, /* combine symbols */ true, 5}, th_flag::green},
-    {{/* nof_rx_ports */ 4, prach_subcarrier_spacing::kHz1_25, prach_format_type::zero, /* ZCZ */ 1},  {3.3525F, /* combine symbols */ true, 5}, th_flag::green},
+    {{/* nof_rx_ports */ 4, prach_subcarrier_spacing::kHz1_25, prach_format_type::zero, /* ZCZ */ 1},  {3.4500F, /* combine symbols */ true, 5}, th_flag::green},
     {{/* nof_rx_ports */ 4, prach_subcarrier_spacing::kHz1_25, prach_format_type::zero, /* ZCZ */ 2},  {3.3850F, /* combine symbols */ true, 5}, th_flag::green},
     {{/* nof_rx_ports */ 4, prach_subcarrier_spacing::kHz1_25, prach_format_type::zero, /* ZCZ */ 3},  {3.3450F, /* combine symbols */ true, 5}, th_flag::orange},
     {{/* nof_rx_ports */ 4, prach_subcarrier_spacing::kHz1_25, prach_format_type::zero, /* ZCZ */ 4},  {3.3250F, /* combine symbols */ true, 5}, th_flag::green},

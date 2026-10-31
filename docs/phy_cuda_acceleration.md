@@ -293,6 +293,7 @@ Useful environment hooks:
 | `OCUDU_DU_LOW_EXTRA_DL_RG` | non-negative integer or unset | Adds extra downlink resource grids per cell without changing PHY processing delay. Use this for sustained multi-sector dummy-RU stress when DL grid release jitter causes pool misses. |
 | `OCUDU_PDSCH_CUDA_STREAM_PRIORITY` | `normal`, `high`, `low` | Overrides PDSCH CUDA stream priority for A/B testing. Defaults to normal. |
 | `OCUDU_PUSCH_CUDA_STREAM_PRIORITY` | `normal`, `high`, `low` | Overrides PUSCH CUDA stream priority for A/B testing. Defaults to normal. |
+| `OCUDU_CUDA_SYNC_SLEEP_US` | 0-1000, microseconds | Sleep between the polls of a GPU wait once it has polled continuously for 20 us. Defaults to 10; `0` polls continuously; other values select the default. The per-symbol polling loops of the lower-PHY transmit and receive paths and of the Open Fronthaul decompression do not use it and poll continuously. No effect with `OCUDU_CUDA_SYNC_BLOCKING=1` or `OCUDU_CUDA_SYNC_SPIN_US`. |
 | `OCUDU_OFH_COMPRESSION_IMPL` | `cuda`, `gpu`, `cpu_auto`, `cpu`, `host`, `neon` | Implementation-selection override for both OFH TX compression and RX decompression. |
 | `OCUDU_OFH_TX_COMPRESSION_IMPL` | same as above | Implementation-selection override for OFH TX compression only. |
 | `OCUDU_OFH_RX_COMPRESSION_IMPL` | same as above | Implementation-selection override for OFH RX decompression only. |

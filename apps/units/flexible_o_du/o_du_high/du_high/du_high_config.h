@@ -82,6 +82,8 @@ struct du_high_schedtrace_config {
 struct du_high_unit_tracer_config {
   /// \brief Whether to enable tracing of the DU-high executors.
   bool executor_tracing_enabled = false;
+  /// \brief Whether to enable tracing of the DU-high cell executors only.
+  bool cell_executor_tracing_enabled = false;
   /// MAC scheduler event and decision making tracing.
   du_high_schedtrace_config schedtrace;
 };

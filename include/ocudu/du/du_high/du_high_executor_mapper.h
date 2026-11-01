@@ -138,6 +138,8 @@ struct du_high_executor_config {
   bool is_rt_mode_enabled = true;
   /// Whether to trace executed tasks.
   bool trace_exec_tasks = false;
+  /// Whether to trace the tasks executed by the cell executors, even if \c trace_exec_tasks is false.
+  bool trace_cell_exec_tasks = false;
   /// \brief Optional executor metrics channel registry.
   ///
   /// If it is initialized, the executor mapper wraps the executors with metric decorators.

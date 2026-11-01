@@ -74,6 +74,8 @@ struct worker_manager_config {
     bool is_rt_mode_enabled;
     /// Whether to enable task tracing.
     bool executor_tracing_enable;
+    /// Whether to enable task tracing of the cell executors only.
+    bool cell_executor_tracing_enable = false;
   };
 
   /// CU-UP executor configuration

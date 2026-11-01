@@ -138,6 +138,11 @@ static void configure_cli11_trace_args(CLI::App& app, du_high_unit_tracer_config
   add_option(
       *layers_subcmd, "--du_high_enable", config.executor_tracing_enabled, "Enable tracing for DU-high executors")
       ->capture_default_str();
+  add_option(*layers_subcmd,
+             "--du_high_cell_enable",
+             config.cell_executor_tracing_enabled,
+             "Enable tracing for the DU-high cell executors only")
+      ->capture_default_str();
 
   CLI::App* schedtrace_subcmd = add_subcommand(app, "schedtrace", "MAC scheduler event and decision tracing");
   add_option(*schedtrace_subcmd,

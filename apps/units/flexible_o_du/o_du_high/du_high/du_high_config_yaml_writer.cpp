@@ -69,7 +69,8 @@ static void fill_schedtrace_section(YAML::Node node, const du_high_schedtrace_co
 
 static void fill_du_high_tracer_layers_section(YAML::Node node, const du_high_unit_tracer_config& config)
 {
-  node["du_high_enable"] = config.executor_tracing_enabled;
+  node["du_high_enable"]      = config.executor_tracing_enabled;
+  node["du_high_cell_enable"] = config.cell_executor_tracing_enabled;
 }
 
 static void fill_du_high_trace_section(YAML::Node node, const du_high_unit_tracer_config& config)

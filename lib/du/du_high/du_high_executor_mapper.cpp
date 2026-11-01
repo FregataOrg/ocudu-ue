@@ -166,16 +166,18 @@ private:
 static std::unique_ptr<du_high_cell_executor_mapper>
 create_du_high_cell_executor_mapper(const du_high_executor_config& config)
 {
+  const bool trace_cell_execs = config.trace_exec_tasks or config.trace_cell_exec_tasks;
+
   std::unique_ptr<du_high_cell_executor_mapper> cell_mapper;
   if (const auto* ded_workers =
           std::get_if<du_high_executor_config::dedicated_cell_worker_list>(&config.cell_executors)) {
     cell_mapper = std::make_unique<dedicated_cell_worker_executor_mapper>(
-        *ded_workers, config.is_rt_mode_enabled, config.trace_exec_tasks, config.exec_metrics_channel_registry);
+        *ded_workers, config.is_rt_mode_enabled, trace_cell_execs, config.exec_metrics_channel_registry);
   } else {
     cell_mapper = std::make_unique<strand_cell_worker_executor_mapper>(
         std::get<du_high_executor_config::strand_based_worker_pool>(config.cell_executors),
         config.is_rt_mode_enabled,
-        config.trace_exec_tasks,
+        trace_cell_execs,
         config.exec_metrics_channel_registry);
   }
   return cell_mapper;

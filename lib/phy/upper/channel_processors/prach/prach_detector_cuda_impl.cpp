@@ -12,6 +12,7 @@
 #include "ocudu/support/math/math_utils.h"
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 using namespace ocudu;
 
@@ -24,10 +25,18 @@ prach_detector_cuda_impl::prach_detector_cuda_impl(std::unique_ptr<prach_generat
   fallback(std::move(fallback_)),
   backend(std::move(backend_)),
   stream(std::move(stream_)),
-  offload_limits(config_)
+  offload_limits(config_),
+  warmup_executor(config_.warmup_executor)
 {
   ocudu_assert(generator, "Invalid PRACH generator");
   ocudu_assert(fallback, "Invalid fallback PRACH detector");
+}
+
+prach_detector_cuda_impl::~prach_detector_cuda_impl()
+{
+  // Waited on before any member is destroyed, so that a plan still being built cannot outlive the
+  // backend it is built on.
+  warmup_signal.wait();
 }
 
 prach_detector_cuda_impl::detection_geometry
@@ -165,6 +174,53 @@ void prach_detector_cuda_impl::prepare_roots(const prach_detector::configuration
   roots_key = key;
 }
 
+uint64_t prach_detector_cuda_impl::make_plan_key(const detection_geometry& geometry)
+{
+  // Bit zero marks a plan, keeping zero for "none held".
+  uint64_t key = 1;
+  key |= static_cast<uint64_t>(geometry.device.dft_size) << 1;
+  key |= static_cast<uint64_t>(cuda::get_nof_idft_batches(geometry.device)) << 32;
+  return key;
+}
+
+bool prach_detector_cuda_impl::request_warmup(const detection_geometry& geometry, uint64_t plan_key)
+{
+  // Reached from the thread the occasions arrive on alone, so the flag and the list of requested
+  // plans are read and written without a lock.
+  if (warmup_in_flight.load(std::memory_order_relaxed) ||
+      (std::find(requested_plan_keys.begin(), requested_plan_keys.end(), plan_key) != requested_plan_keys.end())) {
+    return false;
+  }
+
+  requested_plan_keys.push_back(plan_key);
+  warmup_in_flight.store(true, std::memory_order_release);
+
+  // The task carries the shape it builds for and a token of the event the destructor waits on, so
+  // the detector holds nothing the build reads through.
+  cuda::prach_detector_geometry device_geometry = geometry.device;
+  bool                          enqueued =
+      warmup_executor->defer([this, device_geometry, plan_key, token = warmup_signal.get_token()]() mutable {
+        // Every occasion goes to the fallback while this is in flight, so the backend is reached
+        // from this task alone.
+        if (backend.prepare(device_geometry, stream).has_value()) {
+          warm_plan_key.store(plan_key, std::memory_order_release);
+        }
+        warmup_in_flight.store(false, std::memory_order_release);
+      });
+
+  if (!enqueued) {
+    warmup_in_flight.store(false, std::memory_order_release);
+    return false;
+  }
+
+  return true;
+}
+
+bool prach_detector_cuda_impl::is_warm_for(const prach_detector::configuration& config) const
+{
+  return warm_plan_key.load(std::memory_order_acquire) == make_plan_key(make_geometry(config));
+}
+
 void prach_detector_cuda_impl::pack_input(const prach_buffer&                  input,
                                           const prach_detector::configuration& config,
                                           const detection_geometry&            geometry)
@@ -193,6 +249,14 @@ prach_detection_result prach_detector_cuda_impl::detect(const prach_buffer&     
     return fallback->detect(input, config);
   }
 
+  uint64_t plan_key = make_plan_key(geometry);
+  if ((warmup_executor != nullptr) && ((warm_plan_key.load(std::memory_order_acquire) != plan_key) ||
+                                       warmup_in_flight.load(std::memory_order_acquire))) {
+    // Building the plan here would hold this thread for tens of milliseconds. See \ref warmup.
+    request_warmup(geometry, plan_key);
+    return fallback->detect(input, config);
+  }
+
   prepare_roots(config, geometry);
   pack_input(input, config, geometry);
 
@@ -205,6 +269,7 @@ prach_detection_result prach_detector_cuda_impl::detect(const prach_buffer&     
     // the next PRACH occasion.
     return fallback->detect(input, config);
   }
+  warm_plan_key.store(plan_key, std::memory_order_release);
 
   prach_detection_result detection;
   detection.rssi_dB          = convert_power_to_dB(output.rssi);

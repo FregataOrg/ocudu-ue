@@ -11,6 +11,9 @@
 #include "ocudu/phy/upper/channel_processors/prach/prach_detector.h"
 #include "ocudu/phy/upper/channel_processors/prach/prach_generator.h"
 #include "ocudu/ran/prach/prach_preamble_information.h"
+#include "ocudu/support/executors/task_executor.h"
+#include "ocudu/support/synchronization/sync_event.h"
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -19,8 +22,30 @@ namespace ocudu {
 
 /// \brief PRACH detector that searches the preambles on an NVIDIA GPU.
 ///
-/// The detector uses the fallback in two cases: the occasion is too small to offload, or the device
-/// failed the detection. It always produces a result.
+/// The detector uses the fallback in three cases: the occasion is too small to offload, the device
+/// is not prepared for the shape of the occasion, or the device failed the detection. It always
+/// produces a result.
+///
+/// \section warmup Preparing the device
+///
+/// The backend builds the inverse DFT plan of a shape the first time it meets that shape, and
+/// building it compiles a kernel. The PRACH executor shares its workers with the slot chain, so
+/// paying tens of milliseconds inside \ref detect() holds back every request queued behind it.
+///
+/// The first occasion of a shape the backend is not prepared for therefore goes to the fallback,
+/// and the plan is built on the executor the detector was given. The fallback is the detector the
+/// non-accelerated build uses for every occasion, so it cannot miss a deadline, and the occasions
+/// of that shape that follow run on the device.
+///
+/// The shape is read off the occasion in front of the detector, not being configured ahead of the
+/// cell, because the number of batches the plan is built around follows the preamble format, the RA
+/// subcarrier spacing, the zero correlation zone, the number of receive ports and the requested
+/// preamble range. A shape guessed before the cell runs is a plan thrown away and built again.
+///
+/// A shape is prepared once. The backend holds one plan, so a cell alternating between two shapes
+/// would otherwise have a build enqueued for each of them in turn; the shape that takes the plan
+/// runs on the device and the other one stays on the fallback, which is where it would end up in
+/// any case.
 ///
 /// \remark An instance holds the state of one detection and is not safe to use from several threads
 /// at once, as is the case for the generic detector. Use \ref create_prach_detector_pool_factory to
@@ -41,8 +66,15 @@ public:
                            cuda::cuda_stream                        stream_,
                            const prach_detector_cuda_configuration& config_);
 
+  ~prach_detector_cuda_impl() override;
+
   // See interface for documentation.
   prach_detection_result detect(const prach_buffer& input, const configuration& config) override;
+
+  /// \brief Returns true when the backend holds the plan a detection of \c config needs.
+  ///
+  /// The backend holds one plan, so this answers for one shape at a time. See \ref warmup.
+  bool is_warm_for(const configuration& config) const;
 
 private:
   /// \brief Geometry of one detection.
@@ -71,6 +103,18 @@ private:
   /// Identifies the root sequences currently held in \ref roots.
   static uint64_t make_roots_key(const configuration& config, const detection_geometry& geometry);
 
+  /// \brief Identifies the inverse DFT plan a geometry needs.
+  ///
+  /// The backend builds the plan again whenever the inverse DFT size or the number of batches
+  /// changes, so the two of them are its whole identity. Never zero, which stands for no plan.
+  static uint64_t make_plan_key(const detection_geometry& geometry);
+
+  /// \brief Enqueues the preparation of the backend for a geometry on \ref warmup_executor.
+  ///
+  /// \return True when the request is taken, false when a plan is already being built, the shape
+  /// has been requested before, or the executor refused the task.
+  bool request_warmup(const detection_geometry& geometry, uint64_t plan_key);
+
   std::unique_ptr<prach_generator>  generator;
   std::unique_ptr<prach_detector>   fallback;
   cuda::prach_detector_backend      backend;
@@ -83,6 +127,26 @@ private:
   std::vector<cf_t> roots;
   /// Identifies the configuration \ref roots was generated for. Zero when none has been generated.
   uint64_t roots_key = 0;
+
+  /// Plan the backend holds, or zero when it holds none.
+  std::atomic<uint64_t> warm_plan_key = {0};
+  /// \brief Set while a build holds the backend.
+  ///
+  /// Read before every offloaded detection. It is only ever set by the thread the occasions arrive
+  /// on, which is therefore the only thread that can find it clear and then offload, and it is
+  /// cleared by the build that set it.
+  std::atomic<bool> warmup_in_flight = {false};
+
+  /// Builds the plans, or nullptr to build them on the thread the occasion arrives on.
+  task_executor* warmup_executor = nullptr;
+  /// \brief Plans that have been requested, whether or not they were built.
+  ///
+  /// Reached from the thread the occasions arrive on alone, so it needs no protection.
+  std::vector<uint64_t> requested_plan_keys;
+  /// \brief Holds a token for as long as a build is enqueued or running.
+  ///
+  /// The destructor waits on it, so that a build cannot outlive the backend it is built on.
+  sync_event warmup_signal;
 };
 
 } // namespace ocudu

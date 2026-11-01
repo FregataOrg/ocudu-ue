@@ -381,7 +381,7 @@ static kernel_config make_kernel_config(const prach_detector_geometry& geometry)
 }
 
 /// Returns a description of what makes the geometry unusable, or an empty string if the geometry is valid.
-static std::string validate(const prach_detector_geometry& geometry, span<const uint32_t> input, span<const cf_t> roots)
+static std::string validate_geometry(const prach_detector_geometry& geometry)
 {
   if ((geometry.sequence_length == 0) || (geometry.dft_size < geometry.sequence_length)) {
     return "Invalid PRACH sequence length or inverse DFT size";
@@ -400,6 +400,17 @@ static std::string validate(const prach_detector_geometry& geometry, span<const 
   unsigned batches_per_sequence = geometry.nof_rx_ports * (geometry.combine_symbols ? 1U : geometry.nof_symbols);
   if (batches_per_sequence > static_cast<unsigned>(MAX_BATCHES_PER_SEQUENCE)) {
     return "The PRACH geometry combines more port and symbol batches than the detector supports";
+  }
+
+  return {};
+}
+
+/// Returns a description of what makes the detection unusable, or an empty string if it is valid.
+static std::string validate(const prach_detector_geometry& geometry, span<const uint32_t> input, span<const cf_t> roots)
+{
+  std::string invalid = validate_geometry(geometry);
+  if (!invalid.empty()) {
+    return invalid;
   }
 
   if (input.size() < static_cast<size_t>(geometry.nof_rx_ports) * geometry.nof_symbols * geometry.sequence_length) {
@@ -437,6 +448,11 @@ public:
                      const prach_detector_geometry& geometry,
                      const cuda_stream&             stream);
 
+  cuda_result prepare(const prach_detector_geometry& geometry, const cuda_stream& stream);
+
+  /// Records the device the backend was created on, so that a preparation can select it again.
+  void set_device_id(int device_id_) { device_id = device_id_; }
+
 private:
   /// Reallocates a block when it is too small for the number of elements requested.
   template <typename T>
@@ -454,12 +470,18 @@ private:
     return {};
   }
 
+  /// Grows the device blocks to what a detection of the geometry needs.
+  cuda_result ensure_blocks(const kernel_config& cfg, int total_batches);
+
   /// Builds, or rebuilds, the inverse DFT plan when the transform shape or the stream changes.
   cuda_result ensure_plan(int dft_size, int batch, const cuda_stream& stream);
 
   /// Returns the cache key of the plan a configuration builds, or an empty string when the compiled
   /// kernel cannot be identified.
   std::string make_kernel_key(const VkFFTConfiguration& configuration) const;
+
+  /// Device the backend was created on.
+  int device_id = 0;
 
   device_vector<uint32_t>       d_input;
   device_vector<cuFloatComplex> d_roots;
@@ -603,21 +625,8 @@ cuda_result prach_detector_backend::impl::ensure_plan(int dft_size, int batch, c
   return {};
 }
 
-cuda_result prach_detector_backend::impl::detect(prach_detector_output&         output,
-                                                 span<const uint32_t>           input,
-                                                 span<const cf_t>               roots,
-                                                 const prach_detector_geometry& geometry,
-                                                 const cuda_stream&             stream)
+cuda_result prach_detector_backend::impl::ensure_blocks(const kernel_config& cfg, int total_batches)
 {
-  std::string invalid = validate(geometry, input, roots);
-  if (!invalid.empty()) {
-    return make_unexpected(invalid);
-  }
-
-  kernel_config cfg                  = make_kernel_config(geometry);
-  int           batches_per_sequence = cfg.nof_rx_ports * (cfg.combine_symbols ? 1 : cfg.nof_symbols);
-  int           total_batches        = batches_per_sequence * cfg.nof_sequences;
-
   size_t input_size = static_cast<size_t>(cfg.nof_rx_ports) * cfg.nof_symbols * cfg.sequence_length;
   size_t roots_size = static_cast<size_t>(cfg.nof_sequences) * cfg.sequence_length;
   size_t idft_size  = static_cast<size_t>(total_batches) * cfg.dft_size;
@@ -634,7 +643,52 @@ cuda_result prach_detector_backend::impl::detect(prach_detector_output&         
   if (!result.has_value()) {
     return result;
   }
-  result = ensure_capacity(d_results, 1);
+  return ensure_capacity(d_results, 1);
+}
+
+cuda_result prach_detector_backend::impl::prepare(const prach_detector_geometry& geometry, const cuda_stream& stream)
+{
+  std::string invalid = validate_geometry(geometry);
+  if (!invalid.empty()) {
+    return make_unexpected(invalid);
+  }
+
+  // The call runs on a thread of the caller's choosing, which carries the default device until it is
+  // told otherwise.
+  cuda_result result = check_cuda_error(::cudaSetDevice(device_id), "select the CUDA device");
+  if (!result.has_value()) {
+    return result;
+  }
+
+  kernel_config cfg           = make_kernel_config(geometry);
+  int           total_batches = static_cast<int>(get_nof_idft_batches(geometry));
+
+  result = ensure_blocks(cfg, total_batches);
+  if (!result.has_value()) {
+    return result;
+  }
+  return ensure_plan(cfg.dft_size, total_batches, stream);
+}
+
+cuda_result prach_detector_backend::impl::detect(prach_detector_output&         output,
+                                                 span<const uint32_t>           input,
+                                                 span<const cf_t>               roots,
+                                                 const prach_detector_geometry& geometry,
+                                                 const cuda_stream&             stream)
+{
+  std::string invalid = validate(geometry, input, roots);
+  if (!invalid.empty()) {
+    return make_unexpected(invalid);
+  }
+
+  kernel_config cfg                  = make_kernel_config(geometry);
+  int           batches_per_sequence = cfg.nof_rx_ports * (cfg.combine_symbols ? 1 : cfg.nof_symbols);
+  int           total_batches        = static_cast<int>(get_nof_idft_batches(geometry));
+
+  size_t input_size = static_cast<size_t>(cfg.nof_rx_ports) * cfg.nof_symbols * cfg.sequence_length;
+  size_t roots_size = static_cast<size_t>(cfg.nof_sequences) * cfg.sequence_length;
+
+  cuda_result result = ensure_blocks(cfg, total_batches);
   if (!result.has_value()) {
     return result;
   }
@@ -737,6 +791,12 @@ cuda_result prach_detector_backend::impl::detect(prach_detector_output&         
   return {};
 }
 
+unsigned ocudu::cuda::get_nof_idft_batches(const prach_detector_geometry& geometry)
+{
+  unsigned batches_per_sequence = geometry.nof_rx_ports * (geometry.combine_symbols ? 1U : geometry.nof_symbols);
+  return batches_per_sequence * geometry.nof_sequences;
+}
+
 cuda_expected<prach_detector_backend> prach_detector_backend::create(vkfft_kernel_cache kernel_cache)
 {
   if (!is_prach_detector_backend_available()) {
@@ -744,6 +804,13 @@ cuda_expected<prach_detector_backend> prach_detector_backend::create(vkfft_kerne
   }
 
   auto pimpl = std::make_unique<impl>(std::move(kernel_cache));
+
+  int         device   = 0;
+  cuda_result selected = check_cuda_error(::cudaGetDevice(&device), "query the current CUDA device");
+  if (!selected.has_value()) {
+    return make_unexpected(selected.error());
+  }
+  pimpl->set_device_id(device);
 
   cuda_expected<cuda_event> done = cuda_event::create();
   if (!done.has_value()) {
@@ -761,6 +828,11 @@ prach_detector_backend::~prach_detector_backend() = default;
 prach_detector_backend::prach_detector_backend(prach_detector_backend&& other) noexcept = default;
 
 prach_detector_backend& prach_detector_backend::operator=(prach_detector_backend&& other) noexcept = default;
+
+cuda_result prach_detector_backend::prepare(const prach_detector_geometry& geometry, const cuda_stream& stream)
+{
+  return pimpl->prepare(geometry, stream);
+}
 
 cuda_result prach_detector_backend::detect(prach_detector_output&         output,
                                            span<const uint32_t>           input,

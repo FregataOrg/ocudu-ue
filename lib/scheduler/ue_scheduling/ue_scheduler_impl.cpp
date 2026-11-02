@@ -6,6 +6,7 @@
 #include "ue_scheduler_impl.h"
 #include "../configured_grant/configured_grant_type1_sched_impl.h"
 #include "../logging/cell_metrics_handler.h"
+#include "ocudu/instrumentation/traces/du_traces.h"
 
 using namespace ocudu;
 
@@ -95,15 +96,19 @@ void ue_scheduler_impl::run_sched_strategy(du_cell_index_t cell_index)
 
   // Schedule DL first.
   // Note: DL should be scheduled first so that the right DAI value is picked in DCI format 0_1.
+  trace_point tp = l2_tracer.now();
   while (auto dl_slice_candidate = cell.slice_sched.get_next_dl_candidate()) {
     scheduler_policy& policy = cell.slice_sched.get_policy(dl_slice_candidate->id());
     cell.intra_slice_sched.dl_sched(dl_slice_candidate.value(), policy);
   }
+  l2_tracer << trace_event{"sched_ue_dl", tp};
 
+  tp = l2_tracer.now();
   while (auto ul_slice_candidate = cell.slice_sched.get_next_ul_candidate()) {
     scheduler_policy& policy = cell.slice_sched.get_policy(ul_slice_candidate->id());
     cell.intra_slice_sched.ul_sched(ul_slice_candidate.value(), policy);
   }
+  l2_tracer << trace_event{"sched_ue_ul", tp};
 }
 
 [[maybe_unused]] static bool puxch_grant_sanitizer(cell_resource_allocator& cell_alloc, ocudulog::basic_logger& logger)
@@ -174,7 +179,9 @@ void ue_scheduler_impl::run_slot_impl(slot_point sl_tx)
   last_sl_ind = sl_tx;
 
   // Update the state of every UE of the cell group. It also updates the state of the UEs of each of its cells.
+  trace_point tp = l2_tracer.now();
   ue_db.slot_indication(sl_tx);
+  l2_tracer << trace_event{"sched_ue_db", tp};
 
   for (auto& group_cell : cells) {
     du_cell_index_t cell_index = group_cell.cell_res_alloc->cfg.cell_index;
@@ -185,9 +192,12 @@ void ue_scheduler_impl::run_slot_impl(slot_point sl_tx)
     }
 
     // Run cell-specific SRB0 scheduler.
+    tp = l2_tracer.now();
     group_cell.fallback_sched.run_slot(*group_cell.cell_res_alloc);
+    l2_tracer << trace_event{"sched_ue_fallback", tp};
 
     // Update slice context and compute slice priorities.
+    tp = l2_tracer.now();
     group_cell.slice_sched.slot_indication(sl_tx, *group_cell.cell_res_alloc);
 
     // Update intra-slice scheduler context.
@@ -195,12 +205,15 @@ void ue_scheduler_impl::run_slot_impl(slot_point sl_tx)
 
     // Inject synthetic BSR for triggered UL grants due this slot.
     group_cell.trig_ul_sched.run_slot(sl_tx);
+    l2_tracer << trace_event{"sched_ue_slot_ind", tp};
 
     // Run slice scheduler policies.
     run_sched_strategy(cell_index);
 
     // Post process sched results.
+    tp = l2_tracer.now();
     post_process_results(cell_index, sl_tx);
+    l2_tracer << trace_event{"sched_ue_post", tp};
   }
 }
 

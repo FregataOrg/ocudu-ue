@@ -4,6 +4,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "cell_scheduler.h"
+#include "ocudu/instrumentation/traces/du_traces.h"
 
 using namespace ocudu;
 
@@ -117,12 +118,17 @@ sched_slot_result_reader cell_scheduler::run_slot(slot_point_extended sl_tx_ext)
   }
 
   // > Start with clearing old allocations from the grid.
+  trace_point tp = l2_tracer.now();
   reset_resource_grid(sl_tx);
+  l2_tracer << trace_event{"sched_reset_grid", tp};
 
   // > Process the events pending for this cell.
+  tp = l2_tracer.now();
   ev_mng.run_slot(sl_tx);
+  l2_tracer << trace_event{"sched_events", tp};
 
   // > SSB scheduling.
+  tp = l2_tracer.now();
   ssb_sch.run_slot(res_grid, sl_tx);
 
   // > Schedule CSI-RS.
@@ -143,32 +149,48 @@ sched_slot_result_reader cell_scheduler::run_slot(slot_point_extended sl_tx_ext)
   // > Schedule Paging.
   pg_sch.run_slot(res_grid, sl_tx_ext.hyper_sfn());
 
+  l2_tracer << trace_event{"sched_common", tp};
+
   // > Schedule the periodic UCI (SR and CSI) before any UL grant.
+  tp = l2_tracer.now();
   uci_sch.run_slot(res_grid);
+  l2_tracer << trace_event{"sched_uci", tp};
 
   // > Schedule the periodic SRS before any UE grant.
+  tp = l2_tracer.now();
   srs_sch.run_slot(res_grid);
+  l2_tracer << trace_event{"sched_srs", tp};
 
   // > Schedule UE DL and UL data.
+  tp = l2_tracer.now();
   ue_sched->run_slot(sl_tx);
+  l2_tracer << trace_event{"sched_ue", tp};
 
   // > Update the UCI indication handler with the UCI grants of the finished slot.
+  tp                     = l2_tracer.now();
   const auto slot_result = res_grid[0].result_reader();
   uci_sel.handle_result(sl_tx, slot_result);
+  l2_tracer << trace_event{"sched_uci_sel", tp};
 
   // > Mark stop of the slot processing
   auto slot_stop_tp = std::chrono::steady_clock::now();
   auto slot_dur     = std::chrono::duration_cast<std::chrono::microseconds>(slot_stop_tp - slot_start_tp);
 
   // > Log processed events.
+  tp = l2_tracer.now();
   event_logger.log();
 
   // > Log the scheduler results.
   result_logger.on_scheduler_result(slot_result, slot_dur);
+  l2_tracer << trace_event{"sched_log", tp};
+  tp = l2_tracer.now();
   cell_tracer->on_scheduler_result(sl_tx, slot_result, slot_dur);
+  l2_tracer << trace_event{"sched_schedtrace", tp};
 
   // > Push the scheduler results to the metrics handler.
+  tp = l2_tracer.now();
   metrics.push_result(sl_tx_ext, slot_result, slot_dur);
+  l2_tracer << trace_event{"sched_metrics", tp};
 
   return slot_result;
 }

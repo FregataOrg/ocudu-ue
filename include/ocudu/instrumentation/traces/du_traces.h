@@ -23,11 +23,8 @@ constexpr bool L1_UL_TRACE_ENABLED = true;
 #endif
 
 /// Set to true for enabling layer 2 trace.
-#ifndef OCUDU_L2_TRACE
-constexpr bool L2_TRACE_ENABLED = false;
-#else
+/// Note: Enabled by default in this branch to profile the scheduler without changing the compile flags.
 constexpr bool L2_TRACE_ENABLED = true;
-#endif
 
 /// L1 downlink event tracing. This tracer is used to analyze latencies in the L1 downlink processing.
 extern file_event_tracer<L1_DL_TRACE_ENABLED || L1_UL_TRACE_ENABLED> l1_common_tracer;

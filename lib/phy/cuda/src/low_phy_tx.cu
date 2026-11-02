@@ -41,6 +41,12 @@ struct tx_postprocess_config {
     int    clipping_enabled;
 };
 
+// Number of 32-bit words of the grid of one slot.
+static size_t get_grid_word_count(const ocudu_lowphy_tx_config_t& cfg)
+{
+    return static_cast<size_t>(cfg.nof_ports) * cfg.nof_symbols * cfg.rg_size;
+}
+
 static bool check_cuda (cudaError_t err) {
     return err == cudaSuccess;
 }
@@ -517,15 +523,17 @@ static bool ensure_plan(ocudu_lowphy_tx_handle* h)
     return true;
 }
 
+/* Grows the buffers to the configuration; they never shrink, so configurations that alternate between sizes (slot
+ * lengths) share one allocation. The buffer counts are capacities: the slot sizes derive from the configuration. */
 static bool ensure_buffers(ocudu_lowphy_tx_handle* h)
 {
     size_t batches      = static_cast<size_t>(h->cfg.nof_ports) * h->cfg.nof_symbols;
     size_t freq_count   = batches * h->cfg.dft_size;
-    size_t grid_count   = batches * h->cfg.rg_size;
+    size_t grid_count   = get_grid_word_count(h->cfg);
     size_t output_i16   = static_cast<size_t>(h->cfg.nof_ports) * h->cfg.nof_samples * 2U;
 
-    if ((h->d_freq_count == freq_count) && (h->d_grid_count == grid_count) && (h->d_output_i16 == output_i16) &&
-        (h->h_grid_staging_count == grid_count) && (h->h_output_staging_i16 == output_i16) &&
+    if ((h->d_freq_count >= freq_count) && (h->d_grid_count >= grid_count) && (h->d_output_i16 >= output_i16) &&
+        (h->h_grid_staging_count >= grid_count) && (h->h_output_staging_i16 >= output_i16) &&
         h->d_freq && h->d_grid_stage && h->d_output && h->h_output_staging) {
         bool host_grid_ready = true;
         for (int slot = 0; slot != HOST_GRID_STAGING_SLOTS; ++slot) {
@@ -540,6 +548,11 @@ static bool ensure_buffers(ocudu_lowphy_tx_handle* h)
     if (!flush_pending_output(h, true)) {
         return false;
     }
+
+    // A reallocation keeps the larger of the old and the new sizes, so that no buffer shrinks.
+    freq_count = std::max(freq_count, h->d_freq_count);
+    grid_count = std::max(grid_count, std::max(h->d_grid_count, h->h_grid_staging_count));
+    output_i16 = std::max(output_i16, std::max(h->d_output_i16, h->h_output_staging_i16));
 
     destroy_fft_plans(h);
     release_buffers(h);
@@ -753,7 +766,7 @@ static bool warmup_handle(ocudu_lowphy_tx_handle* h)
         return false;
     }
 
-    if (!check_cuda(cudaMemsetAsync(h->d_grid_stage, 0, h->d_grid_count * sizeof(uint32_t), h->stream))) {
+    if (!check_cuda(cudaMemsetAsync(h->d_grid_stage, 0, get_grid_word_count(h->cfg) * sizeof(uint32_t), h->stream))) {
         h->stream = saved_stream;
         return false;
     }
@@ -978,7 +991,7 @@ int ocudu_lowphy_tx_process_host_grid(ocudu_lowphy_tx_handle_t* handle,
         return 0;
     }
 
-    size_t grid_bytes = handle->d_grid_count * sizeof(uint32_t);
+    size_t grid_bytes = get_grid_word_count(handle->cfg) * sizeof(uint32_t);
     if (runtime_host_registration_enabled() && register_host_range(handle, h_grid_cbf16, grid_bytes)) {
         if (!check_cuda(cudaMemcpyAsync(
                 handle->d_grid_stage, h_grid_cbf16, grid_bytes, cudaMemcpyHostToDevice, handle->stream))) {

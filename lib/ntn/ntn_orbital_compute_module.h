@@ -99,6 +99,12 @@ public:
   ntn_orbital_state
   compute_orbital_state(time_point epoch_time, unsigned ntn_ul_sync_validity_dur, bool use_state_vector = true);
 
+  /// Whether the ephemeris queue holds no room for another entry, so that \c enqueue_ephemeris_info would fail.
+  bool ephemeris_queue_full() const { return ephemeris_info_queue.full(); }
+
+  /// Whether the NTN gateway queue holds no room for another entry, so that \c enqueue_ntn_gw_location would fail.
+  bool gateway_queue_full() const { return ntn_gateway_queue.full(); }
+
 private:
   /// \brief Retrieves the ephemeris information valid at the specified time point.
   orbit_ephemeris_info* get_ephemeris_info(time_point t);

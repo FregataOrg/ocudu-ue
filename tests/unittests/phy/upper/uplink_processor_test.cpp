@@ -589,6 +589,32 @@ TEST_F(UplinkProcessorFixture, pusch_discard_invalid_symbol)
   ASSERT_EQ(tap_spy->get_handle_quiet_grid_count(), 0);
 }
 
+TEST_F(UplinkProcessorFixture, slot_abandoned_when_its_last_symbols_never_arrive)
+{
+  // A PUSCH over the whole slot, of which only the first symbols are notified.
+  {
+    unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
+    repository->add_pusch_pdu(pusch_pdu);
+  }
+  for (unsigned i_symbol = 0; i_symbol != 11; ++i_symbol) {
+    ul_processor->get_slot_processor(slot).handle_rx_symbol(i_symbol, true);
+  }
+  ASSERT_FALSE(results_notifier.has_pusch_data_result_been_notified());
+
+  // Reusing the processor abandons the slot: the PUSCH is discarded and the new slot is configured.
+  slot_point next_slot = slot + 50;
+  ASSERT_TRUE(ul_processor->get_pdu_slot_repository(next_slot).is_valid());
+  ASSERT_TRUE(results_notifier.has_pusch_data_result_been_notified());
+  ASSERT_TRUE(results_notifier.has_pusch_uci_result_been_notified());
+  ASSERT_FALSE(pusch_spy->has_process_method_been_called());
+
+  // A late symbol of the abandoned slot reaches no PDU.
+  results_notifier.clear();
+  ul_processor->get_slot_processor(slot).handle_rx_symbol(max_nof_symbols - 1, true);
+  ASSERT_FALSE(results_notifier.has_pusch_data_result_been_notified());
+  ASSERT_FALSE(pusch_executor.has_pending_tasks());
+}
+
 TEST_F(UplinkProcessorFixture, pusch_execute_after_stop)
 {
   // Get PDU repository, add PDU, release repository and ignore the grid.

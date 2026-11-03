@@ -53,7 +53,7 @@ void f1ap_du_ue_context_release_procedure::operator()(coro_context<async_task<vo
       logger.info(
           "{}: RRC container not ACKed within a time window of {}msec. Proceeding with the UE context release...",
           f1ap_log_prefix{ue.context, name()},
-          (rrc_container_delivery_timeout + cell_ctx.ntn_link_rtt).count());
+          (rrc_container_delivery_timeout + 2 * cell_ctx.ntn_link_rtt).count());
     }
   }
 
@@ -88,7 +88,7 @@ async_task<bool> f1ap_du_ue_context_release_procedure::handle_rrc_container()
   }
 
   const f1ap_du_cell_context& cell_ctx = du_ctxt.served_cells[ue.context.sp_cell_index];
-  std::chrono::milliseconds   timeout  = rrc_container_delivery_timeout + cell_ctx.ntn_link_rtt;
+  std::chrono::milliseconds   timeout  = rrc_container_delivery_timeout + 2 * cell_ctx.ntn_link_rtt;
 
   // Forward F1AP PDU to lower layers, and await for PDU to be ACKed.
   return srb->handle_pdu_and_await_delivery(

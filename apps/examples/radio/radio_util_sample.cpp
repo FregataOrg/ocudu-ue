@@ -147,6 +147,42 @@ static const auto benchmark_profiles = to_array<benchmark_configuration_profile>
        nof_tx_streams          = 2;
        nof_rx_streams          = 2;
      }},
+    {"bladerf_20MHz",
+     "Single channel bladeRF 20MHz bandwidth.",
+     []() {
+       driver_name      = "bladerf";
+       device_arguments = "";
+       sampling_rate_Hz = 23.04e6;
+       otw_format       = radio_configuration::over_the_wire_format::SC16;
+       block_size       = sampling_rate_Hz / 15e3;
+       tx_gain          = 30.0;
+       rx_gain          = 30.0;
+     }},
+    {"bladerf_50MHz",
+     "Single channel bladeRF 50MHz bandwidth.",
+     []() {
+       driver_name      = "bladerf";
+       device_arguments = "";
+       sampling_rate_Hz = 61.44e6;
+       otw_format       = radio_configuration::over_the_wire_format::SC16;
+       block_size       = 8192;
+       tx_gain          = 30.0;
+       rx_gain          = 30.0;
+     }},
+    {"bladerf_20MHz_2x2",
+     "Dual channel bladeRF 20MHz bandwidth.",
+     []() {
+       driver_name             = "bladerf";
+       device_arguments        = "";
+       sampling_rate_Hz        = 23.04e6;
+       otw_format              = radio_configuration::over_the_wire_format::SC16;
+       block_size              = sampling_rate_Hz / 15e3;
+       tx_gain                 = 30.0;
+       rx_gain                 = 30.0;
+       nof_channels_per_stream = 2;
+       nof_tx_streams          = 1;
+       nof_rx_streams          = 1;
+     }},
     {"zmq_20MHz_loopback",
      "Single channel ZMQ.",
      []() {

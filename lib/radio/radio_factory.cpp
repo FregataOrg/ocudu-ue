@@ -4,6 +4,10 @@
 
 #include "ocudu/radio/radio_factory.h"
 
+#ifdef ENABLE_BLADERF
+#include "bladerf/radio_factory_bladerf_impl.h"
+#endif // ENABLE_BLADERF
+
 #ifdef ENABLE_SIDEKIQ
 #include "sidekiq/radio_factory_sidekiq_impl.h"
 #endif // ENABLE_SIDEKIQ
@@ -35,6 +39,9 @@ struct radio_factory_entry {
 } // namespace
 
 static const std::vector<radio_factory_entry> radio_factory_available_factories = {
+#ifdef ENABLE_BLADERF
+    {"bladerf", []() { return std::make_unique<radio_factory_bladerf_impl>(); }},
+#endif // ENABLE_BLADERF
 #ifdef ENABLE_SIDEKIQ
     {"sidekiq", []() { return std::make_unique<radio_factory_sidekiq_impl>(); }},
 #endif // ENABLE_SIDEKIQ

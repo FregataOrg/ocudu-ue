@@ -35,6 +35,12 @@ if (Sidekiq_FOUND AND ENABLE_SIDEKIQ)
     list(APPEND OCUDU_RADIO_LIBRARIES ocudu_radio_sidekiq)
 endif (Sidekiq_FOUND AND ENABLE_SIDEKIQ)
 
+if (BladeRF_FOUND AND ENABLE_BLADERF)
+    add_subdirectory(bladerf)
+    list(APPEND OCUDU_RADIO_DEFINITIONS -DENABLE_BLADERF)
+    list(APPEND OCUDU_RADIO_LIBRARIES ocudu_radio_bladerf)
+endif (BladeRF_FOUND AND ENABLE_BLADERF)
+
 if (ENABLE_DIFI)
     add_subdirectory(difi)
     list(APPEND OCUDU_RADIO_DEFINITIONS -DENABLE_DIFI)

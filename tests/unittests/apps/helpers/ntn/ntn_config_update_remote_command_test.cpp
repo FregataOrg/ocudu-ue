@@ -858,3 +858,21 @@ TEST_F(ntn_config_update_remote_command_test, when_manager_reports_error_then_it
   ntn_cfg_manager.result_to_return.error = "cell=0x1 uses unknown satellite_idx 1";
   expect_error(make_request(make_cell()), "cell=0x1 uses unknown satellite_idx 1");
 }
+
+TEST_F(ntn_config_update_remote_command_test, null_sat_switch_removes_it)
+{
+  nlohmann::json cell            = make_cell();
+  cell["sat_switch_with_resync"] = nullptr;
+  ASSERT_NO_FATAL_FAILURE(expect_success(make_request(cell)));
+
+  EXPECT_TRUE(ntn_cfg_manager.last_request.cells[0].remove_sat_switch);
+  EXPECT_FALSE(ntn_cfg_manager.last_request.cells[0].sat_switch_with_resync.has_value());
+}
+
+TEST_F(ntn_config_update_remote_command_test, absent_sat_switch_leaves_it_alone)
+{
+  ASSERT_NO_FATAL_FAILURE(expect_success(make_request(make_cell())));
+
+  EXPECT_FALSE(ntn_cfg_manager.last_request.cells[0].remove_sat_switch);
+  EXPECT_FALSE(ntn_cfg_manager.last_request.cells[0].sat_switch_with_resync.has_value());
+}

@@ -9,6 +9,8 @@
 #include "ocudu/support/synchronization/stop_event.h"
 #include <atomic>
 #include <chrono>
+#include <cstdint>
+#include <optional>
 #include <vector>
 
 struct bladerf;
@@ -32,9 +34,7 @@ public:
   };
 
   /// Creates a receive stream on an open device configured for synchronous reception with metadata.
-  radio_bladerf_rx_stream(struct bladerf&           device_,
-                          const stream_description& description,
-                          radio_event_notifier&     notifier_);
+  radio_bladerf_rx_stream(::bladerf& device_, const stream_description& description, radio_event_notifier& notifier_);
 
   /// \brief Starts the reception.
   ///
@@ -53,11 +53,11 @@ private:
 
   /// \brief Fills \c data with zeros after a reception failure.
   ///
-  /// \return The metadata with the timestamp that follows the last returned buffer, which keeps the timeline monotonic.
+  /// \return The metadata with the timestamp that follows the last returned buffer.
   metadata on_receive_failure(baseband_gateway_buffer_writer& data);
 
   /// bladeRF device.
-  struct bladerf& device;
+  ::bladerf& device;
   /// Stream identifier.
   unsigned stream_id;
   /// Number of channels.

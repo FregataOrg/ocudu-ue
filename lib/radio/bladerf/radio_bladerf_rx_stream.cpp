@@ -13,7 +13,7 @@ using namespace ocudu;
 /// Maximum number of consecutive timed out receive calls before giving up.
 static constexpr unsigned MAX_NOF_RX_TIMEOUTS = 10;
 
-radio_bladerf_rx_stream::radio_bladerf_rx_stream(struct bladerf&           device_,
+radio_bladerf_rx_stream::radio_bladerf_rx_stream(::bladerf&                device_,
                                                  const stream_description& description,
                                                  radio_event_notifier&     notifier_) :
   device(device_),
@@ -83,6 +83,14 @@ baseband_gateway_receiver::metadata radio_bladerf_rx_stream::receive(baseband_ga
   bool     overflow_seen = false;
 
   while (nof_received < nof_samples) {
+    // Stop requests interrupt the retries, which can otherwise last several timeouts.
+    if (OCUDU_UNLIKELY(token.is_stop_requested())) {
+      for (unsigned i_channel = 0; i_channel != nof_channels; ++i_channel) {
+        ocuduvec::zero(data[i_channel]);
+      }
+      return {};
+    }
+
     unsigned block_size = std::min(nof_samples - nof_received, max_block_size);
 
     bladerf_metadata md = {};
@@ -120,7 +128,7 @@ baseband_gateway_receiver::metadata radio_bladerf_rx_stream::receive(baseband_ga
 
     pending_start_time = 0;
 
-    // In non-immediate mode, the library leaves the requested timestamp untouched.
+    // Guards against a call that returns no samples, which would otherwise restart the buffer at a stale timestamp.
     unsigned nof_block_samples = md.actual_count / nof_channels;
     if (nof_block_samples == 0) {
       continue;
@@ -150,6 +158,14 @@ baseband_gateway_receiver::metadata radio_bladerf_rx_stream::receive(baseband_ga
       nof_received = 0;
     }
 
+    // The library only flags samples dropped within a call, so a gap since the previous reception is checked here.
+    bool continues_previous = (nof_received == 0) && (start_time == 0) && (next_timestamp != 0);
+    if (continues_previous && (md.timestamp != next_timestamp) && !overflow_seen) {
+      overflow_seen = true;
+      notify(radio_event_type::OVERFLOW, md.timestamp);
+    }
+
+    // In non-immediate mode, the library leaves the requested start timestamp untouched in the metadata.
     if (nof_received == 0) {
       ret.ts = md.timestamp;
     }

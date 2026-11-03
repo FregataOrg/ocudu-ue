@@ -158,23 +158,23 @@ static const auto benchmark_profiles = to_array<benchmark_configuration_profile>
        tx_gain          = 30.0;
        rx_gain          = 30.0;
      }},
-    {"bladerf_50MHz",
-     "Single channel bladeRF 50MHz bandwidth.",
+    {"bladerf_30MHz",
+     "Single channel bladeRF 30MHz bandwidth.",
      []() {
        driver_name      = "bladerf";
        device_arguments = "";
-       sampling_rate_Hz = 61.44e6;
+       sampling_rate_Hz = 30.72e6;
        otw_format       = radio_configuration::over_the_wire_format::SC16;
-       block_size       = 8192;
+       block_size       = sampling_rate_Hz / 15e3;
        tx_gain          = 30.0;
        rx_gain          = 30.0;
      }},
-    {"bladerf_20MHz_2x2",
-     "Dual channel bladeRF 20MHz bandwidth.",
+    {"bladerf_10MHz_2x2",
+     "Dual channel bladeRF 10MHz bandwidth.",
      []() {
        driver_name             = "bladerf";
        device_arguments        = "";
-       sampling_rate_Hz        = 23.04e6;
+       sampling_rate_Hz        = 15.36e6;
        otw_format              = radio_configuration::over_the_wire_format::SC16;
        block_size              = sampling_rate_Hz / 15e3;
        tx_gain                 = 30.0;

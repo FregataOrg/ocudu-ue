@@ -96,7 +96,7 @@ private:
   /// Current session state.
   std::atomic<states> state = states::UNINITIALIZED;
   /// Open device, or \c nullptr.
-  struct bladerf* device = nullptr;
+  ::bladerf* device = nullptr;
   /// Number of transmit channels.
   unsigned nof_tx_channels = 0;
   /// Number of receive channels.

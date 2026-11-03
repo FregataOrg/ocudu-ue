@@ -612,7 +612,7 @@ if (ENABLE_BLADERF)
             DOWNLOAD_LOCATION  "https://github.com/Nuand/bladeRF"
             SUPPLIER           "Nuand LLC"
             LICENSE            "LGPL-2.1-or-later"
-            VERSION            ${BladeRF_VERSION}
+            VERSION            "${BladeRF_VERSION}"
         )
     endif (BladeRF_FOUND)
 else (ENABLE_BLADERF)

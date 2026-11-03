@@ -8,7 +8,8 @@ set(SOURCES_bladerf
         radio_session_bladerf_impl.cpp
         radio_bladerf_rx_stream.cpp
         radio_bladerf_tx_stream.cpp
-        radio_bladerf_sample_conversion.cpp)
+        radio_bladerf_sample_conversion.cpp
+        radio_bladerf_device_args.cpp)
 add_library(ocudu_radio_bladerf STATIC ${SOURCES_bladerf})
 
 target_include_directories(ocudu_radio_bladerf SYSTEM PRIVATE ${BladeRF_INCLUDE_DIRS})

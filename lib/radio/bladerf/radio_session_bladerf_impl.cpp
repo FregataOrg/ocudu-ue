@@ -50,6 +50,7 @@ radio_session_bladerf_impl::radio_session_bladerf_impl(const radio_configuration
     return;
   }
 
+  // The information is only printed, so failed queries are tolerated and leave the zero-initialized values.
   char serial[BLADERF_SERIAL_LENGTH] = {};
   bladerf_get_serial(device, serial);
   struct bladerf_version fpga_version = {};
@@ -80,8 +81,8 @@ radio_session_bladerf_impl::radio_session_bladerf_impl(const radio_configuration
   }
 
   // Configure the synchronous interfaces with metadata, which carry the sample timestamps.
-  unsigned stream_timeout_ms = args->timeout.count();
-  status                     = bladerf_sync_config(device,
+  const auto stream_timeout_ms = static_cast<unsigned>(args->timeout.count());
+  status                       = bladerf_sync_config(device,
                                nof_rx_channels == 1 ? BLADERF_RX_X1 : BLADERF_RX_X2,
                                BLADERF_FORMAT_SC16_Q11_META,
                                args->nof_buffers,
@@ -158,12 +159,13 @@ bool radio_session_bladerf_impl::configure_direction(const radio_configuration::
                  bladerf_strerror(status));
     return false;
   }
+  // The timestamps assume the configured sampling rate, so any other rate gives timing and frequency errors.
   if (actual_srate != requested_srate) {
-    fmt::println(
-        "Warning: the bladeRF {} sampling rate is {} Hz instead of {} Hz.", dir, actual_srate, requested_srate);
+    fmt::println("Error: the bladeRF {} sampling rate is {} Hz instead of {} Hz.", dir, actual_srate, requested_srate);
+    return false;
   }
 
-  // The analog filter bandwidth is limited by the device to its supported range.
+  // The device clamps the analog filter bandwidth to its supported range.
   bladerf_bandwidth actual_bw = 0;
   status                      = bladerf_set_bandwidth(device, ch0, requested_srate, &actual_bw);
   if (status != 0) {

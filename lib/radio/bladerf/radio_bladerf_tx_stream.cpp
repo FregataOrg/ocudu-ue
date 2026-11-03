@@ -9,7 +9,7 @@
 
 using namespace ocudu;
 
-radio_bladerf_tx_stream::radio_bladerf_tx_stream(struct bladerf&           device_,
+radio_bladerf_tx_stream::radio_bladerf_tx_stream(::bladerf&                device_,
                                                  const stream_description& description,
                                                  radio_event_notifier&     notifier_) :
   device(device_),
@@ -66,8 +66,10 @@ void radio_bladerf_tx_stream::transmit(const baseband_gateway_buffer_reader&    
     md.flags = BLADERF_META_FLAG_TX_BURST_START;
     notify(radio_event_type::START_OF_BURST, timestamp);
   } else if (timestamp > next_timestamp) {
-    // The library fills the gap with zeros.
-    md.flags = BLADERF_META_FLAG_TX_UPDATE_TIMESTAMP;
+    // The library zero padding miscounts multichannel samples, so the stream writes the zeros itself.
+    if (!transmit_zeros(timestamp - next_timestamp)) {
+      return;
+    }
   }
 
   while (offset < nof_samples) {
@@ -75,19 +77,50 @@ void radio_bladerf_tx_stream::transmit(const baseband_gateway_buffer_reader&    
 
     convert_ci16_to_bladerf_q11(buffer, data, offset, block_size);
 
-    int status = bladerf_sync_tx(&device, buffer.data(), block_size * nof_channels, &md, timeout.count());
-    if (status != 0) {
-      fmt::println("Error: bladeRF transmit failed. {}.", bladerf_strerror(status));
-      notify(radio_event_type::OTHER, md.timestamp);
+    if (!transmit_block(block_size, md)) {
       return;
     }
-
-    in_burst = true;
     offset += block_size;
-    md.timestamp += block_size;
-    md.flags       = 0;
+  }
+}
+
+bool radio_bladerf_tx_stream::transmit_block(unsigned nof_samples, bladerf_metadata& md)
+{
+  bool burst_start = (md.flags & BLADERF_META_FLAG_TX_BURST_START) != 0;
+  int  status      = bladerf_sync_tx(&device, buffer.data(), nof_samples * nof_channels, &md, timeout.count());
+
+  // The library opens the burst before writing the samples, so the burst stays open after a failed write.
+  if (burst_start && (status != BLADERF_ERR_TIME_PAST) && (status != BLADERF_ERR_INVAL)) {
+    in_burst       = true;
     next_timestamp = md.timestamp;
   }
+
+  if (status != 0) {
+    fmt::println("Error: bladeRF transmit failed. {}.", bladerf_strerror(status));
+    notify(radio_event_type::OTHER, md.timestamp);
+    return false;
+  }
+
+  md.timestamp += nof_samples;
+  md.flags       = 0;
+  next_timestamp = md.timestamp;
+  return true;
+}
+
+bool radio_bladerf_tx_stream::transmit_zeros(uint64_t nof_samples)
+{
+  std::fill(buffer.begin(), buffer.end(), 0);
+
+  bladerf_metadata md = {};
+  md.timestamp        = next_timestamp;
+  while (nof_samples != 0) {
+    unsigned block_size = static_cast<unsigned>(std::min<uint64_t>(nof_samples, max_block_size));
+    if (!transmit_block(block_size, md)) {
+      return false;
+    }
+    nof_samples -= block_size;
+  }
+  return true;
 }
 
 void radio_bladerf_tx_stream::stop()
@@ -98,7 +131,7 @@ void radio_bladerf_tx_stream::stop()
     return;
   }
 
-  // Closes the burst with a few zero samples, which flushes the pending samples to the device.
+  // A burst end with four zero samples per channel flushes the pending samples to the device.
   std::fill(buffer.begin(), buffer.end(), 0);
   bladerf_metadata md = {};
   md.timestamp        = next_timestamp;

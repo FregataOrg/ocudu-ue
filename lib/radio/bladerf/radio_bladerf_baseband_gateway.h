@@ -15,7 +15,7 @@ class radio_bladerf_baseband_gateway : public baseband_gateway
 {
 public:
   /// Creates the transmit and receive streams.
-  radio_bladerf_baseband_gateway(struct bladerf&                                    device,
+  radio_bladerf_baseband_gateway(::bladerf&                                         device,
                                  radio_event_notifier&                              notifier,
                                  const radio_bladerf_tx_stream::stream_description& tx_description,
                                  const radio_bladerf_rx_stream::stream_description& rx_description) :

@@ -8,16 +8,19 @@
 #include "ocudu/radio/radio_event_notifier.h"
 #include "ocudu/support/synchronization/stop_event.h"
 #include <chrono>
+#include <cstdint>
+#include <optional>
 #include <vector>
 
 struct bladerf;
+struct bladerf_metadata;
 
 namespace ocudu {
 
 /// \brief Baseband gateway transmitter based on the bladeRF synchronous transmit interface.
 ///
-/// The stream transmits a single continuous burst. Gaps between consecutive transmissions are filled with zeros and
-/// samples that overlap with already transmitted samples are discarded.
+/// The stream transmits a single continuous burst. It fills gaps between consecutive transmissions with zeros and
+/// discards samples that overlap with already transmitted samples.
 class radio_bladerf_tx_stream : public baseband_gateway_transmitter
 {
 public:
@@ -34,9 +37,7 @@ public:
   };
 
   /// Creates a transmit stream on an open device configured for synchronous transmission with metadata.
-  radio_bladerf_tx_stream(struct bladerf&           device_,
-                          const stream_description& description,
-                          radio_event_notifier&     notifier_);
+  radio_bladerf_tx_stream(::bladerf& device_, const stream_description& description, radio_event_notifier& notifier_);
 
   /// Stops the transmission, waits for any ongoing transmission to return and closes the burst.
   void stop();
@@ -49,8 +50,18 @@ private:
   /// Notifies an event to the radio event notifier.
   void notify(radio_event_type type, std::optional<uint64_t> timestamp);
 
+  /// \brief Writes the first \c nof_samples samples per channel of the transmit buffer to the device.
+  ///
+  /// \param[in]     nof_samples Number of samples per channel.
+  /// \param[in,out] md          Transmit metadata. On success, the timestamp advances and the flags are cleared.
+  /// \return True on success, otherwise false.
+  bool transmit_block(unsigned nof_samples, bladerf_metadata& md);
+
+  /// Writes \c nof_samples zero samples per channel after the last transmitted sample. Returns true on success.
+  bool transmit_zeros(uint64_t nof_samples);
+
   /// bladeRF device.
-  struct bladerf& device;
+  ::bladerf& device;
   /// Stream identifier.
   unsigned stream_id;
   /// Number of channels.

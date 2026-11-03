@@ -8,9 +8,7 @@
 
 namespace ocudu {
 
-/// \brief Radio configuration validator for bladeRF radios.
-///
-/// It checks the parameters the driver supports. It does not check the ranges supported by the connected device.
+/// Radio configuration validator for bladeRF radios, limited to the parameters the driver supports.
 class radio_config_bladerf_config_validator : public radio_configuration::validator
 {
 public:

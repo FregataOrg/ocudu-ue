@@ -77,6 +77,8 @@ struct transmitter_config {
   bool is_uplink_static_compr_hdr_enabled;
   /// IQ samples scaling factor.
   float iq_scaling;
+  /// O-RAN FS_Offset of the downlink IQ full scale (O-RAN.WG4.CUS, clause 8.1.3.1).
+  std::optional<unsigned> dl_fs_offset;
   /// C-Plane PRACH FFT size (to be used in Type 3 messages).
   cplane_fft_size c_plane_prach_fft_len;
   /// Downlink processing time in microseconds.

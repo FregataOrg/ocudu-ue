@@ -4,6 +4,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "ocudu/asn1/f1ap/f1ap_pdu_contents_ue.h"
+
 using namespace asn1;
 using namespace asn1::f1ap;
 
@@ -67,63 +68,6 @@ crit_e dl_rrc_msg_transfer_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-dl_rrc_msg_transfer_ies_o::value_c dl_rrc_msg_transfer_ies_o::get_value(const uint32_t& id)
-{
-  value_c ret{};
-  switch (id) {
-    case 40:
-      ret.set(value_c::types::gnb_cu_ue_f1ap_id);
-      break;
-    case 41:
-      ret.set(value_c::types::gnb_du_ue_f1ap_id);
-      break;
-    case 47:
-      ret.set(value_c::types::old_gnb_du_ue_f1ap_id);
-      break;
-    case 64:
-      ret.set(value_c::types::srb_id);
-      break;
-    case 109:
-      ret.set(value_c::types::execute_dupl);
-      break;
-    case 50:
-      ret.set(value_c::types::rrc_container);
-      break;
-    case 108:
-      ret.set(value_c::types::rat_freq_prio_info);
-      break;
-    case 184:
-      ret.set(value_c::types::rrc_delivery_status_request);
-      break;
-    case 222:
-      ret.set(value_c::types::ue_context_not_retrievable);
-      break;
-    case 218:
-      ret.set(value_c::types::redirected_rrc_msg);
-      break;
-    case 221:
-      ret.set(value_c::types::plmn_assist_info_for_net_shar);
-      break;
-    case 217:
-      ret.set(value_c::types::new_gnb_cu_ue_f1ap_id);
-      break;
-    case 248:
-      ret.set(value_c::types::add_rrm_prio_idx);
-      break;
-    case 597:
-      ret.set(value_c::types::srb_map_info);
-      break;
-    case 861:
-      ret.set(value_c::types::plmn_idx_nr_assist_info_for_net_shar);
-      break;
-    case 919:
-      ret.set(value_c::types::area_specific_semi_persistent_srs_pos_info);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e dl_rrc_msg_transfer_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -165,426 +109,6 @@ presence_e dl_rrc_msg_transfer_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Value ::= OPEN TYPE
-void dl_rrc_msg_transfer_ies_o::value_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::old_gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::srb_id:
-      c = uint8_t{};
-      break;
-    case types::execute_dupl:
-      c = execute_dupl_e{};
-      break;
-    case types::rrc_container:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::rat_freq_prio_info:
-      c = rat_freq_prio_info_c{};
-      break;
-    case types::rrc_delivery_status_request:
-      c = rrc_delivery_status_request_e{};
-      break;
-    case types::ue_context_not_retrievable:
-      c = ue_context_not_retrievable_e{};
-      break;
-    case types::redirected_rrc_msg:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::plmn_assist_info_for_net_shar:
-      c = fixed_octstring<3, true>{};
-      break;
-    case types::new_gnb_cu_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::add_rrm_prio_idx:
-      c = fixed_bitstring<32, false, true>{};
-      break;
-    case types::srb_map_info:
-      c = uint8_t{};
-      break;
-    case types::plmn_idx_nr_assist_info_for_net_shar:
-      c = uint8_t{};
-      break;
-    case types::area_specific_semi_persistent_srs_pos_info:
-      c = area_specific_semi_persistent_srs_pos_info_s{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "dl_rrc_msg_transfer_ies_o::value_c");
-  }
-}
-uint64_t& dl_rrc_msg_transfer_ies_o::value_c::gnb_cu_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint64_t& dl_rrc_msg_transfer_ies_o::value_c::gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint64_t& dl_rrc_msg_transfer_ies_o::value_c::old_gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::old_gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint8_t& dl_rrc_msg_transfer_ies_o::value_c::srb_id()
-{
-  assert_choice_type(types::srb_id, type_, "Value");
-  return c.get<uint8_t>();
-}
-execute_dupl_e& dl_rrc_msg_transfer_ies_o::value_c::execute_dupl()
-{
-  assert_choice_type(types::execute_dupl, type_, "Value");
-  return c.get<execute_dupl_e>();
-}
-unbounded_octstring<true>& dl_rrc_msg_transfer_ies_o::value_c::rrc_container()
-{
-  assert_choice_type(types::rrc_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-rat_freq_prio_info_c& dl_rrc_msg_transfer_ies_o::value_c::rat_freq_prio_info()
-{
-  assert_choice_type(types::rat_freq_prio_info, type_, "Value");
-  return c.get<rat_freq_prio_info_c>();
-}
-rrc_delivery_status_request_e& dl_rrc_msg_transfer_ies_o::value_c::rrc_delivery_status_request()
-{
-  assert_choice_type(types::rrc_delivery_status_request, type_, "Value");
-  return c.get<rrc_delivery_status_request_e>();
-}
-ue_context_not_retrievable_e& dl_rrc_msg_transfer_ies_o::value_c::ue_context_not_retrievable()
-{
-  assert_choice_type(types::ue_context_not_retrievable, type_, "Value");
-  return c.get<ue_context_not_retrievable_e>();
-}
-unbounded_octstring<true>& dl_rrc_msg_transfer_ies_o::value_c::redirected_rrc_msg()
-{
-  assert_choice_type(types::redirected_rrc_msg, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-fixed_octstring<3, true>& dl_rrc_msg_transfer_ies_o::value_c::plmn_assist_info_for_net_shar()
-{
-  assert_choice_type(types::plmn_assist_info_for_net_shar, type_, "Value");
-  return c.get<fixed_octstring<3, true>>();
-}
-uint64_t& dl_rrc_msg_transfer_ies_o::value_c::new_gnb_cu_ue_f1ap_id()
-{
-  assert_choice_type(types::new_gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-fixed_bitstring<32, false, true>& dl_rrc_msg_transfer_ies_o::value_c::add_rrm_prio_idx()
-{
-  assert_choice_type(types::add_rrm_prio_idx, type_, "Value");
-  return c.get<fixed_bitstring<32, false, true>>();
-}
-uint8_t& dl_rrc_msg_transfer_ies_o::value_c::srb_map_info()
-{
-  assert_choice_type(types::srb_map_info, type_, "Value");
-  return c.get<uint8_t>();
-}
-uint8_t& dl_rrc_msg_transfer_ies_o::value_c::plmn_idx_nr_assist_info_for_net_shar()
-{
-  assert_choice_type(types::plmn_idx_nr_assist_info_for_net_shar, type_, "Value");
-  return c.get<uint8_t>();
-}
-area_specific_semi_persistent_srs_pos_info_s&
-dl_rrc_msg_transfer_ies_o::value_c::area_specific_semi_persistent_srs_pos_info()
-{
-  assert_choice_type(types::area_specific_semi_persistent_srs_pos_info, type_, "Value");
-  return c.get<area_specific_semi_persistent_srs_pos_info_s>();
-}
-const uint64_t& dl_rrc_msg_transfer_ies_o::value_c::gnb_cu_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint64_t& dl_rrc_msg_transfer_ies_o::value_c::gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint64_t& dl_rrc_msg_transfer_ies_o::value_c::old_gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::old_gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint8_t& dl_rrc_msg_transfer_ies_o::value_c::srb_id() const
-{
-  assert_choice_type(types::srb_id, type_, "Value");
-  return c.get<uint8_t>();
-}
-const execute_dupl_e& dl_rrc_msg_transfer_ies_o::value_c::execute_dupl() const
-{
-  assert_choice_type(types::execute_dupl, type_, "Value");
-  return c.get<execute_dupl_e>();
-}
-const unbounded_octstring<true>& dl_rrc_msg_transfer_ies_o::value_c::rrc_container() const
-{
-  assert_choice_type(types::rrc_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const rat_freq_prio_info_c& dl_rrc_msg_transfer_ies_o::value_c::rat_freq_prio_info() const
-{
-  assert_choice_type(types::rat_freq_prio_info, type_, "Value");
-  return c.get<rat_freq_prio_info_c>();
-}
-const rrc_delivery_status_request_e& dl_rrc_msg_transfer_ies_o::value_c::rrc_delivery_status_request() const
-{
-  assert_choice_type(types::rrc_delivery_status_request, type_, "Value");
-  return c.get<rrc_delivery_status_request_e>();
-}
-const ue_context_not_retrievable_e& dl_rrc_msg_transfer_ies_o::value_c::ue_context_not_retrievable() const
-{
-  assert_choice_type(types::ue_context_not_retrievable, type_, "Value");
-  return c.get<ue_context_not_retrievable_e>();
-}
-const unbounded_octstring<true>& dl_rrc_msg_transfer_ies_o::value_c::redirected_rrc_msg() const
-{
-  assert_choice_type(types::redirected_rrc_msg, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const fixed_octstring<3, true>& dl_rrc_msg_transfer_ies_o::value_c::plmn_assist_info_for_net_shar() const
-{
-  assert_choice_type(types::plmn_assist_info_for_net_shar, type_, "Value");
-  return c.get<fixed_octstring<3, true>>();
-}
-const uint64_t& dl_rrc_msg_transfer_ies_o::value_c::new_gnb_cu_ue_f1ap_id() const
-{
-  assert_choice_type(types::new_gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const fixed_bitstring<32, false, true>& dl_rrc_msg_transfer_ies_o::value_c::add_rrm_prio_idx() const
-{
-  assert_choice_type(types::add_rrm_prio_idx, type_, "Value");
-  return c.get<fixed_bitstring<32, false, true>>();
-}
-const uint8_t& dl_rrc_msg_transfer_ies_o::value_c::srb_map_info() const
-{
-  assert_choice_type(types::srb_map_info, type_, "Value");
-  return c.get<uint8_t>();
-}
-const uint8_t& dl_rrc_msg_transfer_ies_o::value_c::plmn_idx_nr_assist_info_for_net_shar() const
-{
-  assert_choice_type(types::plmn_idx_nr_assist_info_for_net_shar, type_, "Value");
-  return c.get<uint8_t>();
-}
-const area_specific_semi_persistent_srs_pos_info_s&
-dl_rrc_msg_transfer_ies_o::value_c::area_specific_semi_persistent_srs_pos_info() const
-{
-  assert_choice_type(types::area_specific_semi_persistent_srs_pos_info, type_, "Value");
-  return c.get<area_specific_semi_persistent_srs_pos_info_s>();
-}
-void dl_rrc_msg_transfer_ies_o::value_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::old_gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::srb_id:
-      j.write_int("INTEGER (0..3,...)", c.get<uint8_t>());
-      break;
-    case types::execute_dupl:
-      j.write_str("ExecuteDuplication", "true");
-      break;
-    case types::rrc_container:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::rat_freq_prio_info:
-      j.write_fieldname("RAT-FrequencyPriorityInformation");
-      c.get<rat_freq_prio_info_c>().to_json(j);
-      break;
-    case types::rrc_delivery_status_request:
-      j.write_str("RRCDeliveryStatusRequest", "true");
-      break;
-    case types::ue_context_not_retrievable:
-      j.write_str("UEContextNotRetrievable", "true");
-      break;
-    case types::redirected_rrc_msg:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::plmn_assist_info_for_net_shar:
-      j.write_str("OCTET STRING", c.get<fixed_octstring<3, true>>().to_string());
-      break;
-    case types::new_gnb_cu_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::add_rrm_prio_idx:
-      j.write_str("BIT STRING", c.get<fixed_bitstring<32, false, true>>().to_string());
-      break;
-    case types::srb_map_info:
-      j.write_int("INTEGER (1..32)", c.get<uint8_t>());
-      break;
-    case types::plmn_idx_nr_assist_info_for_net_shar:
-      j.write_int("INTEGER (1..12)", c.get<uint8_t>());
-      break;
-    case types::area_specific_semi_persistent_srs_pos_info:
-      j.write_fieldname("AreaSpecificSemiPersistentSRSPosInfo");
-      c.get<area_specific_semi_persistent_srs_pos_info_s>().to_json(j);
-      break;
-    default:
-      log_invalid_choice_id(type_, "dl_rrc_msg_transfer_ies_o::value_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE dl_rrc_msg_transfer_ies_o::value_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::old_gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::srb_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)0u, (uint8_t)3u, true, true));
-      break;
-    case types::execute_dupl:
-      HANDLE_CODE(c.get<execute_dupl_e>().pack(bref));
-      break;
-    case types::rrc_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::rat_freq_prio_info:
-      HANDLE_CODE(c.get<rat_freq_prio_info_c>().pack(bref));
-      break;
-    case types::rrc_delivery_status_request:
-      HANDLE_CODE(c.get<rrc_delivery_status_request_e>().pack(bref));
-      break;
-    case types::ue_context_not_retrievable:
-      HANDLE_CODE(c.get<ue_context_not_retrievable_e>().pack(bref));
-      break;
-    case types::redirected_rrc_msg:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::plmn_assist_info_for_net_shar:
-      HANDLE_CODE((c.get<fixed_octstring<3, true>>().pack(bref)));
-      break;
-    case types::new_gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::add_rrm_prio_idx:
-      HANDLE_CODE((c.get<fixed_bitstring<32, false, true>>().pack(bref)));
-      break;
-    case types::srb_map_info:
-      HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)1u, (uint8_t)32u, false, true));
-      break;
-    case types::plmn_idx_nr_assist_info_for_net_shar:
-      HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)1u, (uint8_t)12u, false, true));
-      break;
-    case types::area_specific_semi_persistent_srs_pos_info:
-      HANDLE_CODE(c.get<area_specific_semi_persistent_srs_pos_info_s>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "dl_rrc_msg_transfer_ies_o::value_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE dl_rrc_msg_transfer_ies_o::value_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::old_gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::srb_id:
-      HANDLE_CODE(unpack_integer(c.get<uint8_t>(), bref, (uint8_t)0u, (uint8_t)3u, true, true));
-      break;
-    case types::execute_dupl:
-      HANDLE_CODE(c.get<execute_dupl_e>().unpack(bref));
-      break;
-    case types::rrc_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::rat_freq_prio_info:
-      HANDLE_CODE(c.get<rat_freq_prio_info_c>().unpack(bref));
-      break;
-    case types::rrc_delivery_status_request:
-      HANDLE_CODE(c.get<rrc_delivery_status_request_e>().unpack(bref));
-      break;
-    case types::ue_context_not_retrievable:
-      HANDLE_CODE(c.get<ue_context_not_retrievable_e>().unpack(bref));
-      break;
-    case types::redirected_rrc_msg:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::plmn_assist_info_for_net_shar:
-      HANDLE_CODE((c.get<fixed_octstring<3, true>>().unpack(bref)));
-      break;
-    case types::new_gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::add_rrm_prio_idx:
-      HANDLE_CODE((c.get<fixed_bitstring<32, false, true>>().unpack(bref)));
-      break;
-    case types::srb_map_info:
-      HANDLE_CODE(unpack_integer(c.get<uint8_t>(), bref, (uint8_t)1u, (uint8_t)32u, false, true));
-      break;
-    case types::plmn_idx_nr_assist_info_for_net_shar:
-      HANDLE_CODE(unpack_integer(c.get<uint8_t>(), bref, (uint8_t)1u, (uint8_t)12u, false, true));
-      break;
-    case types::area_specific_semi_persistent_srs_pos_info:
-      HANDLE_CODE(c.get<area_specific_semi_persistent_srs_pos_info_s>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "dl_rrc_msg_transfer_ies_o::value_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* dl_rrc_msg_transfer_ies_o::value_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (0..4294967295)",
-                                "INTEGER (0..4294967295)",
-                                "INTEGER (0..4294967295)",
-                                "INTEGER (0..3,...)",
-                                "ExecuteDuplication",
-                                "OCTET STRING",
-                                "RAT-FrequencyPriorityInformation",
-                                "RRCDeliveryStatusRequest",
-                                "UEContextNotRetrievable",
-                                "OCTET STRING",
-                                "OCTET STRING",
-                                "INTEGER (0..4294967295)",
-                                "BIT STRING",
-                                "INTEGER (1..32)",
-                                "INTEGER (1..12)",
-                                "AreaSpecificSemiPersistentSRSPosInfo"};
-  return convert_enum_idx(names, 16, value, "dl_rrc_msg_transfer_ies_o::value_c::types");
-}
-
-template struct asn1::protocol_ie_field_s<dl_rrc_msg_transfer_ies_o>;
-
 OCUDUASN_CODE dl_rrc_msg_transfer_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 4;
@@ -600,103 +124,66 @@ OCUDUASN_CODE dl_rrc_msg_transfer_ies_container::pack(bit_ref& bref) const
   nof_ies += srb_map_info_present ? 1 : 0;
   nof_ies += plmn_idx_nr_assist_info_for_net_shar_present ? 1 : 0;
   nof_ies += area_specific_semi_persistent_srs_pos_info_present ? 1 : 0;
-  pack_length(bref, nof_ies, 0u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 0u, 65535u, true));
 
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)40, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)41, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
+  HANDLE_CODE(pack_ie(bref, 40, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 41, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
   if (old_gnb_du_ue_f1ap_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)47, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, old_gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+    HANDLE_CODE(pack_ie(bref, 47, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_integer(bref, old_gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+    }));
   }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)64, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, srb_id, (uint8_t)0u, (uint8_t)3u, true, true));
-  }
+  HANDLE_CODE(pack_ie(bref, 64, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, srb_id, (uint8_t)0u, (uint8_t)3u, true, true);
+  }));
   if (execute_dupl_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)109, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(execute_dupl.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 109, crit_e{crit_e::ignore}, [this, &bref]() { return execute_dupl.pack(bref); }));
   }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)50, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(rrc_container.pack(bref));
-  }
+  HANDLE_CODE(pack_ie(bref, 50, crit_e{crit_e::reject}, [this, &bref]() { return rrc_container.pack(bref); }));
   if (rat_freq_prio_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)108, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(rat_freq_prio_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 108, crit_e{crit_e::reject}, [this, &bref]() { return rat_freq_prio_info.pack(bref); }));
   }
   if (rrc_delivery_status_request_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)184, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(rrc_delivery_status_request.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 184, crit_e{crit_e::ignore}, [this, &bref]() { return rrc_delivery_status_request.pack(bref); }));
   }
   if (ue_context_not_retrievable_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)222, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ue_context_not_retrievable.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 222, crit_e{crit_e::reject}, [this, &bref]() { return ue_context_not_retrievable.pack(bref); }));
   }
   if (redirected_rrc_msg_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)218, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(redirected_rrc_msg.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 218, crit_e{crit_e::reject}, [this, &bref]() { return redirected_rrc_msg.pack(bref); }));
   }
   if (plmn_assist_info_for_net_shar_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)221, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(plmn_assist_info_for_net_shar.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 221, crit_e{crit_e::ignore}, [this, &bref]() { return plmn_assist_info_for_net_shar.pack(bref); }));
   }
   if (new_gnb_cu_ue_f1ap_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)217, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, new_gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+    HANDLE_CODE(pack_ie(bref, 217, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_integer(bref, new_gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+    }));
   }
   if (add_rrm_prio_idx_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)248, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(add_rrm_prio_idx.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 248, crit_e{crit_e::ignore}, [this, &bref]() { return add_rrm_prio_idx.pack(bref); }));
   }
   if (srb_map_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)597, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, srb_map_info, (uint8_t)1u, (uint8_t)32u, false, true));
+    HANDLE_CODE(pack_ie(bref, 597, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, srb_map_info, (uint8_t)1u, (uint8_t)32u, false, true);
+    }));
   }
   if (plmn_idx_nr_assist_info_for_net_shar_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)861, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, plmn_idx_nr_assist_info_for_net_shar, (uint8_t)1u, (uint8_t)12u, false, true));
+    HANDLE_CODE(pack_ie(bref, 861, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, plmn_idx_nr_assist_info_for_net_shar, (uint8_t)1u, (uint8_t)12u, false, true);
+    }));
   }
   if (area_specific_semi_persistent_srs_pos_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)919, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(area_specific_semi_persistent_srs_pos_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 919, crit_e{crit_e::ignore}, [this, &bref]() {
+      return area_specific_semi_persistent_srs_pos_info.pack(bref);
+    }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -704,116 +191,113 @@ OCUDUASN_CODE dl_rrc_msg_transfer_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE dl_rrc_msg_transfer_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 0u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 0u, 65535u, true));
 
   uint32_t nof_mandatory_ies = 4;
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &dl_rrc_msg_transfer_ies_o::get_crit));
 
     switch (id) {
       case 40: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 41: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 47: {
         old_gnb_du_ue_f1ap_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(old_gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(old_gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 64: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(srb_id, bref, (uint8_t)0u, (uint8_t)3u, true, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_integer(srb_id, bref, (uint8_t)0u, (uint8_t)3u, true, true); }));
         break;
       }
       case 109: {
         execute_dupl_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(execute_dupl.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return execute_dupl.unpack(bref); }));
         break;
       }
       case 50: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(rrc_container.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return rrc_container.unpack(bref); }));
         break;
       }
       case 108: {
         rat_freq_prio_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(rat_freq_prio_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return rat_freq_prio_info.unpack(bref); }));
         break;
       }
       case 184: {
         rrc_delivery_status_request_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(rrc_delivery_status_request.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return rrc_delivery_status_request.unpack(bref); }));
         break;
       }
       case 222: {
         ue_context_not_retrievable_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ue_context_not_retrievable.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return ue_context_not_retrievable.unpack(bref); }));
         break;
       }
       case 218: {
         redirected_rrc_msg_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(redirected_rrc_msg.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return redirected_rrc_msg.unpack(bref); }));
         break;
       }
       case 221: {
         plmn_assist_info_for_net_shar_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(plmn_assist_info_for_net_shar.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return plmn_assist_info_for_net_shar.unpack(bref); }));
         break;
       }
       case 217: {
         new_gnb_cu_ue_f1ap_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(new_gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(new_gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 248: {
         add_rrm_prio_idx_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(add_rrm_prio_idx.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return add_rrm_prio_idx.unpack(bref); }));
         break;
       }
       case 597: {
         srb_map_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(srb_map_info, bref, (uint8_t)1u, (uint8_t)32u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(srb_map_info, bref, (uint8_t)1u, (uint8_t)32u, false, true);
+        }));
         break;
       }
       case 861: {
         plmn_idx_nr_assist_info_for_net_shar_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(plmn_idx_nr_assist_info_for_net_shar, bref, (uint8_t)1u, (uint8_t)12u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(plmn_idx_nr_assist_info_for_net_shar, bref, (uint8_t)1u, (uint8_t)12u, false, true);
+        }));
         break;
       }
       case 919: {
         area_specific_semi_persistent_srs_pos_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(area_specific_semi_persistent_srs_pos_info.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return area_specific_semi_persistent_srs_pos_info.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
   if (nof_mandatory_ies > 0) {
@@ -825,80 +309,115 @@ OCUDUASN_CODE dl_rrc_msg_transfer_ies_container::unpack(cbit_ref& bref)
 }
 void dl_rrc_msg_transfer_ies_container::to_json(json_writer& j) const
 {
+  j.start_array();
   j.start_obj();
   j.write_int("id", 40);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_cu_ue_f1ap_id);
+  j.write_uint("value", gnb_cu_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 41);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_du_ue_f1ap_id);
+  j.write_uint("value", gnb_du_ue_f1ap_id);
+  j.end_obj();
   if (old_gnb_du_ue_f1ap_id_present) {
+    j.start_obj();
     j.write_int("id", 47);
     j.write_str("criticality", "reject");
-    j.write_int("Value", old_gnb_du_ue_f1ap_id);
+    j.write_uint("value", old_gnb_du_ue_f1ap_id);
+    j.end_obj();
   }
+  j.start_obj();
   j.write_int("id", 64);
   j.write_str("criticality", "reject");
-  j.write_int("Value", srb_id);
+  j.write_int("value", srb_id);
+  j.end_obj();
   if (execute_dupl_present) {
+    j.start_obj();
     j.write_int("id", 109);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
+  j.start_obj();
   j.write_int("id", 50);
   j.write_str("criticality", "reject");
-  j.write_str("Value", rrc_container.to_string());
+  j.write_str("value", rrc_container.to_string());
+  j.end_obj();
   if (rat_freq_prio_info_present) {
+    j.start_obj();
     j.write_int("id", 108);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     rat_freq_prio_info.to_json(j);
+    j.end_obj();
   }
   if (rrc_delivery_status_request_present) {
+    j.start_obj();
     j.write_int("id", 184);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (ue_context_not_retrievable_present) {
+    j.start_obj();
     j.write_int("id", 222);
     j.write_str("criticality", "reject");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (redirected_rrc_msg_present) {
+    j.start_obj();
     j.write_int("id", 218);
     j.write_str("criticality", "reject");
-    j.write_str("Value", redirected_rrc_msg.to_string());
+    j.write_str("value", redirected_rrc_msg.to_string());
+    j.end_obj();
   }
   if (plmn_assist_info_for_net_shar_present) {
+    j.start_obj();
     j.write_int("id", 221);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", plmn_assist_info_for_net_shar.to_string());
+    j.write_str("value", plmn_assist_info_for_net_shar.to_string());
+    j.end_obj();
   }
   if (new_gnb_cu_ue_f1ap_id_present) {
+    j.start_obj();
     j.write_int("id", 217);
     j.write_str("criticality", "reject");
-    j.write_int("Value", new_gnb_cu_ue_f1ap_id);
+    j.write_uint("value", new_gnb_cu_ue_f1ap_id);
+    j.end_obj();
   }
   if (add_rrm_prio_idx_present) {
+    j.start_obj();
     j.write_int("id", 248);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", add_rrm_prio_idx.to_string());
+    j.write_fieldname("value");
+    add_rrm_prio_idx.to_json(j);
+    j.end_obj();
   }
   if (srb_map_info_present) {
+    j.start_obj();
     j.write_int("id", 597);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", srb_map_info);
+    j.write_int("value", srb_map_info);
+    j.end_obj();
   }
   if (plmn_idx_nr_assist_info_for_net_shar_present) {
+    j.start_obj();
     j.write_int("id", 861);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", plmn_idx_nr_assist_info_for_net_shar);
+    j.write_int("value", plmn_idx_nr_assist_info_for_net_shar);
+    j.end_obj();
   }
   if (area_specific_semi_persistent_srs_pos_info_present) {
+    j.start_obj();
     j.write_int("id", 919);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     area_specific_semi_persistent_srs_pos_info.to_json(j);
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // InitialULRRCMessageTransferIEs ::= OBJECT SET OF F1AP-PROTOCOL-IES
@@ -951,54 +470,6 @@ crit_e init_ul_rrc_msg_transfer_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-init_ul_rrc_msg_transfer_ies_o::value_c init_ul_rrc_msg_transfer_ies_o::get_value(const uint32_t& id)
-{
-  value_c ret{};
-  switch (id) {
-    case 41:
-      ret.set(value_c::types::gnb_du_ue_f1ap_id);
-      break;
-    case 111:
-      ret.set(value_c::types::nr_cgi);
-      break;
-    case 95:
-      ret.set(value_c::types::c_rnti);
-      break;
-    case 50:
-      ret.set(value_c::types::rrc_container);
-      break;
-    case 128:
-      ret.set(value_c::types::du_to_cu_rrc_container);
-      break;
-    case 178:
-      ret.set(value_c::types::sul_access_ind);
-      break;
-    case 78:
-      ret.set(value_c::types::transaction_id);
-      break;
-    case 226:
-      ret.set(value_c::types::ran_ue_id);
-      break;
-    case 241:
-      ret.set(value_c::types::rrc_container_rrc_setup_complete);
-      break;
-    case 578:
-      ret.set(value_c::types::nr_red_cap_ue_ind);
-      break;
-    case 592:
-      ret.set(value_c::types::sdt_info);
-      break;
-    case 617:
-      ret.set(value_c::types::sidelink_relay_cfg);
-      break;
-    case 783:
-      ret.set(value_c::types::nr_e_red_cap_ue_ind);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e init_ul_rrc_msg_transfer_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -1034,356 +505,6 @@ presence_e init_ul_rrc_msg_transfer_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Value ::= OPEN TYPE
-void init_ul_rrc_msg_transfer_ies_o::value_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::nr_cgi:
-      c = nr_cgi_s{};
-      break;
-    case types::c_rnti:
-      c = uint32_t{};
-      break;
-    case types::rrc_container:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::du_to_cu_rrc_container:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::sul_access_ind:
-      c = sul_access_ind_e{};
-      break;
-    case types::transaction_id:
-      c = uint16_t{};
-      break;
-    case types::ran_ue_id:
-      c = fixed_octstring<8, true>{};
-      break;
-    case types::rrc_container_rrc_setup_complete:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::nr_red_cap_ue_ind:
-      c = nr_red_cap_ue_ind_e{};
-      break;
-    case types::sdt_info:
-      c = sdt_info_s{};
-      break;
-    case types::sidelink_relay_cfg:
-      c = sidelink_relay_cfg_s{};
-      break;
-    case types::nr_e_red_cap_ue_ind:
-      c = nr_e_red_cap_ue_ind_e{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "init_ul_rrc_msg_transfer_ies_o::value_c");
-  }
-}
-uint64_t& init_ul_rrc_msg_transfer_ies_o::value_c::gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-nr_cgi_s& init_ul_rrc_msg_transfer_ies_o::value_c::nr_cgi()
-{
-  assert_choice_type(types::nr_cgi, type_, "Value");
-  return c.get<nr_cgi_s>();
-}
-uint32_t& init_ul_rrc_msg_transfer_ies_o::value_c::c_rnti()
-{
-  assert_choice_type(types::c_rnti, type_, "Value");
-  return c.get<uint32_t>();
-}
-unbounded_octstring<true>& init_ul_rrc_msg_transfer_ies_o::value_c::rrc_container()
-{
-  assert_choice_type(types::rrc_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-unbounded_octstring<true>& init_ul_rrc_msg_transfer_ies_o::value_c::du_to_cu_rrc_container()
-{
-  assert_choice_type(types::du_to_cu_rrc_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-sul_access_ind_e& init_ul_rrc_msg_transfer_ies_o::value_c::sul_access_ind()
-{
-  assert_choice_type(types::sul_access_ind, type_, "Value");
-  return c.get<sul_access_ind_e>();
-}
-uint16_t& init_ul_rrc_msg_transfer_ies_o::value_c::transaction_id()
-{
-  assert_choice_type(types::transaction_id, type_, "Value");
-  return c.get<uint16_t>();
-}
-fixed_octstring<8, true>& init_ul_rrc_msg_transfer_ies_o::value_c::ran_ue_id()
-{
-  assert_choice_type(types::ran_ue_id, type_, "Value");
-  return c.get<fixed_octstring<8, true>>();
-}
-unbounded_octstring<true>& init_ul_rrc_msg_transfer_ies_o::value_c::rrc_container_rrc_setup_complete()
-{
-  assert_choice_type(types::rrc_container_rrc_setup_complete, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-nr_red_cap_ue_ind_e& init_ul_rrc_msg_transfer_ies_o::value_c::nr_red_cap_ue_ind()
-{
-  assert_choice_type(types::nr_red_cap_ue_ind, type_, "Value");
-  return c.get<nr_red_cap_ue_ind_e>();
-}
-sdt_info_s& init_ul_rrc_msg_transfer_ies_o::value_c::sdt_info()
-{
-  assert_choice_type(types::sdt_info, type_, "Value");
-  return c.get<sdt_info_s>();
-}
-sidelink_relay_cfg_s& init_ul_rrc_msg_transfer_ies_o::value_c::sidelink_relay_cfg()
-{
-  assert_choice_type(types::sidelink_relay_cfg, type_, "Value");
-  return c.get<sidelink_relay_cfg_s>();
-}
-nr_e_red_cap_ue_ind_e& init_ul_rrc_msg_transfer_ies_o::value_c::nr_e_red_cap_ue_ind()
-{
-  assert_choice_type(types::nr_e_red_cap_ue_ind, type_, "Value");
-  return c.get<nr_e_red_cap_ue_ind_e>();
-}
-const uint64_t& init_ul_rrc_msg_transfer_ies_o::value_c::gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const nr_cgi_s& init_ul_rrc_msg_transfer_ies_o::value_c::nr_cgi() const
-{
-  assert_choice_type(types::nr_cgi, type_, "Value");
-  return c.get<nr_cgi_s>();
-}
-const uint32_t& init_ul_rrc_msg_transfer_ies_o::value_c::c_rnti() const
-{
-  assert_choice_type(types::c_rnti, type_, "Value");
-  return c.get<uint32_t>();
-}
-const unbounded_octstring<true>& init_ul_rrc_msg_transfer_ies_o::value_c::rrc_container() const
-{
-  assert_choice_type(types::rrc_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const unbounded_octstring<true>& init_ul_rrc_msg_transfer_ies_o::value_c::du_to_cu_rrc_container() const
-{
-  assert_choice_type(types::du_to_cu_rrc_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const sul_access_ind_e& init_ul_rrc_msg_transfer_ies_o::value_c::sul_access_ind() const
-{
-  assert_choice_type(types::sul_access_ind, type_, "Value");
-  return c.get<sul_access_ind_e>();
-}
-const uint16_t& init_ul_rrc_msg_transfer_ies_o::value_c::transaction_id() const
-{
-  assert_choice_type(types::transaction_id, type_, "Value");
-  return c.get<uint16_t>();
-}
-const fixed_octstring<8, true>& init_ul_rrc_msg_transfer_ies_o::value_c::ran_ue_id() const
-{
-  assert_choice_type(types::ran_ue_id, type_, "Value");
-  return c.get<fixed_octstring<8, true>>();
-}
-const unbounded_octstring<true>& init_ul_rrc_msg_transfer_ies_o::value_c::rrc_container_rrc_setup_complete() const
-{
-  assert_choice_type(types::rrc_container_rrc_setup_complete, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const nr_red_cap_ue_ind_e& init_ul_rrc_msg_transfer_ies_o::value_c::nr_red_cap_ue_ind() const
-{
-  assert_choice_type(types::nr_red_cap_ue_ind, type_, "Value");
-  return c.get<nr_red_cap_ue_ind_e>();
-}
-const sdt_info_s& init_ul_rrc_msg_transfer_ies_o::value_c::sdt_info() const
-{
-  assert_choice_type(types::sdt_info, type_, "Value");
-  return c.get<sdt_info_s>();
-}
-const sidelink_relay_cfg_s& init_ul_rrc_msg_transfer_ies_o::value_c::sidelink_relay_cfg() const
-{
-  assert_choice_type(types::sidelink_relay_cfg, type_, "Value");
-  return c.get<sidelink_relay_cfg_s>();
-}
-const nr_e_red_cap_ue_ind_e& init_ul_rrc_msg_transfer_ies_o::value_c::nr_e_red_cap_ue_ind() const
-{
-  assert_choice_type(types::nr_e_red_cap_ue_ind, type_, "Value");
-  return c.get<nr_e_red_cap_ue_ind_e>();
-}
-void init_ul_rrc_msg_transfer_ies_o::value_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::nr_cgi:
-      j.write_fieldname("NRCGI");
-      c.get<nr_cgi_s>().to_json(j);
-      break;
-    case types::c_rnti:
-      j.write_int("INTEGER (0..65535,...)", c.get<uint32_t>());
-      break;
-    case types::rrc_container:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::du_to_cu_rrc_container:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::sul_access_ind:
-      j.write_str("SULAccessIndication", "true");
-      break;
-    case types::transaction_id:
-      j.write_int("INTEGER (0..255,...)", c.get<uint16_t>());
-      break;
-    case types::ran_ue_id:
-      j.write_str("OCTET STRING", c.get<fixed_octstring<8, true>>().to_string());
-      break;
-    case types::rrc_container_rrc_setup_complete:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::nr_red_cap_ue_ind:
-      j.write_str("NRRedCapUEIndication", "true");
-      break;
-    case types::sdt_info:
-      j.write_fieldname("SDTInformation");
-      c.get<sdt_info_s>().to_json(j);
-      break;
-    case types::sidelink_relay_cfg:
-      j.write_fieldname("SidelinkRelayConfiguration");
-      c.get<sidelink_relay_cfg_s>().to_json(j);
-      break;
-    case types::nr_e_red_cap_ue_ind:
-      j.write_str("NReRedCapUEIndication", "true");
-      break;
-    default:
-      log_invalid_choice_id(type_, "init_ul_rrc_msg_transfer_ies_o::value_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE init_ul_rrc_msg_transfer_ies_o::value_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::nr_cgi:
-      HANDLE_CODE(c.get<nr_cgi_s>().pack(bref));
-      break;
-    case types::c_rnti:
-      HANDLE_CODE(pack_integer(bref, c.get<uint32_t>(), (uint32_t)0u, (uint32_t)65535u, true, true));
-      break;
-    case types::rrc_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::du_to_cu_rrc_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::sul_access_ind:
-      HANDLE_CODE(c.get<sul_access_ind_e>().pack(bref));
-      break;
-    case types::transaction_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint16_t>(), (uint16_t)0u, (uint16_t)255u, true, true));
-      break;
-    case types::ran_ue_id:
-      HANDLE_CODE((c.get<fixed_octstring<8, true>>().pack(bref)));
-      break;
-    case types::rrc_container_rrc_setup_complete:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::nr_red_cap_ue_ind:
-      HANDLE_CODE(c.get<nr_red_cap_ue_ind_e>().pack(bref));
-      break;
-    case types::sdt_info:
-      HANDLE_CODE(c.get<sdt_info_s>().pack(bref));
-      break;
-    case types::sidelink_relay_cfg:
-      HANDLE_CODE(c.get<sidelink_relay_cfg_s>().pack(bref));
-      break;
-    case types::nr_e_red_cap_ue_ind:
-      HANDLE_CODE(c.get<nr_e_red_cap_ue_ind_e>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "init_ul_rrc_msg_transfer_ies_o::value_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE init_ul_rrc_msg_transfer_ies_o::value_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::nr_cgi:
-      HANDLE_CODE(c.get<nr_cgi_s>().unpack(bref));
-      break;
-    case types::c_rnti:
-      HANDLE_CODE(unpack_integer(c.get<uint32_t>(), bref, (uint32_t)0u, (uint32_t)65535u, true, true));
-      break;
-    case types::rrc_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::du_to_cu_rrc_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::sul_access_ind:
-      HANDLE_CODE(c.get<sul_access_ind_e>().unpack(bref));
-      break;
-    case types::transaction_id:
-      HANDLE_CODE(unpack_integer(c.get<uint16_t>(), bref, (uint16_t)0u, (uint16_t)255u, true, true));
-      break;
-    case types::ran_ue_id:
-      HANDLE_CODE((c.get<fixed_octstring<8, true>>().unpack(bref)));
-      break;
-    case types::rrc_container_rrc_setup_complete:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::nr_red_cap_ue_ind:
-      HANDLE_CODE(c.get<nr_red_cap_ue_ind_e>().unpack(bref));
-      break;
-    case types::sdt_info:
-      HANDLE_CODE(c.get<sdt_info_s>().unpack(bref));
-      break;
-    case types::sidelink_relay_cfg:
-      HANDLE_CODE(c.get<sidelink_relay_cfg_s>().unpack(bref));
-      break;
-    case types::nr_e_red_cap_ue_ind:
-      HANDLE_CODE(c.get<nr_e_red_cap_ue_ind_e>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "init_ul_rrc_msg_transfer_ies_o::value_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* init_ul_rrc_msg_transfer_ies_o::value_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (0..4294967295)",
-                                "NRCGI",
-                                "INTEGER (0..65535,...)",
-                                "OCTET STRING",
-                                "OCTET STRING",
-                                "SULAccessIndication",
-                                "INTEGER (0..255,...)",
-                                "OCTET STRING",
-                                "OCTET STRING",
-                                "NRRedCapUEIndication",
-                                "SDTInformation",
-                                "SidelinkRelayConfiguration",
-                                "NReRedCapUEIndication"};
-  return convert_enum_idx(names, 13, value, "init_ul_rrc_msg_transfer_ies_o::value_c::types");
-}
-
-template struct asn1::protocol_ie_field_s<init_ul_rrc_msg_transfer_ies_o>;
-
 OCUDUASN_CODE init_ul_rrc_msg_transfer_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 5;
@@ -1395,85 +516,44 @@ OCUDUASN_CODE init_ul_rrc_msg_transfer_ies_container::pack(bit_ref& bref) const
   nof_ies += sdt_info_present ? 1 : 0;
   nof_ies += sidelink_relay_cfg_present ? 1 : 0;
   nof_ies += nr_e_red_cap_ue_ind_present ? 1 : 0;
-  pack_length(bref, nof_ies, 0u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 0u, 65535u, true));
 
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)41, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)111, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(nr_cgi.pack(bref));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)95, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, c_rnti, (uint32_t)0u, (uint32_t)65535u, true, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)50, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(rrc_container.pack(bref));
-  }
+  HANDLE_CODE(pack_ie(bref, 41, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 111, crit_e{crit_e::reject}, [this, &bref]() { return nr_cgi.pack(bref); }));
+  HANDLE_CODE(pack_ie(bref, 95, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, c_rnti, (uint32_t)0u, (uint32_t)65535u, true, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 50, crit_e{crit_e::reject}, [this, &bref]() { return rrc_container.pack(bref); }));
   if (du_to_cu_rrc_container_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)128, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(du_to_cu_rrc_container.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 128, crit_e{crit_e::reject}, [this, &bref]() { return du_to_cu_rrc_container.pack(bref); }));
   }
   if (sul_access_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)178, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(sul_access_ind.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 178, crit_e{crit_e::ignore}, [this, &bref]() { return sul_access_ind.pack(bref); }));
   }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)78, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, transaction_id, (uint16_t)0u, (uint16_t)255u, true, true));
-  }
+  HANDLE_CODE(pack_ie(bref, 78, crit_e{crit_e::ignore}, [this, &bref]() {
+    return pack_integer(bref, transaction_id, (uint16_t)0u, (uint16_t)255u, true, true);
+  }));
   if (ran_ue_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)226, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ran_ue_id.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 226, crit_e{crit_e::ignore}, [this, &bref]() { return ran_ue_id.pack(bref); }));
   }
   if (rrc_container_rrc_setup_complete_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)241, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(rrc_container_rrc_setup_complete.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 241, crit_e{crit_e::ignore}, [this, &bref]() { return rrc_container_rrc_setup_complete.pack(bref); }));
   }
   if (nr_red_cap_ue_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)578, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(nr_red_cap_ue_ind.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 578, crit_e{crit_e::ignore}, [this, &bref]() { return nr_red_cap_ue_ind.pack(bref); }));
   }
   if (sdt_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)592, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(sdt_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 592, crit_e{crit_e::ignore}, [this, &bref]() { return sdt_info.pack(bref); }));
   }
   if (sidelink_relay_cfg_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)617, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(sidelink_relay_cfg.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 617, crit_e{crit_e::ignore}, [this, &bref]() { return sidelink_relay_cfg.pack(bref); }));
   }
   if (nr_e_red_cap_ue_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)783, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(nr_e_red_cap_ue_ind.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 783, crit_e{crit_e::ignore}, [this, &bref]() { return nr_e_red_cap_ue_ind.pack(bref); }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -1481,98 +561,90 @@ OCUDUASN_CODE init_ul_rrc_msg_transfer_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE init_ul_rrc_msg_transfer_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 0u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 0u, 65535u, true));
 
   uint32_t nof_mandatory_ies = 5;
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &init_ul_rrc_msg_transfer_ies_o::get_crit));
 
     switch (id) {
       case 41: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 111: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(nr_cgi.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return nr_cgi.unpack(bref); }));
         break;
       }
       case 95: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(c_rnti, bref, (uint32_t)0u, (uint32_t)65535u, true, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(c_rnti, bref, (uint32_t)0u, (uint32_t)65535u, true, true);
+        }));
         break;
       }
       case 50: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(rrc_container.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return rrc_container.unpack(bref); }));
         break;
       }
       case 128: {
         du_to_cu_rrc_container_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(du_to_cu_rrc_container.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return du_to_cu_rrc_container.unpack(bref); }));
         break;
       }
       case 178: {
         sul_access_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(sul_access_ind.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return sul_access_ind.unpack(bref); }));
         break;
       }
       case 78: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(transaction_id, bref, (uint16_t)0u, (uint16_t)255u, true, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(transaction_id, bref, (uint16_t)0u, (uint16_t)255u, true, true);
+        }));
         break;
       }
       case 226: {
         ran_ue_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ran_ue_id.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return ran_ue_id.unpack(bref); }));
         break;
       }
       case 241: {
         rrc_container_rrc_setup_complete_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(rrc_container_rrc_setup_complete.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return rrc_container_rrc_setup_complete.unpack(bref); }));
         break;
       }
       case 578: {
         nr_red_cap_ue_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(nr_red_cap_ue_ind.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return nr_red_cap_ue_ind.unpack(bref); }));
         break;
       }
       case 592: {
         sdt_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(sdt_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return sdt_info.unpack(bref); }));
         break;
       }
       case 617: {
         sidelink_relay_cfg_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(sidelink_relay_cfg.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return sidelink_relay_cfg.unpack(bref); }));
         break;
       }
       case 783: {
         nr_e_red_cap_ue_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(nr_e_red_cap_ue_ind.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return nr_e_red_cap_ue_ind.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
   if (nof_mandatory_ies > 0) {
@@ -1584,63 +656,92 @@ OCUDUASN_CODE init_ul_rrc_msg_transfer_ies_container::unpack(cbit_ref& bref)
 }
 void init_ul_rrc_msg_transfer_ies_container::to_json(json_writer& j) const
 {
+  j.start_array();
   j.start_obj();
   j.write_int("id", 41);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_du_ue_f1ap_id);
+  j.write_uint("value", gnb_du_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 111);
   j.write_str("criticality", "reject");
+  j.write_fieldname("value");
   nr_cgi.to_json(j);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 95);
   j.write_str("criticality", "reject");
-  j.write_int("Value", c_rnti);
+  j.write_int("value", c_rnti);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 50);
   j.write_str("criticality", "reject");
-  j.write_str("Value", rrc_container.to_string());
+  j.write_str("value", rrc_container.to_string());
+  j.end_obj();
   if (du_to_cu_rrc_container_present) {
+    j.start_obj();
     j.write_int("id", 128);
     j.write_str("criticality", "reject");
-    j.write_str("Value", du_to_cu_rrc_container.to_string());
+    j.write_str("value", du_to_cu_rrc_container.to_string());
+    j.end_obj();
   }
   if (sul_access_ind_present) {
+    j.start_obj();
     j.write_int("id", 178);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
+  j.start_obj();
   j.write_int("id", 78);
   j.write_str("criticality", "ignore");
-  j.write_int("Value", transaction_id);
+  j.write_int("value", transaction_id);
+  j.end_obj();
   if (ran_ue_id_present) {
+    j.start_obj();
     j.write_int("id", 226);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", ran_ue_id.to_string());
+    j.write_str("value", ran_ue_id.to_string());
+    j.end_obj();
   }
   if (rrc_container_rrc_setup_complete_present) {
+    j.start_obj();
     j.write_int("id", 241);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", rrc_container_rrc_setup_complete.to_string());
+    j.write_str("value", rrc_container_rrc_setup_complete.to_string());
+    j.end_obj();
   }
   if (nr_red_cap_ue_ind_present) {
+    j.start_obj();
     j.write_int("id", 578);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (sdt_info_present) {
+    j.start_obj();
     j.write_int("id", 592);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     sdt_info.to_json(j);
+    j.end_obj();
   }
   if (sidelink_relay_cfg_present) {
+    j.start_obj();
     j.write_int("id", 617);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     sidelink_relay_cfg.to_json(j);
+    j.end_obj();
   }
   if (nr_e_red_cap_ue_ind_present) {
+    j.start_obj();
     j.write_int("id", 783);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // UEContextModificationConfirmIEs ::= OBJECT SET OF F1AP-PROTOCOL-IES
@@ -1691,51 +792,6 @@ crit_e ue_context_mod_confirm_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-ue_context_mod_confirm_ies_o::value_c ue_context_mod_confirm_ies_o::get_value(const uint32_t& id)
-{
-  value_c ret{};
-  switch (id) {
-    case 40:
-      ret.set(value_c::types::gnb_cu_ue_f1ap_id);
-      break;
-    case 41:
-      ret.set(value_c::types::gnb_du_ue_f1ap_id);
-      break;
-    case 49:
-      ret.set(value_c::types::res_coordination_transfer_container);
-      break;
-    case 19:
-      ret.set(value_c::types::drbs_modified_conf_list);
-      break;
-    case 50:
-      ret.set(value_c::types::rrc_container);
-      break;
-    case 7:
-      ret.set(value_c::types::crit_diagnostics);
-      break;
-    case 109:
-      ret.set(value_c::types::execute_dupl);
-      break;
-    case 195:
-      ret.set(value_c::types::res_coordination_transfer_info);
-      break;
-    case 337:
-      ret.set(value_c::types::sl_drbs_modified_conf_list);
-      break;
-    case 604:
-      ret.set(value_c::types::uu_rlc_ch_modified_list);
-      break;
-    case 616:
-      ret.set(value_c::types::pc5_rlc_ch_modified_list);
-      break;
-    case 653:
-      ret.set(value_c::types::ue_multicast_m_rbs_confirmed_to_be_modified_list);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e ue_context_mod_confirm_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -1769,354 +825,6 @@ presence_e ue_context_mod_confirm_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Value ::= OPEN TYPE
-void ue_context_mod_confirm_ies_o::value_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::res_coordination_transfer_container:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::drbs_modified_conf_list:
-      c = drbs_modified_conf_list_l{};
-      break;
-    case types::rrc_container:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::crit_diagnostics:
-      c = crit_diagnostics_s{};
-      break;
-    case types::execute_dupl:
-      c = execute_dupl_e{};
-      break;
-    case types::res_coordination_transfer_info:
-      c = res_coordination_transfer_info_s{};
-      break;
-    case types::sl_drbs_modified_conf_list:
-      c = sl_drbs_modified_conf_list_l{};
-      break;
-    case types::uu_rlc_ch_modified_list:
-      c = uu_rlc_ch_modified_list_l{};
-      break;
-    case types::pc5_rlc_ch_modified_list:
-      c = pc5_rlc_ch_modified_list_l{};
-      break;
-    case types::ue_multicast_m_rbs_confirmed_to_be_modified_list:
-      c = ue_multicast_m_rbs_confirmed_to_be_modified_list_l{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_confirm_ies_o::value_c");
-  }
-}
-uint64_t& ue_context_mod_confirm_ies_o::value_c::gnb_cu_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint64_t& ue_context_mod_confirm_ies_o::value_c::gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-unbounded_octstring<true>& ue_context_mod_confirm_ies_o::value_c::res_coordination_transfer_container()
-{
-  assert_choice_type(types::res_coordination_transfer_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-drbs_modified_conf_list_l& ue_context_mod_confirm_ies_o::value_c::drbs_modified_conf_list()
-{
-  assert_choice_type(types::drbs_modified_conf_list, type_, "Value");
-  return c.get<drbs_modified_conf_list_l>();
-}
-unbounded_octstring<true>& ue_context_mod_confirm_ies_o::value_c::rrc_container()
-{
-  assert_choice_type(types::rrc_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-crit_diagnostics_s& ue_context_mod_confirm_ies_o::value_c::crit_diagnostics()
-{
-  assert_choice_type(types::crit_diagnostics, type_, "Value");
-  return c.get<crit_diagnostics_s>();
-}
-execute_dupl_e& ue_context_mod_confirm_ies_o::value_c::execute_dupl()
-{
-  assert_choice_type(types::execute_dupl, type_, "Value");
-  return c.get<execute_dupl_e>();
-}
-res_coordination_transfer_info_s& ue_context_mod_confirm_ies_o::value_c::res_coordination_transfer_info()
-{
-  assert_choice_type(types::res_coordination_transfer_info, type_, "Value");
-  return c.get<res_coordination_transfer_info_s>();
-}
-sl_drbs_modified_conf_list_l& ue_context_mod_confirm_ies_o::value_c::sl_drbs_modified_conf_list()
-{
-  assert_choice_type(types::sl_drbs_modified_conf_list, type_, "Value");
-  return c.get<sl_drbs_modified_conf_list_l>();
-}
-uu_rlc_ch_modified_list_l& ue_context_mod_confirm_ies_o::value_c::uu_rlc_ch_modified_list()
-{
-  assert_choice_type(types::uu_rlc_ch_modified_list, type_, "Value");
-  return c.get<uu_rlc_ch_modified_list_l>();
-}
-pc5_rlc_ch_modified_list_l& ue_context_mod_confirm_ies_o::value_c::pc5_rlc_ch_modified_list()
-{
-  assert_choice_type(types::pc5_rlc_ch_modified_list, type_, "Value");
-  return c.get<pc5_rlc_ch_modified_list_l>();
-}
-ue_multicast_m_rbs_confirmed_to_be_modified_list_l&
-ue_context_mod_confirm_ies_o::value_c::ue_multicast_m_rbs_confirmed_to_be_modified_list()
-{
-  assert_choice_type(types::ue_multicast_m_rbs_confirmed_to_be_modified_list, type_, "Value");
-  return c.get<ue_multicast_m_rbs_confirmed_to_be_modified_list_l>();
-}
-const uint64_t& ue_context_mod_confirm_ies_o::value_c::gnb_cu_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint64_t& ue_context_mod_confirm_ies_o::value_c::gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const unbounded_octstring<true>& ue_context_mod_confirm_ies_o::value_c::res_coordination_transfer_container() const
-{
-  assert_choice_type(types::res_coordination_transfer_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const drbs_modified_conf_list_l& ue_context_mod_confirm_ies_o::value_c::drbs_modified_conf_list() const
-{
-  assert_choice_type(types::drbs_modified_conf_list, type_, "Value");
-  return c.get<drbs_modified_conf_list_l>();
-}
-const unbounded_octstring<true>& ue_context_mod_confirm_ies_o::value_c::rrc_container() const
-{
-  assert_choice_type(types::rrc_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const crit_diagnostics_s& ue_context_mod_confirm_ies_o::value_c::crit_diagnostics() const
-{
-  assert_choice_type(types::crit_diagnostics, type_, "Value");
-  return c.get<crit_diagnostics_s>();
-}
-const execute_dupl_e& ue_context_mod_confirm_ies_o::value_c::execute_dupl() const
-{
-  assert_choice_type(types::execute_dupl, type_, "Value");
-  return c.get<execute_dupl_e>();
-}
-const res_coordination_transfer_info_s& ue_context_mod_confirm_ies_o::value_c::res_coordination_transfer_info() const
-{
-  assert_choice_type(types::res_coordination_transfer_info, type_, "Value");
-  return c.get<res_coordination_transfer_info_s>();
-}
-const sl_drbs_modified_conf_list_l& ue_context_mod_confirm_ies_o::value_c::sl_drbs_modified_conf_list() const
-{
-  assert_choice_type(types::sl_drbs_modified_conf_list, type_, "Value");
-  return c.get<sl_drbs_modified_conf_list_l>();
-}
-const uu_rlc_ch_modified_list_l& ue_context_mod_confirm_ies_o::value_c::uu_rlc_ch_modified_list() const
-{
-  assert_choice_type(types::uu_rlc_ch_modified_list, type_, "Value");
-  return c.get<uu_rlc_ch_modified_list_l>();
-}
-const pc5_rlc_ch_modified_list_l& ue_context_mod_confirm_ies_o::value_c::pc5_rlc_ch_modified_list() const
-{
-  assert_choice_type(types::pc5_rlc_ch_modified_list, type_, "Value");
-  return c.get<pc5_rlc_ch_modified_list_l>();
-}
-const ue_multicast_m_rbs_confirmed_to_be_modified_list_l&
-ue_context_mod_confirm_ies_o::value_c::ue_multicast_m_rbs_confirmed_to_be_modified_list() const
-{
-  assert_choice_type(types::ue_multicast_m_rbs_confirmed_to_be_modified_list, type_, "Value");
-  return c.get<ue_multicast_m_rbs_confirmed_to_be_modified_list_l>();
-}
-void ue_context_mod_confirm_ies_o::value_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::res_coordination_transfer_container:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::drbs_modified_conf_list:
-      j.start_array("DRBs-ModifiedConf-List");
-      for (const auto& e1 : c.get<drbs_modified_conf_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::rrc_container:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::crit_diagnostics:
-      j.write_fieldname("CriticalityDiagnostics");
-      c.get<crit_diagnostics_s>().to_json(j);
-      break;
-    case types::execute_dupl:
-      j.write_str("ExecuteDuplication", "true");
-      break;
-    case types::res_coordination_transfer_info:
-      j.write_fieldname("ResourceCoordinationTransferInformation");
-      c.get<res_coordination_transfer_info_s>().to_json(j);
-      break;
-    case types::sl_drbs_modified_conf_list:
-      j.start_array("SLDRBs-ModifiedConf-List");
-      for (const auto& e1 : c.get<sl_drbs_modified_conf_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::uu_rlc_ch_modified_list:
-      j.start_array("UuRLCChannelModifiedList");
-      for (const auto& e1 : c.get<uu_rlc_ch_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::pc5_rlc_ch_modified_list:
-      j.start_array("PC5RLCChannelModifiedList");
-      for (const auto& e1 : c.get<pc5_rlc_ch_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::ue_multicast_m_rbs_confirmed_to_be_modified_list:
-      j.start_array("UE-MulticastMRBs-ConfirmedToBeModified-List");
-      for (const auto& e1 : c.get<ue_multicast_m_rbs_confirmed_to_be_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_confirm_ies_o::value_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE ue_context_mod_confirm_ies_o::value_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::res_coordination_transfer_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::drbs_modified_conf_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<drbs_modified_conf_list_l>(), 1, 64, true));
-      break;
-    case types::rrc_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::crit_diagnostics:
-      HANDLE_CODE(c.get<crit_diagnostics_s>().pack(bref));
-      break;
-    case types::execute_dupl:
-      HANDLE_CODE(c.get<execute_dupl_e>().pack(bref));
-      break;
-    case types::res_coordination_transfer_info:
-      HANDLE_CODE(c.get<res_coordination_transfer_info_s>().pack(bref));
-      break;
-    case types::sl_drbs_modified_conf_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<sl_drbs_modified_conf_list_l>(), 1, 512, true));
-      break;
-    case types::uu_rlc_ch_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<uu_rlc_ch_modified_list_l>(), 1, 32, true));
-      break;
-    case types::pc5_rlc_ch_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<pc5_rlc_ch_modified_list_l>(), 1, 512, true));
-      break;
-    case types::ue_multicast_m_rbs_confirmed_to_be_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<ue_multicast_m_rbs_confirmed_to_be_modified_list_l>(), 1, 64, true));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_confirm_ies_o::value_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE ue_context_mod_confirm_ies_o::value_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::res_coordination_transfer_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::drbs_modified_conf_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<drbs_modified_conf_list_l>(), bref, 1, 64, true));
-      break;
-    case types::rrc_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::crit_diagnostics:
-      HANDLE_CODE(c.get<crit_diagnostics_s>().unpack(bref));
-      break;
-    case types::execute_dupl:
-      HANDLE_CODE(c.get<execute_dupl_e>().unpack(bref));
-      break;
-    case types::res_coordination_transfer_info:
-      HANDLE_CODE(c.get<res_coordination_transfer_info_s>().unpack(bref));
-      break;
-    case types::sl_drbs_modified_conf_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<sl_drbs_modified_conf_list_l>(), bref, 1, 512, true));
-      break;
-    case types::uu_rlc_ch_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<uu_rlc_ch_modified_list_l>(), bref, 1, 32, true));
-      break;
-    case types::pc5_rlc_ch_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<pc5_rlc_ch_modified_list_l>(), bref, 1, 512, true));
-      break;
-    case types::ue_multicast_m_rbs_confirmed_to_be_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<ue_multicast_m_rbs_confirmed_to_be_modified_list_l>(), bref, 1, 64, true));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_confirm_ies_o::value_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* ue_context_mod_confirm_ies_o::value_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (0..4294967295)",
-                                "INTEGER (0..4294967295)",
-                                "OCTET STRING",
-                                "DRBs-ModifiedConf-List",
-                                "OCTET STRING",
-                                "CriticalityDiagnostics",
-                                "ExecuteDuplication",
-                                "ResourceCoordinationTransferInformation",
-                                "SLDRBs-ModifiedConf-List",
-                                "UuRLCChannelModifiedList",
-                                "PC5RLCChannelModifiedList",
-                                "UE-MulticastMRBs-ConfirmedToBeModified-List"};
-  return convert_enum_idx(names, 12, value, "ue_context_mod_confirm_ies_o::value_c::types");
-}
-
-template struct asn1::protocol_ie_field_s<ue_context_mod_confirm_ies_o>;
-
 OCUDUASN_CODE ue_context_mod_confirm_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 2;
@@ -2130,79 +838,55 @@ OCUDUASN_CODE ue_context_mod_confirm_ies_container::pack(bit_ref& bref) const
   nof_ies += uu_rlc_ch_modified_list_present ? 1 : 0;
   nof_ies += pc5_rlc_ch_modified_list_present ? 1 : 0;
   nof_ies += ue_multicast_m_rbs_confirmed_to_be_modified_list_present ? 1 : 0;
-  pack_length(bref, nof_ies, 0u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 0u, 65535u, true));
 
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)40, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)41, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
+  HANDLE_CODE(pack_ie(bref, 40, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 41, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
   if (res_coordination_transfer_container_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)49, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(res_coordination_transfer_container.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 49, crit_e{crit_e::ignore}, [this, &bref]() { return res_coordination_transfer_container.pack(bref); }));
   }
   if (drbs_modified_conf_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)19, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, drbs_modified_conf_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 19, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, drbs_modified_conf_list, 1, 64, true);
+    }));
   }
   if (rrc_container_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)50, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(rrc_container.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 50, crit_e{crit_e::ignore}, [this, &bref]() { return rrc_container.pack(bref); }));
   }
   if (crit_diagnostics_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)7, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(crit_diagnostics.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 7, crit_e{crit_e::ignore}, [this, &bref]() { return crit_diagnostics.pack(bref); }));
   }
   if (execute_dupl_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)109, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(execute_dupl.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 109, crit_e{crit_e::ignore}, [this, &bref]() { return execute_dupl.pack(bref); }));
   }
   if (res_coordination_transfer_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)195, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(res_coordination_transfer_info.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 195, crit_e{crit_e::ignore}, [this, &bref]() { return res_coordination_transfer_info.pack(bref); }));
   }
   if (sl_drbs_modified_conf_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)337, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, sl_drbs_modified_conf_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 337, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, sl_drbs_modified_conf_list, 1, 512, true);
+    }));
   }
   if (uu_rlc_ch_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)604, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, uu_rlc_ch_modified_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 604, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, uu_rlc_ch_modified_list, 1, 32, true);
+    }));
   }
   if (pc5_rlc_ch_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)616, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, pc5_rlc_ch_modified_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 616, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, pc5_rlc_ch_modified_list, 1, 512, true);
+    }));
   }
   if (ue_multicast_m_rbs_confirmed_to_be_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)653, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, ue_multicast_m_rbs_confirmed_to_be_modified_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 653, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, ue_multicast_m_rbs_confirmed_to_be_modified_list, 1, 64, true);
+    }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -2210,92 +894,90 @@ OCUDUASN_CODE ue_context_mod_confirm_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE ue_context_mod_confirm_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 0u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 0u, 65535u, true));
 
   uint32_t nof_mandatory_ies = 2;
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &ue_context_mod_confirm_ies_o::get_crit));
 
     switch (id) {
       case 40: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 41: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 49: {
         res_coordination_transfer_container_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(res_coordination_transfer_container.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return res_coordination_transfer_container.unpack(bref); }));
         break;
       }
       case 19: {
         drbs_modified_conf_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(drbs_modified_conf_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(drbs_modified_conf_list, bref, 1, 64, true); }));
         break;
       }
       case 50: {
         rrc_container_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(rrc_container.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return rrc_container.unpack(bref); }));
         break;
       }
       case 7: {
         crit_diagnostics_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(crit_diagnostics.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return crit_diagnostics.unpack(bref); }));
         break;
       }
       case 109: {
         execute_dupl_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(execute_dupl.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return execute_dupl.unpack(bref); }));
         break;
       }
       case 195: {
         res_coordination_transfer_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(res_coordination_transfer_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return res_coordination_transfer_info.unpack(bref); }));
         break;
       }
       case 337: {
         sl_drbs_modified_conf_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(sl_drbs_modified_conf_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(sl_drbs_modified_conf_list, bref, 1, 512, true); }));
         break;
       }
       case 604: {
         uu_rlc_ch_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(uu_rlc_ch_modified_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(uu_rlc_ch_modified_list, bref, 1, 32, true); }));
         break;
       }
       case 616: {
         pc5_rlc_ch_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(pc5_rlc_ch_modified_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(pc5_rlc_ch_modified_list, bref, 1, 512, true); }));
         break;
       }
       case 653: {
         ue_multicast_m_rbs_confirmed_to_be_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(ue_multicast_m_rbs_confirmed_to_be_modified_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(ue_multicast_m_rbs_confirmed_to_be_modified_list, bref, 1, 64, true);
+        }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
   if (nof_mandatory_ies > 0) {
@@ -2307,84 +989,110 @@ OCUDUASN_CODE ue_context_mod_confirm_ies_container::unpack(cbit_ref& bref)
 }
 void ue_context_mod_confirm_ies_container::to_json(json_writer& j) const
 {
+  j.start_array();
   j.start_obj();
   j.write_int("id", 40);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_cu_ue_f1ap_id);
+  j.write_uint("value", gnb_cu_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 41);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_du_ue_f1ap_id);
+  j.write_uint("value", gnb_du_ue_f1ap_id);
+  j.end_obj();
   if (res_coordination_transfer_container_present) {
+    j.start_obj();
     j.write_int("id", 49);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", res_coordination_transfer_container.to_string());
+    j.write_str("value", res_coordination_transfer_container.to_string());
+    j.end_obj();
   }
   if (drbs_modified_conf_list_present) {
+    j.start_obj();
     j.write_int("id", 19);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : drbs_modified_conf_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (rrc_container_present) {
+    j.start_obj();
     j.write_int("id", 50);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", rrc_container.to_string());
+    j.write_str("value", rrc_container.to_string());
+    j.end_obj();
   }
   if (crit_diagnostics_present) {
+    j.start_obj();
     j.write_int("id", 7);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     crit_diagnostics.to_json(j);
+    j.end_obj();
   }
   if (execute_dupl_present) {
+    j.start_obj();
     j.write_int("id", 109);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (res_coordination_transfer_info_present) {
+    j.start_obj();
     j.write_int("id", 195);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     res_coordination_transfer_info.to_json(j);
+    j.end_obj();
   }
   if (sl_drbs_modified_conf_list_present) {
+    j.start_obj();
     j.write_int("id", 337);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : sl_drbs_modified_conf_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (uu_rlc_ch_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 604);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : uu_rlc_ch_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (pc5_rlc_ch_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 616);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : pc5_rlc_ch_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (ue_multicast_m_rbs_confirmed_to_be_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 653);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : ue_multicast_m_rbs_confirmed_to_be_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // UEContextModificationFailureIEs ::= OBJECT SET OF F1AP-PROTOCOL-IES
@@ -2421,30 +1129,6 @@ crit_e ue_context_mod_fail_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-ue_context_mod_fail_ies_o::value_c ue_context_mod_fail_ies_o::get_value(const uint32_t& id)
-{
-  value_c ret{};
-  switch (id) {
-    case 40:
-      ret.set(value_c::types::gnb_cu_ue_f1ap_id);
-      break;
-    case 41:
-      ret.set(value_c::types::gnb_du_ue_f1ap_id);
-      break;
-    case 0:
-      ret.set(value_c::types::cause);
-      break;
-    case 7:
-      ret.set(value_c::types::crit_diagnostics);
-      break;
-    case 376:
-      ret.set(value_c::types::requested_target_cell_global_id);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e ue_context_mod_fail_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -2464,205 +1148,26 @@ presence_e ue_context_mod_fail_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Value ::= OPEN TYPE
-void ue_context_mod_fail_ies_o::value_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::cause:
-      c = cause_c{};
-      break;
-    case types::crit_diagnostics:
-      c = crit_diagnostics_s{};
-      break;
-    case types::requested_target_cell_global_id:
-      c = nr_cgi_s{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_fail_ies_o::value_c");
-  }
-}
-uint64_t& ue_context_mod_fail_ies_o::value_c::gnb_cu_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint64_t& ue_context_mod_fail_ies_o::value_c::gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-cause_c& ue_context_mod_fail_ies_o::value_c::cause()
-{
-  assert_choice_type(types::cause, type_, "Value");
-  return c.get<cause_c>();
-}
-crit_diagnostics_s& ue_context_mod_fail_ies_o::value_c::crit_diagnostics()
-{
-  assert_choice_type(types::crit_diagnostics, type_, "Value");
-  return c.get<crit_diagnostics_s>();
-}
-nr_cgi_s& ue_context_mod_fail_ies_o::value_c::requested_target_cell_global_id()
-{
-  assert_choice_type(types::requested_target_cell_global_id, type_, "Value");
-  return c.get<nr_cgi_s>();
-}
-const uint64_t& ue_context_mod_fail_ies_o::value_c::gnb_cu_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint64_t& ue_context_mod_fail_ies_o::value_c::gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const cause_c& ue_context_mod_fail_ies_o::value_c::cause() const
-{
-  assert_choice_type(types::cause, type_, "Value");
-  return c.get<cause_c>();
-}
-const crit_diagnostics_s& ue_context_mod_fail_ies_o::value_c::crit_diagnostics() const
-{
-  assert_choice_type(types::crit_diagnostics, type_, "Value");
-  return c.get<crit_diagnostics_s>();
-}
-const nr_cgi_s& ue_context_mod_fail_ies_o::value_c::requested_target_cell_global_id() const
-{
-  assert_choice_type(types::requested_target_cell_global_id, type_, "Value");
-  return c.get<nr_cgi_s>();
-}
-void ue_context_mod_fail_ies_o::value_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::cause:
-      j.write_fieldname("Cause");
-      c.get<cause_c>().to_json(j);
-      break;
-    case types::crit_diagnostics:
-      j.write_fieldname("CriticalityDiagnostics");
-      c.get<crit_diagnostics_s>().to_json(j);
-      break;
-    case types::requested_target_cell_global_id:
-      j.write_fieldname("NRCGI");
-      c.get<nr_cgi_s>().to_json(j);
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_fail_ies_o::value_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE ue_context_mod_fail_ies_o::value_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::cause:
-      HANDLE_CODE(c.get<cause_c>().pack(bref));
-      break;
-    case types::crit_diagnostics:
-      HANDLE_CODE(c.get<crit_diagnostics_s>().pack(bref));
-      break;
-    case types::requested_target_cell_global_id:
-      HANDLE_CODE(c.get<nr_cgi_s>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_fail_ies_o::value_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE ue_context_mod_fail_ies_o::value_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::cause:
-      HANDLE_CODE(c.get<cause_c>().unpack(bref));
-      break;
-    case types::crit_diagnostics:
-      HANDLE_CODE(c.get<crit_diagnostics_s>().unpack(bref));
-      break;
-    case types::requested_target_cell_global_id:
-      HANDLE_CODE(c.get<nr_cgi_s>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_fail_ies_o::value_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* ue_context_mod_fail_ies_o::value_c::types_opts::to_string() const
-{
-  static const char* names[] = {
-      "INTEGER (0..4294967295)", "INTEGER (0..4294967295)", "Cause", "CriticalityDiagnostics", "NRCGI"};
-  return convert_enum_idx(names, 5, value, "ue_context_mod_fail_ies_o::value_c::types");
-}
-
-template struct asn1::protocol_ie_field_s<ue_context_mod_fail_ies_o>;
-
 OCUDUASN_CODE ue_context_mod_fail_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 3;
   nof_ies += crit_diagnostics_present ? 1 : 0;
   nof_ies += requested_target_cell_global_id_present ? 1 : 0;
-  pack_length(bref, nof_ies, 0u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 0u, 65535u, true));
 
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)40, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)41, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)0, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(cause.pack(bref));
-  }
+  HANDLE_CODE(pack_ie(bref, 40, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 41, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 0, crit_e{crit_e::ignore}, [this, &bref]() { return cause.pack(bref); }));
   if (crit_diagnostics_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)7, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(crit_diagnostics.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 7, crit_e{crit_e::ignore}, [this, &bref]() { return crit_diagnostics.pack(bref); }));
   }
   if (requested_target_cell_global_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)376, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(requested_target_cell_global_id.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 376, crit_e{crit_e::reject}, [this, &bref]() { return requested_target_cell_global_id.pack(bref); }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -2670,50 +1175,48 @@ OCUDUASN_CODE ue_context_mod_fail_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE ue_context_mod_fail_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 0u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 0u, 65535u, true));
 
   uint32_t nof_mandatory_ies = 3;
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &ue_context_mod_fail_ies_o::get_crit));
 
     switch (id) {
       case 40: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 41: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 0: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(cause.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return cause.unpack(bref); }));
         break;
       }
       case 7: {
         crit_diagnostics_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(crit_diagnostics.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return crit_diagnostics.unpack(bref); }));
         break;
       }
       case 376: {
         requested_target_cell_global_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(requested_target_cell_global_id.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return requested_target_cell_global_id.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
   if (nof_mandatory_ies > 0) {
@@ -2725,27 +1228,40 @@ OCUDUASN_CODE ue_context_mod_fail_ies_container::unpack(cbit_ref& bref)
 }
 void ue_context_mod_fail_ies_container::to_json(json_writer& j) const
 {
+  j.start_array();
   j.start_obj();
   j.write_int("id", 40);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_cu_ue_f1ap_id);
+  j.write_uint("value", gnb_cu_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 41);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_du_ue_f1ap_id);
+  j.write_uint("value", gnb_du_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 0);
   j.write_str("criticality", "ignore");
+  j.write_fieldname("value");
   cause.to_json(j);
+  j.end_obj();
   if (crit_diagnostics_present) {
+    j.start_obj();
     j.write_int("id", 7);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     crit_diagnostics.to_json(j);
+    j.end_obj();
   }
   if (requested_target_cell_global_id_present) {
+    j.start_obj();
     j.write_int("id", 376);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     requested_target_cell_global_id.to_json(j);
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // UEContextModificationRefuseIEs ::= OBJECT SET OF F1AP-PROTOCOL-IES
@@ -2780,27 +1296,6 @@ crit_e ue_context_mod_refuse_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-ue_context_mod_refuse_ies_o::value_c ue_context_mod_refuse_ies_o::get_value(const uint32_t& id)
-{
-  value_c ret{};
-  switch (id) {
-    case 40:
-      ret.set(value_c::types::gnb_cu_ue_f1ap_id);
-      break;
-    case 41:
-      ret.set(value_c::types::gnb_du_ue_f1ap_id);
-      break;
-    case 0:
-      ret.set(value_c::types::cause);
-      break;
-    case 7:
-      ret.set(value_c::types::crit_diagnostics);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e ue_context_mod_refuse_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -2818,175 +1313,21 @@ presence_e ue_context_mod_refuse_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Value ::= OPEN TYPE
-void ue_context_mod_refuse_ies_o::value_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::cause:
-      c = cause_c{};
-      break;
-    case types::crit_diagnostics:
-      c = crit_diagnostics_s{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_refuse_ies_o::value_c");
-  }
-}
-uint64_t& ue_context_mod_refuse_ies_o::value_c::gnb_cu_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint64_t& ue_context_mod_refuse_ies_o::value_c::gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-cause_c& ue_context_mod_refuse_ies_o::value_c::cause()
-{
-  assert_choice_type(types::cause, type_, "Value");
-  return c.get<cause_c>();
-}
-crit_diagnostics_s& ue_context_mod_refuse_ies_o::value_c::crit_diagnostics()
-{
-  assert_choice_type(types::crit_diagnostics, type_, "Value");
-  return c.get<crit_diagnostics_s>();
-}
-const uint64_t& ue_context_mod_refuse_ies_o::value_c::gnb_cu_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint64_t& ue_context_mod_refuse_ies_o::value_c::gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const cause_c& ue_context_mod_refuse_ies_o::value_c::cause() const
-{
-  assert_choice_type(types::cause, type_, "Value");
-  return c.get<cause_c>();
-}
-const crit_diagnostics_s& ue_context_mod_refuse_ies_o::value_c::crit_diagnostics() const
-{
-  assert_choice_type(types::crit_diagnostics, type_, "Value");
-  return c.get<crit_diagnostics_s>();
-}
-void ue_context_mod_refuse_ies_o::value_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::cause:
-      j.write_fieldname("Cause");
-      c.get<cause_c>().to_json(j);
-      break;
-    case types::crit_diagnostics:
-      j.write_fieldname("CriticalityDiagnostics");
-      c.get<crit_diagnostics_s>().to_json(j);
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_refuse_ies_o::value_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE ue_context_mod_refuse_ies_o::value_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::cause:
-      HANDLE_CODE(c.get<cause_c>().pack(bref));
-      break;
-    case types::crit_diagnostics:
-      HANDLE_CODE(c.get<crit_diagnostics_s>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_refuse_ies_o::value_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE ue_context_mod_refuse_ies_o::value_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::cause:
-      HANDLE_CODE(c.get<cause_c>().unpack(bref));
-      break;
-    case types::crit_diagnostics:
-      HANDLE_CODE(c.get<crit_diagnostics_s>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_refuse_ies_o::value_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* ue_context_mod_refuse_ies_o::value_c::types_opts::to_string() const
-{
-  static const char* names[] = {
-      "INTEGER (0..4294967295)", "INTEGER (0..4294967295)", "Cause", "CriticalityDiagnostics"};
-  return convert_enum_idx(names, 4, value, "ue_context_mod_refuse_ies_o::value_c::types");
-}
-
-template struct asn1::protocol_ie_field_s<ue_context_mod_refuse_ies_o>;
-
 OCUDUASN_CODE ue_context_mod_refuse_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 3;
   nof_ies += crit_diagnostics_present ? 1 : 0;
-  pack_length(bref, nof_ies, 0u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 0u, 65535u, true));
 
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)40, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)41, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)0, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(cause.pack(bref));
-  }
+  HANDLE_CODE(pack_ie(bref, 40, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 41, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 0, crit_e{crit_e::ignore}, [this, &bref]() { return cause.pack(bref); }));
   if (crit_diagnostics_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)7, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(crit_diagnostics.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 7, crit_e{crit_e::ignore}, [this, &bref]() { return crit_diagnostics.pack(bref); }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -2994,44 +1335,43 @@ OCUDUASN_CODE ue_context_mod_refuse_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE ue_context_mod_refuse_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 0u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 0u, 65535u, true));
 
   uint32_t nof_mandatory_ies = 3;
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &ue_context_mod_refuse_ies_o::get_crit));
 
     switch (id) {
       case 40: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 41: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 0: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(cause.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return cause.unpack(bref); }));
         break;
       }
       case 7: {
         crit_diagnostics_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(crit_diagnostics.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return crit_diagnostics.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
   if (nof_mandatory_ies > 0) {
@@ -3043,22 +1383,32 @@ OCUDUASN_CODE ue_context_mod_refuse_ies_container::unpack(cbit_ref& bref)
 }
 void ue_context_mod_refuse_ies_container::to_json(json_writer& j) const
 {
+  j.start_array();
   j.start_obj();
   j.write_int("id", 40);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_cu_ue_f1ap_id);
+  j.write_uint("value", gnb_cu_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 41);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_du_ue_f1ap_id);
+  j.write_uint("value", gnb_du_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 0);
   j.write_str("criticality", "ignore");
+  j.write_fieldname("value");
   cause.to_json(j);
+  j.end_obj();
   if (crit_diagnostics_present) {
+    j.start_obj();
     j.write_int("id", 7);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     crit_diagnostics.to_json(j);
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // UEContextModificationRequestIEs ::= OBJECT SET OF F1AP-PROTOCOL-IES
@@ -3285,300 +1635,6 @@ crit_e ue_context_mod_request_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-ue_context_mod_request_ies_o::value_c ue_context_mod_request_ies_o::get_value(const uint32_t& id)
-{
-  value_c ret{};
-  switch (id) {
-    case 40:
-      ret.set(value_c::types::gnb_cu_ue_f1ap_id);
-      break;
-    case 41:
-      ret.set(value_c::types::gnb_du_ue_f1ap_id);
-      break;
-    case 63:
-      ret.set(value_c::types::sp_cell_id);
-      break;
-    case 107:
-      ret.set(value_c::types::serv_cell_idx);
-      break;
-    case 96:
-      ret.set(value_c::types::sp_cell_ul_cfg);
-      break;
-    case 38:
-      ret.set(value_c::types::drx_cycle);
-      break;
-    case 9:
-      ret.set(value_c::types::cu_to_du_rrc_info);
-      break;
-    case 79:
-      ret.set(value_c::types::tx_action_ind);
-      break;
-    case 49:
-      ret.set(value_c::types::res_coordination_transfer_container);
-      break;
-    case 87:
-      ret.set(value_c::types::rrc_recfg_complete_ind);
-      break;
-    case 50:
-      ret.set(value_c::types::rrc_container);
-      break;
-    case 56:
-      ret.set(value_c::types::scell_to_be_setup_mod_list);
-      break;
-    case 52:
-      ret.set(value_c::types::scell_to_be_remd_list);
-      break;
-    case 76:
-      ret.set(value_c::types::srbs_to_be_setup_mod_list);
-      break;
-    case 37:
-      ret.set(value_c::types::drbs_to_be_setup_mod_list);
-      break;
-    case 31:
-      ret.set(value_c::types::drbs_to_be_modified_list);
-      break;
-    case 72:
-      ret.set(value_c::types::srbs_to_be_released_list);
-      break;
-    case 33:
-      ret.set(value_c::types::drbs_to_be_released_list);
-      break;
-    case 97:
-      ret.set(value_c::types::inactivity_monitoring_request);
-      break;
-    case 108:
-      ret.set(value_c::types::rat_freq_prio_info);
-      break;
-    case 159:
-      ret.set(value_c::types::drx_cfg_ind);
-      break;
-    case 174:
-      ret.set(value_c::types::rlc_fail_ind);
-      break;
-    case 175:
-      ret.set(value_c::types::ul_tx_direct_current_list_info);
-      break;
-    case 162:
-      ret.set(value_c::types::gnb_du_cfg_query);
-      break;
-    case 158:
-      ret.set(value_c::types::gnb_du_ue_ambr_ul);
-      break;
-    case 109:
-      ret.set(value_c::types::execute_dupl);
-      break;
-    case 184:
-      ret.set(value_c::types::rrc_delivery_status_request);
-      break;
-    case 195:
-      ret.set(value_c::types::res_coordination_transfer_info);
-      break;
-    case 182:
-      ret.set(value_c::types::serving_cell_mo);
-      break;
-    case 215:
-      ret.set(value_c::types::needfor_gap);
-      break;
-    case 94:
-      ret.set(value_c::types::full_cfg);
-      break;
-    case 248:
-      ret.set(value_c::types::add_rrm_prio_idx);
-      break;
-    case 253:
-      ret.set(value_c::types::lower_layer_presence_status_change);
-      break;
-    case 267:
-      ret.set(value_c::types::bh_chs_to_be_setup_mod_list);
-      break;
-    case 263:
-      ret.set(value_c::types::bh_chs_to_be_modified_list);
-      break;
-    case 265:
-      ret.set(value_c::types::bh_chs_to_be_released_list);
-      break;
-    case 306:
-      ret.set(value_c::types::nr_v2x_services_authorized);
-      break;
-    case 307:
-      ret.set(value_c::types::ltev2x_services_authorized);
-      break;
-    case 308:
-      ret.set(value_c::types::nr_ue_sidelink_aggr_max_bitrate);
-      break;
-    case 309:
-      ret.set(value_c::types::lte_ue_sidelink_aggr_max_bitrate);
-      break;
-    case 340:
-      ret.set(value_c::types::pc5_link_ambr);
-      break;
-    case 332:
-      ret.set(value_c::types::sl_drbs_to_be_setup_mod_list);
-      break;
-    case 326:
-      ret.set(value_c::types::sl_drbs_to_be_modified_list);
-      break;
-    case 328:
-      ret.set(value_c::types::sl_drbs_to_be_released_list);
-      break;
-    case 374:
-      ret.set(value_c::types::conditional_intra_du_mob_info);
-      break;
-    case 428:
-      ret.set(value_c::types::f1_c_transfer_path);
-      break;
-    case 432:
-      ret.set(value_c::types::scg_ind);
-      break;
-    case 684:
-      ret.set(value_c::types::ul_tx_direct_current_two_carrier_list_info);
-      break;
-    case 510:
-      ret.set(value_c::types::iab_conditional_rrc_msg_delivery_ind);
-      break;
-    case 511:
-      ret.set(value_c::types::f1_c_transfer_path_nr_dc);
-      break;
-    case 536:
-      ret.set(value_c::types::mdt_polluted_meas_ind);
-      break;
-    case 547:
-      ret.set(value_c::types::scg_activation_request);
-      break;
-    case 586:
-      ret.set(value_c::types::cg_sdt_query_ind);
-      break;
-    case 594:
-      ret.set(value_c::types::five_g_pro_se_authorized);
-      break;
-    case 595:
-      ret.set(value_c::types::five_g_pro_se_ue_pc5_aggr_max_bitrate);
-      break;
-    case 596:
-      ret.set(value_c::types::five_g_pro_se_pc5_link_ambr);
-      break;
-    case 618:
-      ret.set(value_c::types::upd_remote_ue_local_id);
-      break;
-    case 599:
-      ret.set(value_c::types::uu_rlc_ch_to_be_setup_list);
-      break;
-    case 600:
-      ret.set(value_c::types::uu_rlc_ch_to_be_modified_list);
-      break;
-    case 601:
-      ret.set(value_c::types::uu_rlc_ch_to_be_released_list);
-      break;
-    case 608:
-      ret.set(value_c::types::pc5_rlc_ch_to_be_setup_list);
-      break;
-    case 609:
-      ret.set(value_c::types::pc5_rlc_ch_to_be_modified_list);
-      break;
-    case 610:
-      ret.set(value_c::types::pc5_rlc_ch_to_be_released_list);
-      break;
-    case 619:
-      ret.set(value_c::types::path_switch_cfg);
-      break;
-    case 626:
-      ret.set(value_c::types::gnb_du_ue_slice_max_bit_rate_list);
-      break;
-    case 632:
-      ret.set(value_c::types::multicast_mbs_session_setup_list);
-      break;
-    case 633:
-      ret.set(value_c::types::multicast_mbs_session_rem_list);
-      break;
-    case 685:
-      ret.set(value_c::types::ue_multicast_m_rbs_to_be_setup_at_modify_list);
-      break;
-    case 628:
-      ret.set(value_c::types::ue_multicast_m_rbs_to_be_released_list);
-      break;
-    case 643:
-      ret.set(value_c::types::sldrx_cycle_list);
-      break;
-    case 647:
-      ret.set(value_c::types::management_based_mdt_plmn_mod_list);
-      break;
-    case 675:
-      ret.set(value_c::types::sdt_bearer_cfg_query_ind);
-      break;
-    case 683:
-      ret.set(value_c::types::daps_ho_status);
-      break;
-    case 695:
-      ret.set(value_c::types::serving_cell_mo_list);
-      break;
-    case 690:
-      ret.set(value_c::types::ul_tx_direct_current_more_carrier_info);
-      break;
-    case 691:
-      ret.set(value_c::types::cp_acmcg_info);
-      break;
-    case 712:
-      ret.set(value_c::types::network_ctrl_repeater_authorized);
-      break;
-    case 716:
-      ret.set(value_c::types::sdt_volume_thres);
-      break;
-    case 722:
-      ret.set(value_c::types::ltm_info_modify);
-      break;
-    case 845:
-      ret.set(value_c::types::ltmcfra_res_cfg_list);
-      break;
-    case 721:
-      ret.set(value_c::types::ltm_cfg_id_map_list);
-      break;
-    case 726:
-      ret.set(value_c::types::early_sync_info_request);
-      break;
-    case 728:
-      ret.set(value_c::types::early_sync_candidate_cell_info_list);
-      break;
-    case 843:
-      ret.set(value_c::types::early_sync_serving_cell_info);
-      break;
-    case 723:
-      ret.set(value_c::types::ltm_cells_to_be_released_list);
-      break;
-    case 741:
-      ret.set(value_c::types::path_addition_info);
-      break;
-    case 779:
-      ret.set(value_c::types::nr_a2_x_services_authorized);
-      break;
-    case 780:
-      ret.set(value_c::types::ltea2_x_services_authorized);
-      break;
-    case 781:
-      ret.set(value_c::types::nr_ue_sidelink_aggr_max_bitrate_for_a2_x);
-      break;
-    case 782:
-      ret.set(value_c::types::lte_ue_sidelink_aggr_max_bitrate_for_a2_x);
-      break;
-    case 794:
-      ret.set(value_c::types::dl_lbt_fail_info_request);
-      break;
-    case 801:
-      ret.set(value_c::types::sl_positioning_ranging_service_info);
-      break;
-    case 838:
-      ret.set(value_c::types::non_integer_drx_cycle);
-      break;
-    case 855:
-      ret.set(value_c::types::ltm_reset_info);
-      break;
-    case 863:
-      ret.set(value_c::types::ltmtci_states_cfgs_list);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e ue_context_mod_request_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -3778,2410 +1834,6 @@ presence_e ue_context_mod_request_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Value ::= OPEN TYPE
-void ue_context_mod_request_ies_o::value_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::sp_cell_id:
-      c = nr_cgi_s{};
-      break;
-    case types::serv_cell_idx:
-      c = uint8_t{};
-      break;
-    case types::sp_cell_ul_cfg:
-      c = cell_ul_cfg_e{};
-      break;
-    case types::drx_cycle:
-      c = drx_cycle_s{};
-      break;
-    case types::cu_to_du_rrc_info:
-      c = cu_to_du_rrc_info_s{};
-      break;
-    case types::tx_action_ind:
-      c = tx_action_ind_e{};
-      break;
-    case types::res_coordination_transfer_container:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::rrc_recfg_complete_ind:
-      c = rrc_recfg_complete_ind_e{};
-      break;
-    case types::rrc_container:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::scell_to_be_setup_mod_list:
-      c = scell_to_be_setup_mod_list_l{};
-      break;
-    case types::scell_to_be_remd_list:
-      c = scell_to_be_remd_list_l{};
-      break;
-    case types::srbs_to_be_setup_mod_list:
-      c = srbs_to_be_setup_mod_list_l{};
-      break;
-    case types::drbs_to_be_setup_mod_list:
-      c = drbs_to_be_setup_mod_list_l{};
-      break;
-    case types::drbs_to_be_modified_list:
-      c = drbs_to_be_modified_list_l{};
-      break;
-    case types::srbs_to_be_released_list:
-      c = srbs_to_be_released_list_l{};
-      break;
-    case types::drbs_to_be_released_list:
-      c = drbs_to_be_released_list_l{};
-      break;
-    case types::inactivity_monitoring_request:
-      c = inactivity_monitoring_request_e{};
-      break;
-    case types::rat_freq_prio_info:
-      c = rat_freq_prio_info_c{};
-      break;
-    case types::drx_cfg_ind:
-      c = drx_cfg_ind_e{};
-      break;
-    case types::rlc_fail_ind:
-      c = rlc_fail_ind_s{};
-      break;
-    case types::ul_tx_direct_current_list_info:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::gnb_du_cfg_query:
-      c = gnb_du_cfg_query_e{};
-      break;
-    case types::gnb_du_ue_ambr_ul:
-      c = uint64_t{};
-      break;
-    case types::execute_dupl:
-      c = execute_dupl_e{};
-      break;
-    case types::rrc_delivery_status_request:
-      c = rrc_delivery_status_request_e{};
-      break;
-    case types::res_coordination_transfer_info:
-      c = res_coordination_transfer_info_s{};
-      break;
-    case types::serving_cell_mo:
-      c = uint8_t{};
-      break;
-    case types::needfor_gap:
-      c = needfor_gap_e{};
-      break;
-    case types::full_cfg:
-      c = full_cfg_e{};
-      break;
-    case types::add_rrm_prio_idx:
-      c = fixed_bitstring<32, false, true>{};
-      break;
-    case types::lower_layer_presence_status_change:
-      c = lower_layer_presence_status_change_e{};
-      break;
-    case types::bh_chs_to_be_setup_mod_list:
-      c = bh_chs_to_be_setup_mod_list_l{};
-      break;
-    case types::bh_chs_to_be_modified_list:
-      c = bh_chs_to_be_modified_list_l{};
-      break;
-    case types::bh_chs_to_be_released_list:
-      c = bh_chs_to_be_released_list_l{};
-      break;
-    case types::nr_v2x_services_authorized:
-      c = nr_v2x_services_authorized_s{};
-      break;
-    case types::ltev2x_services_authorized:
-      c = ltev2x_services_authorized_s{};
-      break;
-    case types::nr_ue_sidelink_aggr_max_bitrate:
-      c = nr_ue_sidelink_aggr_max_bitrate_s{};
-      break;
-    case types::lte_ue_sidelink_aggr_max_bitrate:
-      c = lte_ue_sidelink_aggr_max_bitrate_s{};
-      break;
-    case types::pc5_link_ambr:
-      c = uint64_t{};
-      break;
-    case types::sl_drbs_to_be_setup_mod_list:
-      c = sl_drbs_to_be_setup_mod_list_l{};
-      break;
-    case types::sl_drbs_to_be_modified_list:
-      c = sl_drbs_to_be_modified_list_l{};
-      break;
-    case types::sl_drbs_to_be_released_list:
-      c = sl_drbs_to_be_released_list_l{};
-      break;
-    case types::conditional_intra_du_mob_info:
-      c = conditional_intra_du_mob_info_s{};
-      break;
-    case types::f1_c_transfer_path:
-      c = f1_c_transfer_path_s{};
-      break;
-    case types::scg_ind:
-      c = scg_ind_e{};
-      break;
-    case types::ul_tx_direct_current_two_carrier_list_info:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::iab_conditional_rrc_msg_delivery_ind:
-      c = iab_conditional_rrc_msg_delivery_ind_e{};
-      break;
-    case types::f1_c_transfer_path_nr_dc:
-      c = f1_c_transfer_path_nr_dc_s{};
-      break;
-    case types::mdt_polluted_meas_ind:
-      c = mdt_polluted_meas_ind_e{};
-      break;
-    case types::scg_activation_request:
-      c = scg_activation_request_e{};
-      break;
-    case types::cg_sdt_query_ind:
-      c = cg_sdt_query_ind_e{};
-      break;
-    case types::five_g_pro_se_authorized:
-      c = five_g_pro_se_authorized_s{};
-      break;
-    case types::five_g_pro_se_ue_pc5_aggr_max_bitrate:
-      c = nr_ue_sidelink_aggr_max_bitrate_s{};
-      break;
-    case types::five_g_pro_se_pc5_link_ambr:
-      c = uint64_t{};
-      break;
-    case types::upd_remote_ue_local_id:
-      c = uint16_t{};
-      break;
-    case types::uu_rlc_ch_to_be_setup_list:
-      c = uu_rlc_ch_to_be_setup_list_l{};
-      break;
-    case types::uu_rlc_ch_to_be_modified_list:
-      c = uu_rlc_ch_to_be_modified_list_l{};
-      break;
-    case types::uu_rlc_ch_to_be_released_list:
-      c = uu_rlc_ch_to_be_released_list_l{};
-      break;
-    case types::pc5_rlc_ch_to_be_setup_list:
-      c = pc5_rlc_ch_to_be_setup_list_l{};
-      break;
-    case types::pc5_rlc_ch_to_be_modified_list:
-      c = pc5_rlc_ch_to_be_modified_list_l{};
-      break;
-    case types::pc5_rlc_ch_to_be_released_list:
-      c = pc5_rlc_ch_to_be_released_list_l{};
-      break;
-    case types::path_switch_cfg:
-      c = path_switch_cfg_s{};
-      break;
-    case types::gnb_du_ue_slice_max_bit_rate_list:
-      c = gnb_du_ue_slice_max_bit_rate_list_l{};
-      break;
-    case types::multicast_mbs_session_setup_list:
-      c = multicast_mbs_session_list_l{};
-      break;
-    case types::multicast_mbs_session_rem_list:
-      c = multicast_mbs_session_list_l{};
-      break;
-    case types::ue_multicast_m_rbs_to_be_setup_at_modify_list:
-      c = ue_multicast_m_rbs_to_be_setup_at_modify_list_l{};
-      break;
-    case types::ue_multicast_m_rbs_to_be_released_list:
-      c = ue_multicast_m_rbs_to_be_released_list_l{};
-      break;
-    case types::sldrx_cycle_list:
-      c = sldrx_cycle_list_l{};
-      break;
-    case types::management_based_mdt_plmn_mod_list:
-      c = mdt_plmn_mod_list_l{};
-      break;
-    case types::sdt_bearer_cfg_query_ind:
-      c = sdt_bearer_cfg_query_ind_e{};
-      break;
-    case types::daps_ho_status:
-      c = daps_ho_status_e{};
-      break;
-    case types::serving_cell_mo_list:
-      c = serving_cell_mo_list_l{};
-      break;
-    case types::ul_tx_direct_current_more_carrier_info:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::cp_acmcg_info:
-      c = cp_acmcg_info_s{};
-      break;
-    case types::network_ctrl_repeater_authorized:
-      c = network_ctrl_repeater_authorized_e{};
-      break;
-    case types::sdt_volume_thres:
-      c = uint32_t{};
-      break;
-    case types::ltm_info_modify:
-      c = ltm_info_modify_s{};
-      break;
-    case types::ltmcfra_res_cfg_list:
-      c = ltmcfra_res_cfg_list_l{};
-      break;
-    case types::ltm_cfg_id_map_list:
-      c = ltm_cfg_id_map_list_l{};
-      break;
-    case types::early_sync_info_request:
-      c = early_sync_info_request_s{};
-      break;
-    case types::early_sync_candidate_cell_info_list:
-      c = early_sync_candidate_cell_info_list_l{};
-      break;
-    case types::early_sync_serving_cell_info:
-      c = early_sync_serving_cell_info_s{};
-      break;
-    case types::ltm_cells_to_be_released_list:
-      c = ltm_cells_to_be_released_list_l{};
-      break;
-    case types::path_addition_info:
-      c = path_addition_info_c{};
-      break;
-    case types::nr_a2_x_services_authorized:
-      c = nr_a2_x_services_authorized_s{};
-      break;
-    case types::ltea2_x_services_authorized:
-      c = ltea2_x_services_authorized_s{};
-      break;
-    case types::nr_ue_sidelink_aggr_max_bitrate_for_a2_x:
-      c = nr_ue_sidelink_aggr_max_bitrate_s{};
-      break;
-    case types::lte_ue_sidelink_aggr_max_bitrate_for_a2_x:
-      c = lte_ue_sidelink_aggr_max_bitrate_s{};
-      break;
-    case types::dl_lbt_fail_info_request:
-      c = dl_lbt_fail_info_request_e{};
-      break;
-    case types::sl_positioning_ranging_service_info:
-      c = sl_positioning_ranging_service_info_s{};
-      break;
-    case types::non_integer_drx_cycle:
-      c = non_integer_drx_cycle_s{};
-      break;
-    case types::ltm_reset_info:
-      c = ltm_reset_info_s{};
-      break;
-    case types::ltmtci_states_cfgs_list:
-      c = ltmtci_states_cfgs_list_l{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_request_ies_o::value_c");
-  }
-}
-uint64_t& ue_context_mod_request_ies_o::value_c::gnb_cu_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint64_t& ue_context_mod_request_ies_o::value_c::gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-nr_cgi_s& ue_context_mod_request_ies_o::value_c::sp_cell_id()
-{
-  assert_choice_type(types::sp_cell_id, type_, "Value");
-  return c.get<nr_cgi_s>();
-}
-uint8_t& ue_context_mod_request_ies_o::value_c::serv_cell_idx()
-{
-  assert_choice_type(types::serv_cell_idx, type_, "Value");
-  return c.get<uint8_t>();
-}
-cell_ul_cfg_e& ue_context_mod_request_ies_o::value_c::sp_cell_ul_cfg()
-{
-  assert_choice_type(types::sp_cell_ul_cfg, type_, "Value");
-  return c.get<cell_ul_cfg_e>();
-}
-drx_cycle_s& ue_context_mod_request_ies_o::value_c::drx_cycle()
-{
-  assert_choice_type(types::drx_cycle, type_, "Value");
-  return c.get<drx_cycle_s>();
-}
-cu_to_du_rrc_info_s& ue_context_mod_request_ies_o::value_c::cu_to_du_rrc_info()
-{
-  assert_choice_type(types::cu_to_du_rrc_info, type_, "Value");
-  return c.get<cu_to_du_rrc_info_s>();
-}
-tx_action_ind_e& ue_context_mod_request_ies_o::value_c::tx_action_ind()
-{
-  assert_choice_type(types::tx_action_ind, type_, "Value");
-  return c.get<tx_action_ind_e>();
-}
-unbounded_octstring<true>& ue_context_mod_request_ies_o::value_c::res_coordination_transfer_container()
-{
-  assert_choice_type(types::res_coordination_transfer_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-rrc_recfg_complete_ind_e& ue_context_mod_request_ies_o::value_c::rrc_recfg_complete_ind()
-{
-  assert_choice_type(types::rrc_recfg_complete_ind, type_, "Value");
-  return c.get<rrc_recfg_complete_ind_e>();
-}
-unbounded_octstring<true>& ue_context_mod_request_ies_o::value_c::rrc_container()
-{
-  assert_choice_type(types::rrc_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-scell_to_be_setup_mod_list_l& ue_context_mod_request_ies_o::value_c::scell_to_be_setup_mod_list()
-{
-  assert_choice_type(types::scell_to_be_setup_mod_list, type_, "Value");
-  return c.get<scell_to_be_setup_mod_list_l>();
-}
-scell_to_be_remd_list_l& ue_context_mod_request_ies_o::value_c::scell_to_be_remd_list()
-{
-  assert_choice_type(types::scell_to_be_remd_list, type_, "Value");
-  return c.get<scell_to_be_remd_list_l>();
-}
-srbs_to_be_setup_mod_list_l& ue_context_mod_request_ies_o::value_c::srbs_to_be_setup_mod_list()
-{
-  assert_choice_type(types::srbs_to_be_setup_mod_list, type_, "Value");
-  return c.get<srbs_to_be_setup_mod_list_l>();
-}
-drbs_to_be_setup_mod_list_l& ue_context_mod_request_ies_o::value_c::drbs_to_be_setup_mod_list()
-{
-  assert_choice_type(types::drbs_to_be_setup_mod_list, type_, "Value");
-  return c.get<drbs_to_be_setup_mod_list_l>();
-}
-drbs_to_be_modified_list_l& ue_context_mod_request_ies_o::value_c::drbs_to_be_modified_list()
-{
-  assert_choice_type(types::drbs_to_be_modified_list, type_, "Value");
-  return c.get<drbs_to_be_modified_list_l>();
-}
-srbs_to_be_released_list_l& ue_context_mod_request_ies_o::value_c::srbs_to_be_released_list()
-{
-  assert_choice_type(types::srbs_to_be_released_list, type_, "Value");
-  return c.get<srbs_to_be_released_list_l>();
-}
-drbs_to_be_released_list_l& ue_context_mod_request_ies_o::value_c::drbs_to_be_released_list()
-{
-  assert_choice_type(types::drbs_to_be_released_list, type_, "Value");
-  return c.get<drbs_to_be_released_list_l>();
-}
-inactivity_monitoring_request_e& ue_context_mod_request_ies_o::value_c::inactivity_monitoring_request()
-{
-  assert_choice_type(types::inactivity_monitoring_request, type_, "Value");
-  return c.get<inactivity_monitoring_request_e>();
-}
-rat_freq_prio_info_c& ue_context_mod_request_ies_o::value_c::rat_freq_prio_info()
-{
-  assert_choice_type(types::rat_freq_prio_info, type_, "Value");
-  return c.get<rat_freq_prio_info_c>();
-}
-drx_cfg_ind_e& ue_context_mod_request_ies_o::value_c::drx_cfg_ind()
-{
-  assert_choice_type(types::drx_cfg_ind, type_, "Value");
-  return c.get<drx_cfg_ind_e>();
-}
-rlc_fail_ind_s& ue_context_mod_request_ies_o::value_c::rlc_fail_ind()
-{
-  assert_choice_type(types::rlc_fail_ind, type_, "Value");
-  return c.get<rlc_fail_ind_s>();
-}
-unbounded_octstring<true>& ue_context_mod_request_ies_o::value_c::ul_tx_direct_current_list_info()
-{
-  assert_choice_type(types::ul_tx_direct_current_list_info, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-gnb_du_cfg_query_e& ue_context_mod_request_ies_o::value_c::gnb_du_cfg_query()
-{
-  assert_choice_type(types::gnb_du_cfg_query, type_, "Value");
-  return c.get<gnb_du_cfg_query_e>();
-}
-uint64_t& ue_context_mod_request_ies_o::value_c::gnb_du_ue_ambr_ul()
-{
-  assert_choice_type(types::gnb_du_ue_ambr_ul, type_, "Value");
-  return c.get<uint64_t>();
-}
-execute_dupl_e& ue_context_mod_request_ies_o::value_c::execute_dupl()
-{
-  assert_choice_type(types::execute_dupl, type_, "Value");
-  return c.get<execute_dupl_e>();
-}
-rrc_delivery_status_request_e& ue_context_mod_request_ies_o::value_c::rrc_delivery_status_request()
-{
-  assert_choice_type(types::rrc_delivery_status_request, type_, "Value");
-  return c.get<rrc_delivery_status_request_e>();
-}
-res_coordination_transfer_info_s& ue_context_mod_request_ies_o::value_c::res_coordination_transfer_info()
-{
-  assert_choice_type(types::res_coordination_transfer_info, type_, "Value");
-  return c.get<res_coordination_transfer_info_s>();
-}
-uint8_t& ue_context_mod_request_ies_o::value_c::serving_cell_mo()
-{
-  assert_choice_type(types::serving_cell_mo, type_, "Value");
-  return c.get<uint8_t>();
-}
-needfor_gap_e& ue_context_mod_request_ies_o::value_c::needfor_gap()
-{
-  assert_choice_type(types::needfor_gap, type_, "Value");
-  return c.get<needfor_gap_e>();
-}
-full_cfg_e& ue_context_mod_request_ies_o::value_c::full_cfg()
-{
-  assert_choice_type(types::full_cfg, type_, "Value");
-  return c.get<full_cfg_e>();
-}
-fixed_bitstring<32, false, true>& ue_context_mod_request_ies_o::value_c::add_rrm_prio_idx()
-{
-  assert_choice_type(types::add_rrm_prio_idx, type_, "Value");
-  return c.get<fixed_bitstring<32, false, true>>();
-}
-lower_layer_presence_status_change_e& ue_context_mod_request_ies_o::value_c::lower_layer_presence_status_change()
-{
-  assert_choice_type(types::lower_layer_presence_status_change, type_, "Value");
-  return c.get<lower_layer_presence_status_change_e>();
-}
-bh_chs_to_be_setup_mod_list_l& ue_context_mod_request_ies_o::value_c::bh_chs_to_be_setup_mod_list()
-{
-  assert_choice_type(types::bh_chs_to_be_setup_mod_list, type_, "Value");
-  return c.get<bh_chs_to_be_setup_mod_list_l>();
-}
-bh_chs_to_be_modified_list_l& ue_context_mod_request_ies_o::value_c::bh_chs_to_be_modified_list()
-{
-  assert_choice_type(types::bh_chs_to_be_modified_list, type_, "Value");
-  return c.get<bh_chs_to_be_modified_list_l>();
-}
-bh_chs_to_be_released_list_l& ue_context_mod_request_ies_o::value_c::bh_chs_to_be_released_list()
-{
-  assert_choice_type(types::bh_chs_to_be_released_list, type_, "Value");
-  return c.get<bh_chs_to_be_released_list_l>();
-}
-nr_v2x_services_authorized_s& ue_context_mod_request_ies_o::value_c::nr_v2x_services_authorized()
-{
-  assert_choice_type(types::nr_v2x_services_authorized, type_, "Value");
-  return c.get<nr_v2x_services_authorized_s>();
-}
-ltev2x_services_authorized_s& ue_context_mod_request_ies_o::value_c::ltev2x_services_authorized()
-{
-  assert_choice_type(types::ltev2x_services_authorized, type_, "Value");
-  return c.get<ltev2x_services_authorized_s>();
-}
-nr_ue_sidelink_aggr_max_bitrate_s& ue_context_mod_request_ies_o::value_c::nr_ue_sidelink_aggr_max_bitrate()
-{
-  assert_choice_type(types::nr_ue_sidelink_aggr_max_bitrate, type_, "Value");
-  return c.get<nr_ue_sidelink_aggr_max_bitrate_s>();
-}
-lte_ue_sidelink_aggr_max_bitrate_s& ue_context_mod_request_ies_o::value_c::lte_ue_sidelink_aggr_max_bitrate()
-{
-  assert_choice_type(types::lte_ue_sidelink_aggr_max_bitrate, type_, "Value");
-  return c.get<lte_ue_sidelink_aggr_max_bitrate_s>();
-}
-uint64_t& ue_context_mod_request_ies_o::value_c::pc5_link_ambr()
-{
-  assert_choice_type(types::pc5_link_ambr, type_, "Value");
-  return c.get<uint64_t>();
-}
-sl_drbs_to_be_setup_mod_list_l& ue_context_mod_request_ies_o::value_c::sl_drbs_to_be_setup_mod_list()
-{
-  assert_choice_type(types::sl_drbs_to_be_setup_mod_list, type_, "Value");
-  return c.get<sl_drbs_to_be_setup_mod_list_l>();
-}
-sl_drbs_to_be_modified_list_l& ue_context_mod_request_ies_o::value_c::sl_drbs_to_be_modified_list()
-{
-  assert_choice_type(types::sl_drbs_to_be_modified_list, type_, "Value");
-  return c.get<sl_drbs_to_be_modified_list_l>();
-}
-sl_drbs_to_be_released_list_l& ue_context_mod_request_ies_o::value_c::sl_drbs_to_be_released_list()
-{
-  assert_choice_type(types::sl_drbs_to_be_released_list, type_, "Value");
-  return c.get<sl_drbs_to_be_released_list_l>();
-}
-conditional_intra_du_mob_info_s& ue_context_mod_request_ies_o::value_c::conditional_intra_du_mob_info()
-{
-  assert_choice_type(types::conditional_intra_du_mob_info, type_, "Value");
-  return c.get<conditional_intra_du_mob_info_s>();
-}
-f1_c_transfer_path_s& ue_context_mod_request_ies_o::value_c::f1_c_transfer_path()
-{
-  assert_choice_type(types::f1_c_transfer_path, type_, "Value");
-  return c.get<f1_c_transfer_path_s>();
-}
-scg_ind_e& ue_context_mod_request_ies_o::value_c::scg_ind()
-{
-  assert_choice_type(types::scg_ind, type_, "Value");
-  return c.get<scg_ind_e>();
-}
-unbounded_octstring<true>& ue_context_mod_request_ies_o::value_c::ul_tx_direct_current_two_carrier_list_info()
-{
-  assert_choice_type(types::ul_tx_direct_current_two_carrier_list_info, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-iab_conditional_rrc_msg_delivery_ind_e& ue_context_mod_request_ies_o::value_c::iab_conditional_rrc_msg_delivery_ind()
-{
-  assert_choice_type(types::iab_conditional_rrc_msg_delivery_ind, type_, "Value");
-  return c.get<iab_conditional_rrc_msg_delivery_ind_e>();
-}
-f1_c_transfer_path_nr_dc_s& ue_context_mod_request_ies_o::value_c::f1_c_transfer_path_nr_dc()
-{
-  assert_choice_type(types::f1_c_transfer_path_nr_dc, type_, "Value");
-  return c.get<f1_c_transfer_path_nr_dc_s>();
-}
-mdt_polluted_meas_ind_e& ue_context_mod_request_ies_o::value_c::mdt_polluted_meas_ind()
-{
-  assert_choice_type(types::mdt_polluted_meas_ind, type_, "Value");
-  return c.get<mdt_polluted_meas_ind_e>();
-}
-scg_activation_request_e& ue_context_mod_request_ies_o::value_c::scg_activation_request()
-{
-  assert_choice_type(types::scg_activation_request, type_, "Value");
-  return c.get<scg_activation_request_e>();
-}
-cg_sdt_query_ind_e& ue_context_mod_request_ies_o::value_c::cg_sdt_query_ind()
-{
-  assert_choice_type(types::cg_sdt_query_ind, type_, "Value");
-  return c.get<cg_sdt_query_ind_e>();
-}
-five_g_pro_se_authorized_s& ue_context_mod_request_ies_o::value_c::five_g_pro_se_authorized()
-{
-  assert_choice_type(types::five_g_pro_se_authorized, type_, "Value");
-  return c.get<five_g_pro_se_authorized_s>();
-}
-nr_ue_sidelink_aggr_max_bitrate_s& ue_context_mod_request_ies_o::value_c::five_g_pro_se_ue_pc5_aggr_max_bitrate()
-{
-  assert_choice_type(types::five_g_pro_se_ue_pc5_aggr_max_bitrate, type_, "Value");
-  return c.get<nr_ue_sidelink_aggr_max_bitrate_s>();
-}
-uint64_t& ue_context_mod_request_ies_o::value_c::five_g_pro_se_pc5_link_ambr()
-{
-  assert_choice_type(types::five_g_pro_se_pc5_link_ambr, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint16_t& ue_context_mod_request_ies_o::value_c::upd_remote_ue_local_id()
-{
-  assert_choice_type(types::upd_remote_ue_local_id, type_, "Value");
-  return c.get<uint16_t>();
-}
-uu_rlc_ch_to_be_setup_list_l& ue_context_mod_request_ies_o::value_c::uu_rlc_ch_to_be_setup_list()
-{
-  assert_choice_type(types::uu_rlc_ch_to_be_setup_list, type_, "Value");
-  return c.get<uu_rlc_ch_to_be_setup_list_l>();
-}
-uu_rlc_ch_to_be_modified_list_l& ue_context_mod_request_ies_o::value_c::uu_rlc_ch_to_be_modified_list()
-{
-  assert_choice_type(types::uu_rlc_ch_to_be_modified_list, type_, "Value");
-  return c.get<uu_rlc_ch_to_be_modified_list_l>();
-}
-uu_rlc_ch_to_be_released_list_l& ue_context_mod_request_ies_o::value_c::uu_rlc_ch_to_be_released_list()
-{
-  assert_choice_type(types::uu_rlc_ch_to_be_released_list, type_, "Value");
-  return c.get<uu_rlc_ch_to_be_released_list_l>();
-}
-pc5_rlc_ch_to_be_setup_list_l& ue_context_mod_request_ies_o::value_c::pc5_rlc_ch_to_be_setup_list()
-{
-  assert_choice_type(types::pc5_rlc_ch_to_be_setup_list, type_, "Value");
-  return c.get<pc5_rlc_ch_to_be_setup_list_l>();
-}
-pc5_rlc_ch_to_be_modified_list_l& ue_context_mod_request_ies_o::value_c::pc5_rlc_ch_to_be_modified_list()
-{
-  assert_choice_type(types::pc5_rlc_ch_to_be_modified_list, type_, "Value");
-  return c.get<pc5_rlc_ch_to_be_modified_list_l>();
-}
-pc5_rlc_ch_to_be_released_list_l& ue_context_mod_request_ies_o::value_c::pc5_rlc_ch_to_be_released_list()
-{
-  assert_choice_type(types::pc5_rlc_ch_to_be_released_list, type_, "Value");
-  return c.get<pc5_rlc_ch_to_be_released_list_l>();
-}
-path_switch_cfg_s& ue_context_mod_request_ies_o::value_c::path_switch_cfg()
-{
-  assert_choice_type(types::path_switch_cfg, type_, "Value");
-  return c.get<path_switch_cfg_s>();
-}
-gnb_du_ue_slice_max_bit_rate_list_l& ue_context_mod_request_ies_o::value_c::gnb_du_ue_slice_max_bit_rate_list()
-{
-  assert_choice_type(types::gnb_du_ue_slice_max_bit_rate_list, type_, "Value");
-  return c.get<gnb_du_ue_slice_max_bit_rate_list_l>();
-}
-multicast_mbs_session_list_l& ue_context_mod_request_ies_o::value_c::multicast_mbs_session_setup_list()
-{
-  assert_choice_type(types::multicast_mbs_session_setup_list, type_, "Value");
-  return c.get<multicast_mbs_session_list_l>();
-}
-multicast_mbs_session_list_l& ue_context_mod_request_ies_o::value_c::multicast_mbs_session_rem_list()
-{
-  assert_choice_type(types::multicast_mbs_session_rem_list, type_, "Value");
-  return c.get<multicast_mbs_session_list_l>();
-}
-ue_multicast_m_rbs_to_be_setup_at_modify_list_l&
-ue_context_mod_request_ies_o::value_c::ue_multicast_m_rbs_to_be_setup_at_modify_list()
-{
-  assert_choice_type(types::ue_multicast_m_rbs_to_be_setup_at_modify_list, type_, "Value");
-  return c.get<ue_multicast_m_rbs_to_be_setup_at_modify_list_l>();
-}
-ue_multicast_m_rbs_to_be_released_list_l&
-ue_context_mod_request_ies_o::value_c::ue_multicast_m_rbs_to_be_released_list()
-{
-  assert_choice_type(types::ue_multicast_m_rbs_to_be_released_list, type_, "Value");
-  return c.get<ue_multicast_m_rbs_to_be_released_list_l>();
-}
-sldrx_cycle_list_l& ue_context_mod_request_ies_o::value_c::sldrx_cycle_list()
-{
-  assert_choice_type(types::sldrx_cycle_list, type_, "Value");
-  return c.get<sldrx_cycle_list_l>();
-}
-mdt_plmn_mod_list_l& ue_context_mod_request_ies_o::value_c::management_based_mdt_plmn_mod_list()
-{
-  assert_choice_type(types::management_based_mdt_plmn_mod_list, type_, "Value");
-  return c.get<mdt_plmn_mod_list_l>();
-}
-sdt_bearer_cfg_query_ind_e& ue_context_mod_request_ies_o::value_c::sdt_bearer_cfg_query_ind()
-{
-  assert_choice_type(types::sdt_bearer_cfg_query_ind, type_, "Value");
-  return c.get<sdt_bearer_cfg_query_ind_e>();
-}
-daps_ho_status_e& ue_context_mod_request_ies_o::value_c::daps_ho_status()
-{
-  assert_choice_type(types::daps_ho_status, type_, "Value");
-  return c.get<daps_ho_status_e>();
-}
-serving_cell_mo_list_l& ue_context_mod_request_ies_o::value_c::serving_cell_mo_list()
-{
-  assert_choice_type(types::serving_cell_mo_list, type_, "Value");
-  return c.get<serving_cell_mo_list_l>();
-}
-unbounded_octstring<true>& ue_context_mod_request_ies_o::value_c::ul_tx_direct_current_more_carrier_info()
-{
-  assert_choice_type(types::ul_tx_direct_current_more_carrier_info, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-cp_acmcg_info_s& ue_context_mod_request_ies_o::value_c::cp_acmcg_info()
-{
-  assert_choice_type(types::cp_acmcg_info, type_, "Value");
-  return c.get<cp_acmcg_info_s>();
-}
-network_ctrl_repeater_authorized_e& ue_context_mod_request_ies_o::value_c::network_ctrl_repeater_authorized()
-{
-  assert_choice_type(types::network_ctrl_repeater_authorized, type_, "Value");
-  return c.get<network_ctrl_repeater_authorized_e>();
-}
-uint32_t& ue_context_mod_request_ies_o::value_c::sdt_volume_thres()
-{
-  assert_choice_type(types::sdt_volume_thres, type_, "Value");
-  return c.get<uint32_t>();
-}
-ltm_info_modify_s& ue_context_mod_request_ies_o::value_c::ltm_info_modify()
-{
-  assert_choice_type(types::ltm_info_modify, type_, "Value");
-  return c.get<ltm_info_modify_s>();
-}
-ltmcfra_res_cfg_list_l& ue_context_mod_request_ies_o::value_c::ltmcfra_res_cfg_list()
-{
-  assert_choice_type(types::ltmcfra_res_cfg_list, type_, "Value");
-  return c.get<ltmcfra_res_cfg_list_l>();
-}
-ltm_cfg_id_map_list_l& ue_context_mod_request_ies_o::value_c::ltm_cfg_id_map_list()
-{
-  assert_choice_type(types::ltm_cfg_id_map_list, type_, "Value");
-  return c.get<ltm_cfg_id_map_list_l>();
-}
-early_sync_info_request_s& ue_context_mod_request_ies_o::value_c::early_sync_info_request()
-{
-  assert_choice_type(types::early_sync_info_request, type_, "Value");
-  return c.get<early_sync_info_request_s>();
-}
-early_sync_candidate_cell_info_list_l& ue_context_mod_request_ies_o::value_c::early_sync_candidate_cell_info_list()
-{
-  assert_choice_type(types::early_sync_candidate_cell_info_list, type_, "Value");
-  return c.get<early_sync_candidate_cell_info_list_l>();
-}
-early_sync_serving_cell_info_s& ue_context_mod_request_ies_o::value_c::early_sync_serving_cell_info()
-{
-  assert_choice_type(types::early_sync_serving_cell_info, type_, "Value");
-  return c.get<early_sync_serving_cell_info_s>();
-}
-ltm_cells_to_be_released_list_l& ue_context_mod_request_ies_o::value_c::ltm_cells_to_be_released_list()
-{
-  assert_choice_type(types::ltm_cells_to_be_released_list, type_, "Value");
-  return c.get<ltm_cells_to_be_released_list_l>();
-}
-path_addition_info_c& ue_context_mod_request_ies_o::value_c::path_addition_info()
-{
-  assert_choice_type(types::path_addition_info, type_, "Value");
-  return c.get<path_addition_info_c>();
-}
-nr_a2_x_services_authorized_s& ue_context_mod_request_ies_o::value_c::nr_a2_x_services_authorized()
-{
-  assert_choice_type(types::nr_a2_x_services_authorized, type_, "Value");
-  return c.get<nr_a2_x_services_authorized_s>();
-}
-ltea2_x_services_authorized_s& ue_context_mod_request_ies_o::value_c::ltea2_x_services_authorized()
-{
-  assert_choice_type(types::ltea2_x_services_authorized, type_, "Value");
-  return c.get<ltea2_x_services_authorized_s>();
-}
-nr_ue_sidelink_aggr_max_bitrate_s& ue_context_mod_request_ies_o::value_c::nr_ue_sidelink_aggr_max_bitrate_for_a2_x()
-{
-  assert_choice_type(types::nr_ue_sidelink_aggr_max_bitrate_for_a2_x, type_, "Value");
-  return c.get<nr_ue_sidelink_aggr_max_bitrate_s>();
-}
-lte_ue_sidelink_aggr_max_bitrate_s& ue_context_mod_request_ies_o::value_c::lte_ue_sidelink_aggr_max_bitrate_for_a2_x()
-{
-  assert_choice_type(types::lte_ue_sidelink_aggr_max_bitrate_for_a2_x, type_, "Value");
-  return c.get<lte_ue_sidelink_aggr_max_bitrate_s>();
-}
-dl_lbt_fail_info_request_e& ue_context_mod_request_ies_o::value_c::dl_lbt_fail_info_request()
-{
-  assert_choice_type(types::dl_lbt_fail_info_request, type_, "Value");
-  return c.get<dl_lbt_fail_info_request_e>();
-}
-sl_positioning_ranging_service_info_s& ue_context_mod_request_ies_o::value_c::sl_positioning_ranging_service_info()
-{
-  assert_choice_type(types::sl_positioning_ranging_service_info, type_, "Value");
-  return c.get<sl_positioning_ranging_service_info_s>();
-}
-non_integer_drx_cycle_s& ue_context_mod_request_ies_o::value_c::non_integer_drx_cycle()
-{
-  assert_choice_type(types::non_integer_drx_cycle, type_, "Value");
-  return c.get<non_integer_drx_cycle_s>();
-}
-ltm_reset_info_s& ue_context_mod_request_ies_o::value_c::ltm_reset_info()
-{
-  assert_choice_type(types::ltm_reset_info, type_, "Value");
-  return c.get<ltm_reset_info_s>();
-}
-ltmtci_states_cfgs_list_l& ue_context_mod_request_ies_o::value_c::ltmtci_states_cfgs_list()
-{
-  assert_choice_type(types::ltmtci_states_cfgs_list, type_, "Value");
-  return c.get<ltmtci_states_cfgs_list_l>();
-}
-const uint64_t& ue_context_mod_request_ies_o::value_c::gnb_cu_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint64_t& ue_context_mod_request_ies_o::value_c::gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const nr_cgi_s& ue_context_mod_request_ies_o::value_c::sp_cell_id() const
-{
-  assert_choice_type(types::sp_cell_id, type_, "Value");
-  return c.get<nr_cgi_s>();
-}
-const uint8_t& ue_context_mod_request_ies_o::value_c::serv_cell_idx() const
-{
-  assert_choice_type(types::serv_cell_idx, type_, "Value");
-  return c.get<uint8_t>();
-}
-const cell_ul_cfg_e& ue_context_mod_request_ies_o::value_c::sp_cell_ul_cfg() const
-{
-  assert_choice_type(types::sp_cell_ul_cfg, type_, "Value");
-  return c.get<cell_ul_cfg_e>();
-}
-const drx_cycle_s& ue_context_mod_request_ies_o::value_c::drx_cycle() const
-{
-  assert_choice_type(types::drx_cycle, type_, "Value");
-  return c.get<drx_cycle_s>();
-}
-const cu_to_du_rrc_info_s& ue_context_mod_request_ies_o::value_c::cu_to_du_rrc_info() const
-{
-  assert_choice_type(types::cu_to_du_rrc_info, type_, "Value");
-  return c.get<cu_to_du_rrc_info_s>();
-}
-const tx_action_ind_e& ue_context_mod_request_ies_o::value_c::tx_action_ind() const
-{
-  assert_choice_type(types::tx_action_ind, type_, "Value");
-  return c.get<tx_action_ind_e>();
-}
-const unbounded_octstring<true>& ue_context_mod_request_ies_o::value_c::res_coordination_transfer_container() const
-{
-  assert_choice_type(types::res_coordination_transfer_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const rrc_recfg_complete_ind_e& ue_context_mod_request_ies_o::value_c::rrc_recfg_complete_ind() const
-{
-  assert_choice_type(types::rrc_recfg_complete_ind, type_, "Value");
-  return c.get<rrc_recfg_complete_ind_e>();
-}
-const unbounded_octstring<true>& ue_context_mod_request_ies_o::value_c::rrc_container() const
-{
-  assert_choice_type(types::rrc_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const scell_to_be_setup_mod_list_l& ue_context_mod_request_ies_o::value_c::scell_to_be_setup_mod_list() const
-{
-  assert_choice_type(types::scell_to_be_setup_mod_list, type_, "Value");
-  return c.get<scell_to_be_setup_mod_list_l>();
-}
-const scell_to_be_remd_list_l& ue_context_mod_request_ies_o::value_c::scell_to_be_remd_list() const
-{
-  assert_choice_type(types::scell_to_be_remd_list, type_, "Value");
-  return c.get<scell_to_be_remd_list_l>();
-}
-const srbs_to_be_setup_mod_list_l& ue_context_mod_request_ies_o::value_c::srbs_to_be_setup_mod_list() const
-{
-  assert_choice_type(types::srbs_to_be_setup_mod_list, type_, "Value");
-  return c.get<srbs_to_be_setup_mod_list_l>();
-}
-const drbs_to_be_setup_mod_list_l& ue_context_mod_request_ies_o::value_c::drbs_to_be_setup_mod_list() const
-{
-  assert_choice_type(types::drbs_to_be_setup_mod_list, type_, "Value");
-  return c.get<drbs_to_be_setup_mod_list_l>();
-}
-const drbs_to_be_modified_list_l& ue_context_mod_request_ies_o::value_c::drbs_to_be_modified_list() const
-{
-  assert_choice_type(types::drbs_to_be_modified_list, type_, "Value");
-  return c.get<drbs_to_be_modified_list_l>();
-}
-const srbs_to_be_released_list_l& ue_context_mod_request_ies_o::value_c::srbs_to_be_released_list() const
-{
-  assert_choice_type(types::srbs_to_be_released_list, type_, "Value");
-  return c.get<srbs_to_be_released_list_l>();
-}
-const drbs_to_be_released_list_l& ue_context_mod_request_ies_o::value_c::drbs_to_be_released_list() const
-{
-  assert_choice_type(types::drbs_to_be_released_list, type_, "Value");
-  return c.get<drbs_to_be_released_list_l>();
-}
-const inactivity_monitoring_request_e& ue_context_mod_request_ies_o::value_c::inactivity_monitoring_request() const
-{
-  assert_choice_type(types::inactivity_monitoring_request, type_, "Value");
-  return c.get<inactivity_monitoring_request_e>();
-}
-const rat_freq_prio_info_c& ue_context_mod_request_ies_o::value_c::rat_freq_prio_info() const
-{
-  assert_choice_type(types::rat_freq_prio_info, type_, "Value");
-  return c.get<rat_freq_prio_info_c>();
-}
-const drx_cfg_ind_e& ue_context_mod_request_ies_o::value_c::drx_cfg_ind() const
-{
-  assert_choice_type(types::drx_cfg_ind, type_, "Value");
-  return c.get<drx_cfg_ind_e>();
-}
-const rlc_fail_ind_s& ue_context_mod_request_ies_o::value_c::rlc_fail_ind() const
-{
-  assert_choice_type(types::rlc_fail_ind, type_, "Value");
-  return c.get<rlc_fail_ind_s>();
-}
-const unbounded_octstring<true>& ue_context_mod_request_ies_o::value_c::ul_tx_direct_current_list_info() const
-{
-  assert_choice_type(types::ul_tx_direct_current_list_info, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const gnb_du_cfg_query_e& ue_context_mod_request_ies_o::value_c::gnb_du_cfg_query() const
-{
-  assert_choice_type(types::gnb_du_cfg_query, type_, "Value");
-  return c.get<gnb_du_cfg_query_e>();
-}
-const uint64_t& ue_context_mod_request_ies_o::value_c::gnb_du_ue_ambr_ul() const
-{
-  assert_choice_type(types::gnb_du_ue_ambr_ul, type_, "Value");
-  return c.get<uint64_t>();
-}
-const execute_dupl_e& ue_context_mod_request_ies_o::value_c::execute_dupl() const
-{
-  assert_choice_type(types::execute_dupl, type_, "Value");
-  return c.get<execute_dupl_e>();
-}
-const rrc_delivery_status_request_e& ue_context_mod_request_ies_o::value_c::rrc_delivery_status_request() const
-{
-  assert_choice_type(types::rrc_delivery_status_request, type_, "Value");
-  return c.get<rrc_delivery_status_request_e>();
-}
-const res_coordination_transfer_info_s& ue_context_mod_request_ies_o::value_c::res_coordination_transfer_info() const
-{
-  assert_choice_type(types::res_coordination_transfer_info, type_, "Value");
-  return c.get<res_coordination_transfer_info_s>();
-}
-const uint8_t& ue_context_mod_request_ies_o::value_c::serving_cell_mo() const
-{
-  assert_choice_type(types::serving_cell_mo, type_, "Value");
-  return c.get<uint8_t>();
-}
-const needfor_gap_e& ue_context_mod_request_ies_o::value_c::needfor_gap() const
-{
-  assert_choice_type(types::needfor_gap, type_, "Value");
-  return c.get<needfor_gap_e>();
-}
-const full_cfg_e& ue_context_mod_request_ies_o::value_c::full_cfg() const
-{
-  assert_choice_type(types::full_cfg, type_, "Value");
-  return c.get<full_cfg_e>();
-}
-const fixed_bitstring<32, false, true>& ue_context_mod_request_ies_o::value_c::add_rrm_prio_idx() const
-{
-  assert_choice_type(types::add_rrm_prio_idx, type_, "Value");
-  return c.get<fixed_bitstring<32, false, true>>();
-}
-const lower_layer_presence_status_change_e&
-ue_context_mod_request_ies_o::value_c::lower_layer_presence_status_change() const
-{
-  assert_choice_type(types::lower_layer_presence_status_change, type_, "Value");
-  return c.get<lower_layer_presence_status_change_e>();
-}
-const bh_chs_to_be_setup_mod_list_l& ue_context_mod_request_ies_o::value_c::bh_chs_to_be_setup_mod_list() const
-{
-  assert_choice_type(types::bh_chs_to_be_setup_mod_list, type_, "Value");
-  return c.get<bh_chs_to_be_setup_mod_list_l>();
-}
-const bh_chs_to_be_modified_list_l& ue_context_mod_request_ies_o::value_c::bh_chs_to_be_modified_list() const
-{
-  assert_choice_type(types::bh_chs_to_be_modified_list, type_, "Value");
-  return c.get<bh_chs_to_be_modified_list_l>();
-}
-const bh_chs_to_be_released_list_l& ue_context_mod_request_ies_o::value_c::bh_chs_to_be_released_list() const
-{
-  assert_choice_type(types::bh_chs_to_be_released_list, type_, "Value");
-  return c.get<bh_chs_to_be_released_list_l>();
-}
-const nr_v2x_services_authorized_s& ue_context_mod_request_ies_o::value_c::nr_v2x_services_authorized() const
-{
-  assert_choice_type(types::nr_v2x_services_authorized, type_, "Value");
-  return c.get<nr_v2x_services_authorized_s>();
-}
-const ltev2x_services_authorized_s& ue_context_mod_request_ies_o::value_c::ltev2x_services_authorized() const
-{
-  assert_choice_type(types::ltev2x_services_authorized, type_, "Value");
-  return c.get<ltev2x_services_authorized_s>();
-}
-const nr_ue_sidelink_aggr_max_bitrate_s& ue_context_mod_request_ies_o::value_c::nr_ue_sidelink_aggr_max_bitrate() const
-{
-  assert_choice_type(types::nr_ue_sidelink_aggr_max_bitrate, type_, "Value");
-  return c.get<nr_ue_sidelink_aggr_max_bitrate_s>();
-}
-const lte_ue_sidelink_aggr_max_bitrate_s&
-ue_context_mod_request_ies_o::value_c::lte_ue_sidelink_aggr_max_bitrate() const
-{
-  assert_choice_type(types::lte_ue_sidelink_aggr_max_bitrate, type_, "Value");
-  return c.get<lte_ue_sidelink_aggr_max_bitrate_s>();
-}
-const uint64_t& ue_context_mod_request_ies_o::value_c::pc5_link_ambr() const
-{
-  assert_choice_type(types::pc5_link_ambr, type_, "Value");
-  return c.get<uint64_t>();
-}
-const sl_drbs_to_be_setup_mod_list_l& ue_context_mod_request_ies_o::value_c::sl_drbs_to_be_setup_mod_list() const
-{
-  assert_choice_type(types::sl_drbs_to_be_setup_mod_list, type_, "Value");
-  return c.get<sl_drbs_to_be_setup_mod_list_l>();
-}
-const sl_drbs_to_be_modified_list_l& ue_context_mod_request_ies_o::value_c::sl_drbs_to_be_modified_list() const
-{
-  assert_choice_type(types::sl_drbs_to_be_modified_list, type_, "Value");
-  return c.get<sl_drbs_to_be_modified_list_l>();
-}
-const sl_drbs_to_be_released_list_l& ue_context_mod_request_ies_o::value_c::sl_drbs_to_be_released_list() const
-{
-  assert_choice_type(types::sl_drbs_to_be_released_list, type_, "Value");
-  return c.get<sl_drbs_to_be_released_list_l>();
-}
-const conditional_intra_du_mob_info_s& ue_context_mod_request_ies_o::value_c::conditional_intra_du_mob_info() const
-{
-  assert_choice_type(types::conditional_intra_du_mob_info, type_, "Value");
-  return c.get<conditional_intra_du_mob_info_s>();
-}
-const f1_c_transfer_path_s& ue_context_mod_request_ies_o::value_c::f1_c_transfer_path() const
-{
-  assert_choice_type(types::f1_c_transfer_path, type_, "Value");
-  return c.get<f1_c_transfer_path_s>();
-}
-const scg_ind_e& ue_context_mod_request_ies_o::value_c::scg_ind() const
-{
-  assert_choice_type(types::scg_ind, type_, "Value");
-  return c.get<scg_ind_e>();
-}
-const unbounded_octstring<true>&
-ue_context_mod_request_ies_o::value_c::ul_tx_direct_current_two_carrier_list_info() const
-{
-  assert_choice_type(types::ul_tx_direct_current_two_carrier_list_info, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const iab_conditional_rrc_msg_delivery_ind_e&
-ue_context_mod_request_ies_o::value_c::iab_conditional_rrc_msg_delivery_ind() const
-{
-  assert_choice_type(types::iab_conditional_rrc_msg_delivery_ind, type_, "Value");
-  return c.get<iab_conditional_rrc_msg_delivery_ind_e>();
-}
-const f1_c_transfer_path_nr_dc_s& ue_context_mod_request_ies_o::value_c::f1_c_transfer_path_nr_dc() const
-{
-  assert_choice_type(types::f1_c_transfer_path_nr_dc, type_, "Value");
-  return c.get<f1_c_transfer_path_nr_dc_s>();
-}
-const mdt_polluted_meas_ind_e& ue_context_mod_request_ies_o::value_c::mdt_polluted_meas_ind() const
-{
-  assert_choice_type(types::mdt_polluted_meas_ind, type_, "Value");
-  return c.get<mdt_polluted_meas_ind_e>();
-}
-const scg_activation_request_e& ue_context_mod_request_ies_o::value_c::scg_activation_request() const
-{
-  assert_choice_type(types::scg_activation_request, type_, "Value");
-  return c.get<scg_activation_request_e>();
-}
-const cg_sdt_query_ind_e& ue_context_mod_request_ies_o::value_c::cg_sdt_query_ind() const
-{
-  assert_choice_type(types::cg_sdt_query_ind, type_, "Value");
-  return c.get<cg_sdt_query_ind_e>();
-}
-const five_g_pro_se_authorized_s& ue_context_mod_request_ies_o::value_c::five_g_pro_se_authorized() const
-{
-  assert_choice_type(types::five_g_pro_se_authorized, type_, "Value");
-  return c.get<five_g_pro_se_authorized_s>();
-}
-const nr_ue_sidelink_aggr_max_bitrate_s&
-ue_context_mod_request_ies_o::value_c::five_g_pro_se_ue_pc5_aggr_max_bitrate() const
-{
-  assert_choice_type(types::five_g_pro_se_ue_pc5_aggr_max_bitrate, type_, "Value");
-  return c.get<nr_ue_sidelink_aggr_max_bitrate_s>();
-}
-const uint64_t& ue_context_mod_request_ies_o::value_c::five_g_pro_se_pc5_link_ambr() const
-{
-  assert_choice_type(types::five_g_pro_se_pc5_link_ambr, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint16_t& ue_context_mod_request_ies_o::value_c::upd_remote_ue_local_id() const
-{
-  assert_choice_type(types::upd_remote_ue_local_id, type_, "Value");
-  return c.get<uint16_t>();
-}
-const uu_rlc_ch_to_be_setup_list_l& ue_context_mod_request_ies_o::value_c::uu_rlc_ch_to_be_setup_list() const
-{
-  assert_choice_type(types::uu_rlc_ch_to_be_setup_list, type_, "Value");
-  return c.get<uu_rlc_ch_to_be_setup_list_l>();
-}
-const uu_rlc_ch_to_be_modified_list_l& ue_context_mod_request_ies_o::value_c::uu_rlc_ch_to_be_modified_list() const
-{
-  assert_choice_type(types::uu_rlc_ch_to_be_modified_list, type_, "Value");
-  return c.get<uu_rlc_ch_to_be_modified_list_l>();
-}
-const uu_rlc_ch_to_be_released_list_l& ue_context_mod_request_ies_o::value_c::uu_rlc_ch_to_be_released_list() const
-{
-  assert_choice_type(types::uu_rlc_ch_to_be_released_list, type_, "Value");
-  return c.get<uu_rlc_ch_to_be_released_list_l>();
-}
-const pc5_rlc_ch_to_be_setup_list_l& ue_context_mod_request_ies_o::value_c::pc5_rlc_ch_to_be_setup_list() const
-{
-  assert_choice_type(types::pc5_rlc_ch_to_be_setup_list, type_, "Value");
-  return c.get<pc5_rlc_ch_to_be_setup_list_l>();
-}
-const pc5_rlc_ch_to_be_modified_list_l& ue_context_mod_request_ies_o::value_c::pc5_rlc_ch_to_be_modified_list() const
-{
-  assert_choice_type(types::pc5_rlc_ch_to_be_modified_list, type_, "Value");
-  return c.get<pc5_rlc_ch_to_be_modified_list_l>();
-}
-const pc5_rlc_ch_to_be_released_list_l& ue_context_mod_request_ies_o::value_c::pc5_rlc_ch_to_be_released_list() const
-{
-  assert_choice_type(types::pc5_rlc_ch_to_be_released_list, type_, "Value");
-  return c.get<pc5_rlc_ch_to_be_released_list_l>();
-}
-const path_switch_cfg_s& ue_context_mod_request_ies_o::value_c::path_switch_cfg() const
-{
-  assert_choice_type(types::path_switch_cfg, type_, "Value");
-  return c.get<path_switch_cfg_s>();
-}
-const gnb_du_ue_slice_max_bit_rate_list_l&
-ue_context_mod_request_ies_o::value_c::gnb_du_ue_slice_max_bit_rate_list() const
-{
-  assert_choice_type(types::gnb_du_ue_slice_max_bit_rate_list, type_, "Value");
-  return c.get<gnb_du_ue_slice_max_bit_rate_list_l>();
-}
-const multicast_mbs_session_list_l& ue_context_mod_request_ies_o::value_c::multicast_mbs_session_setup_list() const
-{
-  assert_choice_type(types::multicast_mbs_session_setup_list, type_, "Value");
-  return c.get<multicast_mbs_session_list_l>();
-}
-const multicast_mbs_session_list_l& ue_context_mod_request_ies_o::value_c::multicast_mbs_session_rem_list() const
-{
-  assert_choice_type(types::multicast_mbs_session_rem_list, type_, "Value");
-  return c.get<multicast_mbs_session_list_l>();
-}
-const ue_multicast_m_rbs_to_be_setup_at_modify_list_l&
-ue_context_mod_request_ies_o::value_c::ue_multicast_m_rbs_to_be_setup_at_modify_list() const
-{
-  assert_choice_type(types::ue_multicast_m_rbs_to_be_setup_at_modify_list, type_, "Value");
-  return c.get<ue_multicast_m_rbs_to_be_setup_at_modify_list_l>();
-}
-const ue_multicast_m_rbs_to_be_released_list_l&
-ue_context_mod_request_ies_o::value_c::ue_multicast_m_rbs_to_be_released_list() const
-{
-  assert_choice_type(types::ue_multicast_m_rbs_to_be_released_list, type_, "Value");
-  return c.get<ue_multicast_m_rbs_to_be_released_list_l>();
-}
-const sldrx_cycle_list_l& ue_context_mod_request_ies_o::value_c::sldrx_cycle_list() const
-{
-  assert_choice_type(types::sldrx_cycle_list, type_, "Value");
-  return c.get<sldrx_cycle_list_l>();
-}
-const mdt_plmn_mod_list_l& ue_context_mod_request_ies_o::value_c::management_based_mdt_plmn_mod_list() const
-{
-  assert_choice_type(types::management_based_mdt_plmn_mod_list, type_, "Value");
-  return c.get<mdt_plmn_mod_list_l>();
-}
-const sdt_bearer_cfg_query_ind_e& ue_context_mod_request_ies_o::value_c::sdt_bearer_cfg_query_ind() const
-{
-  assert_choice_type(types::sdt_bearer_cfg_query_ind, type_, "Value");
-  return c.get<sdt_bearer_cfg_query_ind_e>();
-}
-const daps_ho_status_e& ue_context_mod_request_ies_o::value_c::daps_ho_status() const
-{
-  assert_choice_type(types::daps_ho_status, type_, "Value");
-  return c.get<daps_ho_status_e>();
-}
-const serving_cell_mo_list_l& ue_context_mod_request_ies_o::value_c::serving_cell_mo_list() const
-{
-  assert_choice_type(types::serving_cell_mo_list, type_, "Value");
-  return c.get<serving_cell_mo_list_l>();
-}
-const unbounded_octstring<true>& ue_context_mod_request_ies_o::value_c::ul_tx_direct_current_more_carrier_info() const
-{
-  assert_choice_type(types::ul_tx_direct_current_more_carrier_info, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const cp_acmcg_info_s& ue_context_mod_request_ies_o::value_c::cp_acmcg_info() const
-{
-  assert_choice_type(types::cp_acmcg_info, type_, "Value");
-  return c.get<cp_acmcg_info_s>();
-}
-const network_ctrl_repeater_authorized_e&
-ue_context_mod_request_ies_o::value_c::network_ctrl_repeater_authorized() const
-{
-  assert_choice_type(types::network_ctrl_repeater_authorized, type_, "Value");
-  return c.get<network_ctrl_repeater_authorized_e>();
-}
-const uint32_t& ue_context_mod_request_ies_o::value_c::sdt_volume_thres() const
-{
-  assert_choice_type(types::sdt_volume_thres, type_, "Value");
-  return c.get<uint32_t>();
-}
-const ltm_info_modify_s& ue_context_mod_request_ies_o::value_c::ltm_info_modify() const
-{
-  assert_choice_type(types::ltm_info_modify, type_, "Value");
-  return c.get<ltm_info_modify_s>();
-}
-const ltmcfra_res_cfg_list_l& ue_context_mod_request_ies_o::value_c::ltmcfra_res_cfg_list() const
-{
-  assert_choice_type(types::ltmcfra_res_cfg_list, type_, "Value");
-  return c.get<ltmcfra_res_cfg_list_l>();
-}
-const ltm_cfg_id_map_list_l& ue_context_mod_request_ies_o::value_c::ltm_cfg_id_map_list() const
-{
-  assert_choice_type(types::ltm_cfg_id_map_list, type_, "Value");
-  return c.get<ltm_cfg_id_map_list_l>();
-}
-const early_sync_info_request_s& ue_context_mod_request_ies_o::value_c::early_sync_info_request() const
-{
-  assert_choice_type(types::early_sync_info_request, type_, "Value");
-  return c.get<early_sync_info_request_s>();
-}
-const early_sync_candidate_cell_info_list_l&
-ue_context_mod_request_ies_o::value_c::early_sync_candidate_cell_info_list() const
-{
-  assert_choice_type(types::early_sync_candidate_cell_info_list, type_, "Value");
-  return c.get<early_sync_candidate_cell_info_list_l>();
-}
-const early_sync_serving_cell_info_s& ue_context_mod_request_ies_o::value_c::early_sync_serving_cell_info() const
-{
-  assert_choice_type(types::early_sync_serving_cell_info, type_, "Value");
-  return c.get<early_sync_serving_cell_info_s>();
-}
-const ltm_cells_to_be_released_list_l& ue_context_mod_request_ies_o::value_c::ltm_cells_to_be_released_list() const
-{
-  assert_choice_type(types::ltm_cells_to_be_released_list, type_, "Value");
-  return c.get<ltm_cells_to_be_released_list_l>();
-}
-const path_addition_info_c& ue_context_mod_request_ies_o::value_c::path_addition_info() const
-{
-  assert_choice_type(types::path_addition_info, type_, "Value");
-  return c.get<path_addition_info_c>();
-}
-const nr_a2_x_services_authorized_s& ue_context_mod_request_ies_o::value_c::nr_a2_x_services_authorized() const
-{
-  assert_choice_type(types::nr_a2_x_services_authorized, type_, "Value");
-  return c.get<nr_a2_x_services_authorized_s>();
-}
-const ltea2_x_services_authorized_s& ue_context_mod_request_ies_o::value_c::ltea2_x_services_authorized() const
-{
-  assert_choice_type(types::ltea2_x_services_authorized, type_, "Value");
-  return c.get<ltea2_x_services_authorized_s>();
-}
-const nr_ue_sidelink_aggr_max_bitrate_s&
-ue_context_mod_request_ies_o::value_c::nr_ue_sidelink_aggr_max_bitrate_for_a2_x() const
-{
-  assert_choice_type(types::nr_ue_sidelink_aggr_max_bitrate_for_a2_x, type_, "Value");
-  return c.get<nr_ue_sidelink_aggr_max_bitrate_s>();
-}
-const lte_ue_sidelink_aggr_max_bitrate_s&
-ue_context_mod_request_ies_o::value_c::lte_ue_sidelink_aggr_max_bitrate_for_a2_x() const
-{
-  assert_choice_type(types::lte_ue_sidelink_aggr_max_bitrate_for_a2_x, type_, "Value");
-  return c.get<lte_ue_sidelink_aggr_max_bitrate_s>();
-}
-const dl_lbt_fail_info_request_e& ue_context_mod_request_ies_o::value_c::dl_lbt_fail_info_request() const
-{
-  assert_choice_type(types::dl_lbt_fail_info_request, type_, "Value");
-  return c.get<dl_lbt_fail_info_request_e>();
-}
-const sl_positioning_ranging_service_info_s&
-ue_context_mod_request_ies_o::value_c::sl_positioning_ranging_service_info() const
-{
-  assert_choice_type(types::sl_positioning_ranging_service_info, type_, "Value");
-  return c.get<sl_positioning_ranging_service_info_s>();
-}
-const non_integer_drx_cycle_s& ue_context_mod_request_ies_o::value_c::non_integer_drx_cycle() const
-{
-  assert_choice_type(types::non_integer_drx_cycle, type_, "Value");
-  return c.get<non_integer_drx_cycle_s>();
-}
-const ltm_reset_info_s& ue_context_mod_request_ies_o::value_c::ltm_reset_info() const
-{
-  assert_choice_type(types::ltm_reset_info, type_, "Value");
-  return c.get<ltm_reset_info_s>();
-}
-const ltmtci_states_cfgs_list_l& ue_context_mod_request_ies_o::value_c::ltmtci_states_cfgs_list() const
-{
-  assert_choice_type(types::ltmtci_states_cfgs_list, type_, "Value");
-  return c.get<ltmtci_states_cfgs_list_l>();
-}
-void ue_context_mod_request_ies_o::value_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::sp_cell_id:
-      j.write_fieldname("NRCGI");
-      c.get<nr_cgi_s>().to_json(j);
-      break;
-    case types::serv_cell_idx:
-      j.write_int("INTEGER (0..31,...)", c.get<uint8_t>());
-      break;
-    case types::sp_cell_ul_cfg:
-      j.write_str("CellULConfigured", c.get<cell_ul_cfg_e>().to_string());
-      break;
-    case types::drx_cycle:
-      j.write_fieldname("DRXCycle");
-      c.get<drx_cycle_s>().to_json(j);
-      break;
-    case types::cu_to_du_rrc_info:
-      j.write_fieldname("CUtoDURRCInformation");
-      c.get<cu_to_du_rrc_info_s>().to_json(j);
-      break;
-    case types::tx_action_ind:
-      j.write_str("TransmissionActionIndicator", c.get<tx_action_ind_e>().to_string());
-      break;
-    case types::res_coordination_transfer_container:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::rrc_recfg_complete_ind:
-      j.write_str("RRCReconfigurationCompleteIndicator", c.get<rrc_recfg_complete_ind_e>().to_string());
-      break;
-    case types::rrc_container:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::scell_to_be_setup_mod_list:
-      j.start_array("SCell-ToBeSetupMod-List");
-      for (const auto& e1 : c.get<scell_to_be_setup_mod_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::scell_to_be_remd_list:
-      j.start_array("SCell-ToBeRemoved-List");
-      for (const auto& e1 : c.get<scell_to_be_remd_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::srbs_to_be_setup_mod_list:
-      j.start_array("SRBs-ToBeSetupMod-List");
-      for (const auto& e1 : c.get<srbs_to_be_setup_mod_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::drbs_to_be_setup_mod_list:
-      j.start_array("DRBs-ToBeSetupMod-List");
-      for (const auto& e1 : c.get<drbs_to_be_setup_mod_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::drbs_to_be_modified_list:
-      j.start_array("DRBs-ToBeModified-List");
-      for (const auto& e1 : c.get<drbs_to_be_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::srbs_to_be_released_list:
-      j.start_array("SRBs-ToBeReleased-List");
-      for (const auto& e1 : c.get<srbs_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::drbs_to_be_released_list:
-      j.start_array("DRBs-ToBeReleased-List");
-      for (const auto& e1 : c.get<drbs_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::inactivity_monitoring_request:
-      j.write_str("InactivityMonitoringRequest", "true");
-      break;
-    case types::rat_freq_prio_info:
-      j.write_fieldname("RAT-FrequencyPriorityInformation");
-      c.get<rat_freq_prio_info_c>().to_json(j);
-      break;
-    case types::drx_cfg_ind:
-      j.write_str("DRXConfigurationIndicator", "release");
-      break;
-    case types::rlc_fail_ind:
-      j.write_fieldname("RLCFailureIndication");
-      c.get<rlc_fail_ind_s>().to_json(j);
-      break;
-    case types::ul_tx_direct_current_list_info:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::gnb_du_cfg_query:
-      j.write_str("GNB-DUConfigurationQuery", "true");
-      break;
-    case types::gnb_du_ue_ambr_ul:
-      j.write_int("INTEGER (0..4000000000000,...)", c.get<uint64_t>());
-      break;
-    case types::execute_dupl:
-      j.write_str("ExecuteDuplication", "true");
-      break;
-    case types::rrc_delivery_status_request:
-      j.write_str("RRCDeliveryStatusRequest", "true");
-      break;
-    case types::res_coordination_transfer_info:
-      j.write_fieldname("ResourceCoordinationTransferInformation");
-      c.get<res_coordination_transfer_info_s>().to_json(j);
-      break;
-    case types::serving_cell_mo:
-      j.write_int("INTEGER (1..64,...)", c.get<uint8_t>());
-      break;
-    case types::needfor_gap:
-      j.write_str("NeedforGap", "true");
-      break;
-    case types::full_cfg:
-      j.write_str("FullConfiguration", "full");
-      break;
-    case types::add_rrm_prio_idx:
-      j.write_str("BIT STRING", c.get<fixed_bitstring<32, false, true>>().to_string());
-      break;
-    case types::lower_layer_presence_status_change:
-      j.write_str("LowerLayerPresenceStatusChange", c.get<lower_layer_presence_status_change_e>().to_string());
-      break;
-    case types::bh_chs_to_be_setup_mod_list:
-      j.start_array("BHChannels-ToBeSetupMod-List");
-      for (const auto& e1 : c.get<bh_chs_to_be_setup_mod_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::bh_chs_to_be_modified_list:
-      j.start_array("BHChannels-ToBeModified-List");
-      for (const auto& e1 : c.get<bh_chs_to_be_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::bh_chs_to_be_released_list:
-      j.start_array("BHChannels-ToBeReleased-List");
-      for (const auto& e1 : c.get<bh_chs_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::nr_v2x_services_authorized:
-      j.write_fieldname("NRV2XServicesAuthorized");
-      c.get<nr_v2x_services_authorized_s>().to_json(j);
-      break;
-    case types::ltev2x_services_authorized:
-      j.write_fieldname("LTEV2XServicesAuthorized");
-      c.get<ltev2x_services_authorized_s>().to_json(j);
-      break;
-    case types::nr_ue_sidelink_aggr_max_bitrate:
-      j.write_fieldname("NRUESidelinkAggregateMaximumBitrate");
-      c.get<nr_ue_sidelink_aggr_max_bitrate_s>().to_json(j);
-      break;
-    case types::lte_ue_sidelink_aggr_max_bitrate:
-      j.write_fieldname("LTEUESidelinkAggregateMaximumBitrate");
-      c.get<lte_ue_sidelink_aggr_max_bitrate_s>().to_json(j);
-      break;
-    case types::pc5_link_ambr:
-      j.write_int("INTEGER (0..4000000000000,...)", c.get<uint64_t>());
-      break;
-    case types::sl_drbs_to_be_setup_mod_list:
-      j.start_array("SLDRBs-ToBeSetupMod-List");
-      for (const auto& e1 : c.get<sl_drbs_to_be_setup_mod_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::sl_drbs_to_be_modified_list:
-      j.start_array("SLDRBs-ToBeModified-List");
-      for (const auto& e1 : c.get<sl_drbs_to_be_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::sl_drbs_to_be_released_list:
-      j.start_array("SLDRBs-ToBeReleased-List");
-      for (const auto& e1 : c.get<sl_drbs_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::conditional_intra_du_mob_info:
-      j.write_fieldname("ConditionalIntraDUMobilityInformation");
-      c.get<conditional_intra_du_mob_info_s>().to_json(j);
-      break;
-    case types::f1_c_transfer_path:
-      j.write_fieldname("F1CTransferPath");
-      c.get<f1_c_transfer_path_s>().to_json(j);
-      break;
-    case types::scg_ind:
-      j.write_str("SCGIndicator", "released");
-      break;
-    case types::ul_tx_direct_current_two_carrier_list_info:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::iab_conditional_rrc_msg_delivery_ind:
-      j.write_str("IABConditionalRRCMessageDeliveryIndication", "true");
-      break;
-    case types::f1_c_transfer_path_nr_dc:
-      j.write_fieldname("F1CTransferPathNRDC");
-      c.get<f1_c_transfer_path_nr_dc_s>().to_json(j);
-      break;
-    case types::mdt_polluted_meas_ind:
-      j.write_str("MDTPollutedMeasurementIndicator", c.get<mdt_polluted_meas_ind_e>().to_string());
-      break;
-    case types::scg_activation_request:
-      j.write_str("SCGActivationRequest", c.get<scg_activation_request_e>().to_string());
-      break;
-    case types::cg_sdt_query_ind:
-      j.write_str("CG-SDTQueryIndication", "true");
-      break;
-    case types::five_g_pro_se_authorized:
-      j.write_fieldname("FiveG-ProSeAuthorized");
-      c.get<five_g_pro_se_authorized_s>().to_json(j);
-      break;
-    case types::five_g_pro_se_ue_pc5_aggr_max_bitrate:
-      j.write_fieldname("NRUESidelinkAggregateMaximumBitrate");
-      c.get<nr_ue_sidelink_aggr_max_bitrate_s>().to_json(j);
-      break;
-    case types::five_g_pro_se_pc5_link_ambr:
-      j.write_int("INTEGER (0..4000000000000,...)", c.get<uint64_t>());
-      break;
-    case types::upd_remote_ue_local_id:
-      j.write_int("INTEGER (0..255,...)", c.get<uint16_t>());
-      break;
-    case types::uu_rlc_ch_to_be_setup_list:
-      j.start_array("UuRLCChannelToBeSetupList");
-      for (const auto& e1 : c.get<uu_rlc_ch_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::uu_rlc_ch_to_be_modified_list:
-      j.start_array("UuRLCChannelToBeModifiedList");
-      for (const auto& e1 : c.get<uu_rlc_ch_to_be_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::uu_rlc_ch_to_be_released_list:
-      j.start_array("UuRLCChannelToBeReleasedList");
-      for (const auto& e1 : c.get<uu_rlc_ch_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::pc5_rlc_ch_to_be_setup_list:
-      j.start_array("PC5RLCChannelToBeSetupList");
-      for (const auto& e1 : c.get<pc5_rlc_ch_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::pc5_rlc_ch_to_be_modified_list:
-      j.start_array("PC5RLCChannelToBeModifiedList");
-      for (const auto& e1 : c.get<pc5_rlc_ch_to_be_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::pc5_rlc_ch_to_be_released_list:
-      j.start_array("PC5RLCChannelToBeReleasedList");
-      for (const auto& e1 : c.get<pc5_rlc_ch_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::path_switch_cfg:
-      j.write_fieldname("PathSwitchConfiguration");
-      c.get<path_switch_cfg_s>().to_json(j);
-      break;
-    case types::gnb_du_ue_slice_max_bit_rate_list:
-      j.start_array("GNBDUUESliceMaximumBitRateList");
-      for (const auto& e1 : c.get<gnb_du_ue_slice_max_bit_rate_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::multicast_mbs_session_setup_list:
-      j.start_array("MulticastMBSSessionList");
-      for (const auto& e1 : c.get<multicast_mbs_session_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::multicast_mbs_session_rem_list:
-      j.start_array("MulticastMBSSessionList");
-      for (const auto& e1 : c.get<multicast_mbs_session_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::ue_multicast_m_rbs_to_be_setup_at_modify_list:
-      j.start_array("UE-MulticastMRBs-ToBeSetup-atModify-List");
-      for (const auto& e1 : c.get<ue_multicast_m_rbs_to_be_setup_at_modify_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::ue_multicast_m_rbs_to_be_released_list:
-      j.start_array("UE-MulticastMRBs-ToBeReleased-List");
-      for (const auto& e1 : c.get<ue_multicast_m_rbs_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::sldrx_cycle_list:
-      j.start_array("SLDRXCycleList");
-      for (const auto& e1 : c.get<sldrx_cycle_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::management_based_mdt_plmn_mod_list:
-      j.start_array("MDTPLMNModificationList");
-      for (const auto& e1 : c.get<mdt_plmn_mod_list_l>()) {
-        j.write_str(e1.to_string());
-      }
-      j.end_array();
-      break;
-    case types::sdt_bearer_cfg_query_ind:
-      j.write_str("SDTBearerConfigurationQueryIndication", "true");
-      break;
-    case types::daps_ho_status:
-      j.write_str("DAPS-HO-Status", "initiation");
-      break;
-    case types::serving_cell_mo_list:
-      j.start_array("ServingCellMO-List");
-      for (const auto& e1 : c.get<serving_cell_mo_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::ul_tx_direct_current_more_carrier_info:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::cp_acmcg_info:
-      j.write_fieldname("CPACMCGInformation");
-      c.get<cp_acmcg_info_s>().to_json(j);
-      break;
-    case types::network_ctrl_repeater_authorized:
-      j.write_str("NetworkControlledRepeaterAuthorized", c.get<network_ctrl_repeater_authorized_e>().to_string());
-      break;
-    case types::sdt_volume_thres:
-      j.write_int("INTEGER (1..192000,...)", c.get<uint32_t>());
-      break;
-    case types::ltm_info_modify:
-      j.write_fieldname("LTMInformation-Modify");
-      c.get<ltm_info_modify_s>().to_json(j);
-      break;
-    case types::ltmcfra_res_cfg_list:
-      j.start_array("LTMCFRAResourceConfig-List");
-      for (const auto& e1 : c.get<ltmcfra_res_cfg_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::ltm_cfg_id_map_list:
-      j.start_array("LTMConfigurationIDMappingList");
-      for (const auto& e1 : c.get<ltm_cfg_id_map_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::early_sync_info_request:
-      j.write_fieldname("EarlySyncInformation-Request");
-      c.get<early_sync_info_request_s>().to_json(j);
-      break;
-    case types::early_sync_candidate_cell_info_list:
-      j.start_array("EarlySyncCandidateCellInformation-List");
-      for (const auto& e1 : c.get<early_sync_candidate_cell_info_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::early_sync_serving_cell_info:
-      j.write_fieldname("EarlySyncServingCellInformation");
-      c.get<early_sync_serving_cell_info_s>().to_json(j);
-      break;
-    case types::ltm_cells_to_be_released_list:
-      j.start_array("LTMCells-ToBeReleased-List");
-      for (const auto& e1 : c.get<ltm_cells_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::path_addition_info:
-      j.write_fieldname("PathAdditionInformation");
-      c.get<path_addition_info_c>().to_json(j);
-      break;
-    case types::nr_a2_x_services_authorized:
-      j.write_fieldname("NRA2XServicesAuthorized");
-      c.get<nr_a2_x_services_authorized_s>().to_json(j);
-      break;
-    case types::ltea2_x_services_authorized:
-      j.write_fieldname("LTEA2XServicesAuthorized");
-      c.get<ltea2_x_services_authorized_s>().to_json(j);
-      break;
-    case types::nr_ue_sidelink_aggr_max_bitrate_for_a2_x:
-      j.write_fieldname("NRUESidelinkAggregateMaximumBitrate");
-      c.get<nr_ue_sidelink_aggr_max_bitrate_s>().to_json(j);
-      break;
-    case types::lte_ue_sidelink_aggr_max_bitrate_for_a2_x:
-      j.write_fieldname("LTEUESidelinkAggregateMaximumBitrate");
-      c.get<lte_ue_sidelink_aggr_max_bitrate_s>().to_json(j);
-      break;
-    case types::dl_lbt_fail_info_request:
-      j.write_str("DLLBTFailureInformationRequest", "inquiry");
-      break;
-    case types::sl_positioning_ranging_service_info:
-      j.write_fieldname("SLPositioning-Ranging-Service-Info");
-      c.get<sl_positioning_ranging_service_info_s>().to_json(j);
-      break;
-    case types::non_integer_drx_cycle:
-      j.write_fieldname("NonIntegerDRXCycle");
-      c.get<non_integer_drx_cycle_s>().to_json(j);
-      break;
-    case types::ltm_reset_info:
-      j.write_fieldname("LTMResetInformation");
-      c.get<ltm_reset_info_s>().to_json(j);
-      break;
-    case types::ltmtci_states_cfgs_list:
-      j.start_array("LTMTCIStatesConfigurationsList");
-      for (const auto& e1 : c.get<ltmtci_states_cfgs_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_request_ies_o::value_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE ue_context_mod_request_ies_o::value_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::sp_cell_id:
-      HANDLE_CODE(c.get<nr_cgi_s>().pack(bref));
-      break;
-    case types::serv_cell_idx:
-      HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)0u, (uint8_t)31u, true, true));
-      break;
-    case types::sp_cell_ul_cfg:
-      HANDLE_CODE(c.get<cell_ul_cfg_e>().pack(bref));
-      break;
-    case types::drx_cycle:
-      HANDLE_CODE(c.get<drx_cycle_s>().pack(bref));
-      break;
-    case types::cu_to_du_rrc_info:
-      HANDLE_CODE(c.get<cu_to_du_rrc_info_s>().pack(bref));
-      break;
-    case types::tx_action_ind:
-      HANDLE_CODE(c.get<tx_action_ind_e>().pack(bref));
-      break;
-    case types::res_coordination_transfer_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::rrc_recfg_complete_ind:
-      HANDLE_CODE(c.get<rrc_recfg_complete_ind_e>().pack(bref));
-      break;
-    case types::rrc_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::scell_to_be_setup_mod_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<scell_to_be_setup_mod_list_l>(), 1, 32, true));
-      break;
-    case types::scell_to_be_remd_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<scell_to_be_remd_list_l>(), 1, 32, true));
-      break;
-    case types::srbs_to_be_setup_mod_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<srbs_to_be_setup_mod_list_l>(), 1, 8, true));
-      break;
-    case types::drbs_to_be_setup_mod_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<drbs_to_be_setup_mod_list_l>(), 1, 64, true));
-      break;
-    case types::drbs_to_be_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<drbs_to_be_modified_list_l>(), 1, 64, true));
-      break;
-    case types::srbs_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<srbs_to_be_released_list_l>(), 1, 8, true));
-      break;
-    case types::drbs_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<drbs_to_be_released_list_l>(), 1, 64, true));
-      break;
-    case types::inactivity_monitoring_request:
-      HANDLE_CODE(c.get<inactivity_monitoring_request_e>().pack(bref));
-      break;
-    case types::rat_freq_prio_info:
-      HANDLE_CODE(c.get<rat_freq_prio_info_c>().pack(bref));
-      break;
-    case types::drx_cfg_ind:
-      HANDLE_CODE(c.get<drx_cfg_ind_e>().pack(bref));
-      break;
-    case types::rlc_fail_ind:
-      HANDLE_CODE(c.get<rlc_fail_ind_s>().pack(bref));
-      break;
-    case types::ul_tx_direct_current_list_info:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::gnb_du_cfg_query:
-      HANDLE_CODE(c.get<gnb_du_cfg_query_e>().pack(bref));
-      break;
-    case types::gnb_du_ue_ambr_ul:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4000000000000u, true, true));
-      break;
-    case types::execute_dupl:
-      HANDLE_CODE(c.get<execute_dupl_e>().pack(bref));
-      break;
-    case types::rrc_delivery_status_request:
-      HANDLE_CODE(c.get<rrc_delivery_status_request_e>().pack(bref));
-      break;
-    case types::res_coordination_transfer_info:
-      HANDLE_CODE(c.get<res_coordination_transfer_info_s>().pack(bref));
-      break;
-    case types::serving_cell_mo:
-      HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)1u, (uint8_t)64u, true, true));
-      break;
-    case types::needfor_gap:
-      HANDLE_CODE(c.get<needfor_gap_e>().pack(bref));
-      break;
-    case types::full_cfg:
-      HANDLE_CODE(c.get<full_cfg_e>().pack(bref));
-      break;
-    case types::add_rrm_prio_idx:
-      HANDLE_CODE((c.get<fixed_bitstring<32, false, true>>().pack(bref)));
-      break;
-    case types::lower_layer_presence_status_change:
-      HANDLE_CODE(c.get<lower_layer_presence_status_change_e>().pack(bref));
-      break;
-    case types::bh_chs_to_be_setup_mod_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<bh_chs_to_be_setup_mod_list_l>(), 1, 65536, true));
-      break;
-    case types::bh_chs_to_be_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<bh_chs_to_be_modified_list_l>(), 1, 65536, true));
-      break;
-    case types::bh_chs_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<bh_chs_to_be_released_list_l>(), 1, 65536, true));
-      break;
-    case types::nr_v2x_services_authorized:
-      HANDLE_CODE(c.get<nr_v2x_services_authorized_s>().pack(bref));
-      break;
-    case types::ltev2x_services_authorized:
-      HANDLE_CODE(c.get<ltev2x_services_authorized_s>().pack(bref));
-      break;
-    case types::nr_ue_sidelink_aggr_max_bitrate:
-      HANDLE_CODE(c.get<nr_ue_sidelink_aggr_max_bitrate_s>().pack(bref));
-      break;
-    case types::lte_ue_sidelink_aggr_max_bitrate:
-      HANDLE_CODE(c.get<lte_ue_sidelink_aggr_max_bitrate_s>().pack(bref));
-      break;
-    case types::pc5_link_ambr:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4000000000000u, true, true));
-      break;
-    case types::sl_drbs_to_be_setup_mod_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<sl_drbs_to_be_setup_mod_list_l>(), 1, 512, true));
-      break;
-    case types::sl_drbs_to_be_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<sl_drbs_to_be_modified_list_l>(), 1, 512, true));
-      break;
-    case types::sl_drbs_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<sl_drbs_to_be_released_list_l>(), 1, 512, true));
-      break;
-    case types::conditional_intra_du_mob_info:
-      HANDLE_CODE(c.get<conditional_intra_du_mob_info_s>().pack(bref));
-      break;
-    case types::f1_c_transfer_path:
-      HANDLE_CODE(c.get<f1_c_transfer_path_s>().pack(bref));
-      break;
-    case types::scg_ind:
-      HANDLE_CODE(c.get<scg_ind_e>().pack(bref));
-      break;
-    case types::ul_tx_direct_current_two_carrier_list_info:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::iab_conditional_rrc_msg_delivery_ind:
-      HANDLE_CODE(c.get<iab_conditional_rrc_msg_delivery_ind_e>().pack(bref));
-      break;
-    case types::f1_c_transfer_path_nr_dc:
-      HANDLE_CODE(c.get<f1_c_transfer_path_nr_dc_s>().pack(bref));
-      break;
-    case types::mdt_polluted_meas_ind:
-      HANDLE_CODE(c.get<mdt_polluted_meas_ind_e>().pack(bref));
-      break;
-    case types::scg_activation_request:
-      HANDLE_CODE(c.get<scg_activation_request_e>().pack(bref));
-      break;
-    case types::cg_sdt_query_ind:
-      HANDLE_CODE(c.get<cg_sdt_query_ind_e>().pack(bref));
-      break;
-    case types::five_g_pro_se_authorized:
-      HANDLE_CODE(c.get<five_g_pro_se_authorized_s>().pack(bref));
-      break;
-    case types::five_g_pro_se_ue_pc5_aggr_max_bitrate:
-      HANDLE_CODE(c.get<nr_ue_sidelink_aggr_max_bitrate_s>().pack(bref));
-      break;
-    case types::five_g_pro_se_pc5_link_ambr:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4000000000000u, true, true));
-      break;
-    case types::upd_remote_ue_local_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint16_t>(), (uint16_t)0u, (uint16_t)255u, true, true));
-      break;
-    case types::uu_rlc_ch_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<uu_rlc_ch_to_be_setup_list_l>(), 1, 32, true));
-      break;
-    case types::uu_rlc_ch_to_be_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<uu_rlc_ch_to_be_modified_list_l>(), 1, 32, true));
-      break;
-    case types::uu_rlc_ch_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<uu_rlc_ch_to_be_released_list_l>(), 1, 32, true));
-      break;
-    case types::pc5_rlc_ch_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<pc5_rlc_ch_to_be_setup_list_l>(), 1, 512, true));
-      break;
-    case types::pc5_rlc_ch_to_be_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<pc5_rlc_ch_to_be_modified_list_l>(), 1, 512, true));
-      break;
-    case types::pc5_rlc_ch_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<pc5_rlc_ch_to_be_released_list_l>(), 1, 512, true));
-      break;
-    case types::path_switch_cfg:
-      HANDLE_CODE(c.get<path_switch_cfg_s>().pack(bref));
-      break;
-    case types::gnb_du_ue_slice_max_bit_rate_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<gnb_du_ue_slice_max_bit_rate_list_l>(), 1, 8, true));
-      break;
-    case types::multicast_mbs_session_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<multicast_mbs_session_list_l>(), 1, 256, true));
-      break;
-    case types::multicast_mbs_session_rem_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<multicast_mbs_session_list_l>(), 1, 256, true));
-      break;
-    case types::ue_multicast_m_rbs_to_be_setup_at_modify_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<ue_multicast_m_rbs_to_be_setup_at_modify_list_l>(), 1, 64, true));
-      break;
-    case types::ue_multicast_m_rbs_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<ue_multicast_m_rbs_to_be_released_list_l>(), 1, 64, true));
-      break;
-    case types::sldrx_cycle_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<sldrx_cycle_list_l>(), 1, 32, true));
-      break;
-    case types::management_based_mdt_plmn_mod_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<mdt_plmn_mod_list_l>(), 0, 16, true));
-      break;
-    case types::sdt_bearer_cfg_query_ind:
-      HANDLE_CODE(c.get<sdt_bearer_cfg_query_ind_e>().pack(bref));
-      break;
-    case types::daps_ho_status:
-      HANDLE_CODE(c.get<daps_ho_status_e>().pack(bref));
-      break;
-    case types::serving_cell_mo_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<serving_cell_mo_list_l>(), 1, 16, true));
-      break;
-    case types::ul_tx_direct_current_more_carrier_info:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::cp_acmcg_info:
-      HANDLE_CODE(c.get<cp_acmcg_info_s>().pack(bref));
-      break;
-    case types::network_ctrl_repeater_authorized:
-      HANDLE_CODE(c.get<network_ctrl_repeater_authorized_e>().pack(bref));
-      break;
-    case types::sdt_volume_thres:
-      HANDLE_CODE(pack_integer(bref, c.get<uint32_t>(), (uint32_t)1u, (uint32_t)192000u, true, true));
-      break;
-    case types::ltm_info_modify:
-      HANDLE_CODE(c.get<ltm_info_modify_s>().pack(bref));
-      break;
-    case types::ltmcfra_res_cfg_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<ltmcfra_res_cfg_list_l>(), 1, 8, true));
-      break;
-    case types::ltm_cfg_id_map_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<ltm_cfg_id_map_list_l>(), 1, 8, true));
-      break;
-    case types::early_sync_info_request:
-      HANDLE_CODE(c.get<early_sync_info_request_s>().pack(bref));
-      break;
-    case types::early_sync_candidate_cell_info_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<early_sync_candidate_cell_info_list_l>(), 1, 8, true));
-      break;
-    case types::early_sync_serving_cell_info:
-      HANDLE_CODE(c.get<early_sync_serving_cell_info_s>().pack(bref));
-      break;
-    case types::ltm_cells_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<ltm_cells_to_be_released_list_l>(), 1, 8, true));
-      break;
-    case types::path_addition_info:
-      HANDLE_CODE(c.get<path_addition_info_c>().pack(bref));
-      break;
-    case types::nr_a2_x_services_authorized:
-      HANDLE_CODE(c.get<nr_a2_x_services_authorized_s>().pack(bref));
-      break;
-    case types::ltea2_x_services_authorized:
-      HANDLE_CODE(c.get<ltea2_x_services_authorized_s>().pack(bref));
-      break;
-    case types::nr_ue_sidelink_aggr_max_bitrate_for_a2_x:
-      HANDLE_CODE(c.get<nr_ue_sidelink_aggr_max_bitrate_s>().pack(bref));
-      break;
-    case types::lte_ue_sidelink_aggr_max_bitrate_for_a2_x:
-      HANDLE_CODE(c.get<lte_ue_sidelink_aggr_max_bitrate_s>().pack(bref));
-      break;
-    case types::dl_lbt_fail_info_request:
-      HANDLE_CODE(c.get<dl_lbt_fail_info_request_e>().pack(bref));
-      break;
-    case types::sl_positioning_ranging_service_info:
-      HANDLE_CODE(c.get<sl_positioning_ranging_service_info_s>().pack(bref));
-      break;
-    case types::non_integer_drx_cycle:
-      HANDLE_CODE(c.get<non_integer_drx_cycle_s>().pack(bref));
-      break;
-    case types::ltm_reset_info:
-      HANDLE_CODE(c.get<ltm_reset_info_s>().pack(bref));
-      break;
-    case types::ltmtci_states_cfgs_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<ltmtci_states_cfgs_list_l>(), 1, 8, true));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_request_ies_o::value_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE ue_context_mod_request_ies_o::value_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::sp_cell_id:
-      HANDLE_CODE(c.get<nr_cgi_s>().unpack(bref));
-      break;
-    case types::serv_cell_idx:
-      HANDLE_CODE(unpack_integer(c.get<uint8_t>(), bref, (uint8_t)0u, (uint8_t)31u, true, true));
-      break;
-    case types::sp_cell_ul_cfg:
-      HANDLE_CODE(c.get<cell_ul_cfg_e>().unpack(bref));
-      break;
-    case types::drx_cycle:
-      HANDLE_CODE(c.get<drx_cycle_s>().unpack(bref));
-      break;
-    case types::cu_to_du_rrc_info:
-      HANDLE_CODE(c.get<cu_to_du_rrc_info_s>().unpack(bref));
-      break;
-    case types::tx_action_ind:
-      HANDLE_CODE(c.get<tx_action_ind_e>().unpack(bref));
-      break;
-    case types::res_coordination_transfer_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::rrc_recfg_complete_ind:
-      HANDLE_CODE(c.get<rrc_recfg_complete_ind_e>().unpack(bref));
-      break;
-    case types::rrc_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::scell_to_be_setup_mod_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<scell_to_be_setup_mod_list_l>(), bref, 1, 32, true));
-      break;
-    case types::scell_to_be_remd_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<scell_to_be_remd_list_l>(), bref, 1, 32, true));
-      break;
-    case types::srbs_to_be_setup_mod_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<srbs_to_be_setup_mod_list_l>(), bref, 1, 8, true));
-      break;
-    case types::drbs_to_be_setup_mod_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<drbs_to_be_setup_mod_list_l>(), bref, 1, 64, true));
-      break;
-    case types::drbs_to_be_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<drbs_to_be_modified_list_l>(), bref, 1, 64, true));
-      break;
-    case types::srbs_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<srbs_to_be_released_list_l>(), bref, 1, 8, true));
-      break;
-    case types::drbs_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<drbs_to_be_released_list_l>(), bref, 1, 64, true));
-      break;
-    case types::inactivity_monitoring_request:
-      HANDLE_CODE(c.get<inactivity_monitoring_request_e>().unpack(bref));
-      break;
-    case types::rat_freq_prio_info:
-      HANDLE_CODE(c.get<rat_freq_prio_info_c>().unpack(bref));
-      break;
-    case types::drx_cfg_ind:
-      HANDLE_CODE(c.get<drx_cfg_ind_e>().unpack(bref));
-      break;
-    case types::rlc_fail_ind:
-      HANDLE_CODE(c.get<rlc_fail_ind_s>().unpack(bref));
-      break;
-    case types::ul_tx_direct_current_list_info:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::gnb_du_cfg_query:
-      HANDLE_CODE(c.get<gnb_du_cfg_query_e>().unpack(bref));
-      break;
-    case types::gnb_du_ue_ambr_ul:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
-      break;
-    case types::execute_dupl:
-      HANDLE_CODE(c.get<execute_dupl_e>().unpack(bref));
-      break;
-    case types::rrc_delivery_status_request:
-      HANDLE_CODE(c.get<rrc_delivery_status_request_e>().unpack(bref));
-      break;
-    case types::res_coordination_transfer_info:
-      HANDLE_CODE(c.get<res_coordination_transfer_info_s>().unpack(bref));
-      break;
-    case types::serving_cell_mo:
-      HANDLE_CODE(unpack_integer(c.get<uint8_t>(), bref, (uint8_t)1u, (uint8_t)64u, true, true));
-      break;
-    case types::needfor_gap:
-      HANDLE_CODE(c.get<needfor_gap_e>().unpack(bref));
-      break;
-    case types::full_cfg:
-      HANDLE_CODE(c.get<full_cfg_e>().unpack(bref));
-      break;
-    case types::add_rrm_prio_idx:
-      HANDLE_CODE((c.get<fixed_bitstring<32, false, true>>().unpack(bref)));
-      break;
-    case types::lower_layer_presence_status_change:
-      HANDLE_CODE(c.get<lower_layer_presence_status_change_e>().unpack(bref));
-      break;
-    case types::bh_chs_to_be_setup_mod_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<bh_chs_to_be_setup_mod_list_l>(), bref, 1, 65536, true));
-      break;
-    case types::bh_chs_to_be_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<bh_chs_to_be_modified_list_l>(), bref, 1, 65536, true));
-      break;
-    case types::bh_chs_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<bh_chs_to_be_released_list_l>(), bref, 1, 65536, true));
-      break;
-    case types::nr_v2x_services_authorized:
-      HANDLE_CODE(c.get<nr_v2x_services_authorized_s>().unpack(bref));
-      break;
-    case types::ltev2x_services_authorized:
-      HANDLE_CODE(c.get<ltev2x_services_authorized_s>().unpack(bref));
-      break;
-    case types::nr_ue_sidelink_aggr_max_bitrate:
-      HANDLE_CODE(c.get<nr_ue_sidelink_aggr_max_bitrate_s>().unpack(bref));
-      break;
-    case types::lte_ue_sidelink_aggr_max_bitrate:
-      HANDLE_CODE(c.get<lte_ue_sidelink_aggr_max_bitrate_s>().unpack(bref));
-      break;
-    case types::pc5_link_ambr:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
-      break;
-    case types::sl_drbs_to_be_setup_mod_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<sl_drbs_to_be_setup_mod_list_l>(), bref, 1, 512, true));
-      break;
-    case types::sl_drbs_to_be_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<sl_drbs_to_be_modified_list_l>(), bref, 1, 512, true));
-      break;
-    case types::sl_drbs_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<sl_drbs_to_be_released_list_l>(), bref, 1, 512, true));
-      break;
-    case types::conditional_intra_du_mob_info:
-      HANDLE_CODE(c.get<conditional_intra_du_mob_info_s>().unpack(bref));
-      break;
-    case types::f1_c_transfer_path:
-      HANDLE_CODE(c.get<f1_c_transfer_path_s>().unpack(bref));
-      break;
-    case types::scg_ind:
-      HANDLE_CODE(c.get<scg_ind_e>().unpack(bref));
-      break;
-    case types::ul_tx_direct_current_two_carrier_list_info:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::iab_conditional_rrc_msg_delivery_ind:
-      HANDLE_CODE(c.get<iab_conditional_rrc_msg_delivery_ind_e>().unpack(bref));
-      break;
-    case types::f1_c_transfer_path_nr_dc:
-      HANDLE_CODE(c.get<f1_c_transfer_path_nr_dc_s>().unpack(bref));
-      break;
-    case types::mdt_polluted_meas_ind:
-      HANDLE_CODE(c.get<mdt_polluted_meas_ind_e>().unpack(bref));
-      break;
-    case types::scg_activation_request:
-      HANDLE_CODE(c.get<scg_activation_request_e>().unpack(bref));
-      break;
-    case types::cg_sdt_query_ind:
-      HANDLE_CODE(c.get<cg_sdt_query_ind_e>().unpack(bref));
-      break;
-    case types::five_g_pro_se_authorized:
-      HANDLE_CODE(c.get<five_g_pro_se_authorized_s>().unpack(bref));
-      break;
-    case types::five_g_pro_se_ue_pc5_aggr_max_bitrate:
-      HANDLE_CODE(c.get<nr_ue_sidelink_aggr_max_bitrate_s>().unpack(bref));
-      break;
-    case types::five_g_pro_se_pc5_link_ambr:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
-      break;
-    case types::upd_remote_ue_local_id:
-      HANDLE_CODE(unpack_integer(c.get<uint16_t>(), bref, (uint16_t)0u, (uint16_t)255u, true, true));
-      break;
-    case types::uu_rlc_ch_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<uu_rlc_ch_to_be_setup_list_l>(), bref, 1, 32, true));
-      break;
-    case types::uu_rlc_ch_to_be_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<uu_rlc_ch_to_be_modified_list_l>(), bref, 1, 32, true));
-      break;
-    case types::uu_rlc_ch_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<uu_rlc_ch_to_be_released_list_l>(), bref, 1, 32, true));
-      break;
-    case types::pc5_rlc_ch_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<pc5_rlc_ch_to_be_setup_list_l>(), bref, 1, 512, true));
-      break;
-    case types::pc5_rlc_ch_to_be_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<pc5_rlc_ch_to_be_modified_list_l>(), bref, 1, 512, true));
-      break;
-    case types::pc5_rlc_ch_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<pc5_rlc_ch_to_be_released_list_l>(), bref, 1, 512, true));
-      break;
-    case types::path_switch_cfg:
-      HANDLE_CODE(c.get<path_switch_cfg_s>().unpack(bref));
-      break;
-    case types::gnb_du_ue_slice_max_bit_rate_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<gnb_du_ue_slice_max_bit_rate_list_l>(), bref, 1, 8, true));
-      break;
-    case types::multicast_mbs_session_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<multicast_mbs_session_list_l>(), bref, 1, 256, true));
-      break;
-    case types::multicast_mbs_session_rem_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<multicast_mbs_session_list_l>(), bref, 1, 256, true));
-      break;
-    case types::ue_multicast_m_rbs_to_be_setup_at_modify_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<ue_multicast_m_rbs_to_be_setup_at_modify_list_l>(), bref, 1, 64, true));
-      break;
-    case types::ue_multicast_m_rbs_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<ue_multicast_m_rbs_to_be_released_list_l>(), bref, 1, 64, true));
-      break;
-    case types::sldrx_cycle_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<sldrx_cycle_list_l>(), bref, 1, 32, true));
-      break;
-    case types::management_based_mdt_plmn_mod_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<mdt_plmn_mod_list_l>(), bref, 0, 16, true));
-      break;
-    case types::sdt_bearer_cfg_query_ind:
-      HANDLE_CODE(c.get<sdt_bearer_cfg_query_ind_e>().unpack(bref));
-      break;
-    case types::daps_ho_status:
-      HANDLE_CODE(c.get<daps_ho_status_e>().unpack(bref));
-      break;
-    case types::serving_cell_mo_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<serving_cell_mo_list_l>(), bref, 1, 16, true));
-      break;
-    case types::ul_tx_direct_current_more_carrier_info:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::cp_acmcg_info:
-      HANDLE_CODE(c.get<cp_acmcg_info_s>().unpack(bref));
-      break;
-    case types::network_ctrl_repeater_authorized:
-      HANDLE_CODE(c.get<network_ctrl_repeater_authorized_e>().unpack(bref));
-      break;
-    case types::sdt_volume_thres:
-      HANDLE_CODE(unpack_integer(c.get<uint32_t>(), bref, (uint32_t)1u, (uint32_t)192000u, true, true));
-      break;
-    case types::ltm_info_modify:
-      HANDLE_CODE(c.get<ltm_info_modify_s>().unpack(bref));
-      break;
-    case types::ltmcfra_res_cfg_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<ltmcfra_res_cfg_list_l>(), bref, 1, 8, true));
-      break;
-    case types::ltm_cfg_id_map_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<ltm_cfg_id_map_list_l>(), bref, 1, 8, true));
-      break;
-    case types::early_sync_info_request:
-      HANDLE_CODE(c.get<early_sync_info_request_s>().unpack(bref));
-      break;
-    case types::early_sync_candidate_cell_info_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<early_sync_candidate_cell_info_list_l>(), bref, 1, 8, true));
-      break;
-    case types::early_sync_serving_cell_info:
-      HANDLE_CODE(c.get<early_sync_serving_cell_info_s>().unpack(bref));
-      break;
-    case types::ltm_cells_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<ltm_cells_to_be_released_list_l>(), bref, 1, 8, true));
-      break;
-    case types::path_addition_info:
-      HANDLE_CODE(c.get<path_addition_info_c>().unpack(bref));
-      break;
-    case types::nr_a2_x_services_authorized:
-      HANDLE_CODE(c.get<nr_a2_x_services_authorized_s>().unpack(bref));
-      break;
-    case types::ltea2_x_services_authorized:
-      HANDLE_CODE(c.get<ltea2_x_services_authorized_s>().unpack(bref));
-      break;
-    case types::nr_ue_sidelink_aggr_max_bitrate_for_a2_x:
-      HANDLE_CODE(c.get<nr_ue_sidelink_aggr_max_bitrate_s>().unpack(bref));
-      break;
-    case types::lte_ue_sidelink_aggr_max_bitrate_for_a2_x:
-      HANDLE_CODE(c.get<lte_ue_sidelink_aggr_max_bitrate_s>().unpack(bref));
-      break;
-    case types::dl_lbt_fail_info_request:
-      HANDLE_CODE(c.get<dl_lbt_fail_info_request_e>().unpack(bref));
-      break;
-    case types::sl_positioning_ranging_service_info:
-      HANDLE_CODE(c.get<sl_positioning_ranging_service_info_s>().unpack(bref));
-      break;
-    case types::non_integer_drx_cycle:
-      HANDLE_CODE(c.get<non_integer_drx_cycle_s>().unpack(bref));
-      break;
-    case types::ltm_reset_info:
-      HANDLE_CODE(c.get<ltm_reset_info_s>().unpack(bref));
-      break;
-    case types::ltmtci_states_cfgs_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<ltmtci_states_cfgs_list_l>(), bref, 1, 8, true));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_request_ies_o::value_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* ue_context_mod_request_ies_o::value_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (0..4294967295)",
-                                "INTEGER (0..4294967295)",
-                                "NRCGI",
-                                "INTEGER (0..31,...)",
-                                "CellULConfigured",
-                                "DRXCycle",
-                                "CUtoDURRCInformation",
-                                "TransmissionActionIndicator",
-                                "OCTET STRING",
-                                "RRCReconfigurationCompleteIndicator",
-                                "OCTET STRING",
-                                "SCell-ToBeSetupMod-List",
-                                "SCell-ToBeRemoved-List",
-                                "SRBs-ToBeSetupMod-List",
-                                "DRBs-ToBeSetupMod-List",
-                                "DRBs-ToBeModified-List",
-                                "SRBs-ToBeReleased-List",
-                                "DRBs-ToBeReleased-List",
-                                "InactivityMonitoringRequest",
-                                "RAT-FrequencyPriorityInformation",
-                                "DRXConfigurationIndicator",
-                                "RLCFailureIndication",
-                                "OCTET STRING",
-                                "GNB-DUConfigurationQuery",
-                                "INTEGER (0..4000000000000,...)",
-                                "ExecuteDuplication",
-                                "RRCDeliveryStatusRequest",
-                                "ResourceCoordinationTransferInformation",
-                                "INTEGER (1..64,...)",
-                                "NeedforGap",
-                                "FullConfiguration",
-                                "BIT STRING",
-                                "LowerLayerPresenceStatusChange",
-                                "BHChannels-ToBeSetupMod-List",
-                                "BHChannels-ToBeModified-List",
-                                "BHChannels-ToBeReleased-List",
-                                "NRV2XServicesAuthorized",
-                                "LTEV2XServicesAuthorized",
-                                "NRUESidelinkAggregateMaximumBitrate",
-                                "LTEUESidelinkAggregateMaximumBitrate",
-                                "INTEGER (0..4000000000000,...)",
-                                "SLDRBs-ToBeSetupMod-List",
-                                "SLDRBs-ToBeModified-List",
-                                "SLDRBs-ToBeReleased-List",
-                                "ConditionalIntraDUMobilityInformation",
-                                "F1CTransferPath",
-                                "SCGIndicator",
-                                "OCTET STRING",
-                                "IABConditionalRRCMessageDeliveryIndication",
-                                "F1CTransferPathNRDC",
-                                "MDTPollutedMeasurementIndicator",
-                                "SCGActivationRequest",
-                                "CG-SDTQueryIndication",
-                                "FiveG-ProSeAuthorized",
-                                "NRUESidelinkAggregateMaximumBitrate",
-                                "INTEGER (0..4000000000000,...)",
-                                "INTEGER (0..255,...)",
-                                "UuRLCChannelToBeSetupList",
-                                "UuRLCChannelToBeModifiedList",
-                                "UuRLCChannelToBeReleasedList",
-                                "PC5RLCChannelToBeSetupList",
-                                "PC5RLCChannelToBeModifiedList",
-                                "PC5RLCChannelToBeReleasedList",
-                                "PathSwitchConfiguration",
-                                "GNBDUUESliceMaximumBitRateList",
-                                "MulticastMBSSessionList",
-                                "MulticastMBSSessionList",
-                                "UE-MulticastMRBs-ToBeSetup-atModify-List",
-                                "UE-MulticastMRBs-ToBeReleased-List",
-                                "SLDRXCycleList",
-                                "MDTPLMNModificationList",
-                                "SDTBearerConfigurationQueryIndication",
-                                "DAPS-HO-Status",
-                                "ServingCellMO-List",
-                                "OCTET STRING",
-                                "CPACMCGInformation",
-                                "NetworkControlledRepeaterAuthorized",
-                                "INTEGER (1..192000,...)",
-                                "LTMInformation-Modify",
-                                "LTMCFRAResourceConfig-List",
-                                "LTMConfigurationIDMappingList",
-                                "EarlySyncInformation-Request",
-                                "EarlySyncCandidateCellInformation-List",
-                                "EarlySyncServingCellInformation",
-                                "LTMCells-ToBeReleased-List",
-                                "PathAdditionInformation",
-                                "NRA2XServicesAuthorized",
-                                "LTEA2XServicesAuthorized",
-                                "NRUESidelinkAggregateMaximumBitrate",
-                                "LTEUESidelinkAggregateMaximumBitrate",
-                                "DLLBTFailureInformationRequest",
-                                "SLPositioning-Ranging-Service-Info",
-                                "NonIntegerDRXCycle",
-                                "LTMResetInformation",
-                                "LTMTCIStatesConfigurationsList"};
-  return convert_enum_idx(names, 95, value, "ue_context_mod_request_ies_o::value_c::types");
-}
-
-template struct asn1::protocol_ie_field_s<ue_context_mod_request_ies_o>;
-
 OCUDUASN_CODE ue_context_mod_request_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 2;
@@ -6278,577 +1930,407 @@ OCUDUASN_CODE ue_context_mod_request_ies_container::pack(bit_ref& bref) const
   nof_ies += non_integer_drx_cycle_present ? 1 : 0;
   nof_ies += ltm_reset_info_present ? 1 : 0;
   nof_ies += ltmtci_states_cfgs_list_present ? 1 : 0;
-  pack_length(bref, nof_ies, 0u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 0u, 65535u, true));
 
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)40, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)41, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
+  HANDLE_CODE(pack_ie(bref, 40, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 41, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
   if (sp_cell_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)63, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(sp_cell_id.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 63, crit_e{crit_e::ignore}, [this, &bref]() { return sp_cell_id.pack(bref); }));
   }
   if (serv_cell_idx_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)107, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, serv_cell_idx, (uint8_t)0u, (uint8_t)31u, true, true));
+    HANDLE_CODE(pack_ie(bref, 107, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_integer(bref, serv_cell_idx, (uint8_t)0u, (uint8_t)31u, true, true);
+    }));
   }
   if (sp_cell_ul_cfg_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)96, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(sp_cell_ul_cfg.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 96, crit_e{crit_e::ignore}, [this, &bref]() { return sp_cell_ul_cfg.pack(bref); }));
   }
   if (drx_cycle_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)38, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(drx_cycle.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 38, crit_e{crit_e::ignore}, [this, &bref]() { return drx_cycle.pack(bref); }));
   }
   if (cu_to_du_rrc_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)9, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(cu_to_du_rrc_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 9, crit_e{crit_e::reject}, [this, &bref]() { return cu_to_du_rrc_info.pack(bref); }));
   }
   if (tx_action_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)79, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(tx_action_ind.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 79, crit_e{crit_e::ignore}, [this, &bref]() { return tx_action_ind.pack(bref); }));
   }
   if (res_coordination_transfer_container_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)49, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(res_coordination_transfer_container.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 49, crit_e{crit_e::ignore}, [this, &bref]() { return res_coordination_transfer_container.pack(bref); }));
   }
   if (rrc_recfg_complete_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)87, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(rrc_recfg_complete_ind.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 87, crit_e{crit_e::ignore}, [this, &bref]() { return rrc_recfg_complete_ind.pack(bref); }));
   }
   if (rrc_container_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)50, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(rrc_container.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 50, crit_e{crit_e::reject}, [this, &bref]() { return rrc_container.pack(bref); }));
   }
   if (scell_to_be_setup_mod_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)56, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, scell_to_be_setup_mod_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 56, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, scell_to_be_setup_mod_list, 1, 32, true);
+    }));
   }
   if (scell_to_be_remd_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)52, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, scell_to_be_remd_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 52, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, scell_to_be_remd_list, 1, 32, true);
+    }));
   }
   if (srbs_to_be_setup_mod_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)76, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, srbs_to_be_setup_mod_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 76, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, srbs_to_be_setup_mod_list, 1, 8, true);
+    }));
   }
   if (drbs_to_be_setup_mod_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)37, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, drbs_to_be_setup_mod_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 37, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, drbs_to_be_setup_mod_list, 1, 64, true);
+    }));
   }
   if (drbs_to_be_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)31, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, drbs_to_be_modified_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 31, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, drbs_to_be_modified_list, 1, 64, true);
+    }));
   }
   if (srbs_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)72, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, srbs_to_be_released_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 72, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, srbs_to_be_released_list, 1, 8, true);
+    }));
   }
   if (drbs_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)33, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, drbs_to_be_released_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 33, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, drbs_to_be_released_list, 1, 64, true);
+    }));
   }
   if (inactivity_monitoring_request_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)97, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(inactivity_monitoring_request.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 97, crit_e{crit_e::reject}, [this, &bref]() { return inactivity_monitoring_request.pack(bref); }));
   }
   if (rat_freq_prio_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)108, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(rat_freq_prio_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 108, crit_e{crit_e::reject}, [this, &bref]() { return rat_freq_prio_info.pack(bref); }));
   }
   if (drx_cfg_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)159, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(drx_cfg_ind.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 159, crit_e{crit_e::ignore}, [this, &bref]() { return drx_cfg_ind.pack(bref); }));
   }
   if (rlc_fail_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)174, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(rlc_fail_ind.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 174, crit_e{crit_e::ignore}, [this, &bref]() { return rlc_fail_ind.pack(bref); }));
   }
   if (ul_tx_direct_current_list_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)175, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ul_tx_direct_current_list_info.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 175, crit_e{crit_e::ignore}, [this, &bref]() { return ul_tx_direct_current_list_info.pack(bref); }));
   }
   if (gnb_du_cfg_query_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)162, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(gnb_du_cfg_query.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 162, crit_e{crit_e::reject}, [this, &bref]() { return gnb_du_cfg_query.pack(bref); }));
   }
   if (gnb_du_ue_ambr_ul_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)158, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_ambr_ul, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
+    HANDLE_CODE(pack_ie(bref, 158, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, gnb_du_ue_ambr_ul, (uint64_t)0u, (uint64_t)4000000000000u, true, true);
+    }));
   }
   if (execute_dupl_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)109, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(execute_dupl.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 109, crit_e{crit_e::ignore}, [this, &bref]() { return execute_dupl.pack(bref); }));
   }
   if (rrc_delivery_status_request_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)184, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(rrc_delivery_status_request.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 184, crit_e{crit_e::ignore}, [this, &bref]() { return rrc_delivery_status_request.pack(bref); }));
   }
   if (res_coordination_transfer_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)195, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(res_coordination_transfer_info.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 195, crit_e{crit_e::ignore}, [this, &bref]() { return res_coordination_transfer_info.pack(bref); }));
   }
   if (serving_cell_mo_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)182, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, serving_cell_mo, (uint8_t)1u, (uint8_t)64u, true, true));
+    HANDLE_CODE(pack_ie(bref, 182, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, serving_cell_mo, (uint16_t)1u, (uint16_t)64u, true, true);
+    }));
   }
   if (needfor_gap_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)215, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(needfor_gap.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 215, crit_e{crit_e::ignore}, [this, &bref]() { return needfor_gap.pack(bref); }));
   }
   if (full_cfg_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)94, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(full_cfg.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 94, crit_e{crit_e::reject}, [this, &bref]() { return full_cfg.pack(bref); }));
   }
   if (add_rrm_prio_idx_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)248, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(add_rrm_prio_idx.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 248, crit_e{crit_e::ignore}, [this, &bref]() { return add_rrm_prio_idx.pack(bref); }));
   }
   if (lower_layer_presence_status_change_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)253, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(lower_layer_presence_status_change.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 253, crit_e{crit_e::ignore}, [this, &bref]() { return lower_layer_presence_status_change.pack(bref); }));
   }
   if (bh_chs_to_be_setup_mod_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)267, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, bh_chs_to_be_setup_mod_list, 1, 65536, true));
+    HANDLE_CODE(pack_ie(bref, 267, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, bh_chs_to_be_setup_mod_list, 1, 65536, true);
+    }));
   }
   if (bh_chs_to_be_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)263, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, bh_chs_to_be_modified_list, 1, 65536, true));
+    HANDLE_CODE(pack_ie(bref, 263, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, bh_chs_to_be_modified_list, 1, 65536, true);
+    }));
   }
   if (bh_chs_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)265, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, bh_chs_to_be_released_list, 1, 65536, true));
+    HANDLE_CODE(pack_ie(bref, 265, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, bh_chs_to_be_released_list, 1, 65536, true);
+    }));
   }
   if (nr_v2x_services_authorized_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)306, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(nr_v2x_services_authorized.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 306, crit_e{crit_e::ignore}, [this, &bref]() { return nr_v2x_services_authorized.pack(bref); }));
   }
   if (ltev2x_services_authorized_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)307, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ltev2x_services_authorized.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 307, crit_e{crit_e::ignore}, [this, &bref]() { return ltev2x_services_authorized.pack(bref); }));
   }
   if (nr_ue_sidelink_aggr_max_bitrate_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)308, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(nr_ue_sidelink_aggr_max_bitrate.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 308, crit_e{crit_e::ignore}, [this, &bref]() { return nr_ue_sidelink_aggr_max_bitrate.pack(bref); }));
   }
   if (lte_ue_sidelink_aggr_max_bitrate_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)309, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(lte_ue_sidelink_aggr_max_bitrate.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 309, crit_e{crit_e::ignore}, [this, &bref]() { return lte_ue_sidelink_aggr_max_bitrate.pack(bref); }));
   }
   if (pc5_link_ambr_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)340, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, pc5_link_ambr, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
+    HANDLE_CODE(pack_ie(bref, 340, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, pc5_link_ambr, (uint64_t)0u, (uint64_t)4000000000000u, true, true);
+    }));
   }
   if (sl_drbs_to_be_setup_mod_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)332, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, sl_drbs_to_be_setup_mod_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 332, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, sl_drbs_to_be_setup_mod_list, 1, 512, true);
+    }));
   }
   if (sl_drbs_to_be_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)326, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, sl_drbs_to_be_modified_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 326, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, sl_drbs_to_be_modified_list, 1, 512, true);
+    }));
   }
   if (sl_drbs_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)328, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, sl_drbs_to_be_released_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 328, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, sl_drbs_to_be_released_list, 1, 512, true);
+    }));
   }
   if (conditional_intra_du_mob_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)374, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(conditional_intra_du_mob_info.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 374, crit_e{crit_e::reject}, [this, &bref]() { return conditional_intra_du_mob_info.pack(bref); }));
   }
   if (f1_c_transfer_path_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)428, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(f1_c_transfer_path.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 428, crit_e{crit_e::reject}, [this, &bref]() { return f1_c_transfer_path.pack(bref); }));
   }
   if (scg_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)432, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(scg_ind.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 432, crit_e{crit_e::ignore}, [this, &bref]() { return scg_ind.pack(bref); }));
   }
   if (ul_tx_direct_current_two_carrier_list_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)684, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ul_tx_direct_current_two_carrier_list_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 684, crit_e{crit_e::ignore}, [this, &bref]() {
+      return ul_tx_direct_current_two_carrier_list_info.pack(bref);
+    }));
   }
   if (iab_conditional_rrc_msg_delivery_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)510, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(iab_conditional_rrc_msg_delivery_ind.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 510, crit_e{crit_e::reject}, [this, &bref]() {
+      return iab_conditional_rrc_msg_delivery_ind.pack(bref);
+    }));
   }
   if (f1_c_transfer_path_nr_dc_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)511, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(f1_c_transfer_path_nr_dc.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 511, crit_e{crit_e::reject}, [this, &bref]() { return f1_c_transfer_path_nr_dc.pack(bref); }));
   }
   if (mdt_polluted_meas_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)536, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(mdt_polluted_meas_ind.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 536, crit_e{crit_e::ignore}, [this, &bref]() { return mdt_polluted_meas_ind.pack(bref); }));
   }
   if (scg_activation_request_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)547, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(scg_activation_request.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 547, crit_e{crit_e::ignore}, [this, &bref]() { return scg_activation_request.pack(bref); }));
   }
   if (cg_sdt_query_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)586, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(cg_sdt_query_ind.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 586, crit_e{crit_e::ignore}, [this, &bref]() { return cg_sdt_query_ind.pack(bref); }));
   }
   if (five_g_pro_se_authorized_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)594, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(five_g_pro_se_authorized.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 594, crit_e{crit_e::ignore}, [this, &bref]() { return five_g_pro_se_authorized.pack(bref); }));
   }
   if (five_g_pro_se_ue_pc5_aggr_max_bitrate_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)595, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(five_g_pro_se_ue_pc5_aggr_max_bitrate.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 595, crit_e{crit_e::ignore}, [this, &bref]() {
+      return five_g_pro_se_ue_pc5_aggr_max_bitrate.pack(bref);
+    }));
   }
   if (five_g_pro_se_pc5_link_ambr_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)596, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, five_g_pro_se_pc5_link_ambr, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
+    HANDLE_CODE(pack_ie(bref, 596, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, five_g_pro_se_pc5_link_ambr, (uint64_t)0u, (uint64_t)4000000000000u, true, true);
+    }));
   }
   if (upd_remote_ue_local_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)618, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, upd_remote_ue_local_id, (uint16_t)0u, (uint16_t)255u, true, true));
+    HANDLE_CODE(pack_ie(bref, 618, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, upd_remote_ue_local_id, (uint16_t)0u, (uint16_t)255u, true, true);
+    }));
   }
   if (uu_rlc_ch_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)599, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, uu_rlc_ch_to_be_setup_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 599, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, uu_rlc_ch_to_be_setup_list, 1, 32, true);
+    }));
   }
   if (uu_rlc_ch_to_be_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)600, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, uu_rlc_ch_to_be_modified_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 600, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, uu_rlc_ch_to_be_modified_list, 1, 32, true);
+    }));
   }
   if (uu_rlc_ch_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)601, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, uu_rlc_ch_to_be_released_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 601, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, uu_rlc_ch_to_be_released_list, 1, 32, true);
+    }));
   }
   if (pc5_rlc_ch_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)608, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, pc5_rlc_ch_to_be_setup_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 608, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, pc5_rlc_ch_to_be_setup_list, 1, 512, true);
+    }));
   }
   if (pc5_rlc_ch_to_be_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)609, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, pc5_rlc_ch_to_be_modified_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 609, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, pc5_rlc_ch_to_be_modified_list, 1, 512, true);
+    }));
   }
   if (pc5_rlc_ch_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)610, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, pc5_rlc_ch_to_be_released_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 610, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, pc5_rlc_ch_to_be_released_list, 1, 512, true);
+    }));
   }
   if (path_switch_cfg_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)619, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(path_switch_cfg.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 619, crit_e{crit_e::ignore}, [this, &bref]() { return path_switch_cfg.pack(bref); }));
   }
   if (gnb_du_ue_slice_max_bit_rate_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)626, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, gnb_du_ue_slice_max_bit_rate_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 626, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, gnb_du_ue_slice_max_bit_rate_list, 1, 8, true);
+    }));
   }
   if (multicast_mbs_session_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)632, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, multicast_mbs_session_setup_list, 1, 256, true));
+    HANDLE_CODE(pack_ie(bref, 632, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, multicast_mbs_session_setup_list, 1, 256, true);
+    }));
   }
   if (multicast_mbs_session_rem_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)633, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, multicast_mbs_session_rem_list, 1, 256, true));
+    HANDLE_CODE(pack_ie(bref, 633, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, multicast_mbs_session_rem_list, 1, 256, true);
+    }));
   }
   if (ue_multicast_m_rbs_to_be_setup_at_modify_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)685, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, ue_multicast_m_rbs_to_be_setup_at_modify_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 685, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, ue_multicast_m_rbs_to_be_setup_at_modify_list, 1, 64, true);
+    }));
   }
   if (ue_multicast_m_rbs_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)628, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, ue_multicast_m_rbs_to_be_released_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 628, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, ue_multicast_m_rbs_to_be_released_list, 1, 64, true);
+    }));
   }
   if (sldrx_cycle_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)643, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, sldrx_cycle_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 643, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, sldrx_cycle_list, 1, 32, true);
+    }));
   }
   if (management_based_mdt_plmn_mod_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)647, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, management_based_mdt_plmn_mod_list, 0, 16, true));
+    HANDLE_CODE(pack_ie(bref, 647, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, management_based_mdt_plmn_mod_list, 0, 16, true);
+    }));
   }
   if (sdt_bearer_cfg_query_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)675, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(sdt_bearer_cfg_query_ind.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 675, crit_e{crit_e::ignore}, [this, &bref]() { return sdt_bearer_cfg_query_ind.pack(bref); }));
   }
   if (daps_ho_status_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)683, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(daps_ho_status.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 683, crit_e{crit_e::ignore}, [this, &bref]() { return daps_ho_status.pack(bref); }));
   }
   if (serving_cell_mo_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)695, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, serving_cell_mo_list, 1, 16, true));
+    HANDLE_CODE(pack_ie(bref, 695, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, serving_cell_mo_list, 1, 16, true);
+    }));
   }
   if (ul_tx_direct_current_more_carrier_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)690, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ul_tx_direct_current_more_carrier_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 690, crit_e{crit_e::ignore}, [this, &bref]() {
+      return ul_tx_direct_current_more_carrier_info.pack(bref);
+    }));
   }
   if (cp_acmcg_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)691, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(cp_acmcg_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 691, crit_e{crit_e::ignore}, [this, &bref]() { return cp_acmcg_info.pack(bref); }));
   }
   if (network_ctrl_repeater_authorized_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)712, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(network_ctrl_repeater_authorized.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 712, crit_e{crit_e::ignore}, [this, &bref]() { return network_ctrl_repeater_authorized.pack(bref); }));
   }
   if (sdt_volume_thres_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)716, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, sdt_volume_thres, (uint32_t)1u, (uint32_t)192000u, true, true));
+    HANDLE_CODE(pack_ie(bref, 716, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, sdt_volume_thres, (uint32_t)1u, (uint32_t)192000u, true, true);
+    }));
   }
   if (ltm_info_modify_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)722, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ltm_info_modify.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 722, crit_e{crit_e::reject}, [this, &bref]() { return ltm_info_modify.pack(bref); }));
   }
   if (ltmcfra_res_cfg_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)845, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, ltmcfra_res_cfg_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 845, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, ltmcfra_res_cfg_list, 1, 8, true);
+    }));
   }
   if (ltm_cfg_id_map_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)721, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, ltm_cfg_id_map_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 721, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, ltm_cfg_id_map_list, 1, 8, true);
+    }));
   }
   if (early_sync_info_request_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)726, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(early_sync_info_request.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 726, crit_e{crit_e::ignore}, [this, &bref]() { return early_sync_info_request.pack(bref); }));
   }
   if (early_sync_candidate_cell_info_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)728, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, early_sync_candidate_cell_info_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 728, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, early_sync_candidate_cell_info_list, 1, 8, true);
+    }));
   }
   if (early_sync_serving_cell_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)843, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(early_sync_serving_cell_info.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 843, crit_e{crit_e::ignore}, [this, &bref]() { return early_sync_serving_cell_info.pack(bref); }));
   }
   if (ltm_cells_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)723, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, ltm_cells_to_be_released_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 723, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, ltm_cells_to_be_released_list, 1, 8, true);
+    }));
   }
   if (path_addition_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)741, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(path_addition_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 741, crit_e{crit_e::reject}, [this, &bref]() { return path_addition_info.pack(bref); }));
   }
   if (nr_a2_x_services_authorized_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)779, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(nr_a2_x_services_authorized.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 779, crit_e{crit_e::ignore}, [this, &bref]() { return nr_a2_x_services_authorized.pack(bref); }));
   }
   if (ltea2_x_services_authorized_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)780, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ltea2_x_services_authorized.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 780, crit_e{crit_e::ignore}, [this, &bref]() { return ltea2_x_services_authorized.pack(bref); }));
   }
   if (nr_ue_sidelink_aggr_max_bitrate_for_a2_x_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)781, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(nr_ue_sidelink_aggr_max_bitrate_for_a2_x.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 781, crit_e{crit_e::ignore}, [this, &bref]() {
+      return nr_ue_sidelink_aggr_max_bitrate_for_a2_x.pack(bref);
+    }));
   }
   if (lte_ue_sidelink_aggr_max_bitrate_for_a2_x_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)782, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(lte_ue_sidelink_aggr_max_bitrate_for_a2_x.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 782, crit_e{crit_e::ignore}, [this, &bref]() {
+      return lte_ue_sidelink_aggr_max_bitrate_for_a2_x.pack(bref);
+    }));
   }
   if (dl_lbt_fail_info_request_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)794, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(dl_lbt_fail_info_request.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 794, crit_e{crit_e::ignore}, [this, &bref]() { return dl_lbt_fail_info_request.pack(bref); }));
   }
   if (sl_positioning_ranging_service_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)801, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(sl_positioning_ranging_service_info.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 801, crit_e{crit_e::ignore}, [this, &bref]() { return sl_positioning_ranging_service_info.pack(bref); }));
   }
   if (non_integer_drx_cycle_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)838, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(non_integer_drx_cycle.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 838, crit_e{crit_e::ignore}, [this, &bref]() { return non_integer_drx_cycle.pack(bref); }));
   }
   if (ltm_reset_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)855, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ltm_reset_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 855, crit_e{crit_e::ignore}, [this, &bref]() { return ltm_reset_info.pack(bref); }));
   }
   if (ltmtci_states_cfgs_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)863, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, ltmtci_states_cfgs_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 863, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, ltmtci_states_cfgs_list, 1, 8, true);
+    }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -6856,591 +2338,556 @@ OCUDUASN_CODE ue_context_mod_request_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE ue_context_mod_request_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 0u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 0u, 65535u, true));
 
   uint32_t nof_mandatory_ies = 2;
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &ue_context_mod_request_ies_o::get_crit));
 
     switch (id) {
       case 40: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 41: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 63: {
         sp_cell_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(sp_cell_id.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return sp_cell_id.unpack(bref); }));
         break;
       }
       case 107: {
         serv_cell_idx_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(serv_cell_idx, bref, (uint8_t)0u, (uint8_t)31u, true, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(serv_cell_idx, bref, (uint8_t)0u, (uint8_t)31u, true, true);
+        }));
         break;
       }
       case 96: {
         sp_cell_ul_cfg_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(sp_cell_ul_cfg.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return sp_cell_ul_cfg.unpack(bref); }));
         break;
       }
       case 38: {
         drx_cycle_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(drx_cycle.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return drx_cycle.unpack(bref); }));
         break;
       }
       case 9: {
         cu_to_du_rrc_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(cu_to_du_rrc_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return cu_to_du_rrc_info.unpack(bref); }));
         break;
       }
       case 79: {
         tx_action_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(tx_action_ind.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return tx_action_ind.unpack(bref); }));
         break;
       }
       case 49: {
         res_coordination_transfer_container_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(res_coordination_transfer_container.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return res_coordination_transfer_container.unpack(bref); }));
         break;
       }
       case 87: {
         rrc_recfg_complete_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(rrc_recfg_complete_ind.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return rrc_recfg_complete_ind.unpack(bref); }));
         break;
       }
       case 50: {
         rrc_container_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(rrc_container.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return rrc_container.unpack(bref); }));
         break;
       }
       case 56: {
         scell_to_be_setup_mod_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(scell_to_be_setup_mod_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(scell_to_be_setup_mod_list, bref, 1, 32, true); }));
         break;
       }
       case 52: {
         scell_to_be_remd_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(scell_to_be_remd_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(scell_to_be_remd_list, bref, 1, 32, true); }));
         break;
       }
       case 76: {
         srbs_to_be_setup_mod_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(srbs_to_be_setup_mod_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(srbs_to_be_setup_mod_list, bref, 1, 8, true); }));
         break;
       }
       case 37: {
         drbs_to_be_setup_mod_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(drbs_to_be_setup_mod_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(drbs_to_be_setup_mod_list, bref, 1, 64, true); }));
         break;
       }
       case 31: {
         drbs_to_be_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(drbs_to_be_modified_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(drbs_to_be_modified_list, bref, 1, 64, true); }));
         break;
       }
       case 72: {
         srbs_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(srbs_to_be_released_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(srbs_to_be_released_list, bref, 1, 8, true); }));
         break;
       }
       case 33: {
         drbs_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(drbs_to_be_released_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(drbs_to_be_released_list, bref, 1, 64, true); }));
         break;
       }
       case 97: {
         inactivity_monitoring_request_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(inactivity_monitoring_request.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return inactivity_monitoring_request.unpack(bref); }));
         break;
       }
       case 108: {
         rat_freq_prio_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(rat_freq_prio_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return rat_freq_prio_info.unpack(bref); }));
         break;
       }
       case 159: {
         drx_cfg_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(drx_cfg_ind.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return drx_cfg_ind.unpack(bref); }));
         break;
       }
       case 174: {
         rlc_fail_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(rlc_fail_ind.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return rlc_fail_ind.unpack(bref); }));
         break;
       }
       case 175: {
         ul_tx_direct_current_list_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ul_tx_direct_current_list_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return ul_tx_direct_current_list_info.unpack(bref); }));
         break;
       }
       case 162: {
         gnb_du_cfg_query_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(gnb_du_cfg_query.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return gnb_du_cfg_query.unpack(bref); }));
         break;
       }
       case 158: {
         gnb_du_ue_ambr_ul_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_ambr_ul, bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_ambr_ul, bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true);
+        }));
         break;
       }
       case 109: {
         execute_dupl_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(execute_dupl.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return execute_dupl.unpack(bref); }));
         break;
       }
       case 184: {
         rrc_delivery_status_request_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(rrc_delivery_status_request.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return rrc_delivery_status_request.unpack(bref); }));
         break;
       }
       case 195: {
         res_coordination_transfer_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(res_coordination_transfer_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return res_coordination_transfer_info.unpack(bref); }));
         break;
       }
       case 182: {
         serving_cell_mo_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(serving_cell_mo, bref, (uint8_t)1u, (uint8_t)64u, true, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(serving_cell_mo, bref, (uint16_t)1u, (uint16_t)64u, true, true);
+        }));
         break;
       }
       case 215: {
         needfor_gap_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(needfor_gap.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return needfor_gap.unpack(bref); }));
         break;
       }
       case 94: {
         full_cfg_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(full_cfg.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return full_cfg.unpack(bref); }));
         break;
       }
       case 248: {
         add_rrm_prio_idx_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(add_rrm_prio_idx.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return add_rrm_prio_idx.unpack(bref); }));
         break;
       }
       case 253: {
         lower_layer_presence_status_change_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(lower_layer_presence_status_change.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return lower_layer_presence_status_change.unpack(bref); }));
         break;
       }
       case 267: {
         bh_chs_to_be_setup_mod_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(bh_chs_to_be_setup_mod_list, bref, 1, 65536, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(bh_chs_to_be_setup_mod_list, bref, 1, 65536, true); }));
         break;
       }
       case 263: {
         bh_chs_to_be_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(bh_chs_to_be_modified_list, bref, 1, 65536, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(bh_chs_to_be_modified_list, bref, 1, 65536, true); }));
         break;
       }
       case 265: {
         bh_chs_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(bh_chs_to_be_released_list, bref, 1, 65536, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(bh_chs_to_be_released_list, bref, 1, 65536, true); }));
         break;
       }
       case 306: {
         nr_v2x_services_authorized_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(nr_v2x_services_authorized.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return nr_v2x_services_authorized.unpack(bref); }));
         break;
       }
       case 307: {
         ltev2x_services_authorized_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ltev2x_services_authorized.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return ltev2x_services_authorized.unpack(bref); }));
         break;
       }
       case 308: {
         nr_ue_sidelink_aggr_max_bitrate_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(nr_ue_sidelink_aggr_max_bitrate.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return nr_ue_sidelink_aggr_max_bitrate.unpack(bref); }));
         break;
       }
       case 309: {
         lte_ue_sidelink_aggr_max_bitrate_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(lte_ue_sidelink_aggr_max_bitrate.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return lte_ue_sidelink_aggr_max_bitrate.unpack(bref); }));
         break;
       }
       case 340: {
         pc5_link_ambr_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(pc5_link_ambr, bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(pc5_link_ambr, bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true);
+        }));
         break;
       }
       case 332: {
         sl_drbs_to_be_setup_mod_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(sl_drbs_to_be_setup_mod_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(sl_drbs_to_be_setup_mod_list, bref, 1, 512, true); }));
         break;
       }
       case 326: {
         sl_drbs_to_be_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(sl_drbs_to_be_modified_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(sl_drbs_to_be_modified_list, bref, 1, 512, true); }));
         break;
       }
       case 328: {
         sl_drbs_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(sl_drbs_to_be_released_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(sl_drbs_to_be_released_list, bref, 1, 512, true); }));
         break;
       }
       case 374: {
         conditional_intra_du_mob_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(conditional_intra_du_mob_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return conditional_intra_du_mob_info.unpack(bref); }));
         break;
       }
       case 428: {
         f1_c_transfer_path_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(f1_c_transfer_path.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return f1_c_transfer_path.unpack(bref); }));
         break;
       }
       case 432: {
         scg_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(scg_ind.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return scg_ind.unpack(bref); }));
         break;
       }
       case 684: {
         ul_tx_direct_current_two_carrier_list_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ul_tx_direct_current_two_carrier_list_info.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return ul_tx_direct_current_two_carrier_list_info.unpack(bref); }));
         break;
       }
       case 510: {
         iab_conditional_rrc_msg_delivery_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(iab_conditional_rrc_msg_delivery_ind.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return iab_conditional_rrc_msg_delivery_ind.unpack(bref); }));
         break;
       }
       case 511: {
         f1_c_transfer_path_nr_dc_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(f1_c_transfer_path_nr_dc.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return f1_c_transfer_path_nr_dc.unpack(bref); }));
         break;
       }
       case 536: {
         mdt_polluted_meas_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(mdt_polluted_meas_ind.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return mdt_polluted_meas_ind.unpack(bref); }));
         break;
       }
       case 547: {
         scg_activation_request_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(scg_activation_request.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return scg_activation_request.unpack(bref); }));
         break;
       }
       case 586: {
         cg_sdt_query_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(cg_sdt_query_ind.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return cg_sdt_query_ind.unpack(bref); }));
         break;
       }
       case 594: {
         five_g_pro_se_authorized_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(five_g_pro_se_authorized.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return five_g_pro_se_authorized.unpack(bref); }));
         break;
       }
       case 595: {
         five_g_pro_se_ue_pc5_aggr_max_bitrate_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(five_g_pro_se_ue_pc5_aggr_max_bitrate.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return five_g_pro_se_ue_pc5_aggr_max_bitrate.unpack(bref); }));
         break;
       }
       case 596: {
         five_g_pro_se_pc5_link_ambr_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(
-            unpack_integer(five_g_pro_se_pc5_link_ambr, bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(five_g_pro_se_pc5_link_ambr, bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true);
+        }));
         break;
       }
       case 618: {
         upd_remote_ue_local_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(upd_remote_ue_local_id, bref, (uint16_t)0u, (uint16_t)255u, true, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(upd_remote_ue_local_id, bref, (uint16_t)0u, (uint16_t)255u, true, true);
+        }));
         break;
       }
       case 599: {
         uu_rlc_ch_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(uu_rlc_ch_to_be_setup_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(uu_rlc_ch_to_be_setup_list, bref, 1, 32, true); }));
         break;
       }
       case 600: {
         uu_rlc_ch_to_be_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(uu_rlc_ch_to_be_modified_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(uu_rlc_ch_to_be_modified_list, bref, 1, 32, true); }));
         break;
       }
       case 601: {
         uu_rlc_ch_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(uu_rlc_ch_to_be_released_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(uu_rlc_ch_to_be_released_list, bref, 1, 32, true); }));
         break;
       }
       case 608: {
         pc5_rlc_ch_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(pc5_rlc_ch_to_be_setup_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(pc5_rlc_ch_to_be_setup_list, bref, 1, 512, true); }));
         break;
       }
       case 609: {
         pc5_rlc_ch_to_be_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(pc5_rlc_ch_to_be_modified_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(pc5_rlc_ch_to_be_modified_list, bref, 1, 512, true); }));
         break;
       }
       case 610: {
         pc5_rlc_ch_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(pc5_rlc_ch_to_be_released_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(pc5_rlc_ch_to_be_released_list, bref, 1, 512, true); }));
         break;
       }
       case 619: {
         path_switch_cfg_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(path_switch_cfg.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return path_switch_cfg.unpack(bref); }));
         break;
       }
       case 626: {
         gnb_du_ue_slice_max_bit_rate_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(gnb_du_ue_slice_max_bit_rate_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(gnb_du_ue_slice_max_bit_rate_list, bref, 1, 8, true); }));
         break;
       }
       case 632: {
         multicast_mbs_session_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(multicast_mbs_session_setup_list, bref, 1, 256, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(multicast_mbs_session_setup_list, bref, 1, 256, true); }));
         break;
       }
       case 633: {
         multicast_mbs_session_rem_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(multicast_mbs_session_rem_list, bref, 1, 256, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(multicast_mbs_session_rem_list, bref, 1, 256, true); }));
         break;
       }
       case 685: {
         ue_multicast_m_rbs_to_be_setup_at_modify_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(ue_multicast_m_rbs_to_be_setup_at_modify_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(ue_multicast_m_rbs_to_be_setup_at_modify_list, bref, 1, 64, true);
+        }));
         break;
       }
       case 628: {
         ue_multicast_m_rbs_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(ue_multicast_m_rbs_to_be_released_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(ue_multicast_m_rbs_to_be_released_list, bref, 1, 64, true);
+        }));
         break;
       }
       case 643: {
         sldrx_cycle_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(sldrx_cycle_list, bref, 1, 32, true));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return unpack_dyn_seq_of(sldrx_cycle_list, bref, 1, 32, true); }));
         break;
       }
       case 647: {
         management_based_mdt_plmn_mod_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(management_based_mdt_plmn_mod_list, bref, 0, 16, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(management_based_mdt_plmn_mod_list, bref, 0, 16, true);
+        }));
         break;
       }
       case 675: {
         sdt_bearer_cfg_query_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(sdt_bearer_cfg_query_ind.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return sdt_bearer_cfg_query_ind.unpack(bref); }));
         break;
       }
       case 683: {
         daps_ho_status_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(daps_ho_status.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return daps_ho_status.unpack(bref); }));
         break;
       }
       case 695: {
         serving_cell_mo_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(serving_cell_mo_list, bref, 1, 16, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(serving_cell_mo_list, bref, 1, 16, true); }));
         break;
       }
       case 690: {
         ul_tx_direct_current_more_carrier_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ul_tx_direct_current_more_carrier_info.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return ul_tx_direct_current_more_carrier_info.unpack(bref); }));
         break;
       }
       case 691: {
         cp_acmcg_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(cp_acmcg_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return cp_acmcg_info.unpack(bref); }));
         break;
       }
       case 712: {
         network_ctrl_repeater_authorized_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(network_ctrl_repeater_authorized.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return network_ctrl_repeater_authorized.unpack(bref); }));
         break;
       }
       case 716: {
         sdt_volume_thres_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(sdt_volume_thres, bref, (uint32_t)1u, (uint32_t)192000u, true, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(sdt_volume_thres, bref, (uint32_t)1u, (uint32_t)192000u, true, true);
+        }));
         break;
       }
       case 722: {
         ltm_info_modify_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ltm_info_modify.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return ltm_info_modify.unpack(bref); }));
         break;
       }
       case 845: {
         ltmcfra_res_cfg_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(ltmcfra_res_cfg_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(ltmcfra_res_cfg_list, bref, 1, 8, true); }));
         break;
       }
       case 721: {
         ltm_cfg_id_map_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(ltm_cfg_id_map_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(ltm_cfg_id_map_list, bref, 1, 8, true); }));
         break;
       }
       case 726: {
         early_sync_info_request_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(early_sync_info_request.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return early_sync_info_request.unpack(bref); }));
         break;
       }
       case 728: {
         early_sync_candidate_cell_info_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(early_sync_candidate_cell_info_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(early_sync_candidate_cell_info_list, bref, 1, 8, true);
+        }));
         break;
       }
       case 843: {
         early_sync_serving_cell_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(early_sync_serving_cell_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return early_sync_serving_cell_info.unpack(bref); }));
         break;
       }
       case 723: {
         ltm_cells_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(ltm_cells_to_be_released_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(ltm_cells_to_be_released_list, bref, 1, 8, true); }));
         break;
       }
       case 741: {
         path_addition_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(path_addition_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return path_addition_info.unpack(bref); }));
         break;
       }
       case 779: {
         nr_a2_x_services_authorized_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(nr_a2_x_services_authorized.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return nr_a2_x_services_authorized.unpack(bref); }));
         break;
       }
       case 780: {
         ltea2_x_services_authorized_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ltea2_x_services_authorized.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return ltea2_x_services_authorized.unpack(bref); }));
         break;
       }
       case 781: {
         nr_ue_sidelink_aggr_max_bitrate_for_a2_x_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(nr_ue_sidelink_aggr_max_bitrate_for_a2_x.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return nr_ue_sidelink_aggr_max_bitrate_for_a2_x.unpack(bref); }));
         break;
       }
       case 782: {
         lte_ue_sidelink_aggr_max_bitrate_for_a2_x_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(lte_ue_sidelink_aggr_max_bitrate_for_a2_x.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return lte_ue_sidelink_aggr_max_bitrate_for_a2_x.unpack(bref); }));
         break;
       }
       case 794: {
         dl_lbt_fail_info_request_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(dl_lbt_fail_info_request.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return dl_lbt_fail_info_request.unpack(bref); }));
         break;
       }
       case 801: {
         sl_positioning_ranging_service_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(sl_positioning_ranging_service_info.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return sl_positioning_ranging_service_info.unpack(bref); }));
         break;
       }
       case 838: {
         non_integer_drx_cycle_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(non_integer_drx_cycle.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return non_integer_drx_cycle.unpack(bref); }));
         break;
       }
       case 855: {
         ltm_reset_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ltm_reset_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return ltm_reset_info.unpack(bref); }));
         break;
       }
       case 863: {
         ltmtci_states_cfgs_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(ltmtci_states_cfgs_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(ltmtci_states_cfgs_list, bref, 1, 8, true); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
   if (nof_mandatory_ies > 0) {
@@ -7452,607 +2899,826 @@ OCUDUASN_CODE ue_context_mod_request_ies_container::unpack(cbit_ref& bref)
 }
 void ue_context_mod_request_ies_container::to_json(json_writer& j) const
 {
+  j.start_array();
   j.start_obj();
   j.write_int("id", 40);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_cu_ue_f1ap_id);
+  j.write_uint("value", gnb_cu_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 41);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_du_ue_f1ap_id);
+  j.write_uint("value", gnb_du_ue_f1ap_id);
+  j.end_obj();
   if (sp_cell_id_present) {
+    j.start_obj();
     j.write_int("id", 63);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     sp_cell_id.to_json(j);
+    j.end_obj();
   }
   if (serv_cell_idx_present) {
+    j.start_obj();
     j.write_int("id", 107);
     j.write_str("criticality", "reject");
-    j.write_int("Value", serv_cell_idx);
+    j.write_int("value", serv_cell_idx);
+    j.end_obj();
   }
   if (sp_cell_ul_cfg_present) {
+    j.start_obj();
     j.write_int("id", 96);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", sp_cell_ul_cfg.to_string());
+    j.write_str("value", sp_cell_ul_cfg.to_string());
+    j.end_obj();
   }
   if (drx_cycle_present) {
+    j.start_obj();
     j.write_int("id", 38);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     drx_cycle.to_json(j);
+    j.end_obj();
   }
   if (cu_to_du_rrc_info_present) {
+    j.start_obj();
     j.write_int("id", 9);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     cu_to_du_rrc_info.to_json(j);
+    j.end_obj();
   }
   if (tx_action_ind_present) {
+    j.start_obj();
     j.write_int("id", 79);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", tx_action_ind.to_string());
+    j.write_str("value", tx_action_ind.to_string());
+    j.end_obj();
   }
   if (res_coordination_transfer_container_present) {
+    j.start_obj();
     j.write_int("id", 49);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", res_coordination_transfer_container.to_string());
+    j.write_str("value", res_coordination_transfer_container.to_string());
+    j.end_obj();
   }
   if (rrc_recfg_complete_ind_present) {
+    j.start_obj();
     j.write_int("id", 87);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", rrc_recfg_complete_ind.to_string());
+    j.write_str("value", rrc_recfg_complete_ind.to_string());
+    j.end_obj();
   }
   if (rrc_container_present) {
+    j.start_obj();
     j.write_int("id", 50);
     j.write_str("criticality", "reject");
-    j.write_str("Value", rrc_container.to_string());
+    j.write_str("value", rrc_container.to_string());
+    j.end_obj();
   }
   if (scell_to_be_setup_mod_list_present) {
+    j.start_obj();
     j.write_int("id", 56);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : scell_to_be_setup_mod_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (scell_to_be_remd_list_present) {
+    j.start_obj();
     j.write_int("id", 52);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : scell_to_be_remd_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (srbs_to_be_setup_mod_list_present) {
+    j.start_obj();
     j.write_int("id", 76);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : srbs_to_be_setup_mod_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (drbs_to_be_setup_mod_list_present) {
+    j.start_obj();
     j.write_int("id", 37);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : drbs_to_be_setup_mod_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (drbs_to_be_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 31);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : drbs_to_be_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (srbs_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 72);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : srbs_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (drbs_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 33);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : drbs_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (inactivity_monitoring_request_present) {
+    j.start_obj();
     j.write_int("id", 97);
     j.write_str("criticality", "reject");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (rat_freq_prio_info_present) {
+    j.start_obj();
     j.write_int("id", 108);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     rat_freq_prio_info.to_json(j);
+    j.end_obj();
   }
   if (drx_cfg_ind_present) {
+    j.start_obj();
     j.write_int("id", 159);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "release");
+    j.write_str("value", "release");
+    j.end_obj();
   }
   if (rlc_fail_ind_present) {
+    j.start_obj();
     j.write_int("id", 174);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     rlc_fail_ind.to_json(j);
+    j.end_obj();
   }
   if (ul_tx_direct_current_list_info_present) {
+    j.start_obj();
     j.write_int("id", 175);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", ul_tx_direct_current_list_info.to_string());
+    j.write_str("value", ul_tx_direct_current_list_info.to_string());
+    j.end_obj();
   }
   if (gnb_du_cfg_query_present) {
+    j.start_obj();
     j.write_int("id", 162);
     j.write_str("criticality", "reject");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (gnb_du_ue_ambr_ul_present) {
+    j.start_obj();
     j.write_int("id", 158);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", gnb_du_ue_ambr_ul);
+    j.write_uint("value", gnb_du_ue_ambr_ul);
+    j.end_obj();
   }
   if (execute_dupl_present) {
+    j.start_obj();
     j.write_int("id", 109);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (rrc_delivery_status_request_present) {
+    j.start_obj();
     j.write_int("id", 184);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (res_coordination_transfer_info_present) {
+    j.start_obj();
     j.write_int("id", 195);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     res_coordination_transfer_info.to_json(j);
+    j.end_obj();
   }
   if (serving_cell_mo_present) {
+    j.start_obj();
     j.write_int("id", 182);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", serving_cell_mo);
+    j.write_int("value", serving_cell_mo);
+    j.end_obj();
   }
   if (needfor_gap_present) {
+    j.start_obj();
     j.write_int("id", 215);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (full_cfg_present) {
+    j.start_obj();
     j.write_int("id", 94);
     j.write_str("criticality", "reject");
-    j.write_str("Value", "full");
+    j.write_str("value", "full");
+    j.end_obj();
   }
   if (add_rrm_prio_idx_present) {
+    j.start_obj();
     j.write_int("id", 248);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", add_rrm_prio_idx.to_string());
+    j.write_fieldname("value");
+    add_rrm_prio_idx.to_json(j);
+    j.end_obj();
   }
   if (lower_layer_presence_status_change_present) {
+    j.start_obj();
     j.write_int("id", 253);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", lower_layer_presence_status_change.to_string());
+    j.write_str("value", lower_layer_presence_status_change.to_string());
+    j.end_obj();
   }
   if (bh_chs_to_be_setup_mod_list_present) {
+    j.start_obj();
     j.write_int("id", 267);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : bh_chs_to_be_setup_mod_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (bh_chs_to_be_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 263);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : bh_chs_to_be_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (bh_chs_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 265);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : bh_chs_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (nr_v2x_services_authorized_present) {
+    j.start_obj();
     j.write_int("id", 306);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     nr_v2x_services_authorized.to_json(j);
+    j.end_obj();
   }
   if (ltev2x_services_authorized_present) {
+    j.start_obj();
     j.write_int("id", 307);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     ltev2x_services_authorized.to_json(j);
+    j.end_obj();
   }
   if (nr_ue_sidelink_aggr_max_bitrate_present) {
+    j.start_obj();
     j.write_int("id", 308);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     nr_ue_sidelink_aggr_max_bitrate.to_json(j);
+    j.end_obj();
   }
   if (lte_ue_sidelink_aggr_max_bitrate_present) {
+    j.start_obj();
     j.write_int("id", 309);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     lte_ue_sidelink_aggr_max_bitrate.to_json(j);
+    j.end_obj();
   }
   if (pc5_link_ambr_present) {
+    j.start_obj();
     j.write_int("id", 340);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", pc5_link_ambr);
+    j.write_uint("value", pc5_link_ambr);
+    j.end_obj();
   }
   if (sl_drbs_to_be_setup_mod_list_present) {
+    j.start_obj();
     j.write_int("id", 332);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : sl_drbs_to_be_setup_mod_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (sl_drbs_to_be_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 326);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : sl_drbs_to_be_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (sl_drbs_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 328);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : sl_drbs_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (conditional_intra_du_mob_info_present) {
+    j.start_obj();
     j.write_int("id", 374);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     conditional_intra_du_mob_info.to_json(j);
+    j.end_obj();
   }
   if (f1_c_transfer_path_present) {
+    j.start_obj();
     j.write_int("id", 428);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     f1_c_transfer_path.to_json(j);
+    j.end_obj();
   }
   if (scg_ind_present) {
+    j.start_obj();
     j.write_int("id", 432);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "released");
+    j.write_str("value", "released");
+    j.end_obj();
   }
   if (ul_tx_direct_current_two_carrier_list_info_present) {
+    j.start_obj();
     j.write_int("id", 684);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", ul_tx_direct_current_two_carrier_list_info.to_string());
+    j.write_str("value", ul_tx_direct_current_two_carrier_list_info.to_string());
+    j.end_obj();
   }
   if (iab_conditional_rrc_msg_delivery_ind_present) {
+    j.start_obj();
     j.write_int("id", 510);
     j.write_str("criticality", "reject");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (f1_c_transfer_path_nr_dc_present) {
+    j.start_obj();
     j.write_int("id", 511);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     f1_c_transfer_path_nr_dc.to_json(j);
+    j.end_obj();
   }
   if (mdt_polluted_meas_ind_present) {
+    j.start_obj();
     j.write_int("id", 536);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", mdt_polluted_meas_ind.to_string());
+    j.write_str("value", mdt_polluted_meas_ind.to_string());
+    j.end_obj();
   }
   if (scg_activation_request_present) {
+    j.start_obj();
     j.write_int("id", 547);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", scg_activation_request.to_string());
+    j.write_str("value", scg_activation_request.to_string());
+    j.end_obj();
   }
   if (cg_sdt_query_ind_present) {
+    j.start_obj();
     j.write_int("id", 586);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (five_g_pro_se_authorized_present) {
+    j.start_obj();
     j.write_int("id", 594);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     five_g_pro_se_authorized.to_json(j);
+    j.end_obj();
   }
   if (five_g_pro_se_ue_pc5_aggr_max_bitrate_present) {
+    j.start_obj();
     j.write_int("id", 595);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     five_g_pro_se_ue_pc5_aggr_max_bitrate.to_json(j);
+    j.end_obj();
   }
   if (five_g_pro_se_pc5_link_ambr_present) {
+    j.start_obj();
     j.write_int("id", 596);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", five_g_pro_se_pc5_link_ambr);
+    j.write_uint("value", five_g_pro_se_pc5_link_ambr);
+    j.end_obj();
   }
   if (upd_remote_ue_local_id_present) {
+    j.start_obj();
     j.write_int("id", 618);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", upd_remote_ue_local_id);
+    j.write_int("value", upd_remote_ue_local_id);
+    j.end_obj();
   }
   if (uu_rlc_ch_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 599);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : uu_rlc_ch_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (uu_rlc_ch_to_be_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 600);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : uu_rlc_ch_to_be_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (uu_rlc_ch_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 601);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : uu_rlc_ch_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (pc5_rlc_ch_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 608);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : pc5_rlc_ch_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (pc5_rlc_ch_to_be_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 609);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : pc5_rlc_ch_to_be_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (pc5_rlc_ch_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 610);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : pc5_rlc_ch_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (path_switch_cfg_present) {
+    j.start_obj();
     j.write_int("id", 619);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     path_switch_cfg.to_json(j);
+    j.end_obj();
   }
   if (gnb_du_ue_slice_max_bit_rate_list_present) {
+    j.start_obj();
     j.write_int("id", 626);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : gnb_du_ue_slice_max_bit_rate_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (multicast_mbs_session_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 632);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : multicast_mbs_session_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (multicast_mbs_session_rem_list_present) {
+    j.start_obj();
     j.write_int("id", 633);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : multicast_mbs_session_rem_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (ue_multicast_m_rbs_to_be_setup_at_modify_list_present) {
+    j.start_obj();
     j.write_int("id", 685);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : ue_multicast_m_rbs_to_be_setup_at_modify_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (ue_multicast_m_rbs_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 628);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : ue_multicast_m_rbs_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (sldrx_cycle_list_present) {
+    j.start_obj();
     j.write_int("id", 643);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : sldrx_cycle_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (management_based_mdt_plmn_mod_list_present) {
+    j.start_obj();
     j.write_int("id", 647);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : management_based_mdt_plmn_mod_list) {
       j.write_str(e1.to_string());
     }
     j.end_array();
+    j.end_obj();
   }
   if (sdt_bearer_cfg_query_ind_present) {
+    j.start_obj();
     j.write_int("id", 675);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (daps_ho_status_present) {
+    j.start_obj();
     j.write_int("id", 683);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "initiation");
+    j.write_str("value", "initiation");
+    j.end_obj();
   }
   if (serving_cell_mo_list_present) {
+    j.start_obj();
     j.write_int("id", 695);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : serving_cell_mo_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (ul_tx_direct_current_more_carrier_info_present) {
+    j.start_obj();
     j.write_int("id", 690);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", ul_tx_direct_current_more_carrier_info.to_string());
+    j.write_str("value", ul_tx_direct_current_more_carrier_info.to_string());
+    j.end_obj();
   }
   if (cp_acmcg_info_present) {
+    j.start_obj();
     j.write_int("id", 691);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     cp_acmcg_info.to_json(j);
+    j.end_obj();
   }
   if (network_ctrl_repeater_authorized_present) {
+    j.start_obj();
     j.write_int("id", 712);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", network_ctrl_repeater_authorized.to_string());
+    j.write_str("value", network_ctrl_repeater_authorized.to_string());
+    j.end_obj();
   }
   if (sdt_volume_thres_present) {
+    j.start_obj();
     j.write_int("id", 716);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", sdt_volume_thres);
+    j.write_int("value", sdt_volume_thres);
+    j.end_obj();
   }
   if (ltm_info_modify_present) {
+    j.start_obj();
     j.write_int("id", 722);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     ltm_info_modify.to_json(j);
+    j.end_obj();
   }
   if (ltmcfra_res_cfg_list_present) {
+    j.start_obj();
     j.write_int("id", 845);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : ltmcfra_res_cfg_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (ltm_cfg_id_map_list_present) {
+    j.start_obj();
     j.write_int("id", 721);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : ltm_cfg_id_map_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (early_sync_info_request_present) {
+    j.start_obj();
     j.write_int("id", 726);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     early_sync_info_request.to_json(j);
+    j.end_obj();
   }
   if (early_sync_candidate_cell_info_list_present) {
+    j.start_obj();
     j.write_int("id", 728);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : early_sync_candidate_cell_info_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (early_sync_serving_cell_info_present) {
+    j.start_obj();
     j.write_int("id", 843);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     early_sync_serving_cell_info.to_json(j);
+    j.end_obj();
   }
   if (ltm_cells_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 723);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : ltm_cells_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (path_addition_info_present) {
+    j.start_obj();
     j.write_int("id", 741);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     path_addition_info.to_json(j);
+    j.end_obj();
   }
   if (nr_a2_x_services_authorized_present) {
+    j.start_obj();
     j.write_int("id", 779);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     nr_a2_x_services_authorized.to_json(j);
+    j.end_obj();
   }
   if (ltea2_x_services_authorized_present) {
+    j.start_obj();
     j.write_int("id", 780);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     ltea2_x_services_authorized.to_json(j);
+    j.end_obj();
   }
   if (nr_ue_sidelink_aggr_max_bitrate_for_a2_x_present) {
+    j.start_obj();
     j.write_int("id", 781);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     nr_ue_sidelink_aggr_max_bitrate_for_a2_x.to_json(j);
+    j.end_obj();
   }
   if (lte_ue_sidelink_aggr_max_bitrate_for_a2_x_present) {
+    j.start_obj();
     j.write_int("id", 782);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     lte_ue_sidelink_aggr_max_bitrate_for_a2_x.to_json(j);
+    j.end_obj();
   }
   if (dl_lbt_fail_info_request_present) {
+    j.start_obj();
     j.write_int("id", 794);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "inquiry");
+    j.write_str("value", "inquiry");
+    j.end_obj();
   }
   if (sl_positioning_ranging_service_info_present) {
+    j.start_obj();
     j.write_int("id", 801);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     sl_positioning_ranging_service_info.to_json(j);
+    j.end_obj();
   }
   if (non_integer_drx_cycle_present) {
+    j.start_obj();
     j.write_int("id", 838);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     non_integer_drx_cycle.to_json(j);
+    j.end_obj();
   }
   if (ltm_reset_info_present) {
+    j.start_obj();
     j.write_int("id", 855);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     ltm_reset_info.to_json(j);
+    j.end_obj();
   }
   if (ltmtci_states_cfgs_list_present) {
+    j.start_obj();
     j.write_int("id", 863);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : ltmtci_states_cfgs_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // UEContextModificationRequiredIEs ::= OBJECT SET OF F1AP-PROTOCOL-IES
@@ -8119,72 +3785,6 @@ crit_e ue_context_mod_required_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-ue_context_mod_required_ies_o::value_c ue_context_mod_required_ies_o::get_value(const uint32_t& id)
-{
-  value_c ret{};
-  switch (id) {
-    case 40:
-      ret.set(value_c::types::gnb_cu_ue_f1ap_id);
-      break;
-    case 41:
-      ret.set(value_c::types::gnb_du_ue_f1ap_id);
-      break;
-    case 49:
-      ret.set(value_c::types::res_coordination_transfer_container);
-      break;
-    case 39:
-      ret.set(value_c::types::du_to_cu_rrc_info);
-      break;
-    case 23:
-      ret.set(value_c::types::drbs_required_to_be_modified_list);
-      break;
-    case 70:
-      ret.set(value_c::types::srbs_required_to_be_released_list);
-      break;
-    case 25:
-      ret.set(value_c::types::drbs_required_to_be_released_list);
-      break;
-    case 0:
-      ret.set(value_c::types::cause);
-      break;
-    case 277:
-      ret.set(value_c::types::bh_chs_required_to_be_released_list);
-      break;
-    case 320:
-      ret.set(value_c::types::sl_drbs_required_to_be_modified_list);
-      break;
-    case 322:
-      ret.set(value_c::types::sl_drbs_required_to_be_released_list);
-      break;
-    case 375:
-      ret.set(value_c::types::target_cells_to_cancel);
-      break;
-    case 606:
-      ret.set(value_c::types::uu_rlc_ch_required_to_be_modified_list);
-      break;
-    case 607:
-      ret.set(value_c::types::uu_rlc_ch_required_to_be_released_list);
-      break;
-    case 614:
-      ret.set(value_c::types::pc5_rlc_ch_required_to_be_modified_list);
-      break;
-    case 615:
-      ret.set(value_c::types::pc5_rlc_ch_required_to_be_released_list);
-      break;
-    case 655:
-      ret.set(value_c::types::ue_multicast_m_rbs_required_to_be_modified_list);
-      break;
-    case 657:
-      ret.set(value_c::types::ue_multicast_m_rbs_required_to_be_released_list);
-      break;
-    case 723:
-      ret.set(value_c::types::ltm_cells_to_be_released_list);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e ue_context_mod_required_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -8232,567 +3832,6 @@ presence_e ue_context_mod_required_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Value ::= OPEN TYPE
-void ue_context_mod_required_ies_o::value_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::res_coordination_transfer_container:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::du_to_cu_rrc_info:
-      c = du_to_cu_rrc_info_s{};
-      break;
-    case types::drbs_required_to_be_modified_list:
-      c = drbs_required_to_be_modified_list_l{};
-      break;
-    case types::srbs_required_to_be_released_list:
-      c = srbs_required_to_be_released_list_l{};
-      break;
-    case types::drbs_required_to_be_released_list:
-      c = drbs_required_to_be_released_list_l{};
-      break;
-    case types::cause:
-      c = cause_c{};
-      break;
-    case types::bh_chs_required_to_be_released_list:
-      c = bh_chs_required_to_be_released_list_l{};
-      break;
-    case types::sl_drbs_required_to_be_modified_list:
-      c = sl_drbs_required_to_be_modified_list_l{};
-      break;
-    case types::sl_drbs_required_to_be_released_list:
-      c = sl_drbs_required_to_be_released_list_l{};
-      break;
-    case types::target_cells_to_cancel:
-      c = target_cell_list_l{};
-      break;
-    case types::uu_rlc_ch_required_to_be_modified_list:
-      c = uu_rlc_ch_required_to_be_modified_list_l{};
-      break;
-    case types::uu_rlc_ch_required_to_be_released_list:
-      c = uu_rlc_ch_required_to_be_released_list_l{};
-      break;
-    case types::pc5_rlc_ch_required_to_be_modified_list:
-      c = pc5_rlc_ch_required_to_be_modified_list_l{};
-      break;
-    case types::pc5_rlc_ch_required_to_be_released_list:
-      c = pc5_rlc_ch_required_to_be_released_list_l{};
-      break;
-    case types::ue_multicast_m_rbs_required_to_be_modified_list:
-      c = ue_multicast_m_rbs_required_to_be_modified_list_l{};
-      break;
-    case types::ue_multicast_m_rbs_required_to_be_released_list:
-      c = ue_multicast_m_rbs_required_to_be_released_list_l{};
-      break;
-    case types::ltm_cells_to_be_released_list:
-      c = ltm_cells_to_be_released_list_l{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_required_ies_o::value_c");
-  }
-}
-uint64_t& ue_context_mod_required_ies_o::value_c::gnb_cu_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint64_t& ue_context_mod_required_ies_o::value_c::gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-unbounded_octstring<true>& ue_context_mod_required_ies_o::value_c::res_coordination_transfer_container()
-{
-  assert_choice_type(types::res_coordination_transfer_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-du_to_cu_rrc_info_s& ue_context_mod_required_ies_o::value_c::du_to_cu_rrc_info()
-{
-  assert_choice_type(types::du_to_cu_rrc_info, type_, "Value");
-  return c.get<du_to_cu_rrc_info_s>();
-}
-drbs_required_to_be_modified_list_l& ue_context_mod_required_ies_o::value_c::drbs_required_to_be_modified_list()
-{
-  assert_choice_type(types::drbs_required_to_be_modified_list, type_, "Value");
-  return c.get<drbs_required_to_be_modified_list_l>();
-}
-srbs_required_to_be_released_list_l& ue_context_mod_required_ies_o::value_c::srbs_required_to_be_released_list()
-{
-  assert_choice_type(types::srbs_required_to_be_released_list, type_, "Value");
-  return c.get<srbs_required_to_be_released_list_l>();
-}
-drbs_required_to_be_released_list_l& ue_context_mod_required_ies_o::value_c::drbs_required_to_be_released_list()
-{
-  assert_choice_type(types::drbs_required_to_be_released_list, type_, "Value");
-  return c.get<drbs_required_to_be_released_list_l>();
-}
-cause_c& ue_context_mod_required_ies_o::value_c::cause()
-{
-  assert_choice_type(types::cause, type_, "Value");
-  return c.get<cause_c>();
-}
-bh_chs_required_to_be_released_list_l& ue_context_mod_required_ies_o::value_c::bh_chs_required_to_be_released_list()
-{
-  assert_choice_type(types::bh_chs_required_to_be_released_list, type_, "Value");
-  return c.get<bh_chs_required_to_be_released_list_l>();
-}
-sl_drbs_required_to_be_modified_list_l& ue_context_mod_required_ies_o::value_c::sl_drbs_required_to_be_modified_list()
-{
-  assert_choice_type(types::sl_drbs_required_to_be_modified_list, type_, "Value");
-  return c.get<sl_drbs_required_to_be_modified_list_l>();
-}
-sl_drbs_required_to_be_released_list_l& ue_context_mod_required_ies_o::value_c::sl_drbs_required_to_be_released_list()
-{
-  assert_choice_type(types::sl_drbs_required_to_be_released_list, type_, "Value");
-  return c.get<sl_drbs_required_to_be_released_list_l>();
-}
-target_cell_list_l& ue_context_mod_required_ies_o::value_c::target_cells_to_cancel()
-{
-  assert_choice_type(types::target_cells_to_cancel, type_, "Value");
-  return c.get<target_cell_list_l>();
-}
-uu_rlc_ch_required_to_be_modified_list_l&
-ue_context_mod_required_ies_o::value_c::uu_rlc_ch_required_to_be_modified_list()
-{
-  assert_choice_type(types::uu_rlc_ch_required_to_be_modified_list, type_, "Value");
-  return c.get<uu_rlc_ch_required_to_be_modified_list_l>();
-}
-uu_rlc_ch_required_to_be_released_list_l&
-ue_context_mod_required_ies_o::value_c::uu_rlc_ch_required_to_be_released_list()
-{
-  assert_choice_type(types::uu_rlc_ch_required_to_be_released_list, type_, "Value");
-  return c.get<uu_rlc_ch_required_to_be_released_list_l>();
-}
-pc5_rlc_ch_required_to_be_modified_list_l&
-ue_context_mod_required_ies_o::value_c::pc5_rlc_ch_required_to_be_modified_list()
-{
-  assert_choice_type(types::pc5_rlc_ch_required_to_be_modified_list, type_, "Value");
-  return c.get<pc5_rlc_ch_required_to_be_modified_list_l>();
-}
-pc5_rlc_ch_required_to_be_released_list_l&
-ue_context_mod_required_ies_o::value_c::pc5_rlc_ch_required_to_be_released_list()
-{
-  assert_choice_type(types::pc5_rlc_ch_required_to_be_released_list, type_, "Value");
-  return c.get<pc5_rlc_ch_required_to_be_released_list_l>();
-}
-ue_multicast_m_rbs_required_to_be_modified_list_l&
-ue_context_mod_required_ies_o::value_c::ue_multicast_m_rbs_required_to_be_modified_list()
-{
-  assert_choice_type(types::ue_multicast_m_rbs_required_to_be_modified_list, type_, "Value");
-  return c.get<ue_multicast_m_rbs_required_to_be_modified_list_l>();
-}
-ue_multicast_m_rbs_required_to_be_released_list_l&
-ue_context_mod_required_ies_o::value_c::ue_multicast_m_rbs_required_to_be_released_list()
-{
-  assert_choice_type(types::ue_multicast_m_rbs_required_to_be_released_list, type_, "Value");
-  return c.get<ue_multicast_m_rbs_required_to_be_released_list_l>();
-}
-ltm_cells_to_be_released_list_l& ue_context_mod_required_ies_o::value_c::ltm_cells_to_be_released_list()
-{
-  assert_choice_type(types::ltm_cells_to_be_released_list, type_, "Value");
-  return c.get<ltm_cells_to_be_released_list_l>();
-}
-const uint64_t& ue_context_mod_required_ies_o::value_c::gnb_cu_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint64_t& ue_context_mod_required_ies_o::value_c::gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const unbounded_octstring<true>& ue_context_mod_required_ies_o::value_c::res_coordination_transfer_container() const
-{
-  assert_choice_type(types::res_coordination_transfer_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const du_to_cu_rrc_info_s& ue_context_mod_required_ies_o::value_c::du_to_cu_rrc_info() const
-{
-  assert_choice_type(types::du_to_cu_rrc_info, type_, "Value");
-  return c.get<du_to_cu_rrc_info_s>();
-}
-const drbs_required_to_be_modified_list_l&
-ue_context_mod_required_ies_o::value_c::drbs_required_to_be_modified_list() const
-{
-  assert_choice_type(types::drbs_required_to_be_modified_list, type_, "Value");
-  return c.get<drbs_required_to_be_modified_list_l>();
-}
-const srbs_required_to_be_released_list_l&
-ue_context_mod_required_ies_o::value_c::srbs_required_to_be_released_list() const
-{
-  assert_choice_type(types::srbs_required_to_be_released_list, type_, "Value");
-  return c.get<srbs_required_to_be_released_list_l>();
-}
-const drbs_required_to_be_released_list_l&
-ue_context_mod_required_ies_o::value_c::drbs_required_to_be_released_list() const
-{
-  assert_choice_type(types::drbs_required_to_be_released_list, type_, "Value");
-  return c.get<drbs_required_to_be_released_list_l>();
-}
-const cause_c& ue_context_mod_required_ies_o::value_c::cause() const
-{
-  assert_choice_type(types::cause, type_, "Value");
-  return c.get<cause_c>();
-}
-const bh_chs_required_to_be_released_list_l&
-ue_context_mod_required_ies_o::value_c::bh_chs_required_to_be_released_list() const
-{
-  assert_choice_type(types::bh_chs_required_to_be_released_list, type_, "Value");
-  return c.get<bh_chs_required_to_be_released_list_l>();
-}
-const sl_drbs_required_to_be_modified_list_l&
-ue_context_mod_required_ies_o::value_c::sl_drbs_required_to_be_modified_list() const
-{
-  assert_choice_type(types::sl_drbs_required_to_be_modified_list, type_, "Value");
-  return c.get<sl_drbs_required_to_be_modified_list_l>();
-}
-const sl_drbs_required_to_be_released_list_l&
-ue_context_mod_required_ies_o::value_c::sl_drbs_required_to_be_released_list() const
-{
-  assert_choice_type(types::sl_drbs_required_to_be_released_list, type_, "Value");
-  return c.get<sl_drbs_required_to_be_released_list_l>();
-}
-const target_cell_list_l& ue_context_mod_required_ies_o::value_c::target_cells_to_cancel() const
-{
-  assert_choice_type(types::target_cells_to_cancel, type_, "Value");
-  return c.get<target_cell_list_l>();
-}
-const uu_rlc_ch_required_to_be_modified_list_l&
-ue_context_mod_required_ies_o::value_c::uu_rlc_ch_required_to_be_modified_list() const
-{
-  assert_choice_type(types::uu_rlc_ch_required_to_be_modified_list, type_, "Value");
-  return c.get<uu_rlc_ch_required_to_be_modified_list_l>();
-}
-const uu_rlc_ch_required_to_be_released_list_l&
-ue_context_mod_required_ies_o::value_c::uu_rlc_ch_required_to_be_released_list() const
-{
-  assert_choice_type(types::uu_rlc_ch_required_to_be_released_list, type_, "Value");
-  return c.get<uu_rlc_ch_required_to_be_released_list_l>();
-}
-const pc5_rlc_ch_required_to_be_modified_list_l&
-ue_context_mod_required_ies_o::value_c::pc5_rlc_ch_required_to_be_modified_list() const
-{
-  assert_choice_type(types::pc5_rlc_ch_required_to_be_modified_list, type_, "Value");
-  return c.get<pc5_rlc_ch_required_to_be_modified_list_l>();
-}
-const pc5_rlc_ch_required_to_be_released_list_l&
-ue_context_mod_required_ies_o::value_c::pc5_rlc_ch_required_to_be_released_list() const
-{
-  assert_choice_type(types::pc5_rlc_ch_required_to_be_released_list, type_, "Value");
-  return c.get<pc5_rlc_ch_required_to_be_released_list_l>();
-}
-const ue_multicast_m_rbs_required_to_be_modified_list_l&
-ue_context_mod_required_ies_o::value_c::ue_multicast_m_rbs_required_to_be_modified_list() const
-{
-  assert_choice_type(types::ue_multicast_m_rbs_required_to_be_modified_list, type_, "Value");
-  return c.get<ue_multicast_m_rbs_required_to_be_modified_list_l>();
-}
-const ue_multicast_m_rbs_required_to_be_released_list_l&
-ue_context_mod_required_ies_o::value_c::ue_multicast_m_rbs_required_to_be_released_list() const
-{
-  assert_choice_type(types::ue_multicast_m_rbs_required_to_be_released_list, type_, "Value");
-  return c.get<ue_multicast_m_rbs_required_to_be_released_list_l>();
-}
-const ltm_cells_to_be_released_list_l& ue_context_mod_required_ies_o::value_c::ltm_cells_to_be_released_list() const
-{
-  assert_choice_type(types::ltm_cells_to_be_released_list, type_, "Value");
-  return c.get<ltm_cells_to_be_released_list_l>();
-}
-void ue_context_mod_required_ies_o::value_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::res_coordination_transfer_container:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::du_to_cu_rrc_info:
-      j.write_fieldname("DUtoCURRCInformation");
-      c.get<du_to_cu_rrc_info_s>().to_json(j);
-      break;
-    case types::drbs_required_to_be_modified_list:
-      j.start_array("DRBs-Required-ToBeModified-List");
-      for (const auto& e1 : c.get<drbs_required_to_be_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::srbs_required_to_be_released_list:
-      j.start_array("SRBs-Required-ToBeReleased-List");
-      for (const auto& e1 : c.get<srbs_required_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::drbs_required_to_be_released_list:
-      j.start_array("DRBs-Required-ToBeReleased-List");
-      for (const auto& e1 : c.get<drbs_required_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::cause:
-      j.write_fieldname("Cause");
-      c.get<cause_c>().to_json(j);
-      break;
-    case types::bh_chs_required_to_be_released_list:
-      j.start_array("BHChannels-Required-ToBeReleased-List");
-      for (const auto& e1 : c.get<bh_chs_required_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::sl_drbs_required_to_be_modified_list:
-      j.start_array("SLDRBs-Required-ToBeModified-List");
-      for (const auto& e1 : c.get<sl_drbs_required_to_be_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::sl_drbs_required_to_be_released_list:
-      j.start_array("SLDRBs-Required-ToBeReleased-List");
-      for (const auto& e1 : c.get<sl_drbs_required_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::target_cells_to_cancel:
-      j.start_array("TargetCellList");
-      for (const auto& e1 : c.get<target_cell_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::uu_rlc_ch_required_to_be_modified_list:
-      j.start_array("UuRLCChannelRequiredToBeModifiedList");
-      for (const auto& e1 : c.get<uu_rlc_ch_required_to_be_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::uu_rlc_ch_required_to_be_released_list:
-      j.start_array("UuRLCChannelRequiredToBeReleasedList");
-      for (const auto& e1 : c.get<uu_rlc_ch_required_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::pc5_rlc_ch_required_to_be_modified_list:
-      j.start_array("PC5RLCChannelRequiredToBeModifiedList");
-      for (const auto& e1 : c.get<pc5_rlc_ch_required_to_be_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::pc5_rlc_ch_required_to_be_released_list:
-      j.start_array("PC5RLCChannelRequiredToBeReleasedList");
-      for (const auto& e1 : c.get<pc5_rlc_ch_required_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::ue_multicast_m_rbs_required_to_be_modified_list:
-      j.start_array("UE-MulticastMRBs-RequiredToBeModified-List");
-      for (const auto& e1 : c.get<ue_multicast_m_rbs_required_to_be_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::ue_multicast_m_rbs_required_to_be_released_list:
-      j.start_array("UE-MulticastMRBs-RequiredToBeReleased-List");
-      for (const auto& e1 : c.get<ue_multicast_m_rbs_required_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::ltm_cells_to_be_released_list:
-      j.start_array("LTMCells-ToBeReleased-List");
-      for (const auto& e1 : c.get<ltm_cells_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_required_ies_o::value_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE ue_context_mod_required_ies_o::value_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::res_coordination_transfer_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::du_to_cu_rrc_info:
-      HANDLE_CODE(c.get<du_to_cu_rrc_info_s>().pack(bref));
-      break;
-    case types::drbs_required_to_be_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<drbs_required_to_be_modified_list_l>(), 1, 64, true));
-      break;
-    case types::srbs_required_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<srbs_required_to_be_released_list_l>(), 1, 8, true));
-      break;
-    case types::drbs_required_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<drbs_required_to_be_released_list_l>(), 1, 64, true));
-      break;
-    case types::cause:
-      HANDLE_CODE(c.get<cause_c>().pack(bref));
-      break;
-    case types::bh_chs_required_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<bh_chs_required_to_be_released_list_l>(), 1, 65536, true));
-      break;
-    case types::sl_drbs_required_to_be_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<sl_drbs_required_to_be_modified_list_l>(), 1, 512, true));
-      break;
-    case types::sl_drbs_required_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<sl_drbs_required_to_be_released_list_l>(), 1, 512, true));
-      break;
-    case types::target_cells_to_cancel:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<target_cell_list_l>(), 1, 8, true));
-      break;
-    case types::uu_rlc_ch_required_to_be_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<uu_rlc_ch_required_to_be_modified_list_l>(), 1, 32, true));
-      break;
-    case types::uu_rlc_ch_required_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<uu_rlc_ch_required_to_be_released_list_l>(), 1, 32, true));
-      break;
-    case types::pc5_rlc_ch_required_to_be_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<pc5_rlc_ch_required_to_be_modified_list_l>(), 1, 512, true));
-      break;
-    case types::pc5_rlc_ch_required_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<pc5_rlc_ch_required_to_be_released_list_l>(), 1, 512, true));
-      break;
-    case types::ue_multicast_m_rbs_required_to_be_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<ue_multicast_m_rbs_required_to_be_modified_list_l>(), 1, 64, true));
-      break;
-    case types::ue_multicast_m_rbs_required_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<ue_multicast_m_rbs_required_to_be_released_list_l>(), 1, 64, true));
-      break;
-    case types::ltm_cells_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<ltm_cells_to_be_released_list_l>(), 1, 8, true));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_required_ies_o::value_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE ue_context_mod_required_ies_o::value_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::res_coordination_transfer_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::du_to_cu_rrc_info:
-      HANDLE_CODE(c.get<du_to_cu_rrc_info_s>().unpack(bref));
-      break;
-    case types::drbs_required_to_be_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<drbs_required_to_be_modified_list_l>(), bref, 1, 64, true));
-      break;
-    case types::srbs_required_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<srbs_required_to_be_released_list_l>(), bref, 1, 8, true));
-      break;
-    case types::drbs_required_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<drbs_required_to_be_released_list_l>(), bref, 1, 64, true));
-      break;
-    case types::cause:
-      HANDLE_CODE(c.get<cause_c>().unpack(bref));
-      break;
-    case types::bh_chs_required_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<bh_chs_required_to_be_released_list_l>(), bref, 1, 65536, true));
-      break;
-    case types::sl_drbs_required_to_be_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<sl_drbs_required_to_be_modified_list_l>(), bref, 1, 512, true));
-      break;
-    case types::sl_drbs_required_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<sl_drbs_required_to_be_released_list_l>(), bref, 1, 512, true));
-      break;
-    case types::target_cells_to_cancel:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<target_cell_list_l>(), bref, 1, 8, true));
-      break;
-    case types::uu_rlc_ch_required_to_be_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<uu_rlc_ch_required_to_be_modified_list_l>(), bref, 1, 32, true));
-      break;
-    case types::uu_rlc_ch_required_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<uu_rlc_ch_required_to_be_released_list_l>(), bref, 1, 32, true));
-      break;
-    case types::pc5_rlc_ch_required_to_be_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<pc5_rlc_ch_required_to_be_modified_list_l>(), bref, 1, 512, true));
-      break;
-    case types::pc5_rlc_ch_required_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<pc5_rlc_ch_required_to_be_released_list_l>(), bref, 1, 512, true));
-      break;
-    case types::ue_multicast_m_rbs_required_to_be_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<ue_multicast_m_rbs_required_to_be_modified_list_l>(), bref, 1, 64, true));
-      break;
-    case types::ue_multicast_m_rbs_required_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<ue_multicast_m_rbs_required_to_be_released_list_l>(), bref, 1, 64, true));
-      break;
-    case types::ltm_cells_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<ltm_cells_to_be_released_list_l>(), bref, 1, 8, true));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_required_ies_o::value_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* ue_context_mod_required_ies_o::value_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (0..4294967295)",
-                                "INTEGER (0..4294967295)",
-                                "OCTET STRING",
-                                "DUtoCURRCInformation",
-                                "DRBs-Required-ToBeModified-List",
-                                "SRBs-Required-ToBeReleased-List",
-                                "DRBs-Required-ToBeReleased-List",
-                                "Cause",
-                                "BHChannels-Required-ToBeReleased-List",
-                                "SLDRBs-Required-ToBeModified-List",
-                                "SLDRBs-Required-ToBeReleased-List",
-                                "TargetCellList",
-                                "UuRLCChannelRequiredToBeModifiedList",
-                                "UuRLCChannelRequiredToBeReleasedList",
-                                "PC5RLCChannelRequiredToBeModifiedList",
-                                "PC5RLCChannelRequiredToBeReleasedList",
-                                "UE-MulticastMRBs-RequiredToBeModified-List",
-                                "UE-MulticastMRBs-RequiredToBeReleased-List",
-                                "LTMCells-ToBeReleased-List"};
-  return convert_enum_idx(names, 19, value, "ue_context_mod_required_ies_o::value_c::types");
-}
-
-template struct asn1::protocol_ie_field_s<ue_context_mod_required_ies_o>;
-
 OCUDUASN_CODE ue_context_mod_required_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 3;
@@ -8812,121 +3851,91 @@ OCUDUASN_CODE ue_context_mod_required_ies_container::pack(bit_ref& bref) const
   nof_ies += ue_multicast_m_rbs_required_to_be_modified_list_present ? 1 : 0;
   nof_ies += ue_multicast_m_rbs_required_to_be_released_list_present ? 1 : 0;
   nof_ies += ltm_cells_to_be_released_list_present ? 1 : 0;
-  pack_length(bref, nof_ies, 0u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 0u, 65535u, true));
 
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)40, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)41, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
+  HANDLE_CODE(pack_ie(bref, 40, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 41, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
   if (res_coordination_transfer_container_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)49, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(res_coordination_transfer_container.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 49, crit_e{crit_e::ignore}, [this, &bref]() { return res_coordination_transfer_container.pack(bref); }));
   }
   if (du_to_cu_rrc_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)39, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(du_to_cu_rrc_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 39, crit_e{crit_e::reject}, [this, &bref]() { return du_to_cu_rrc_info.pack(bref); }));
   }
   if (drbs_required_to_be_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)23, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, drbs_required_to_be_modified_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 23, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, drbs_required_to_be_modified_list, 1, 64, true);
+    }));
   }
   if (srbs_required_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)70, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, srbs_required_to_be_released_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 70, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, srbs_required_to_be_released_list, 1, 8, true);
+    }));
   }
   if (drbs_required_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)25, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, drbs_required_to_be_released_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 25, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, drbs_required_to_be_released_list, 1, 64, true);
+    }));
   }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)0, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(cause.pack(bref));
-  }
+  HANDLE_CODE(pack_ie(bref, 0, crit_e{crit_e::ignore}, [this, &bref]() { return cause.pack(bref); }));
   if (bh_chs_required_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)277, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, bh_chs_required_to_be_released_list, 1, 65536, true));
+    HANDLE_CODE(pack_ie(bref, 277, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, bh_chs_required_to_be_released_list, 1, 65536, true);
+    }));
   }
   if (sl_drbs_required_to_be_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)320, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, sl_drbs_required_to_be_modified_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 320, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, sl_drbs_required_to_be_modified_list, 1, 512, true);
+    }));
   }
   if (sl_drbs_required_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)322, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, sl_drbs_required_to_be_released_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 322, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, sl_drbs_required_to_be_released_list, 1, 512, true);
+    }));
   }
   if (target_cells_to_cancel_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)375, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, target_cells_to_cancel, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 375, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, target_cells_to_cancel, 1, 8, true);
+    }));
   }
   if (uu_rlc_ch_required_to_be_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)606, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, uu_rlc_ch_required_to_be_modified_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 606, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, uu_rlc_ch_required_to_be_modified_list, 1, 32, true);
+    }));
   }
   if (uu_rlc_ch_required_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)607, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, uu_rlc_ch_required_to_be_released_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 607, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, uu_rlc_ch_required_to_be_released_list, 1, 32, true);
+    }));
   }
   if (pc5_rlc_ch_required_to_be_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)614, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, pc5_rlc_ch_required_to_be_modified_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 614, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, pc5_rlc_ch_required_to_be_modified_list, 1, 512, true);
+    }));
   }
   if (pc5_rlc_ch_required_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)615, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, pc5_rlc_ch_required_to_be_released_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 615, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, pc5_rlc_ch_required_to_be_released_list, 1, 512, true);
+    }));
   }
   if (ue_multicast_m_rbs_required_to_be_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)655, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, ue_multicast_m_rbs_required_to_be_modified_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 655, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, ue_multicast_m_rbs_required_to_be_modified_list, 1, 64, true);
+    }));
   }
   if (ue_multicast_m_rbs_required_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)657, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, ue_multicast_m_rbs_required_to_be_released_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 657, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, ue_multicast_m_rbs_required_to_be_released_list, 1, 64, true);
+    }));
   }
   if (ltm_cells_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)723, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, ltm_cells_to_be_released_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 723, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, ltm_cells_to_be_released_list, 1, 8, true);
+    }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -8934,134 +3943,142 @@ OCUDUASN_CODE ue_context_mod_required_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE ue_context_mod_required_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 0u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 0u, 65535u, true));
 
   uint32_t nof_mandatory_ies = 3;
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &ue_context_mod_required_ies_o::get_crit));
 
     switch (id) {
       case 40: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 41: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 49: {
         res_coordination_transfer_container_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(res_coordination_transfer_container.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return res_coordination_transfer_container.unpack(bref); }));
         break;
       }
       case 39: {
         du_to_cu_rrc_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(du_to_cu_rrc_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return du_to_cu_rrc_info.unpack(bref); }));
         break;
       }
       case 23: {
         drbs_required_to_be_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(drbs_required_to_be_modified_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(drbs_required_to_be_modified_list, bref, 1, 64, true); }));
         break;
       }
       case 70: {
         srbs_required_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(srbs_required_to_be_released_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(srbs_required_to_be_released_list, bref, 1, 8, true); }));
         break;
       }
       case 25: {
         drbs_required_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(drbs_required_to_be_released_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(drbs_required_to_be_released_list, bref, 1, 64, true); }));
         break;
       }
       case 0: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(cause.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return cause.unpack(bref); }));
         break;
       }
       case 277: {
         bh_chs_required_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(bh_chs_required_to_be_released_list, bref, 1, 65536, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(bh_chs_required_to_be_released_list, bref, 1, 65536, true);
+        }));
         break;
       }
       case 320: {
         sl_drbs_required_to_be_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(sl_drbs_required_to_be_modified_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(sl_drbs_required_to_be_modified_list, bref, 1, 512, true);
+        }));
         break;
       }
       case 322: {
         sl_drbs_required_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(sl_drbs_required_to_be_released_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(sl_drbs_required_to_be_released_list, bref, 1, 512, true);
+        }));
         break;
       }
       case 375: {
         target_cells_to_cancel_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(target_cells_to_cancel, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(target_cells_to_cancel, bref, 1, 8, true); }));
         break;
       }
       case 606: {
         uu_rlc_ch_required_to_be_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(uu_rlc_ch_required_to_be_modified_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(uu_rlc_ch_required_to_be_modified_list, bref, 1, 32, true);
+        }));
         break;
       }
       case 607: {
         uu_rlc_ch_required_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(uu_rlc_ch_required_to_be_released_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(uu_rlc_ch_required_to_be_released_list, bref, 1, 32, true);
+        }));
         break;
       }
       case 614: {
         pc5_rlc_ch_required_to_be_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(pc5_rlc_ch_required_to_be_modified_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(pc5_rlc_ch_required_to_be_modified_list, bref, 1, 512, true);
+        }));
         break;
       }
       case 615: {
         pc5_rlc_ch_required_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(pc5_rlc_ch_required_to_be_released_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(pc5_rlc_ch_required_to_be_released_list, bref, 1, 512, true);
+        }));
         break;
       }
       case 655: {
         ue_multicast_m_rbs_required_to_be_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(ue_multicast_m_rbs_required_to_be_modified_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(ue_multicast_m_rbs_required_to_be_modified_list, bref, 1, 64, true);
+        }));
         break;
       }
       case 657: {
         ue_multicast_m_rbs_required_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(ue_multicast_m_rbs_required_to_be_released_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(ue_multicast_m_rbs_required_to_be_released_list, bref, 1, 64, true);
+        }));
         break;
       }
       case 723: {
         ltm_cells_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(ltm_cells_to_be_released_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(ltm_cells_to_be_released_list, bref, 1, 8, true); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
   if (nof_mandatory_ies > 0) {
@@ -9073,153 +4090,193 @@ OCUDUASN_CODE ue_context_mod_required_ies_container::unpack(cbit_ref& bref)
 }
 void ue_context_mod_required_ies_container::to_json(json_writer& j) const
 {
+  j.start_array();
   j.start_obj();
   j.write_int("id", 40);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_cu_ue_f1ap_id);
+  j.write_uint("value", gnb_cu_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 41);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_du_ue_f1ap_id);
+  j.write_uint("value", gnb_du_ue_f1ap_id);
+  j.end_obj();
   if (res_coordination_transfer_container_present) {
+    j.start_obj();
     j.write_int("id", 49);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", res_coordination_transfer_container.to_string());
+    j.write_str("value", res_coordination_transfer_container.to_string());
+    j.end_obj();
   }
   if (du_to_cu_rrc_info_present) {
+    j.start_obj();
     j.write_int("id", 39);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     du_to_cu_rrc_info.to_json(j);
+    j.end_obj();
   }
   if (drbs_required_to_be_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 23);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : drbs_required_to_be_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (srbs_required_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 70);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : srbs_required_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (drbs_required_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 25);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : drbs_required_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
+  j.start_obj();
   j.write_int("id", 0);
   j.write_str("criticality", "ignore");
+  j.write_fieldname("value");
   cause.to_json(j);
+  j.end_obj();
   if (bh_chs_required_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 277);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : bh_chs_required_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (sl_drbs_required_to_be_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 320);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : sl_drbs_required_to_be_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (sl_drbs_required_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 322);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : sl_drbs_required_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (target_cells_to_cancel_present) {
+    j.start_obj();
     j.write_int("id", 375);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : target_cells_to_cancel) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (uu_rlc_ch_required_to_be_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 606);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : uu_rlc_ch_required_to_be_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (uu_rlc_ch_required_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 607);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : uu_rlc_ch_required_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (pc5_rlc_ch_required_to_be_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 614);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : pc5_rlc_ch_required_to_be_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (pc5_rlc_ch_required_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 615);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : pc5_rlc_ch_required_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (ue_multicast_m_rbs_required_to_be_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 655);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : ue_multicast_m_rbs_required_to_be_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (ue_multicast_m_rbs_required_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 657);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : ue_multicast_m_rbs_required_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (ltm_cells_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 723);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : ltm_cells_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // UEContextModificationResponseIEs ::= OBJECT SET OF F1AP-PROTOCOL-IES
@@ -9336,144 +4393,6 @@ crit_e ue_context_mod_resp_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-ue_context_mod_resp_ies_o::value_c ue_context_mod_resp_ies_o::get_value(const uint32_t& id)
-{
-  value_c ret{};
-  switch (id) {
-    case 40:
-      ret.set(value_c::types::gnb_cu_ue_f1ap_id);
-      break;
-    case 41:
-      ret.set(value_c::types::gnb_du_ue_f1ap_id);
-      break;
-    case 49:
-      ret.set(value_c::types::res_coordination_transfer_container);
-      break;
-    case 39:
-      ret.set(value_c::types::du_to_cu_rrc_info);
-      break;
-    case 29:
-      ret.set(value_c::types::drbs_setup_mod_list);
-      break;
-    case 21:
-      ret.set(value_c::types::drbs_modified_list);
-      break;
-    case 68:
-      ret.set(value_c::types::srbs_failed_to_be_setup_mod_list);
-      break;
-    case 17:
-      ret.set(value_c::types::drbs_failed_to_be_setup_mod_list);
-      break;
-    case 85:
-      ret.set(value_c::types::scell_failedto_setup_mod_list);
-      break;
-    case 13:
-      ret.set(value_c::types::drbs_failed_to_be_modified_list);
-      break;
-    case 98:
-      ret.set(value_c::types::inactivity_monitoring_resp);
-      break;
-    case 7:
-      ret.set(value_c::types::crit_diagnostics);
-      break;
-    case 95:
-      ret.set(value_c::types::c_rnti);
-      break;
-    case 198:
-      ret.set(value_c::types::associated_scell_list);
-      break;
-    case 204:
-      ret.set(value_c::types::srbs_setup_mod_list);
-      break;
-    case 206:
-      ret.set(value_c::types::srbs_modified_list);
-      break;
-    case 94:
-      ret.set(value_c::types::full_cfg);
-      break;
-    case 275:
-      ret.set(value_c::types::bh_chs_setup_mod_list);
-      break;
-    case 273:
-      ret.set(value_c::types::bh_chs_modified_list);
-      break;
-    case 271:
-      ret.set(value_c::types::bh_chs_failed_to_be_setup_mod_list);
-      break;
-    case 269:
-      ret.set(value_c::types::bh_chs_failed_to_be_modified_list);
-      break;
-    case 333:
-      ret.set(value_c::types::sl_drbs_setup_mod_list);
-      break;
-    case 318:
-      ret.set(value_c::types::sl_drbs_modified_list);
-      break;
-    case 334:
-      ret.set(value_c::types::sl_drbs_failed_to_be_setup_mod_list);
-      break;
-    case 314:
-      ret.set(value_c::types::sl_drbs_failed_to_be_modified_list);
-      break;
-    case 376:
-      ret.set(value_c::types::requested_target_cell_global_id);
-      break;
-    case 548:
-      ret.set(value_c::types::scg_activation_status);
-      break;
-    case 602:
-      ret.set(value_c::types::uu_rlc_ch_setup_list);
-      break;
-    case 603:
-      ret.set(value_c::types::uu_rlc_ch_failed_to_be_setup_list);
-      break;
-    case 604:
-      ret.set(value_c::types::uu_rlc_ch_modified_list);
-      break;
-    case 605:
-      ret.set(value_c::types::uu_rlc_ch_failed_to_be_modified_list);
-      break;
-    case 611:
-      ret.set(value_c::types::pc5_rlc_ch_setup_list);
-      break;
-    case 612:
-      ret.set(value_c::types::pc5_rlc_ch_failed_to_be_setup_list);
-      break;
-    case 616:
-      ret.set(value_c::types::pc5_rlc_ch_modified_list);
-      break;
-    case 613:
-      ret.set(value_c::types::pc5_rlc_ch_failed_to_be_modified_list);
-      break;
-    case 676:
-      ret.set(value_c::types::sdt_bearer_cfg_info);
-      break;
-    case 679:
-      ret.set(value_c::types::ue_multicast_m_rbs_setup_list);
-      break;
-    case 697:
-      ret.set(value_c::types::serving_cell_mo_encoded_in_cgc_list);
-      break;
-    case 708:
-      ret.set(value_c::types::ded_si_delivery_ind);
-      break;
-    case 709:
-      ret.set(value_c::types::cfg_bwp_list);
-      break;
-    case 727:
-      ret.set(value_c::types::early_sync_info);
-      break;
-    case 725:
-      ret.set(value_c::types::ltm_cfg);
-      break;
-    case 792:
-      ret.set(value_c::types::s_cp_ac_cfg);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e ue_context_mod_resp_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -9569,1169 +4488,6 @@ presence_e ue_context_mod_resp_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Value ::= OPEN TYPE
-void ue_context_mod_resp_ies_o::value_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::res_coordination_transfer_container:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::du_to_cu_rrc_info:
-      c = du_to_cu_rrc_info_s{};
-      break;
-    case types::drbs_setup_mod_list:
-      c = drbs_setup_mod_list_l{};
-      break;
-    case types::drbs_modified_list:
-      c = drbs_modified_list_l{};
-      break;
-    case types::srbs_failed_to_be_setup_mod_list:
-      c = srbs_failed_to_be_setup_mod_list_l{};
-      break;
-    case types::drbs_failed_to_be_setup_mod_list:
-      c = drbs_failed_to_be_setup_mod_list_l{};
-      break;
-    case types::scell_failedto_setup_mod_list:
-      c = scell_failedto_setup_mod_list_l{};
-      break;
-    case types::drbs_failed_to_be_modified_list:
-      c = drbs_failed_to_be_modified_list_l{};
-      break;
-    case types::inactivity_monitoring_resp:
-      c = inactivity_monitoring_resp_e{};
-      break;
-    case types::crit_diagnostics:
-      c = crit_diagnostics_s{};
-      break;
-    case types::c_rnti:
-      c = uint32_t{};
-      break;
-    case types::associated_scell_list:
-      c = associated_scell_list_l{};
-      break;
-    case types::srbs_setup_mod_list:
-      c = srbs_setup_mod_list_l{};
-      break;
-    case types::srbs_modified_list:
-      c = srbs_modified_list_l{};
-      break;
-    case types::full_cfg:
-      c = full_cfg_e{};
-      break;
-    case types::bh_chs_setup_mod_list:
-      c = bh_chs_setup_mod_list_l{};
-      break;
-    case types::bh_chs_modified_list:
-      c = bh_chs_modified_list_l{};
-      break;
-    case types::bh_chs_failed_to_be_setup_mod_list:
-      c = bh_chs_failed_to_be_setup_mod_list_l{};
-      break;
-    case types::bh_chs_failed_to_be_modified_list:
-      c = bh_chs_failed_to_be_modified_list_l{};
-      break;
-    case types::sl_drbs_setup_mod_list:
-      c = sl_drbs_setup_mod_list_l{};
-      break;
-    case types::sl_drbs_modified_list:
-      c = sl_drbs_modified_list_l{};
-      break;
-    case types::sl_drbs_failed_to_be_setup_mod_list:
-      c = sl_drbs_failed_to_be_setup_mod_list_l{};
-      break;
-    case types::sl_drbs_failed_to_be_modified_list:
-      c = sl_drbs_failed_to_be_modified_list_l{};
-      break;
-    case types::requested_target_cell_global_id:
-      c = nr_cgi_s{};
-      break;
-    case types::scg_activation_status:
-      c = scg_activation_status_e{};
-      break;
-    case types::uu_rlc_ch_setup_list:
-      c = uu_rlc_ch_setup_list_l{};
-      break;
-    case types::uu_rlc_ch_failed_to_be_setup_list:
-      c = uu_rlc_ch_failed_to_be_setup_list_l{};
-      break;
-    case types::uu_rlc_ch_modified_list:
-      c = uu_rlc_ch_modified_list_l{};
-      break;
-    case types::uu_rlc_ch_failed_to_be_modified_list:
-      c = uu_rlc_ch_failed_to_be_modified_list_l{};
-      break;
-    case types::pc5_rlc_ch_setup_list:
-      c = pc5_rlc_ch_setup_list_l{};
-      break;
-    case types::pc5_rlc_ch_failed_to_be_setup_list:
-      c = pc5_rlc_ch_failed_to_be_setup_list_l{};
-      break;
-    case types::pc5_rlc_ch_modified_list:
-      c = pc5_rlc_ch_modified_list_l{};
-      break;
-    case types::pc5_rlc_ch_failed_to_be_modified_list:
-      c = pc5_rlc_ch_failed_to_be_modified_list_l{};
-      break;
-    case types::sdt_bearer_cfg_info:
-      c = sdt_bearer_cfg_info_s{};
-      break;
-    case types::ue_multicast_m_rbs_setup_list:
-      c = ue_multicast_m_rbs_setup_list_l{};
-      break;
-    case types::serving_cell_mo_encoded_in_cgc_list:
-      c = serving_cell_mo_encoded_in_cgc_list_l{};
-      break;
-    case types::ded_si_delivery_ind:
-      c = ded_si_delivery_ind_e{};
-      break;
-    case types::cfg_bwp_list:
-      c = cfg_bwp_list_l{};
-      break;
-    case types::early_sync_info:
-      c = early_sync_info_s{};
-      break;
-    case types::ltm_cfg:
-      c = ltm_cfg_s{};
-      break;
-    case types::s_cp_ac_cfg:
-      c = s_cp_ac_cfg_s{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_resp_ies_o::value_c");
-  }
-}
-uint64_t& ue_context_mod_resp_ies_o::value_c::gnb_cu_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint64_t& ue_context_mod_resp_ies_o::value_c::gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-unbounded_octstring<true>& ue_context_mod_resp_ies_o::value_c::res_coordination_transfer_container()
-{
-  assert_choice_type(types::res_coordination_transfer_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-du_to_cu_rrc_info_s& ue_context_mod_resp_ies_o::value_c::du_to_cu_rrc_info()
-{
-  assert_choice_type(types::du_to_cu_rrc_info, type_, "Value");
-  return c.get<du_to_cu_rrc_info_s>();
-}
-drbs_setup_mod_list_l& ue_context_mod_resp_ies_o::value_c::drbs_setup_mod_list()
-{
-  assert_choice_type(types::drbs_setup_mod_list, type_, "Value");
-  return c.get<drbs_setup_mod_list_l>();
-}
-drbs_modified_list_l& ue_context_mod_resp_ies_o::value_c::drbs_modified_list()
-{
-  assert_choice_type(types::drbs_modified_list, type_, "Value");
-  return c.get<drbs_modified_list_l>();
-}
-srbs_failed_to_be_setup_mod_list_l& ue_context_mod_resp_ies_o::value_c::srbs_failed_to_be_setup_mod_list()
-{
-  assert_choice_type(types::srbs_failed_to_be_setup_mod_list, type_, "Value");
-  return c.get<srbs_failed_to_be_setup_mod_list_l>();
-}
-drbs_failed_to_be_setup_mod_list_l& ue_context_mod_resp_ies_o::value_c::drbs_failed_to_be_setup_mod_list()
-{
-  assert_choice_type(types::drbs_failed_to_be_setup_mod_list, type_, "Value");
-  return c.get<drbs_failed_to_be_setup_mod_list_l>();
-}
-scell_failedto_setup_mod_list_l& ue_context_mod_resp_ies_o::value_c::scell_failedto_setup_mod_list()
-{
-  assert_choice_type(types::scell_failedto_setup_mod_list, type_, "Value");
-  return c.get<scell_failedto_setup_mod_list_l>();
-}
-drbs_failed_to_be_modified_list_l& ue_context_mod_resp_ies_o::value_c::drbs_failed_to_be_modified_list()
-{
-  assert_choice_type(types::drbs_failed_to_be_modified_list, type_, "Value");
-  return c.get<drbs_failed_to_be_modified_list_l>();
-}
-inactivity_monitoring_resp_e& ue_context_mod_resp_ies_o::value_c::inactivity_monitoring_resp()
-{
-  assert_choice_type(types::inactivity_monitoring_resp, type_, "Value");
-  return c.get<inactivity_monitoring_resp_e>();
-}
-crit_diagnostics_s& ue_context_mod_resp_ies_o::value_c::crit_diagnostics()
-{
-  assert_choice_type(types::crit_diagnostics, type_, "Value");
-  return c.get<crit_diagnostics_s>();
-}
-uint32_t& ue_context_mod_resp_ies_o::value_c::c_rnti()
-{
-  assert_choice_type(types::c_rnti, type_, "Value");
-  return c.get<uint32_t>();
-}
-associated_scell_list_l& ue_context_mod_resp_ies_o::value_c::associated_scell_list()
-{
-  assert_choice_type(types::associated_scell_list, type_, "Value");
-  return c.get<associated_scell_list_l>();
-}
-srbs_setup_mod_list_l& ue_context_mod_resp_ies_o::value_c::srbs_setup_mod_list()
-{
-  assert_choice_type(types::srbs_setup_mod_list, type_, "Value");
-  return c.get<srbs_setup_mod_list_l>();
-}
-srbs_modified_list_l& ue_context_mod_resp_ies_o::value_c::srbs_modified_list()
-{
-  assert_choice_type(types::srbs_modified_list, type_, "Value");
-  return c.get<srbs_modified_list_l>();
-}
-full_cfg_e& ue_context_mod_resp_ies_o::value_c::full_cfg()
-{
-  assert_choice_type(types::full_cfg, type_, "Value");
-  return c.get<full_cfg_e>();
-}
-bh_chs_setup_mod_list_l& ue_context_mod_resp_ies_o::value_c::bh_chs_setup_mod_list()
-{
-  assert_choice_type(types::bh_chs_setup_mod_list, type_, "Value");
-  return c.get<bh_chs_setup_mod_list_l>();
-}
-bh_chs_modified_list_l& ue_context_mod_resp_ies_o::value_c::bh_chs_modified_list()
-{
-  assert_choice_type(types::bh_chs_modified_list, type_, "Value");
-  return c.get<bh_chs_modified_list_l>();
-}
-bh_chs_failed_to_be_setup_mod_list_l& ue_context_mod_resp_ies_o::value_c::bh_chs_failed_to_be_setup_mod_list()
-{
-  assert_choice_type(types::bh_chs_failed_to_be_setup_mod_list, type_, "Value");
-  return c.get<bh_chs_failed_to_be_setup_mod_list_l>();
-}
-bh_chs_failed_to_be_modified_list_l& ue_context_mod_resp_ies_o::value_c::bh_chs_failed_to_be_modified_list()
-{
-  assert_choice_type(types::bh_chs_failed_to_be_modified_list, type_, "Value");
-  return c.get<bh_chs_failed_to_be_modified_list_l>();
-}
-sl_drbs_setup_mod_list_l& ue_context_mod_resp_ies_o::value_c::sl_drbs_setup_mod_list()
-{
-  assert_choice_type(types::sl_drbs_setup_mod_list, type_, "Value");
-  return c.get<sl_drbs_setup_mod_list_l>();
-}
-sl_drbs_modified_list_l& ue_context_mod_resp_ies_o::value_c::sl_drbs_modified_list()
-{
-  assert_choice_type(types::sl_drbs_modified_list, type_, "Value");
-  return c.get<sl_drbs_modified_list_l>();
-}
-sl_drbs_failed_to_be_setup_mod_list_l& ue_context_mod_resp_ies_o::value_c::sl_drbs_failed_to_be_setup_mod_list()
-{
-  assert_choice_type(types::sl_drbs_failed_to_be_setup_mod_list, type_, "Value");
-  return c.get<sl_drbs_failed_to_be_setup_mod_list_l>();
-}
-sl_drbs_failed_to_be_modified_list_l& ue_context_mod_resp_ies_o::value_c::sl_drbs_failed_to_be_modified_list()
-{
-  assert_choice_type(types::sl_drbs_failed_to_be_modified_list, type_, "Value");
-  return c.get<sl_drbs_failed_to_be_modified_list_l>();
-}
-nr_cgi_s& ue_context_mod_resp_ies_o::value_c::requested_target_cell_global_id()
-{
-  assert_choice_type(types::requested_target_cell_global_id, type_, "Value");
-  return c.get<nr_cgi_s>();
-}
-scg_activation_status_e& ue_context_mod_resp_ies_o::value_c::scg_activation_status()
-{
-  assert_choice_type(types::scg_activation_status, type_, "Value");
-  return c.get<scg_activation_status_e>();
-}
-uu_rlc_ch_setup_list_l& ue_context_mod_resp_ies_o::value_c::uu_rlc_ch_setup_list()
-{
-  assert_choice_type(types::uu_rlc_ch_setup_list, type_, "Value");
-  return c.get<uu_rlc_ch_setup_list_l>();
-}
-uu_rlc_ch_failed_to_be_setup_list_l& ue_context_mod_resp_ies_o::value_c::uu_rlc_ch_failed_to_be_setup_list()
-{
-  assert_choice_type(types::uu_rlc_ch_failed_to_be_setup_list, type_, "Value");
-  return c.get<uu_rlc_ch_failed_to_be_setup_list_l>();
-}
-uu_rlc_ch_modified_list_l& ue_context_mod_resp_ies_o::value_c::uu_rlc_ch_modified_list()
-{
-  assert_choice_type(types::uu_rlc_ch_modified_list, type_, "Value");
-  return c.get<uu_rlc_ch_modified_list_l>();
-}
-uu_rlc_ch_failed_to_be_modified_list_l& ue_context_mod_resp_ies_o::value_c::uu_rlc_ch_failed_to_be_modified_list()
-{
-  assert_choice_type(types::uu_rlc_ch_failed_to_be_modified_list, type_, "Value");
-  return c.get<uu_rlc_ch_failed_to_be_modified_list_l>();
-}
-pc5_rlc_ch_setup_list_l& ue_context_mod_resp_ies_o::value_c::pc5_rlc_ch_setup_list()
-{
-  assert_choice_type(types::pc5_rlc_ch_setup_list, type_, "Value");
-  return c.get<pc5_rlc_ch_setup_list_l>();
-}
-pc5_rlc_ch_failed_to_be_setup_list_l& ue_context_mod_resp_ies_o::value_c::pc5_rlc_ch_failed_to_be_setup_list()
-{
-  assert_choice_type(types::pc5_rlc_ch_failed_to_be_setup_list, type_, "Value");
-  return c.get<pc5_rlc_ch_failed_to_be_setup_list_l>();
-}
-pc5_rlc_ch_modified_list_l& ue_context_mod_resp_ies_o::value_c::pc5_rlc_ch_modified_list()
-{
-  assert_choice_type(types::pc5_rlc_ch_modified_list, type_, "Value");
-  return c.get<pc5_rlc_ch_modified_list_l>();
-}
-pc5_rlc_ch_failed_to_be_modified_list_l& ue_context_mod_resp_ies_o::value_c::pc5_rlc_ch_failed_to_be_modified_list()
-{
-  assert_choice_type(types::pc5_rlc_ch_failed_to_be_modified_list, type_, "Value");
-  return c.get<pc5_rlc_ch_failed_to_be_modified_list_l>();
-}
-sdt_bearer_cfg_info_s& ue_context_mod_resp_ies_o::value_c::sdt_bearer_cfg_info()
-{
-  assert_choice_type(types::sdt_bearer_cfg_info, type_, "Value");
-  return c.get<sdt_bearer_cfg_info_s>();
-}
-ue_multicast_m_rbs_setup_list_l& ue_context_mod_resp_ies_o::value_c::ue_multicast_m_rbs_setup_list()
-{
-  assert_choice_type(types::ue_multicast_m_rbs_setup_list, type_, "Value");
-  return c.get<ue_multicast_m_rbs_setup_list_l>();
-}
-serving_cell_mo_encoded_in_cgc_list_l& ue_context_mod_resp_ies_o::value_c::serving_cell_mo_encoded_in_cgc_list()
-{
-  assert_choice_type(types::serving_cell_mo_encoded_in_cgc_list, type_, "Value");
-  return c.get<serving_cell_mo_encoded_in_cgc_list_l>();
-}
-ded_si_delivery_ind_e& ue_context_mod_resp_ies_o::value_c::ded_si_delivery_ind()
-{
-  assert_choice_type(types::ded_si_delivery_ind, type_, "Value");
-  return c.get<ded_si_delivery_ind_e>();
-}
-cfg_bwp_list_l& ue_context_mod_resp_ies_o::value_c::cfg_bwp_list()
-{
-  assert_choice_type(types::cfg_bwp_list, type_, "Value");
-  return c.get<cfg_bwp_list_l>();
-}
-early_sync_info_s& ue_context_mod_resp_ies_o::value_c::early_sync_info()
-{
-  assert_choice_type(types::early_sync_info, type_, "Value");
-  return c.get<early_sync_info_s>();
-}
-ltm_cfg_s& ue_context_mod_resp_ies_o::value_c::ltm_cfg()
-{
-  assert_choice_type(types::ltm_cfg, type_, "Value");
-  return c.get<ltm_cfg_s>();
-}
-s_cp_ac_cfg_s& ue_context_mod_resp_ies_o::value_c::s_cp_ac_cfg()
-{
-  assert_choice_type(types::s_cp_ac_cfg, type_, "Value");
-  return c.get<s_cp_ac_cfg_s>();
-}
-const uint64_t& ue_context_mod_resp_ies_o::value_c::gnb_cu_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint64_t& ue_context_mod_resp_ies_o::value_c::gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const unbounded_octstring<true>& ue_context_mod_resp_ies_o::value_c::res_coordination_transfer_container() const
-{
-  assert_choice_type(types::res_coordination_transfer_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const du_to_cu_rrc_info_s& ue_context_mod_resp_ies_o::value_c::du_to_cu_rrc_info() const
-{
-  assert_choice_type(types::du_to_cu_rrc_info, type_, "Value");
-  return c.get<du_to_cu_rrc_info_s>();
-}
-const drbs_setup_mod_list_l& ue_context_mod_resp_ies_o::value_c::drbs_setup_mod_list() const
-{
-  assert_choice_type(types::drbs_setup_mod_list, type_, "Value");
-  return c.get<drbs_setup_mod_list_l>();
-}
-const drbs_modified_list_l& ue_context_mod_resp_ies_o::value_c::drbs_modified_list() const
-{
-  assert_choice_type(types::drbs_modified_list, type_, "Value");
-  return c.get<drbs_modified_list_l>();
-}
-const srbs_failed_to_be_setup_mod_list_l& ue_context_mod_resp_ies_o::value_c::srbs_failed_to_be_setup_mod_list() const
-{
-  assert_choice_type(types::srbs_failed_to_be_setup_mod_list, type_, "Value");
-  return c.get<srbs_failed_to_be_setup_mod_list_l>();
-}
-const drbs_failed_to_be_setup_mod_list_l& ue_context_mod_resp_ies_o::value_c::drbs_failed_to_be_setup_mod_list() const
-{
-  assert_choice_type(types::drbs_failed_to_be_setup_mod_list, type_, "Value");
-  return c.get<drbs_failed_to_be_setup_mod_list_l>();
-}
-const scell_failedto_setup_mod_list_l& ue_context_mod_resp_ies_o::value_c::scell_failedto_setup_mod_list() const
-{
-  assert_choice_type(types::scell_failedto_setup_mod_list, type_, "Value");
-  return c.get<scell_failedto_setup_mod_list_l>();
-}
-const drbs_failed_to_be_modified_list_l& ue_context_mod_resp_ies_o::value_c::drbs_failed_to_be_modified_list() const
-{
-  assert_choice_type(types::drbs_failed_to_be_modified_list, type_, "Value");
-  return c.get<drbs_failed_to_be_modified_list_l>();
-}
-const inactivity_monitoring_resp_e& ue_context_mod_resp_ies_o::value_c::inactivity_monitoring_resp() const
-{
-  assert_choice_type(types::inactivity_monitoring_resp, type_, "Value");
-  return c.get<inactivity_monitoring_resp_e>();
-}
-const crit_diagnostics_s& ue_context_mod_resp_ies_o::value_c::crit_diagnostics() const
-{
-  assert_choice_type(types::crit_diagnostics, type_, "Value");
-  return c.get<crit_diagnostics_s>();
-}
-const uint32_t& ue_context_mod_resp_ies_o::value_c::c_rnti() const
-{
-  assert_choice_type(types::c_rnti, type_, "Value");
-  return c.get<uint32_t>();
-}
-const associated_scell_list_l& ue_context_mod_resp_ies_o::value_c::associated_scell_list() const
-{
-  assert_choice_type(types::associated_scell_list, type_, "Value");
-  return c.get<associated_scell_list_l>();
-}
-const srbs_setup_mod_list_l& ue_context_mod_resp_ies_o::value_c::srbs_setup_mod_list() const
-{
-  assert_choice_type(types::srbs_setup_mod_list, type_, "Value");
-  return c.get<srbs_setup_mod_list_l>();
-}
-const srbs_modified_list_l& ue_context_mod_resp_ies_o::value_c::srbs_modified_list() const
-{
-  assert_choice_type(types::srbs_modified_list, type_, "Value");
-  return c.get<srbs_modified_list_l>();
-}
-const full_cfg_e& ue_context_mod_resp_ies_o::value_c::full_cfg() const
-{
-  assert_choice_type(types::full_cfg, type_, "Value");
-  return c.get<full_cfg_e>();
-}
-const bh_chs_setup_mod_list_l& ue_context_mod_resp_ies_o::value_c::bh_chs_setup_mod_list() const
-{
-  assert_choice_type(types::bh_chs_setup_mod_list, type_, "Value");
-  return c.get<bh_chs_setup_mod_list_l>();
-}
-const bh_chs_modified_list_l& ue_context_mod_resp_ies_o::value_c::bh_chs_modified_list() const
-{
-  assert_choice_type(types::bh_chs_modified_list, type_, "Value");
-  return c.get<bh_chs_modified_list_l>();
-}
-const bh_chs_failed_to_be_setup_mod_list_l&
-ue_context_mod_resp_ies_o::value_c::bh_chs_failed_to_be_setup_mod_list() const
-{
-  assert_choice_type(types::bh_chs_failed_to_be_setup_mod_list, type_, "Value");
-  return c.get<bh_chs_failed_to_be_setup_mod_list_l>();
-}
-const bh_chs_failed_to_be_modified_list_l& ue_context_mod_resp_ies_o::value_c::bh_chs_failed_to_be_modified_list() const
-{
-  assert_choice_type(types::bh_chs_failed_to_be_modified_list, type_, "Value");
-  return c.get<bh_chs_failed_to_be_modified_list_l>();
-}
-const sl_drbs_setup_mod_list_l& ue_context_mod_resp_ies_o::value_c::sl_drbs_setup_mod_list() const
-{
-  assert_choice_type(types::sl_drbs_setup_mod_list, type_, "Value");
-  return c.get<sl_drbs_setup_mod_list_l>();
-}
-const sl_drbs_modified_list_l& ue_context_mod_resp_ies_o::value_c::sl_drbs_modified_list() const
-{
-  assert_choice_type(types::sl_drbs_modified_list, type_, "Value");
-  return c.get<sl_drbs_modified_list_l>();
-}
-const sl_drbs_failed_to_be_setup_mod_list_l&
-ue_context_mod_resp_ies_o::value_c::sl_drbs_failed_to_be_setup_mod_list() const
-{
-  assert_choice_type(types::sl_drbs_failed_to_be_setup_mod_list, type_, "Value");
-  return c.get<sl_drbs_failed_to_be_setup_mod_list_l>();
-}
-const sl_drbs_failed_to_be_modified_list_l&
-ue_context_mod_resp_ies_o::value_c::sl_drbs_failed_to_be_modified_list() const
-{
-  assert_choice_type(types::sl_drbs_failed_to_be_modified_list, type_, "Value");
-  return c.get<sl_drbs_failed_to_be_modified_list_l>();
-}
-const nr_cgi_s& ue_context_mod_resp_ies_o::value_c::requested_target_cell_global_id() const
-{
-  assert_choice_type(types::requested_target_cell_global_id, type_, "Value");
-  return c.get<nr_cgi_s>();
-}
-const scg_activation_status_e& ue_context_mod_resp_ies_o::value_c::scg_activation_status() const
-{
-  assert_choice_type(types::scg_activation_status, type_, "Value");
-  return c.get<scg_activation_status_e>();
-}
-const uu_rlc_ch_setup_list_l& ue_context_mod_resp_ies_o::value_c::uu_rlc_ch_setup_list() const
-{
-  assert_choice_type(types::uu_rlc_ch_setup_list, type_, "Value");
-  return c.get<uu_rlc_ch_setup_list_l>();
-}
-const uu_rlc_ch_failed_to_be_setup_list_l& ue_context_mod_resp_ies_o::value_c::uu_rlc_ch_failed_to_be_setup_list() const
-{
-  assert_choice_type(types::uu_rlc_ch_failed_to_be_setup_list, type_, "Value");
-  return c.get<uu_rlc_ch_failed_to_be_setup_list_l>();
-}
-const uu_rlc_ch_modified_list_l& ue_context_mod_resp_ies_o::value_c::uu_rlc_ch_modified_list() const
-{
-  assert_choice_type(types::uu_rlc_ch_modified_list, type_, "Value");
-  return c.get<uu_rlc_ch_modified_list_l>();
-}
-const uu_rlc_ch_failed_to_be_modified_list_l&
-ue_context_mod_resp_ies_o::value_c::uu_rlc_ch_failed_to_be_modified_list() const
-{
-  assert_choice_type(types::uu_rlc_ch_failed_to_be_modified_list, type_, "Value");
-  return c.get<uu_rlc_ch_failed_to_be_modified_list_l>();
-}
-const pc5_rlc_ch_setup_list_l& ue_context_mod_resp_ies_o::value_c::pc5_rlc_ch_setup_list() const
-{
-  assert_choice_type(types::pc5_rlc_ch_setup_list, type_, "Value");
-  return c.get<pc5_rlc_ch_setup_list_l>();
-}
-const pc5_rlc_ch_failed_to_be_setup_list_l&
-ue_context_mod_resp_ies_o::value_c::pc5_rlc_ch_failed_to_be_setup_list() const
-{
-  assert_choice_type(types::pc5_rlc_ch_failed_to_be_setup_list, type_, "Value");
-  return c.get<pc5_rlc_ch_failed_to_be_setup_list_l>();
-}
-const pc5_rlc_ch_modified_list_l& ue_context_mod_resp_ies_o::value_c::pc5_rlc_ch_modified_list() const
-{
-  assert_choice_type(types::pc5_rlc_ch_modified_list, type_, "Value");
-  return c.get<pc5_rlc_ch_modified_list_l>();
-}
-const pc5_rlc_ch_failed_to_be_modified_list_l&
-ue_context_mod_resp_ies_o::value_c::pc5_rlc_ch_failed_to_be_modified_list() const
-{
-  assert_choice_type(types::pc5_rlc_ch_failed_to_be_modified_list, type_, "Value");
-  return c.get<pc5_rlc_ch_failed_to_be_modified_list_l>();
-}
-const sdt_bearer_cfg_info_s& ue_context_mod_resp_ies_o::value_c::sdt_bearer_cfg_info() const
-{
-  assert_choice_type(types::sdt_bearer_cfg_info, type_, "Value");
-  return c.get<sdt_bearer_cfg_info_s>();
-}
-const ue_multicast_m_rbs_setup_list_l& ue_context_mod_resp_ies_o::value_c::ue_multicast_m_rbs_setup_list() const
-{
-  assert_choice_type(types::ue_multicast_m_rbs_setup_list, type_, "Value");
-  return c.get<ue_multicast_m_rbs_setup_list_l>();
-}
-const serving_cell_mo_encoded_in_cgc_list_l&
-ue_context_mod_resp_ies_o::value_c::serving_cell_mo_encoded_in_cgc_list() const
-{
-  assert_choice_type(types::serving_cell_mo_encoded_in_cgc_list, type_, "Value");
-  return c.get<serving_cell_mo_encoded_in_cgc_list_l>();
-}
-const ded_si_delivery_ind_e& ue_context_mod_resp_ies_o::value_c::ded_si_delivery_ind() const
-{
-  assert_choice_type(types::ded_si_delivery_ind, type_, "Value");
-  return c.get<ded_si_delivery_ind_e>();
-}
-const cfg_bwp_list_l& ue_context_mod_resp_ies_o::value_c::cfg_bwp_list() const
-{
-  assert_choice_type(types::cfg_bwp_list, type_, "Value");
-  return c.get<cfg_bwp_list_l>();
-}
-const early_sync_info_s& ue_context_mod_resp_ies_o::value_c::early_sync_info() const
-{
-  assert_choice_type(types::early_sync_info, type_, "Value");
-  return c.get<early_sync_info_s>();
-}
-const ltm_cfg_s& ue_context_mod_resp_ies_o::value_c::ltm_cfg() const
-{
-  assert_choice_type(types::ltm_cfg, type_, "Value");
-  return c.get<ltm_cfg_s>();
-}
-const s_cp_ac_cfg_s& ue_context_mod_resp_ies_o::value_c::s_cp_ac_cfg() const
-{
-  assert_choice_type(types::s_cp_ac_cfg, type_, "Value");
-  return c.get<s_cp_ac_cfg_s>();
-}
-void ue_context_mod_resp_ies_o::value_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::res_coordination_transfer_container:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::du_to_cu_rrc_info:
-      j.write_fieldname("DUtoCURRCInformation");
-      c.get<du_to_cu_rrc_info_s>().to_json(j);
-      break;
-    case types::drbs_setup_mod_list:
-      j.start_array("DRBs-SetupMod-List");
-      for (const auto& e1 : c.get<drbs_setup_mod_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::drbs_modified_list:
-      j.start_array("DRBs-Modified-List");
-      for (const auto& e1 : c.get<drbs_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::srbs_failed_to_be_setup_mod_list:
-      j.start_array("SRBs-FailedToBeSetupMod-List");
-      for (const auto& e1 : c.get<srbs_failed_to_be_setup_mod_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::drbs_failed_to_be_setup_mod_list:
-      j.start_array("DRBs-FailedToBeSetupMod-List");
-      for (const auto& e1 : c.get<drbs_failed_to_be_setup_mod_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::scell_failedto_setup_mod_list:
-      j.start_array("SCell-FailedtoSetupMod-List");
-      for (const auto& e1 : c.get<scell_failedto_setup_mod_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::drbs_failed_to_be_modified_list:
-      j.start_array("DRBs-FailedToBeModified-List");
-      for (const auto& e1 : c.get<drbs_failed_to_be_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::inactivity_monitoring_resp:
-      j.write_str("InactivityMonitoringResponse", "not-supported");
-      break;
-    case types::crit_diagnostics:
-      j.write_fieldname("CriticalityDiagnostics");
-      c.get<crit_diagnostics_s>().to_json(j);
-      break;
-    case types::c_rnti:
-      j.write_int("INTEGER (0..65535,...)", c.get<uint32_t>());
-      break;
-    case types::associated_scell_list:
-      j.start_array("Associated-SCell-List");
-      for (const auto& e1 : c.get<associated_scell_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::srbs_setup_mod_list:
-      j.start_array("SRBs-SetupMod-List");
-      for (const auto& e1 : c.get<srbs_setup_mod_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::srbs_modified_list:
-      j.start_array("SRBs-Modified-List");
-      for (const auto& e1 : c.get<srbs_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::full_cfg:
-      j.write_str("FullConfiguration", "full");
-      break;
-    case types::bh_chs_setup_mod_list:
-      j.start_array("BHChannels-SetupMod-List");
-      for (const auto& e1 : c.get<bh_chs_setup_mod_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::bh_chs_modified_list:
-      j.start_array("BHChannels-Modified-List");
-      for (const auto& e1 : c.get<bh_chs_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::bh_chs_failed_to_be_setup_mod_list:
-      j.start_array("BHChannels-FailedToBeSetupMod-List");
-      for (const auto& e1 : c.get<bh_chs_failed_to_be_setup_mod_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::bh_chs_failed_to_be_modified_list:
-      j.start_array("BHChannels-FailedToBeModified-List");
-      for (const auto& e1 : c.get<bh_chs_failed_to_be_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::sl_drbs_setup_mod_list:
-      j.start_array("SLDRBs-SetupMod-List");
-      for (const auto& e1 : c.get<sl_drbs_setup_mod_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::sl_drbs_modified_list:
-      j.start_array("SLDRBs-Modified-List");
-      for (const auto& e1 : c.get<sl_drbs_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::sl_drbs_failed_to_be_setup_mod_list:
-      j.start_array("SLDRBs-FailedToBeSetupMod-List");
-      for (const auto& e1 : c.get<sl_drbs_failed_to_be_setup_mod_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::sl_drbs_failed_to_be_modified_list:
-      j.start_array("SLDRBs-FailedToBeModified-List");
-      for (const auto& e1 : c.get<sl_drbs_failed_to_be_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::requested_target_cell_global_id:
-      j.write_fieldname("NRCGI");
-      c.get<nr_cgi_s>().to_json(j);
-      break;
-    case types::scg_activation_status:
-      j.write_str("SCGActivationStatus", c.get<scg_activation_status_e>().to_string());
-      break;
-    case types::uu_rlc_ch_setup_list:
-      j.start_array("UuRLCChannelSetupList");
-      for (const auto& e1 : c.get<uu_rlc_ch_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::uu_rlc_ch_failed_to_be_setup_list:
-      j.start_array("UuRLCChannelFailedToBeSetupList");
-      for (const auto& e1 : c.get<uu_rlc_ch_failed_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::uu_rlc_ch_modified_list:
-      j.start_array("UuRLCChannelModifiedList");
-      for (const auto& e1 : c.get<uu_rlc_ch_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::uu_rlc_ch_failed_to_be_modified_list:
-      j.start_array("UuRLCChannelFailedToBeModifiedList");
-      for (const auto& e1 : c.get<uu_rlc_ch_failed_to_be_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::pc5_rlc_ch_setup_list:
-      j.start_array("PC5RLCChannelSetupList");
-      for (const auto& e1 : c.get<pc5_rlc_ch_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::pc5_rlc_ch_failed_to_be_setup_list:
-      j.start_array("PC5RLCChannelFailedToBeSetupList");
-      for (const auto& e1 : c.get<pc5_rlc_ch_failed_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::pc5_rlc_ch_modified_list:
-      j.start_array("PC5RLCChannelModifiedList");
-      for (const auto& e1 : c.get<pc5_rlc_ch_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::pc5_rlc_ch_failed_to_be_modified_list:
-      j.start_array("PC5RLCChannelFailedToBeModifiedList");
-      for (const auto& e1 : c.get<pc5_rlc_ch_failed_to_be_modified_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::sdt_bearer_cfg_info:
-      j.write_fieldname("SDTBearerConfigurationInfo");
-      c.get<sdt_bearer_cfg_info_s>().to_json(j);
-      break;
-    case types::ue_multicast_m_rbs_setup_list:
-      j.start_array("UE-MulticastMRBs-Setup-List");
-      for (const auto& e1 : c.get<ue_multicast_m_rbs_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::serving_cell_mo_encoded_in_cgc_list:
-      j.start_array("ServingCellMO-encoded-in-CGC-List");
-      for (const auto& e1 : c.get<serving_cell_mo_encoded_in_cgc_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::ded_si_delivery_ind:
-      j.write_str("DedicatedSIDeliveryIndication", "true");
-      break;
-    case types::cfg_bwp_list:
-      j.start_array("Configured-BWP-List");
-      for (const auto& e1 : c.get<cfg_bwp_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::early_sync_info:
-      j.write_fieldname("EarlySyncInformation");
-      c.get<early_sync_info_s>().to_json(j);
-      break;
-    case types::ltm_cfg:
-      j.write_fieldname("LTMConfiguration");
-      c.get<ltm_cfg_s>().to_json(j);
-      break;
-    case types::s_cp_ac_cfg:
-      j.write_fieldname("S-CPAC-Configuration");
-      c.get<s_cp_ac_cfg_s>().to_json(j);
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_resp_ies_o::value_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE ue_context_mod_resp_ies_o::value_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::res_coordination_transfer_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::du_to_cu_rrc_info:
-      HANDLE_CODE(c.get<du_to_cu_rrc_info_s>().pack(bref));
-      break;
-    case types::drbs_setup_mod_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<drbs_setup_mod_list_l>(), 1, 64, true));
-      break;
-    case types::drbs_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<drbs_modified_list_l>(), 1, 64, true));
-      break;
-    case types::srbs_failed_to_be_setup_mod_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<srbs_failed_to_be_setup_mod_list_l>(), 1, 8, true));
-      break;
-    case types::drbs_failed_to_be_setup_mod_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<drbs_failed_to_be_setup_mod_list_l>(), 1, 64, true));
-      break;
-    case types::scell_failedto_setup_mod_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<scell_failedto_setup_mod_list_l>(), 1, 32, true));
-      break;
-    case types::drbs_failed_to_be_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<drbs_failed_to_be_modified_list_l>(), 1, 64, true));
-      break;
-    case types::inactivity_monitoring_resp:
-      HANDLE_CODE(c.get<inactivity_monitoring_resp_e>().pack(bref));
-      break;
-    case types::crit_diagnostics:
-      HANDLE_CODE(c.get<crit_diagnostics_s>().pack(bref));
-      break;
-    case types::c_rnti:
-      HANDLE_CODE(pack_integer(bref, c.get<uint32_t>(), (uint32_t)0u, (uint32_t)65535u, true, true));
-      break;
-    case types::associated_scell_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<associated_scell_list_l>(), 1, 32, true));
-      break;
-    case types::srbs_setup_mod_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<srbs_setup_mod_list_l>(), 1, 8, true));
-      break;
-    case types::srbs_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<srbs_modified_list_l>(), 1, 8, true));
-      break;
-    case types::full_cfg:
-      HANDLE_CODE(c.get<full_cfg_e>().pack(bref));
-      break;
-    case types::bh_chs_setup_mod_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<bh_chs_setup_mod_list_l>(), 1, 65536, true));
-      break;
-    case types::bh_chs_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<bh_chs_modified_list_l>(), 1, 65536, true));
-      break;
-    case types::bh_chs_failed_to_be_setup_mod_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<bh_chs_failed_to_be_setup_mod_list_l>(), 1, 65536, true));
-      break;
-    case types::bh_chs_failed_to_be_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<bh_chs_failed_to_be_modified_list_l>(), 1, 65536, true));
-      break;
-    case types::sl_drbs_setup_mod_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<sl_drbs_setup_mod_list_l>(), 1, 512, true));
-      break;
-    case types::sl_drbs_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<sl_drbs_modified_list_l>(), 1, 512, true));
-      break;
-    case types::sl_drbs_failed_to_be_setup_mod_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<sl_drbs_failed_to_be_setup_mod_list_l>(), 1, 512, true));
-      break;
-    case types::sl_drbs_failed_to_be_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<sl_drbs_failed_to_be_modified_list_l>(), 1, 512, true));
-      break;
-    case types::requested_target_cell_global_id:
-      HANDLE_CODE(c.get<nr_cgi_s>().pack(bref));
-      break;
-    case types::scg_activation_status:
-      HANDLE_CODE(c.get<scg_activation_status_e>().pack(bref));
-      break;
-    case types::uu_rlc_ch_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<uu_rlc_ch_setup_list_l>(), 1, 32, true));
-      break;
-    case types::uu_rlc_ch_failed_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<uu_rlc_ch_failed_to_be_setup_list_l>(), 1, 32, true));
-      break;
-    case types::uu_rlc_ch_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<uu_rlc_ch_modified_list_l>(), 1, 32, true));
-      break;
-    case types::uu_rlc_ch_failed_to_be_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<uu_rlc_ch_failed_to_be_modified_list_l>(), 1, 32, true));
-      break;
-    case types::pc5_rlc_ch_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<pc5_rlc_ch_setup_list_l>(), 1, 512, true));
-      break;
-    case types::pc5_rlc_ch_failed_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<pc5_rlc_ch_failed_to_be_setup_list_l>(), 1, 512, true));
-      break;
-    case types::pc5_rlc_ch_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<pc5_rlc_ch_modified_list_l>(), 1, 512, true));
-      break;
-    case types::pc5_rlc_ch_failed_to_be_modified_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<pc5_rlc_ch_failed_to_be_modified_list_l>(), 1, 512, true));
-      break;
-    case types::sdt_bearer_cfg_info:
-      HANDLE_CODE(c.get<sdt_bearer_cfg_info_s>().pack(bref));
-      break;
-    case types::ue_multicast_m_rbs_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<ue_multicast_m_rbs_setup_list_l>(), 1, 64, true));
-      break;
-    case types::serving_cell_mo_encoded_in_cgc_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<serving_cell_mo_encoded_in_cgc_list_l>(), 1, 8, true));
-      break;
-    case types::ded_si_delivery_ind:
-      HANDLE_CODE(c.get<ded_si_delivery_ind_e>().pack(bref));
-      break;
-    case types::cfg_bwp_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<cfg_bwp_list_l>(), 1, 8, true));
-      break;
-    case types::early_sync_info:
-      HANDLE_CODE(c.get<early_sync_info_s>().pack(bref));
-      break;
-    case types::ltm_cfg:
-      HANDLE_CODE(c.get<ltm_cfg_s>().pack(bref));
-      break;
-    case types::s_cp_ac_cfg:
-      HANDLE_CODE(c.get<s_cp_ac_cfg_s>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_resp_ies_o::value_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE ue_context_mod_resp_ies_o::value_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::res_coordination_transfer_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::du_to_cu_rrc_info:
-      HANDLE_CODE(c.get<du_to_cu_rrc_info_s>().unpack(bref));
-      break;
-    case types::drbs_setup_mod_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<drbs_setup_mod_list_l>(), bref, 1, 64, true));
-      break;
-    case types::drbs_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<drbs_modified_list_l>(), bref, 1, 64, true));
-      break;
-    case types::srbs_failed_to_be_setup_mod_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<srbs_failed_to_be_setup_mod_list_l>(), bref, 1, 8, true));
-      break;
-    case types::drbs_failed_to_be_setup_mod_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<drbs_failed_to_be_setup_mod_list_l>(), bref, 1, 64, true));
-      break;
-    case types::scell_failedto_setup_mod_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<scell_failedto_setup_mod_list_l>(), bref, 1, 32, true));
-      break;
-    case types::drbs_failed_to_be_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<drbs_failed_to_be_modified_list_l>(), bref, 1, 64, true));
-      break;
-    case types::inactivity_monitoring_resp:
-      HANDLE_CODE(c.get<inactivity_monitoring_resp_e>().unpack(bref));
-      break;
-    case types::crit_diagnostics:
-      HANDLE_CODE(c.get<crit_diagnostics_s>().unpack(bref));
-      break;
-    case types::c_rnti:
-      HANDLE_CODE(unpack_integer(c.get<uint32_t>(), bref, (uint32_t)0u, (uint32_t)65535u, true, true));
-      break;
-    case types::associated_scell_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<associated_scell_list_l>(), bref, 1, 32, true));
-      break;
-    case types::srbs_setup_mod_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<srbs_setup_mod_list_l>(), bref, 1, 8, true));
-      break;
-    case types::srbs_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<srbs_modified_list_l>(), bref, 1, 8, true));
-      break;
-    case types::full_cfg:
-      HANDLE_CODE(c.get<full_cfg_e>().unpack(bref));
-      break;
-    case types::bh_chs_setup_mod_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<bh_chs_setup_mod_list_l>(), bref, 1, 65536, true));
-      break;
-    case types::bh_chs_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<bh_chs_modified_list_l>(), bref, 1, 65536, true));
-      break;
-    case types::bh_chs_failed_to_be_setup_mod_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<bh_chs_failed_to_be_setup_mod_list_l>(), bref, 1, 65536, true));
-      break;
-    case types::bh_chs_failed_to_be_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<bh_chs_failed_to_be_modified_list_l>(), bref, 1, 65536, true));
-      break;
-    case types::sl_drbs_setup_mod_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<sl_drbs_setup_mod_list_l>(), bref, 1, 512, true));
-      break;
-    case types::sl_drbs_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<sl_drbs_modified_list_l>(), bref, 1, 512, true));
-      break;
-    case types::sl_drbs_failed_to_be_setup_mod_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<sl_drbs_failed_to_be_setup_mod_list_l>(), bref, 1, 512, true));
-      break;
-    case types::sl_drbs_failed_to_be_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<sl_drbs_failed_to_be_modified_list_l>(), bref, 1, 512, true));
-      break;
-    case types::requested_target_cell_global_id:
-      HANDLE_CODE(c.get<nr_cgi_s>().unpack(bref));
-      break;
-    case types::scg_activation_status:
-      HANDLE_CODE(c.get<scg_activation_status_e>().unpack(bref));
-      break;
-    case types::uu_rlc_ch_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<uu_rlc_ch_setup_list_l>(), bref, 1, 32, true));
-      break;
-    case types::uu_rlc_ch_failed_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<uu_rlc_ch_failed_to_be_setup_list_l>(), bref, 1, 32, true));
-      break;
-    case types::uu_rlc_ch_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<uu_rlc_ch_modified_list_l>(), bref, 1, 32, true));
-      break;
-    case types::uu_rlc_ch_failed_to_be_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<uu_rlc_ch_failed_to_be_modified_list_l>(), bref, 1, 32, true));
-      break;
-    case types::pc5_rlc_ch_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<pc5_rlc_ch_setup_list_l>(), bref, 1, 512, true));
-      break;
-    case types::pc5_rlc_ch_failed_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<pc5_rlc_ch_failed_to_be_setup_list_l>(), bref, 1, 512, true));
-      break;
-    case types::pc5_rlc_ch_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<pc5_rlc_ch_modified_list_l>(), bref, 1, 512, true));
-      break;
-    case types::pc5_rlc_ch_failed_to_be_modified_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<pc5_rlc_ch_failed_to_be_modified_list_l>(), bref, 1, 512, true));
-      break;
-    case types::sdt_bearer_cfg_info:
-      HANDLE_CODE(c.get<sdt_bearer_cfg_info_s>().unpack(bref));
-      break;
-    case types::ue_multicast_m_rbs_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<ue_multicast_m_rbs_setup_list_l>(), bref, 1, 64, true));
-      break;
-    case types::serving_cell_mo_encoded_in_cgc_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<serving_cell_mo_encoded_in_cgc_list_l>(), bref, 1, 8, true));
-      break;
-    case types::ded_si_delivery_ind:
-      HANDLE_CODE(c.get<ded_si_delivery_ind_e>().unpack(bref));
-      break;
-    case types::cfg_bwp_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<cfg_bwp_list_l>(), bref, 1, 8, true));
-      break;
-    case types::early_sync_info:
-      HANDLE_CODE(c.get<early_sync_info_s>().unpack(bref));
-      break;
-    case types::ltm_cfg:
-      HANDLE_CODE(c.get<ltm_cfg_s>().unpack(bref));
-      break;
-    case types::s_cp_ac_cfg:
-      HANDLE_CODE(c.get<s_cp_ac_cfg_s>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_mod_resp_ies_o::value_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* ue_context_mod_resp_ies_o::value_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (0..4294967295)",
-                                "INTEGER (0..4294967295)",
-                                "OCTET STRING",
-                                "DUtoCURRCInformation",
-                                "DRBs-SetupMod-List",
-                                "DRBs-Modified-List",
-                                "SRBs-FailedToBeSetupMod-List",
-                                "DRBs-FailedToBeSetupMod-List",
-                                "SCell-FailedtoSetupMod-List",
-                                "DRBs-FailedToBeModified-List",
-                                "InactivityMonitoringResponse",
-                                "CriticalityDiagnostics",
-                                "INTEGER (0..65535,...)",
-                                "Associated-SCell-List",
-                                "SRBs-SetupMod-List",
-                                "SRBs-Modified-List",
-                                "FullConfiguration",
-                                "BHChannels-SetupMod-List",
-                                "BHChannels-Modified-List",
-                                "BHChannels-FailedToBeSetupMod-List",
-                                "BHChannels-FailedToBeModified-List",
-                                "SLDRBs-SetupMod-List",
-                                "SLDRBs-Modified-List",
-                                "SLDRBs-FailedToBeSetupMod-List",
-                                "SLDRBs-FailedToBeModified-List",
-                                "NRCGI",
-                                "SCGActivationStatus",
-                                "UuRLCChannelSetupList",
-                                "UuRLCChannelFailedToBeSetupList",
-                                "UuRLCChannelModifiedList",
-                                "UuRLCChannelFailedToBeModifiedList",
-                                "PC5RLCChannelSetupList",
-                                "PC5RLCChannelFailedToBeSetupList",
-                                "PC5RLCChannelModifiedList",
-                                "PC5RLCChannelFailedToBeModifiedList",
-                                "SDTBearerConfigurationInfo",
-                                "UE-MulticastMRBs-Setup-List",
-                                "ServingCellMO-encoded-in-CGC-List",
-                                "DedicatedSIDeliveryIndication",
-                                "Configured-BWP-List",
-                                "EarlySyncInformation",
-                                "LTMConfiguration",
-                                "S-CPAC-Configuration"};
-  return convert_enum_idx(names, 43, value, "ue_context_mod_resp_ies_o::value_c::types");
-}
-
-template struct asn1::protocol_ie_field_s<ue_context_mod_resp_ies_o>;
-
 OCUDUASN_CODE ue_context_mod_resp_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 2;
@@ -10776,265 +4532,198 @@ OCUDUASN_CODE ue_context_mod_resp_ies_container::pack(bit_ref& bref) const
   nof_ies += early_sync_info_present ? 1 : 0;
   nof_ies += ltm_cfg_present ? 1 : 0;
   nof_ies += s_cp_ac_cfg_present ? 1 : 0;
-  pack_length(bref, nof_ies, 0u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 0u, 65535u, true));
 
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)40, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)41, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
+  HANDLE_CODE(pack_ie(bref, 40, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 41, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
   if (res_coordination_transfer_container_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)49, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(res_coordination_transfer_container.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 49, crit_e{crit_e::ignore}, [this, &bref]() { return res_coordination_transfer_container.pack(bref); }));
   }
   if (du_to_cu_rrc_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)39, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(du_to_cu_rrc_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 39, crit_e{crit_e::reject}, [this, &bref]() { return du_to_cu_rrc_info.pack(bref); }));
   }
   if (drbs_setup_mod_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)29, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, drbs_setup_mod_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 29, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, drbs_setup_mod_list, 1, 64, true);
+    }));
   }
   if (drbs_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)21, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, drbs_modified_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 21, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, drbs_modified_list, 1, 64, true);
+    }));
   }
   if (srbs_failed_to_be_setup_mod_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)68, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, srbs_failed_to_be_setup_mod_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 68, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, srbs_failed_to_be_setup_mod_list, 1, 8, true);
+    }));
   }
   if (drbs_failed_to_be_setup_mod_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)17, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, drbs_failed_to_be_setup_mod_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 17, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, drbs_failed_to_be_setup_mod_list, 1, 64, true);
+    }));
   }
   if (scell_failedto_setup_mod_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)85, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, scell_failedto_setup_mod_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 85, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, scell_failedto_setup_mod_list, 1, 32, true);
+    }));
   }
   if (drbs_failed_to_be_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)13, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, drbs_failed_to_be_modified_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 13, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, drbs_failed_to_be_modified_list, 1, 64, true);
+    }));
   }
   if (inactivity_monitoring_resp_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)98, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(inactivity_monitoring_resp.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 98, crit_e{crit_e::reject}, [this, &bref]() { return inactivity_monitoring_resp.pack(bref); }));
   }
   if (crit_diagnostics_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)7, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(crit_diagnostics.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 7, crit_e{crit_e::ignore}, [this, &bref]() { return crit_diagnostics.pack(bref); }));
   }
   if (c_rnti_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)95, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, c_rnti, (uint32_t)0u, (uint32_t)65535u, true, true));
+    HANDLE_CODE(pack_ie(bref, 95, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, c_rnti, (uint32_t)0u, (uint32_t)65535u, true, true);
+    }));
   }
   if (associated_scell_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)198, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, associated_scell_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 198, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, associated_scell_list, 1, 32, true);
+    }));
   }
   if (srbs_setup_mod_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)204, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, srbs_setup_mod_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 204, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, srbs_setup_mod_list, 1, 8, true);
+    }));
   }
   if (srbs_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)206, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, srbs_modified_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 206, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, srbs_modified_list, 1, 8, true);
+    }));
   }
   if (full_cfg_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)94, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(full_cfg.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 94, crit_e{crit_e::reject}, [this, &bref]() { return full_cfg.pack(bref); }));
   }
   if (bh_chs_setup_mod_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)275, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, bh_chs_setup_mod_list, 1, 65536, true));
+    HANDLE_CODE(pack_ie(bref, 275, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, bh_chs_setup_mod_list, 1, 65536, true);
+    }));
   }
   if (bh_chs_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)273, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, bh_chs_modified_list, 1, 65536, true));
+    HANDLE_CODE(pack_ie(bref, 273, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, bh_chs_modified_list, 1, 65536, true);
+    }));
   }
   if (bh_chs_failed_to_be_setup_mod_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)271, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, bh_chs_failed_to_be_setup_mod_list, 1, 65536, true));
+    HANDLE_CODE(pack_ie(bref, 271, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, bh_chs_failed_to_be_setup_mod_list, 1, 65536, true);
+    }));
   }
   if (bh_chs_failed_to_be_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)269, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, bh_chs_failed_to_be_modified_list, 1, 65536, true));
+    HANDLE_CODE(pack_ie(bref, 269, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, bh_chs_failed_to_be_modified_list, 1, 65536, true);
+    }));
   }
   if (sl_drbs_setup_mod_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)333, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, sl_drbs_setup_mod_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 333, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, sl_drbs_setup_mod_list, 1, 512, true);
+    }));
   }
   if (sl_drbs_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)318, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, sl_drbs_modified_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 318, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, sl_drbs_modified_list, 1, 512, true);
+    }));
   }
   if (sl_drbs_failed_to_be_setup_mod_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)334, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, sl_drbs_failed_to_be_setup_mod_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 334, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, sl_drbs_failed_to_be_setup_mod_list, 1, 512, true);
+    }));
   }
   if (sl_drbs_failed_to_be_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)314, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, sl_drbs_failed_to_be_modified_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 314, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, sl_drbs_failed_to_be_modified_list, 1, 512, true);
+    }));
   }
   if (requested_target_cell_global_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)376, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(requested_target_cell_global_id.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 376, crit_e{crit_e::reject}, [this, &bref]() { return requested_target_cell_global_id.pack(bref); }));
   }
   if (scg_activation_status_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)548, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(scg_activation_status.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 548, crit_e{crit_e::ignore}, [this, &bref]() { return scg_activation_status.pack(bref); }));
   }
   if (uu_rlc_ch_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)602, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, uu_rlc_ch_setup_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 602, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, uu_rlc_ch_setup_list, 1, 32, true);
+    }));
   }
   if (uu_rlc_ch_failed_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)603, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, uu_rlc_ch_failed_to_be_setup_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 603, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, uu_rlc_ch_failed_to_be_setup_list, 1, 32, true);
+    }));
   }
   if (uu_rlc_ch_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)604, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, uu_rlc_ch_modified_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 604, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, uu_rlc_ch_modified_list, 1, 32, true);
+    }));
   }
   if (uu_rlc_ch_failed_to_be_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)605, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, uu_rlc_ch_failed_to_be_modified_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 605, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, uu_rlc_ch_failed_to_be_modified_list, 1, 32, true);
+    }));
   }
   if (pc5_rlc_ch_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)611, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, pc5_rlc_ch_setup_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 611, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, pc5_rlc_ch_setup_list, 1, 512, true);
+    }));
   }
   if (pc5_rlc_ch_failed_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)612, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, pc5_rlc_ch_failed_to_be_setup_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 612, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, pc5_rlc_ch_failed_to_be_setup_list, 1, 512, true);
+    }));
   }
   if (pc5_rlc_ch_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)616, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, pc5_rlc_ch_modified_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 616, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, pc5_rlc_ch_modified_list, 1, 512, true);
+    }));
   }
   if (pc5_rlc_ch_failed_to_be_modified_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)613, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, pc5_rlc_ch_failed_to_be_modified_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 613, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, pc5_rlc_ch_failed_to_be_modified_list, 1, 512, true);
+    }));
   }
   if (sdt_bearer_cfg_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)676, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(sdt_bearer_cfg_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 676, crit_e{crit_e::ignore}, [this, &bref]() { return sdt_bearer_cfg_info.pack(bref); }));
   }
   if (ue_multicast_m_rbs_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)679, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, ue_multicast_m_rbs_setup_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 679, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, ue_multicast_m_rbs_setup_list, 1, 64, true);
+    }));
   }
   if (serving_cell_mo_encoded_in_cgc_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)697, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, serving_cell_mo_encoded_in_cgc_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 697, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, serving_cell_mo_encoded_in_cgc_list, 1, 8, true);
+    }));
   }
   if (ded_si_delivery_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)708, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ded_si_delivery_ind.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 708, crit_e{crit_e::ignore}, [this, &bref]() { return ded_si_delivery_ind.pack(bref); }));
   }
   if (cfg_bwp_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)709, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, cfg_bwp_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 709, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, cfg_bwp_list, 1, 8, true);
+    }));
   }
   if (early_sync_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)727, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(early_sync_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 727, crit_e{crit_e::ignore}, [this, &bref]() { return early_sync_info.pack(bref); }));
   }
   if (ltm_cfg_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)725, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ltm_cfg.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 725, crit_e{crit_e::ignore}, [this, &bref]() { return ltm_cfg.pack(bref); }));
   }
   if (s_cp_ac_cfg_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)792, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(s_cp_ac_cfg.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 792, crit_e{crit_e::ignore}, [this, &bref]() { return s_cp_ac_cfg.pack(bref); }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -11042,278 +4731,277 @@ OCUDUASN_CODE ue_context_mod_resp_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE ue_context_mod_resp_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 0u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 0u, 65535u, true));
 
   uint32_t nof_mandatory_ies = 2;
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &ue_context_mod_resp_ies_o::get_crit));
 
     switch (id) {
       case 40: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 41: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 49: {
         res_coordination_transfer_container_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(res_coordination_transfer_container.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return res_coordination_transfer_container.unpack(bref); }));
         break;
       }
       case 39: {
         du_to_cu_rrc_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(du_to_cu_rrc_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return du_to_cu_rrc_info.unpack(bref); }));
         break;
       }
       case 29: {
         drbs_setup_mod_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(drbs_setup_mod_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(drbs_setup_mod_list, bref, 1, 64, true); }));
         break;
       }
       case 21: {
         drbs_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(drbs_modified_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(drbs_modified_list, bref, 1, 64, true); }));
         break;
       }
       case 68: {
         srbs_failed_to_be_setup_mod_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(srbs_failed_to_be_setup_mod_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(srbs_failed_to_be_setup_mod_list, bref, 1, 8, true); }));
         break;
       }
       case 17: {
         drbs_failed_to_be_setup_mod_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(drbs_failed_to_be_setup_mod_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(drbs_failed_to_be_setup_mod_list, bref, 1, 64, true); }));
         break;
       }
       case 85: {
         scell_failedto_setup_mod_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(scell_failedto_setup_mod_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(scell_failedto_setup_mod_list, bref, 1, 32, true); }));
         break;
       }
       case 13: {
         drbs_failed_to_be_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(drbs_failed_to_be_modified_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(drbs_failed_to_be_modified_list, bref, 1, 64, true); }));
         break;
       }
       case 98: {
         inactivity_monitoring_resp_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(inactivity_monitoring_resp.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return inactivity_monitoring_resp.unpack(bref); }));
         break;
       }
       case 7: {
         crit_diagnostics_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(crit_diagnostics.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return crit_diagnostics.unpack(bref); }));
         break;
       }
       case 95: {
         c_rnti_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(c_rnti, bref, (uint32_t)0u, (uint32_t)65535u, true, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(c_rnti, bref, (uint32_t)0u, (uint32_t)65535u, true, true);
+        }));
         break;
       }
       case 198: {
         associated_scell_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(associated_scell_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(associated_scell_list, bref, 1, 32, true); }));
         break;
       }
       case 204: {
         srbs_setup_mod_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(srbs_setup_mod_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(srbs_setup_mod_list, bref, 1, 8, true); }));
         break;
       }
       case 206: {
         srbs_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(srbs_modified_list, bref, 1, 8, true));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return unpack_dyn_seq_of(srbs_modified_list, bref, 1, 8, true); }));
         break;
       }
       case 94: {
         full_cfg_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(full_cfg.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return full_cfg.unpack(bref); }));
         break;
       }
       case 275: {
         bh_chs_setup_mod_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(bh_chs_setup_mod_list, bref, 1, 65536, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(bh_chs_setup_mod_list, bref, 1, 65536, true); }));
         break;
       }
       case 273: {
         bh_chs_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(bh_chs_modified_list, bref, 1, 65536, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(bh_chs_modified_list, bref, 1, 65536, true); }));
         break;
       }
       case 271: {
         bh_chs_failed_to_be_setup_mod_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(bh_chs_failed_to_be_setup_mod_list, bref, 1, 65536, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(bh_chs_failed_to_be_setup_mod_list, bref, 1, 65536, true);
+        }));
         break;
       }
       case 269: {
         bh_chs_failed_to_be_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(bh_chs_failed_to_be_modified_list, bref, 1, 65536, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(bh_chs_failed_to_be_modified_list, bref, 1, 65536, true);
+        }));
         break;
       }
       case 333: {
         sl_drbs_setup_mod_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(sl_drbs_setup_mod_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(sl_drbs_setup_mod_list, bref, 1, 512, true); }));
         break;
       }
       case 318: {
         sl_drbs_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(sl_drbs_modified_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(sl_drbs_modified_list, bref, 1, 512, true); }));
         break;
       }
       case 334: {
         sl_drbs_failed_to_be_setup_mod_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(sl_drbs_failed_to_be_setup_mod_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(sl_drbs_failed_to_be_setup_mod_list, bref, 1, 512, true);
+        }));
         break;
       }
       case 314: {
         sl_drbs_failed_to_be_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(sl_drbs_failed_to_be_modified_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(sl_drbs_failed_to_be_modified_list, bref, 1, 512, true);
+        }));
         break;
       }
       case 376: {
         requested_target_cell_global_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(requested_target_cell_global_id.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return requested_target_cell_global_id.unpack(bref); }));
         break;
       }
       case 548: {
         scg_activation_status_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(scg_activation_status.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return scg_activation_status.unpack(bref); }));
         break;
       }
       case 602: {
         uu_rlc_ch_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(uu_rlc_ch_setup_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(uu_rlc_ch_setup_list, bref, 1, 32, true); }));
         break;
       }
       case 603: {
         uu_rlc_ch_failed_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(uu_rlc_ch_failed_to_be_setup_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(uu_rlc_ch_failed_to_be_setup_list, bref, 1, 32, true); }));
         break;
       }
       case 604: {
         uu_rlc_ch_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(uu_rlc_ch_modified_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(uu_rlc_ch_modified_list, bref, 1, 32, true); }));
         break;
       }
       case 605: {
         uu_rlc_ch_failed_to_be_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(uu_rlc_ch_failed_to_be_modified_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(uu_rlc_ch_failed_to_be_modified_list, bref, 1, 32, true);
+        }));
         break;
       }
       case 611: {
         pc5_rlc_ch_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(pc5_rlc_ch_setup_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(pc5_rlc_ch_setup_list, bref, 1, 512, true); }));
         break;
       }
       case 612: {
         pc5_rlc_ch_failed_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(pc5_rlc_ch_failed_to_be_setup_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(pc5_rlc_ch_failed_to_be_setup_list, bref, 1, 512, true);
+        }));
         break;
       }
       case 616: {
         pc5_rlc_ch_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(pc5_rlc_ch_modified_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(pc5_rlc_ch_modified_list, bref, 1, 512, true); }));
         break;
       }
       case 613: {
         pc5_rlc_ch_failed_to_be_modified_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(pc5_rlc_ch_failed_to_be_modified_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(pc5_rlc_ch_failed_to_be_modified_list, bref, 1, 512, true);
+        }));
         break;
       }
       case 676: {
         sdt_bearer_cfg_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(sdt_bearer_cfg_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return sdt_bearer_cfg_info.unpack(bref); }));
         break;
       }
       case 679: {
         ue_multicast_m_rbs_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(ue_multicast_m_rbs_setup_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(ue_multicast_m_rbs_setup_list, bref, 1, 64, true); }));
         break;
       }
       case 697: {
         serving_cell_mo_encoded_in_cgc_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(serving_cell_mo_encoded_in_cgc_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(serving_cell_mo_encoded_in_cgc_list, bref, 1, 8, true);
+        }));
         break;
       }
       case 708: {
         ded_si_delivery_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ded_si_delivery_ind.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return ded_si_delivery_ind.unpack(bref); }));
         break;
       }
       case 709: {
         cfg_bwp_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(cfg_bwp_list, bref, 1, 8, true));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return unpack_dyn_seq_of(cfg_bwp_list, bref, 1, 8, true); }));
         break;
       }
       case 727: {
         early_sync_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(early_sync_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return early_sync_info.unpack(bref); }));
         break;
       }
       case 725: {
         ltm_cfg_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ltm_cfg.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return ltm_cfg.unpack(bref); }));
         break;
       }
       case 792: {
         s_cp_ac_cfg_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(s_cp_ac_cfg.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return s_cp_ac_cfg.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
   if (nof_mandatory_ies > 0) {
@@ -11325,331 +5013,424 @@ OCUDUASN_CODE ue_context_mod_resp_ies_container::unpack(cbit_ref& bref)
 }
 void ue_context_mod_resp_ies_container::to_json(json_writer& j) const
 {
+  j.start_array();
   j.start_obj();
   j.write_int("id", 40);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_cu_ue_f1ap_id);
+  j.write_uint("value", gnb_cu_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 41);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_du_ue_f1ap_id);
+  j.write_uint("value", gnb_du_ue_f1ap_id);
+  j.end_obj();
   if (res_coordination_transfer_container_present) {
+    j.start_obj();
     j.write_int("id", 49);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", res_coordination_transfer_container.to_string());
+    j.write_str("value", res_coordination_transfer_container.to_string());
+    j.end_obj();
   }
   if (du_to_cu_rrc_info_present) {
+    j.start_obj();
     j.write_int("id", 39);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     du_to_cu_rrc_info.to_json(j);
+    j.end_obj();
   }
   if (drbs_setup_mod_list_present) {
+    j.start_obj();
     j.write_int("id", 29);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : drbs_setup_mod_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (drbs_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 21);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : drbs_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (srbs_failed_to_be_setup_mod_list_present) {
+    j.start_obj();
     j.write_int("id", 68);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : srbs_failed_to_be_setup_mod_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (drbs_failed_to_be_setup_mod_list_present) {
+    j.start_obj();
     j.write_int("id", 17);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : drbs_failed_to_be_setup_mod_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (scell_failedto_setup_mod_list_present) {
+    j.start_obj();
     j.write_int("id", 85);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : scell_failedto_setup_mod_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (drbs_failed_to_be_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 13);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : drbs_failed_to_be_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (inactivity_monitoring_resp_present) {
+    j.start_obj();
     j.write_int("id", 98);
     j.write_str("criticality", "reject");
-    j.write_str("Value", "not-supported");
+    j.write_str("value", "not-supported");
+    j.end_obj();
   }
   if (crit_diagnostics_present) {
+    j.start_obj();
     j.write_int("id", 7);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     crit_diagnostics.to_json(j);
+    j.end_obj();
   }
   if (c_rnti_present) {
+    j.start_obj();
     j.write_int("id", 95);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", c_rnti);
+    j.write_int("value", c_rnti);
+    j.end_obj();
   }
   if (associated_scell_list_present) {
+    j.start_obj();
     j.write_int("id", 198);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : associated_scell_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (srbs_setup_mod_list_present) {
+    j.start_obj();
     j.write_int("id", 204);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : srbs_setup_mod_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (srbs_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 206);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : srbs_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (full_cfg_present) {
+    j.start_obj();
     j.write_int("id", 94);
     j.write_str("criticality", "reject");
-    j.write_str("Value", "full");
+    j.write_str("value", "full");
+    j.end_obj();
   }
   if (bh_chs_setup_mod_list_present) {
+    j.start_obj();
     j.write_int("id", 275);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : bh_chs_setup_mod_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (bh_chs_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 273);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : bh_chs_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (bh_chs_failed_to_be_setup_mod_list_present) {
+    j.start_obj();
     j.write_int("id", 271);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : bh_chs_failed_to_be_setup_mod_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (bh_chs_failed_to_be_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 269);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : bh_chs_failed_to_be_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (sl_drbs_setup_mod_list_present) {
+    j.start_obj();
     j.write_int("id", 333);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : sl_drbs_setup_mod_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (sl_drbs_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 318);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : sl_drbs_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (sl_drbs_failed_to_be_setup_mod_list_present) {
+    j.start_obj();
     j.write_int("id", 334);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : sl_drbs_failed_to_be_setup_mod_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (sl_drbs_failed_to_be_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 314);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : sl_drbs_failed_to_be_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (requested_target_cell_global_id_present) {
+    j.start_obj();
     j.write_int("id", 376);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     requested_target_cell_global_id.to_json(j);
+    j.end_obj();
   }
   if (scg_activation_status_present) {
+    j.start_obj();
     j.write_int("id", 548);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", scg_activation_status.to_string());
+    j.write_str("value", scg_activation_status.to_string());
+    j.end_obj();
   }
   if (uu_rlc_ch_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 602);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : uu_rlc_ch_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (uu_rlc_ch_failed_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 603);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : uu_rlc_ch_failed_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (uu_rlc_ch_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 604);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : uu_rlc_ch_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (uu_rlc_ch_failed_to_be_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 605);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : uu_rlc_ch_failed_to_be_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (pc5_rlc_ch_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 611);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : pc5_rlc_ch_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (pc5_rlc_ch_failed_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 612);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : pc5_rlc_ch_failed_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (pc5_rlc_ch_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 616);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : pc5_rlc_ch_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (pc5_rlc_ch_failed_to_be_modified_list_present) {
+    j.start_obj();
     j.write_int("id", 613);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : pc5_rlc_ch_failed_to_be_modified_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (sdt_bearer_cfg_info_present) {
+    j.start_obj();
     j.write_int("id", 676);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     sdt_bearer_cfg_info.to_json(j);
+    j.end_obj();
   }
   if (ue_multicast_m_rbs_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 679);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : ue_multicast_m_rbs_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (serving_cell_mo_encoded_in_cgc_list_present) {
+    j.start_obj();
     j.write_int("id", 697);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : serving_cell_mo_encoded_in_cgc_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (ded_si_delivery_ind_present) {
+    j.start_obj();
     j.write_int("id", 708);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (cfg_bwp_list_present) {
+    j.start_obj();
     j.write_int("id", 709);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : cfg_bwp_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (early_sync_info_present) {
+    j.start_obj();
     j.write_int("id", 727);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     early_sync_info.to_json(j);
+    j.end_obj();
   }
   if (ltm_cfg_present) {
+    j.start_obj();
     j.write_int("id", 725);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     ltm_cfg.to_json(j);
+    j.end_obj();
   }
   if (s_cp_ac_cfg_present) {
+    j.start_obj();
     j.write_int("id", 792);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     s_cp_ac_cfg.to_json(j);
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // UEContextReleaseCommandIEs ::= OBJECT SET OF F1AP-PROTOCOL-IES
@@ -11702,54 +5483,6 @@ crit_e ue_context_release_cmd_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-ue_context_release_cmd_ies_o::value_c ue_context_release_cmd_ies_o::get_value(const uint32_t& id)
-{
-  value_c ret{};
-  switch (id) {
-    case 40:
-      ret.set(value_c::types::gnb_cu_ue_f1ap_id);
-      break;
-    case 41:
-      ret.set(value_c::types::gnb_du_ue_f1ap_id);
-      break;
-    case 0:
-      ret.set(value_c::types::cause);
-      break;
-    case 50:
-      ret.set(value_c::types::rrc_container);
-      break;
-    case 64:
-      ret.set(value_c::types::srb_id);
-      break;
-    case 47:
-      ret.set(value_c::types::old_gnb_du_ue_f1ap_id);
-      break;
-    case 109:
-      ret.set(value_c::types::execute_dupl);
-      break;
-    case 184:
-      ret.set(value_c::types::rrc_delivery_status_request);
-      break;
-    case 375:
-      ret.set(value_c::types::target_cells_to_cancel);
-      break;
-    case 576:
-      ret.set(value_c::types::pos_context_rev_ind);
-      break;
-    case 588:
-      ret.set(value_c::types::cg_sdt_kept_ind);
-      break;
-    case 723:
-      ret.set(value_c::types::ltm_cells_to_be_released_list);
-      break;
-    case 794:
-      ret.set(value_c::types::dl_lbt_fail_info_request);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e ue_context_release_cmd_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -11785,362 +5518,6 @@ presence_e ue_context_release_cmd_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Value ::= OPEN TYPE
-void ue_context_release_cmd_ies_o::value_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::cause:
-      c = cause_c{};
-      break;
-    case types::rrc_container:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::srb_id:
-      c = uint8_t{};
-      break;
-    case types::old_gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::execute_dupl:
-      c = execute_dupl_e{};
-      break;
-    case types::rrc_delivery_status_request:
-      c = rrc_delivery_status_request_e{};
-      break;
-    case types::target_cells_to_cancel:
-      c = target_cell_list_l{};
-      break;
-    case types::pos_context_rev_ind:
-      c = pos_context_rev_ind_e{};
-      break;
-    case types::cg_sdt_kept_ind:
-      c = cg_sdt_kept_ind_e{};
-      break;
-    case types::ltm_cells_to_be_released_list:
-      c = ltm_cells_to_be_released_list_l{};
-      break;
-    case types::dl_lbt_fail_info_request:
-      c = dl_lbt_fail_info_request_e{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_release_cmd_ies_o::value_c");
-  }
-}
-uint64_t& ue_context_release_cmd_ies_o::value_c::gnb_cu_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint64_t& ue_context_release_cmd_ies_o::value_c::gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-cause_c& ue_context_release_cmd_ies_o::value_c::cause()
-{
-  assert_choice_type(types::cause, type_, "Value");
-  return c.get<cause_c>();
-}
-unbounded_octstring<true>& ue_context_release_cmd_ies_o::value_c::rrc_container()
-{
-  assert_choice_type(types::rrc_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-uint8_t& ue_context_release_cmd_ies_o::value_c::srb_id()
-{
-  assert_choice_type(types::srb_id, type_, "Value");
-  return c.get<uint8_t>();
-}
-uint64_t& ue_context_release_cmd_ies_o::value_c::old_gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::old_gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-execute_dupl_e& ue_context_release_cmd_ies_o::value_c::execute_dupl()
-{
-  assert_choice_type(types::execute_dupl, type_, "Value");
-  return c.get<execute_dupl_e>();
-}
-rrc_delivery_status_request_e& ue_context_release_cmd_ies_o::value_c::rrc_delivery_status_request()
-{
-  assert_choice_type(types::rrc_delivery_status_request, type_, "Value");
-  return c.get<rrc_delivery_status_request_e>();
-}
-target_cell_list_l& ue_context_release_cmd_ies_o::value_c::target_cells_to_cancel()
-{
-  assert_choice_type(types::target_cells_to_cancel, type_, "Value");
-  return c.get<target_cell_list_l>();
-}
-pos_context_rev_ind_e& ue_context_release_cmd_ies_o::value_c::pos_context_rev_ind()
-{
-  assert_choice_type(types::pos_context_rev_ind, type_, "Value");
-  return c.get<pos_context_rev_ind_e>();
-}
-cg_sdt_kept_ind_e& ue_context_release_cmd_ies_o::value_c::cg_sdt_kept_ind()
-{
-  assert_choice_type(types::cg_sdt_kept_ind, type_, "Value");
-  return c.get<cg_sdt_kept_ind_e>();
-}
-ltm_cells_to_be_released_list_l& ue_context_release_cmd_ies_o::value_c::ltm_cells_to_be_released_list()
-{
-  assert_choice_type(types::ltm_cells_to_be_released_list, type_, "Value");
-  return c.get<ltm_cells_to_be_released_list_l>();
-}
-dl_lbt_fail_info_request_e& ue_context_release_cmd_ies_o::value_c::dl_lbt_fail_info_request()
-{
-  assert_choice_type(types::dl_lbt_fail_info_request, type_, "Value");
-  return c.get<dl_lbt_fail_info_request_e>();
-}
-const uint64_t& ue_context_release_cmd_ies_o::value_c::gnb_cu_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint64_t& ue_context_release_cmd_ies_o::value_c::gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const cause_c& ue_context_release_cmd_ies_o::value_c::cause() const
-{
-  assert_choice_type(types::cause, type_, "Value");
-  return c.get<cause_c>();
-}
-const unbounded_octstring<true>& ue_context_release_cmd_ies_o::value_c::rrc_container() const
-{
-  assert_choice_type(types::rrc_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const uint8_t& ue_context_release_cmd_ies_o::value_c::srb_id() const
-{
-  assert_choice_type(types::srb_id, type_, "Value");
-  return c.get<uint8_t>();
-}
-const uint64_t& ue_context_release_cmd_ies_o::value_c::old_gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::old_gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const execute_dupl_e& ue_context_release_cmd_ies_o::value_c::execute_dupl() const
-{
-  assert_choice_type(types::execute_dupl, type_, "Value");
-  return c.get<execute_dupl_e>();
-}
-const rrc_delivery_status_request_e& ue_context_release_cmd_ies_o::value_c::rrc_delivery_status_request() const
-{
-  assert_choice_type(types::rrc_delivery_status_request, type_, "Value");
-  return c.get<rrc_delivery_status_request_e>();
-}
-const target_cell_list_l& ue_context_release_cmd_ies_o::value_c::target_cells_to_cancel() const
-{
-  assert_choice_type(types::target_cells_to_cancel, type_, "Value");
-  return c.get<target_cell_list_l>();
-}
-const pos_context_rev_ind_e& ue_context_release_cmd_ies_o::value_c::pos_context_rev_ind() const
-{
-  assert_choice_type(types::pos_context_rev_ind, type_, "Value");
-  return c.get<pos_context_rev_ind_e>();
-}
-const cg_sdt_kept_ind_e& ue_context_release_cmd_ies_o::value_c::cg_sdt_kept_ind() const
-{
-  assert_choice_type(types::cg_sdt_kept_ind, type_, "Value");
-  return c.get<cg_sdt_kept_ind_e>();
-}
-const ltm_cells_to_be_released_list_l& ue_context_release_cmd_ies_o::value_c::ltm_cells_to_be_released_list() const
-{
-  assert_choice_type(types::ltm_cells_to_be_released_list, type_, "Value");
-  return c.get<ltm_cells_to_be_released_list_l>();
-}
-const dl_lbt_fail_info_request_e& ue_context_release_cmd_ies_o::value_c::dl_lbt_fail_info_request() const
-{
-  assert_choice_type(types::dl_lbt_fail_info_request, type_, "Value");
-  return c.get<dl_lbt_fail_info_request_e>();
-}
-void ue_context_release_cmd_ies_o::value_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::cause:
-      j.write_fieldname("Cause");
-      c.get<cause_c>().to_json(j);
-      break;
-    case types::rrc_container:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::srb_id:
-      j.write_int("INTEGER (0..3,...)", c.get<uint8_t>());
-      break;
-    case types::old_gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::execute_dupl:
-      j.write_str("ExecuteDuplication", "true");
-      break;
-    case types::rrc_delivery_status_request:
-      j.write_str("RRCDeliveryStatusRequest", "true");
-      break;
-    case types::target_cells_to_cancel:
-      j.start_array("TargetCellList");
-      for (const auto& e1 : c.get<target_cell_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::pos_context_rev_ind:
-      j.write_str("PosContextRevIndication", "true");
-      break;
-    case types::cg_sdt_kept_ind:
-      j.write_str("CG-SDTKeptIndicator", "true");
-      break;
-    case types::ltm_cells_to_be_released_list:
-      j.start_array("LTMCells-ToBeReleased-List");
-      for (const auto& e1 : c.get<ltm_cells_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::dl_lbt_fail_info_request:
-      j.write_str("DLLBTFailureInformationRequest", "inquiry");
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_release_cmd_ies_o::value_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE ue_context_release_cmd_ies_o::value_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::cause:
-      HANDLE_CODE(c.get<cause_c>().pack(bref));
-      break;
-    case types::rrc_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::srb_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)0u, (uint8_t)3u, true, true));
-      break;
-    case types::old_gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::execute_dupl:
-      HANDLE_CODE(c.get<execute_dupl_e>().pack(bref));
-      break;
-    case types::rrc_delivery_status_request:
-      HANDLE_CODE(c.get<rrc_delivery_status_request_e>().pack(bref));
-      break;
-    case types::target_cells_to_cancel:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<target_cell_list_l>(), 1, 8, true));
-      break;
-    case types::pos_context_rev_ind:
-      HANDLE_CODE(c.get<pos_context_rev_ind_e>().pack(bref));
-      break;
-    case types::cg_sdt_kept_ind:
-      HANDLE_CODE(c.get<cg_sdt_kept_ind_e>().pack(bref));
-      break;
-    case types::ltm_cells_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<ltm_cells_to_be_released_list_l>(), 1, 8, true));
-      break;
-    case types::dl_lbt_fail_info_request:
-      HANDLE_CODE(c.get<dl_lbt_fail_info_request_e>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_release_cmd_ies_o::value_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE ue_context_release_cmd_ies_o::value_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::cause:
-      HANDLE_CODE(c.get<cause_c>().unpack(bref));
-      break;
-    case types::rrc_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::srb_id:
-      HANDLE_CODE(unpack_integer(c.get<uint8_t>(), bref, (uint8_t)0u, (uint8_t)3u, true, true));
-      break;
-    case types::old_gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::execute_dupl:
-      HANDLE_CODE(c.get<execute_dupl_e>().unpack(bref));
-      break;
-    case types::rrc_delivery_status_request:
-      HANDLE_CODE(c.get<rrc_delivery_status_request_e>().unpack(bref));
-      break;
-    case types::target_cells_to_cancel:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<target_cell_list_l>(), bref, 1, 8, true));
-      break;
-    case types::pos_context_rev_ind:
-      HANDLE_CODE(c.get<pos_context_rev_ind_e>().unpack(bref));
-      break;
-    case types::cg_sdt_kept_ind:
-      HANDLE_CODE(c.get<cg_sdt_kept_ind_e>().unpack(bref));
-      break;
-    case types::ltm_cells_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<ltm_cells_to_be_released_list_l>(), bref, 1, 8, true));
-      break;
-    case types::dl_lbt_fail_info_request:
-      HANDLE_CODE(c.get<dl_lbt_fail_info_request_e>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_release_cmd_ies_o::value_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* ue_context_release_cmd_ies_o::value_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (0..4294967295)",
-                                "INTEGER (0..4294967295)",
-                                "Cause",
-                                "OCTET STRING",
-                                "INTEGER (0..3,...)",
-                                "INTEGER (0..4294967295)",
-                                "ExecuteDuplication",
-                                "RRCDeliveryStatusRequest",
-                                "TargetCellList",
-                                "PosContextRevIndication",
-                                "CG-SDTKeptIndicator",
-                                "LTMCells-ToBeReleased-List",
-                                "DLLBTFailureInformationRequest"};
-  return convert_enum_idx(names, 13, value, "ue_context_release_cmd_ies_o::value_c::types");
-}
-
-template struct asn1::protocol_ie_field_s<ue_context_release_cmd_ies_o>;
-
 OCUDUASN_CODE ue_context_release_cmd_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 3;
@@ -12154,85 +5531,54 @@ OCUDUASN_CODE ue_context_release_cmd_ies_container::pack(bit_ref& bref) const
   nof_ies += cg_sdt_kept_ind_present ? 1 : 0;
   nof_ies += ltm_cells_to_be_released_list_present ? 1 : 0;
   nof_ies += dl_lbt_fail_info_request_present ? 1 : 0;
-  pack_length(bref, nof_ies, 0u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 0u, 65535u, true));
 
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)40, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)41, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)0, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(cause.pack(bref));
-  }
+  HANDLE_CODE(pack_ie(bref, 40, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 41, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 0, crit_e{crit_e::ignore}, [this, &bref]() { return cause.pack(bref); }));
   if (rrc_container_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)50, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(rrc_container.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 50, crit_e{crit_e::ignore}, [this, &bref]() { return rrc_container.pack(bref); }));
   }
   if (srb_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)64, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, srb_id, (uint8_t)0u, (uint8_t)3u, true, true));
+    HANDLE_CODE(pack_ie(bref, 64, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, srb_id, (uint8_t)0u, (uint8_t)3u, true, true);
+    }));
   }
   if (old_gnb_du_ue_f1ap_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)47, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, old_gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+    HANDLE_CODE(pack_ie(bref, 47, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, old_gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+    }));
   }
   if (execute_dupl_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)109, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(execute_dupl.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 109, crit_e{crit_e::ignore}, [this, &bref]() { return execute_dupl.pack(bref); }));
   }
   if (rrc_delivery_status_request_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)184, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(rrc_delivery_status_request.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 184, crit_e{crit_e::ignore}, [this, &bref]() { return rrc_delivery_status_request.pack(bref); }));
   }
   if (target_cells_to_cancel_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)375, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, target_cells_to_cancel, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 375, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, target_cells_to_cancel, 1, 8, true);
+    }));
   }
   if (pos_context_rev_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)576, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pos_context_rev_ind.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 576, crit_e{crit_e::ignore}, [this, &bref]() { return pos_context_rev_ind.pack(bref); }));
   }
   if (cg_sdt_kept_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)588, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(cg_sdt_kept_ind.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 588, crit_e{crit_e::ignore}, [this, &bref]() { return cg_sdt_kept_ind.pack(bref); }));
   }
   if (ltm_cells_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)723, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, ltm_cells_to_be_released_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 723, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, ltm_cells_to_be_released_list, 1, 8, true);
+    }));
   }
   if (dl_lbt_fail_info_request_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)794, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(dl_lbt_fail_info_request.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 794, crit_e{crit_e::ignore}, [this, &bref]() { return dl_lbt_fail_info_request.pack(bref); }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -12240,98 +5586,93 @@ OCUDUASN_CODE ue_context_release_cmd_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE ue_context_release_cmd_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 0u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 0u, 65535u, true));
 
   uint32_t nof_mandatory_ies = 3;
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &ue_context_release_cmd_ies_o::get_crit));
 
     switch (id) {
       case 40: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 41: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 0: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(cause.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return cause.unpack(bref); }));
         break;
       }
       case 50: {
         rrc_container_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(rrc_container.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return rrc_container.unpack(bref); }));
         break;
       }
       case 64: {
         srb_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(srb_id, bref, (uint8_t)0u, (uint8_t)3u, true, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_integer(srb_id, bref, (uint8_t)0u, (uint8_t)3u, true, true); }));
         break;
       }
       case 47: {
         old_gnb_du_ue_f1ap_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(old_gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(old_gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 109: {
         execute_dupl_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(execute_dupl.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return execute_dupl.unpack(bref); }));
         break;
       }
       case 184: {
         rrc_delivery_status_request_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(rrc_delivery_status_request.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return rrc_delivery_status_request.unpack(bref); }));
         break;
       }
       case 375: {
         target_cells_to_cancel_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(target_cells_to_cancel, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(target_cells_to_cancel, bref, 1, 8, true); }));
         break;
       }
       case 576: {
         pos_context_rev_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(pos_context_rev_ind.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return pos_context_rev_ind.unpack(bref); }));
         break;
       }
       case 588: {
         cg_sdt_kept_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(cg_sdt_kept_ind.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return cg_sdt_kept_ind.unpack(bref); }));
         break;
       }
       case 723: {
         ltm_cells_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(ltm_cells_to_be_released_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(ltm_cells_to_be_released_list, bref, 1, 8, true); }));
         break;
       }
       case 794: {
         dl_lbt_fail_info_request_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(dl_lbt_fail_info_request.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return dl_lbt_fail_info_request.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
   if (nof_mandatory_ies > 0) {
@@ -12343,75 +5684,102 @@ OCUDUASN_CODE ue_context_release_cmd_ies_container::unpack(cbit_ref& bref)
 }
 void ue_context_release_cmd_ies_container::to_json(json_writer& j) const
 {
+  j.start_array();
   j.start_obj();
   j.write_int("id", 40);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_cu_ue_f1ap_id);
+  j.write_uint("value", gnb_cu_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 41);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_du_ue_f1ap_id);
+  j.write_uint("value", gnb_du_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 0);
   j.write_str("criticality", "ignore");
+  j.write_fieldname("value");
   cause.to_json(j);
+  j.end_obj();
   if (rrc_container_present) {
+    j.start_obj();
     j.write_int("id", 50);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", rrc_container.to_string());
+    j.write_str("value", rrc_container.to_string());
+    j.end_obj();
   }
   if (srb_id_present) {
+    j.start_obj();
     j.write_int("id", 64);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", srb_id);
+    j.write_int("value", srb_id);
+    j.end_obj();
   }
   if (old_gnb_du_ue_f1ap_id_present) {
+    j.start_obj();
     j.write_int("id", 47);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", old_gnb_du_ue_f1ap_id);
+    j.write_uint("value", old_gnb_du_ue_f1ap_id);
+    j.end_obj();
   }
   if (execute_dupl_present) {
+    j.start_obj();
     j.write_int("id", 109);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (rrc_delivery_status_request_present) {
+    j.start_obj();
     j.write_int("id", 184);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (target_cells_to_cancel_present) {
+    j.start_obj();
     j.write_int("id", 375);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : target_cells_to_cancel) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (pos_context_rev_ind_present) {
+    j.start_obj();
     j.write_int("id", 576);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (cg_sdt_kept_ind_present) {
+    j.start_obj();
     j.write_int("id", 588);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (ltm_cells_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 723);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : ltm_cells_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (dl_lbt_fail_info_request_present) {
+    j.start_obj();
     j.write_int("id", 794);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "inquiry");
+    j.write_str("value", "inquiry");
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // UEContextReleaseCompleteIEs ::= OBJECT SET OF F1AP-PROTOCOL-IES
@@ -12446,27 +5814,6 @@ crit_e ue_context_release_complete_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-ue_context_release_complete_ies_o::value_c ue_context_release_complete_ies_o::get_value(const uint32_t& id)
-{
-  value_c ret{};
-  switch (id) {
-    case 40:
-      ret.set(value_c::types::gnb_cu_ue_f1ap_id);
-      break;
-    case 41:
-      ret.set(value_c::types::gnb_du_ue_f1ap_id);
-      break;
-    case 7:
-      ret.set(value_c::types::crit_diagnostics);
-      break;
-    case 743:
-      ret.set(value_c::types::recommended_ss_bs_for_paging_list);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e ue_context_release_complete_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -12484,182 +5831,26 @@ presence_e ue_context_release_complete_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Value ::= OPEN TYPE
-void ue_context_release_complete_ies_o::value_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::crit_diagnostics:
-      c = crit_diagnostics_s{};
-      break;
-    case types::recommended_ss_bs_for_paging_list:
-      c = recommended_ss_bs_for_paging_list_l{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_release_complete_ies_o::value_c");
-  }
-}
-uint64_t& ue_context_release_complete_ies_o::value_c::gnb_cu_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint64_t& ue_context_release_complete_ies_o::value_c::gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-crit_diagnostics_s& ue_context_release_complete_ies_o::value_c::crit_diagnostics()
-{
-  assert_choice_type(types::crit_diagnostics, type_, "Value");
-  return c.get<crit_diagnostics_s>();
-}
-recommended_ss_bs_for_paging_list_l& ue_context_release_complete_ies_o::value_c::recommended_ss_bs_for_paging_list()
-{
-  assert_choice_type(types::recommended_ss_bs_for_paging_list, type_, "Value");
-  return c.get<recommended_ss_bs_for_paging_list_l>();
-}
-const uint64_t& ue_context_release_complete_ies_o::value_c::gnb_cu_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint64_t& ue_context_release_complete_ies_o::value_c::gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const crit_diagnostics_s& ue_context_release_complete_ies_o::value_c::crit_diagnostics() const
-{
-  assert_choice_type(types::crit_diagnostics, type_, "Value");
-  return c.get<crit_diagnostics_s>();
-}
-const recommended_ss_bs_for_paging_list_l&
-ue_context_release_complete_ies_o::value_c::recommended_ss_bs_for_paging_list() const
-{
-  assert_choice_type(types::recommended_ss_bs_for_paging_list, type_, "Value");
-  return c.get<recommended_ss_bs_for_paging_list_l>();
-}
-void ue_context_release_complete_ies_o::value_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::crit_diagnostics:
-      j.write_fieldname("CriticalityDiagnostics");
-      c.get<crit_diagnostics_s>().to_json(j);
-      break;
-    case types::recommended_ss_bs_for_paging_list:
-      j.start_array("Recommended-SSBs-for-Paging-List");
-      for (const auto& e1 : c.get<recommended_ss_bs_for_paging_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_release_complete_ies_o::value_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE ue_context_release_complete_ies_o::value_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::crit_diagnostics:
-      HANDLE_CODE(c.get<crit_diagnostics_s>().pack(bref));
-      break;
-    case types::recommended_ss_bs_for_paging_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<recommended_ss_bs_for_paging_list_l>(), 1, 512, true));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_release_complete_ies_o::value_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE ue_context_release_complete_ies_o::value_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::crit_diagnostics:
-      HANDLE_CODE(c.get<crit_diagnostics_s>().unpack(bref));
-      break;
-    case types::recommended_ss_bs_for_paging_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<recommended_ss_bs_for_paging_list_l>(), bref, 1, 512, true));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_release_complete_ies_o::value_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* ue_context_release_complete_ies_o::value_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (0..4294967295)",
-                                "INTEGER (0..4294967295)",
-                                "CriticalityDiagnostics",
-                                "Recommended-SSBs-for-Paging-List"};
-  return convert_enum_idx(names, 4, value, "ue_context_release_complete_ies_o::value_c::types");
-}
-
-template struct asn1::protocol_ie_field_s<ue_context_release_complete_ies_o>;
-
 OCUDUASN_CODE ue_context_release_complete_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 2;
   nof_ies += crit_diagnostics_present ? 1 : 0;
   nof_ies += recommended_ss_bs_for_paging_list_present ? 1 : 0;
-  pack_length(bref, nof_ies, 0u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 0u, 65535u, true));
 
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)40, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)41, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
+  HANDLE_CODE(pack_ie(bref, 40, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 41, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
   if (crit_diagnostics_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)7, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(crit_diagnostics.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 7, crit_e{crit_e::ignore}, [this, &bref]() { return crit_diagnostics.pack(bref); }));
   }
   if (recommended_ss_bs_for_paging_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)743, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, recommended_ss_bs_for_paging_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 743, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, recommended_ss_bs_for_paging_list, 1, 512, true);
+    }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -12667,44 +5858,45 @@ OCUDUASN_CODE ue_context_release_complete_ies_container::pack(bit_ref& bref) con
 OCUDUASN_CODE ue_context_release_complete_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 0u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 0u, 65535u, true));
 
   uint32_t nof_mandatory_ies = 2;
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &ue_context_release_complete_ies_o::get_crit));
 
     switch (id) {
       case 40: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 41: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 7: {
         crit_diagnostics_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(crit_diagnostics.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return crit_diagnostics.unpack(bref); }));
         break;
       }
       case 743: {
         recommended_ss_bs_for_paging_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(recommended_ss_bs_for_paging_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(recommended_ss_bs_for_paging_list, bref, 1, 512, true);
+        }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
   if (nof_mandatory_ies > 0) {
@@ -12716,28 +5908,37 @@ OCUDUASN_CODE ue_context_release_complete_ies_container::unpack(cbit_ref& bref)
 }
 void ue_context_release_complete_ies_container::to_json(json_writer& j) const
 {
+  j.start_array();
   j.start_obj();
   j.write_int("id", 40);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_cu_ue_f1ap_id);
+  j.write_uint("value", gnb_cu_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 41);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_du_ue_f1ap_id);
+  j.write_uint("value", gnb_du_ue_f1ap_id);
+  j.end_obj();
   if (crit_diagnostics_present) {
+    j.start_obj();
     j.write_int("id", 7);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     crit_diagnostics.to_json(j);
+    j.end_obj();
   }
   if (recommended_ss_bs_for_paging_list_present) {
+    j.start_obj();
     j.write_int("id", 743);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : recommended_ss_bs_for_paging_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // UEContextReleaseRequestIEs ::= OBJECT SET OF F1AP-PROTOCOL-IES
@@ -12774,30 +5975,6 @@ crit_e ue_context_release_request_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-ue_context_release_request_ies_o::value_c ue_context_release_request_ies_o::get_value(const uint32_t& id)
-{
-  value_c ret{};
-  switch (id) {
-    case 40:
-      ret.set(value_c::types::gnb_cu_ue_f1ap_id);
-      break;
-    case 41:
-      ret.set(value_c::types::gnb_du_ue_f1ap_id);
-      break;
-    case 0:
-      ret.set(value_c::types::cause);
-      break;
-    case 375:
-      ret.set(value_c::types::target_cells_to_cancel);
-      break;
-    case 723:
-      ret.set(value_c::types::ltm_cells_to_be_released_list);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e ue_context_release_request_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -12817,211 +5994,29 @@ presence_e ue_context_release_request_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Value ::= OPEN TYPE
-void ue_context_release_request_ies_o::value_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::cause:
-      c = cause_c{};
-      break;
-    case types::target_cells_to_cancel:
-      c = target_cell_list_l{};
-      break;
-    case types::ltm_cells_to_be_released_list:
-      c = ltm_cells_to_be_released_list_l{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_release_request_ies_o::value_c");
-  }
-}
-uint64_t& ue_context_release_request_ies_o::value_c::gnb_cu_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint64_t& ue_context_release_request_ies_o::value_c::gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-cause_c& ue_context_release_request_ies_o::value_c::cause()
-{
-  assert_choice_type(types::cause, type_, "Value");
-  return c.get<cause_c>();
-}
-target_cell_list_l& ue_context_release_request_ies_o::value_c::target_cells_to_cancel()
-{
-  assert_choice_type(types::target_cells_to_cancel, type_, "Value");
-  return c.get<target_cell_list_l>();
-}
-ltm_cells_to_be_released_list_l& ue_context_release_request_ies_o::value_c::ltm_cells_to_be_released_list()
-{
-  assert_choice_type(types::ltm_cells_to_be_released_list, type_, "Value");
-  return c.get<ltm_cells_to_be_released_list_l>();
-}
-const uint64_t& ue_context_release_request_ies_o::value_c::gnb_cu_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint64_t& ue_context_release_request_ies_o::value_c::gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const cause_c& ue_context_release_request_ies_o::value_c::cause() const
-{
-  assert_choice_type(types::cause, type_, "Value");
-  return c.get<cause_c>();
-}
-const target_cell_list_l& ue_context_release_request_ies_o::value_c::target_cells_to_cancel() const
-{
-  assert_choice_type(types::target_cells_to_cancel, type_, "Value");
-  return c.get<target_cell_list_l>();
-}
-const ltm_cells_to_be_released_list_l& ue_context_release_request_ies_o::value_c::ltm_cells_to_be_released_list() const
-{
-  assert_choice_type(types::ltm_cells_to_be_released_list, type_, "Value");
-  return c.get<ltm_cells_to_be_released_list_l>();
-}
-void ue_context_release_request_ies_o::value_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::cause:
-      j.write_fieldname("Cause");
-      c.get<cause_c>().to_json(j);
-      break;
-    case types::target_cells_to_cancel:
-      j.start_array("TargetCellList");
-      for (const auto& e1 : c.get<target_cell_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::ltm_cells_to_be_released_list:
-      j.start_array("LTMCells-ToBeReleased-List");
-      for (const auto& e1 : c.get<ltm_cells_to_be_released_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_release_request_ies_o::value_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE ue_context_release_request_ies_o::value_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::cause:
-      HANDLE_CODE(c.get<cause_c>().pack(bref));
-      break;
-    case types::target_cells_to_cancel:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<target_cell_list_l>(), 1, 8, true));
-      break;
-    case types::ltm_cells_to_be_released_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<ltm_cells_to_be_released_list_l>(), 1, 8, true));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_release_request_ies_o::value_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE ue_context_release_request_ies_o::value_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::cause:
-      HANDLE_CODE(c.get<cause_c>().unpack(bref));
-      break;
-    case types::target_cells_to_cancel:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<target_cell_list_l>(), bref, 1, 8, true));
-      break;
-    case types::ltm_cells_to_be_released_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<ltm_cells_to_be_released_list_l>(), bref, 1, 8, true));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_release_request_ies_o::value_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* ue_context_release_request_ies_o::value_c::types_opts::to_string() const
-{
-  static const char* names[] = {
-      "INTEGER (0..4294967295)", "INTEGER (0..4294967295)", "Cause", "TargetCellList", "LTMCells-ToBeReleased-List"};
-  return convert_enum_idx(names, 5, value, "ue_context_release_request_ies_o::value_c::types");
-}
-
-template struct asn1::protocol_ie_field_s<ue_context_release_request_ies_o>;
-
 OCUDUASN_CODE ue_context_release_request_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 3;
   nof_ies += target_cells_to_cancel_present ? 1 : 0;
   nof_ies += ltm_cells_to_be_released_list_present ? 1 : 0;
-  pack_length(bref, nof_ies, 0u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 0u, 65535u, true));
 
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)40, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)41, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)0, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(cause.pack(bref));
-  }
+  HANDLE_CODE(pack_ie(bref, 40, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 41, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 0, crit_e{crit_e::ignore}, [this, &bref]() { return cause.pack(bref); }));
   if (target_cells_to_cancel_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)375, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, target_cells_to_cancel, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 375, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, target_cells_to_cancel, 1, 8, true);
+    }));
   }
   if (ltm_cells_to_be_released_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)723, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, ltm_cells_to_be_released_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 723, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, ltm_cells_to_be_released_list, 1, 8, true);
+    }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -13029,50 +6024,50 @@ OCUDUASN_CODE ue_context_release_request_ies_container::pack(bit_ref& bref) cons
 OCUDUASN_CODE ue_context_release_request_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 0u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 0u, 65535u, true));
 
   uint32_t nof_mandatory_ies = 3;
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &ue_context_release_request_ies_o::get_crit));
 
     switch (id) {
       case 40: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 41: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 0: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(cause.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return cause.unpack(bref); }));
         break;
       }
       case 375: {
         target_cells_to_cancel_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(target_cells_to_cancel, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(target_cells_to_cancel, bref, 1, 8, true); }));
         break;
       }
       case 723: {
         ltm_cells_to_be_released_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(ltm_cells_to_be_released_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(ltm_cells_to_be_released_list, bref, 1, 8, true); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
   if (nof_mandatory_ies > 0) {
@@ -13084,35 +6079,46 @@ OCUDUASN_CODE ue_context_release_request_ies_container::unpack(cbit_ref& bref)
 }
 void ue_context_release_request_ies_container::to_json(json_writer& j) const
 {
+  j.start_array();
   j.start_obj();
   j.write_int("id", 40);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_cu_ue_f1ap_id);
+  j.write_uint("value", gnb_cu_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 41);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_du_ue_f1ap_id);
+  j.write_uint("value", gnb_du_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 0);
   j.write_str("criticality", "ignore");
+  j.write_fieldname("value");
   cause.to_json(j);
+  j.end_obj();
   if (target_cells_to_cancel_present) {
+    j.start_obj();
     j.write_int("id", 375);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : target_cells_to_cancel) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (ltm_cells_to_be_released_list_present) {
+    j.start_obj();
     j.write_int("id", 723);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : ltm_cells_to_be_released_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // UEContextSetupFailureIEs ::= OBJECT SET OF F1AP-PROTOCOL-IES
@@ -13151,33 +6157,6 @@ crit_e ue_context_setup_fail_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-ue_context_setup_fail_ies_o::value_c ue_context_setup_fail_ies_o::get_value(const uint32_t& id)
-{
-  value_c ret{};
-  switch (id) {
-    case 40:
-      ret.set(value_c::types::gnb_cu_ue_f1ap_id);
-      break;
-    case 41:
-      ret.set(value_c::types::gnb_du_ue_f1ap_id);
-      break;
-    case 0:
-      ret.set(value_c::types::cause);
-      break;
-    case 7:
-      ret.set(value_c::types::crit_diagnostics);
-      break;
-    case 92:
-      ret.set(value_c::types::potential_sp_cell_list);
-      break;
-    case 376:
-      ret.set(value_c::types::requested_target_cell_global_id);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e ue_context_setup_fail_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -13199,199 +6178,6 @@ presence_e ue_context_setup_fail_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Value ::= OPEN TYPE
-void ue_context_setup_fail_ies_o::value_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::cause:
-      c = cause_c{};
-      break;
-    case types::crit_diagnostics:
-      c = crit_diagnostics_s{};
-      break;
-    case types::potential_sp_cell_list:
-      c = potential_sp_cell_list_l{};
-      break;
-    case types::requested_target_cell_global_id:
-      c = nr_cgi_s{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_setup_fail_ies_o::value_c");
-  }
-}
-uint64_t& ue_context_setup_fail_ies_o::value_c::gnb_cu_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint64_t& ue_context_setup_fail_ies_o::value_c::gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-cause_c& ue_context_setup_fail_ies_o::value_c::cause()
-{
-  assert_choice_type(types::cause, type_, "Value");
-  return c.get<cause_c>();
-}
-crit_diagnostics_s& ue_context_setup_fail_ies_o::value_c::crit_diagnostics()
-{
-  assert_choice_type(types::crit_diagnostics, type_, "Value");
-  return c.get<crit_diagnostics_s>();
-}
-potential_sp_cell_list_l& ue_context_setup_fail_ies_o::value_c::potential_sp_cell_list()
-{
-  assert_choice_type(types::potential_sp_cell_list, type_, "Value");
-  return c.get<potential_sp_cell_list_l>();
-}
-nr_cgi_s& ue_context_setup_fail_ies_o::value_c::requested_target_cell_global_id()
-{
-  assert_choice_type(types::requested_target_cell_global_id, type_, "Value");
-  return c.get<nr_cgi_s>();
-}
-const uint64_t& ue_context_setup_fail_ies_o::value_c::gnb_cu_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint64_t& ue_context_setup_fail_ies_o::value_c::gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const cause_c& ue_context_setup_fail_ies_o::value_c::cause() const
-{
-  assert_choice_type(types::cause, type_, "Value");
-  return c.get<cause_c>();
-}
-const crit_diagnostics_s& ue_context_setup_fail_ies_o::value_c::crit_diagnostics() const
-{
-  assert_choice_type(types::crit_diagnostics, type_, "Value");
-  return c.get<crit_diagnostics_s>();
-}
-const potential_sp_cell_list_l& ue_context_setup_fail_ies_o::value_c::potential_sp_cell_list() const
-{
-  assert_choice_type(types::potential_sp_cell_list, type_, "Value");
-  return c.get<potential_sp_cell_list_l>();
-}
-const nr_cgi_s& ue_context_setup_fail_ies_o::value_c::requested_target_cell_global_id() const
-{
-  assert_choice_type(types::requested_target_cell_global_id, type_, "Value");
-  return c.get<nr_cgi_s>();
-}
-void ue_context_setup_fail_ies_o::value_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::cause:
-      j.write_fieldname("Cause");
-      c.get<cause_c>().to_json(j);
-      break;
-    case types::crit_diagnostics:
-      j.write_fieldname("CriticalityDiagnostics");
-      c.get<crit_diagnostics_s>().to_json(j);
-      break;
-    case types::potential_sp_cell_list:
-      j.start_array("Potential-SpCell-List");
-      for (const auto& e1 : c.get<potential_sp_cell_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::requested_target_cell_global_id:
-      j.write_fieldname("NRCGI");
-      c.get<nr_cgi_s>().to_json(j);
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_setup_fail_ies_o::value_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE ue_context_setup_fail_ies_o::value_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::cause:
-      HANDLE_CODE(c.get<cause_c>().pack(bref));
-      break;
-    case types::crit_diagnostics:
-      HANDLE_CODE(c.get<crit_diagnostics_s>().pack(bref));
-      break;
-    case types::potential_sp_cell_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<potential_sp_cell_list_l>(), 0, 64, true));
-      break;
-    case types::requested_target_cell_global_id:
-      HANDLE_CODE(c.get<nr_cgi_s>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_setup_fail_ies_o::value_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE ue_context_setup_fail_ies_o::value_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::cause:
-      HANDLE_CODE(c.get<cause_c>().unpack(bref));
-      break;
-    case types::crit_diagnostics:
-      HANDLE_CODE(c.get<crit_diagnostics_s>().unpack(bref));
-      break;
-    case types::potential_sp_cell_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<potential_sp_cell_list_l>(), bref, 0, 64, true));
-      break;
-    case types::requested_target_cell_global_id:
-      HANDLE_CODE(c.get<nr_cgi_s>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_setup_fail_ies_o::value_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* ue_context_setup_fail_ies_o::value_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (0..4294967295)",
-                                "INTEGER (0..4294967295)",
-                                "Cause",
-                                "CriticalityDiagnostics",
-                                "Potential-SpCell-List",
-                                "NRCGI"};
-  return convert_enum_idx(names, 6, value, "ue_context_setup_fail_ies_o::value_c::types");
-}
-
-template struct asn1::protocol_ie_field_s<ue_context_setup_fail_ies_o>;
-
 OCUDUASN_CODE ue_context_setup_fail_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 2;
@@ -13399,43 +6185,28 @@ OCUDUASN_CODE ue_context_setup_fail_ies_container::pack(bit_ref& bref) const
   nof_ies += crit_diagnostics_present ? 1 : 0;
   nof_ies += potential_sp_cell_list_present ? 1 : 0;
   nof_ies += requested_target_cell_global_id_present ? 1 : 0;
-  pack_length(bref, nof_ies, 0u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 0u, 65535u, true));
 
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)40, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
+  HANDLE_CODE(pack_ie(bref, 40, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
   if (gnb_du_ue_f1ap_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)41, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+    HANDLE_CODE(pack_ie(bref, 41, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+    }));
   }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)0, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(cause.pack(bref));
-  }
+  HANDLE_CODE(pack_ie(bref, 0, crit_e{crit_e::ignore}, [this, &bref]() { return cause.pack(bref); }));
   if (crit_diagnostics_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)7, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(crit_diagnostics.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 7, crit_e{crit_e::ignore}, [this, &bref]() { return crit_diagnostics.pack(bref); }));
   }
   if (potential_sp_cell_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)92, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, potential_sp_cell_list, 0, 64, true));
+    HANDLE_CODE(pack_ie(bref, 92, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, potential_sp_cell_list, 0, 64, true);
+    }));
   }
   if (requested_target_cell_global_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)376, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(requested_target_cell_global_id.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 376, crit_e{crit_e::reject}, [this, &bref]() { return requested_target_cell_global_id.pack(bref); }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -13443,56 +6214,54 @@ OCUDUASN_CODE ue_context_setup_fail_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE ue_context_setup_fail_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 0u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 0u, 65535u, true));
 
   uint32_t nof_mandatory_ies = 2;
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &ue_context_setup_fail_ies_o::get_crit));
 
     switch (id) {
       case 40: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 41: {
         gnb_du_ue_f1ap_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 0: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(cause.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return cause.unpack(bref); }));
         break;
       }
       case 7: {
         crit_diagnostics_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(crit_diagnostics.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return crit_diagnostics.unpack(bref); }));
         break;
       }
       case 92: {
         potential_sp_cell_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(potential_sp_cell_list, bref, 0, 64, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(potential_sp_cell_list, bref, 0, 64, true); }));
         break;
       }
       case 376: {
         requested_target_cell_global_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(requested_target_cell_global_id.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return requested_target_cell_global_id.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
   if (nof_mandatory_ies > 0) {
@@ -13504,38 +6273,53 @@ OCUDUASN_CODE ue_context_setup_fail_ies_container::unpack(cbit_ref& bref)
 }
 void ue_context_setup_fail_ies_container::to_json(json_writer& j) const
 {
+  j.start_array();
   j.start_obj();
   j.write_int("id", 40);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_cu_ue_f1ap_id);
+  j.write_uint("value", gnb_cu_ue_f1ap_id);
+  j.end_obj();
   if (gnb_du_ue_f1ap_id_present) {
+    j.start_obj();
     j.write_int("id", 41);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", gnb_du_ue_f1ap_id);
+    j.write_uint("value", gnb_du_ue_f1ap_id);
+    j.end_obj();
   }
+  j.start_obj();
   j.write_int("id", 0);
   j.write_str("criticality", "ignore");
+  j.write_fieldname("value");
   cause.to_json(j);
+  j.end_obj();
   if (crit_diagnostics_present) {
+    j.start_obj();
     j.write_int("id", 7);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     crit_diagnostics.to_json(j);
+    j.end_obj();
   }
   if (potential_sp_cell_list_present) {
+    j.start_obj();
     j.write_int("id", 92);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : potential_sp_cell_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (requested_target_cell_global_id_present) {
+    j.start_obj();
     j.write_int("id", 376);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     requested_target_cell_global_id.to_json(j);
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // UEContextSetupRequestIEs ::= OBJECT SET OF F1AP-PROTOCOL-IES
@@ -13696,207 +6480,6 @@ crit_e ue_context_setup_request_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-ue_context_setup_request_ies_o::value_c ue_context_setup_request_ies_o::get_value(const uint32_t& id)
-{
-  value_c ret{};
-  switch (id) {
-    case 40:
-      ret.set(value_c::types::gnb_cu_ue_f1ap_id);
-      break;
-    case 41:
-      ret.set(value_c::types::gnb_du_ue_f1ap_id);
-      break;
-    case 63:
-      ret.set(value_c::types::sp_cell_id);
-      break;
-    case 107:
-      ret.set(value_c::types::serv_cell_idx);
-      break;
-    case 96:
-      ret.set(value_c::types::sp_cell_ul_cfg);
-      break;
-    case 9:
-      ret.set(value_c::types::cu_to_du_rrc_info);
-      break;
-    case 90:
-      ret.set(value_c::types::candidate_sp_cell_list);
-      break;
-    case 38:
-      ret.set(value_c::types::drx_cycle);
-      break;
-    case 49:
-      ret.set(value_c::types::res_coordination_transfer_container);
-      break;
-    case 54:
-      ret.set(value_c::types::scell_to_be_setup_list);
-      break;
-    case 74:
-      ret.set(value_c::types::srbs_to_be_setup_list);
-      break;
-    case 35:
-      ret.set(value_c::types::drbs_to_be_setup_list);
-      break;
-    case 97:
-      ret.set(value_c::types::inactivity_monitoring_request);
-      break;
-    case 108:
-      ret.set(value_c::types::rat_freq_prio_info);
-      break;
-    case 50:
-      ret.set(value_c::types::rrc_container);
-      break;
-    case 126:
-      ret.set(value_c::types::masked_imeisv);
-      break;
-    case 165:
-      ret.set(value_c::types::serving_plmn);
-      break;
-    case 158:
-      ret.set(value_c::types::gnb_du_ue_ambr_ul);
-      break;
-    case 184:
-      ret.set(value_c::types::rrc_delivery_status_request);
-      break;
-    case 195:
-      ret.set(value_c::types::res_coordination_transfer_info);
-      break;
-    case 182:
-      ret.set(value_c::types::serving_cell_mo);
-      break;
-    case 217:
-      ret.set(value_c::types::new_gnb_cu_ue_f1ap_id);
-      break;
-    case 226:
-      ret.set(value_c::types::ran_ue_id);
-      break;
-    case 242:
-      ret.set(value_c::types::trace_activation);
-      break;
-    case 248:
-      ret.set(value_c::types::add_rrm_prio_idx);
-      break;
-    case 258:
-      ret.set(value_c::types::bh_chs_to_be_setup_list);
-      break;
-    case 282:
-      ret.set(value_c::types::cfg_bap_address);
-      break;
-    case 306:
-      ret.set(value_c::types::nr_v2x_services_authorized);
-      break;
-    case 307:
-      ret.set(value_c::types::ltev2x_services_authorized);
-      break;
-    case 308:
-      ret.set(value_c::types::nr_ue_sidelink_aggr_max_bitrate);
-      break;
-    case 309:
-      ret.set(value_c::types::lte_ue_sidelink_aggr_max_bitrate);
-      break;
-    case 340:
-      ret.set(value_c::types::pc5_link_ambr);
-      break;
-    case 330:
-      ret.set(value_c::types::sl_drbs_to_be_setup_list);
-      break;
-    case 373:
-      ret.set(value_c::types::conditional_inter_du_mob_info);
-      break;
-    case 377:
-      ret.set(value_c::types::management_based_mdt_plmn_list);
-      break;
-    case 382:
-      ret.set(value_c::types::serving_n_id);
-      break;
-    case 428:
-      ret.set(value_c::types::f1_c_transfer_path);
-      break;
-    case 511:
-      ret.set(value_c::types::f1_c_transfer_path_nr_dc);
-      break;
-    case 536:
-      ret.set(value_c::types::mdt_polluted_meas_ind);
-      break;
-    case 547:
-      ret.set(value_c::types::scg_activation_request);
-      break;
-    case 591:
-      ret.set(value_c::types::cg_sdt_session_info_old);
-      break;
-    case 594:
-      ret.set(value_c::types::five_g_pro_se_authorized);
-      break;
-    case 595:
-      ret.set(value_c::types::five_g_pro_se_ue_pc5_aggr_max_bitrate);
-      break;
-    case 596:
-      ret.set(value_c::types::five_g_pro_se_pc5_link_ambr);
-      break;
-    case 599:
-      ret.set(value_c::types::uu_rlc_ch_to_be_setup_list);
-      break;
-    case 608:
-      ret.set(value_c::types::pc5_rlc_ch_to_be_setup_list);
-      break;
-    case 619:
-      ret.set(value_c::types::path_switch_cfg);
-      break;
-    case 626:
-      ret.set(value_c::types::gnb_du_ue_slice_max_bit_rate_list);
-      break;
-    case 632:
-      ret.set(value_c::types::multicast_mbs_session_setup_list);
-      break;
-    case 630:
-      ret.set(value_c::types::ue_multicast_m_rbs_to_be_setup_list);
-      break;
-    case 695:
-      ret.set(value_c::types::serving_cell_mo_list);
-      break;
-    case 712:
-      ret.set(value_c::types::network_ctrl_repeater_authorized);
-      break;
-    case 716:
-      ret.set(value_c::types::sdt_volume_thres);
-      break;
-    case 720:
-      ret.set(value_c::types::ltm_info_setup);
-      break;
-    case 721:
-      ret.set(value_c::types::ltm_cfg_id_map_list);
-      break;
-    case 726:
-      ret.set(value_c::types::early_sync_info_request);
-      break;
-    case 741:
-      ret.set(value_c::types::path_addition_info);
-      break;
-    case 779:
-      ret.set(value_c::types::nr_a2_x_services_authorized);
-      break;
-    case 780:
-      ret.set(value_c::types::ltea2_x_services_authorized);
-      break;
-    case 781:
-      ret.set(value_c::types::nr_ue_sidelink_aggr_max_bitrate_for_a2_x);
-      break;
-    case 782:
-      ret.set(value_c::types::lte_ue_sidelink_aggr_max_bitrate_for_a2_x);
-      break;
-    case 794:
-      ret.set(value_c::types::dl_lbt_fail_info_request);
-      break;
-    case 801:
-      ret.set(value_c::types::sl_positioning_ranging_service_info);
-      break;
-    case 838:
-      ret.set(value_c::types::non_integer_drx_cycle);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e ue_context_setup_request_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -14034,1617 +6617,6 @@ presence_e ue_context_setup_request_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Value ::= OPEN TYPE
-void ue_context_setup_request_ies_o::value_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::sp_cell_id:
-      c = nr_cgi_s{};
-      break;
-    case types::serv_cell_idx:
-      c = uint8_t{};
-      break;
-    case types::sp_cell_ul_cfg:
-      c = cell_ul_cfg_e{};
-      break;
-    case types::cu_to_du_rrc_info:
-      c = cu_to_du_rrc_info_s{};
-      break;
-    case types::candidate_sp_cell_list:
-      c = candidate_sp_cell_list_l{};
-      break;
-    case types::drx_cycle:
-      c = drx_cycle_s{};
-      break;
-    case types::res_coordination_transfer_container:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::scell_to_be_setup_list:
-      c = scell_to_be_setup_list_l{};
-      break;
-    case types::srbs_to_be_setup_list:
-      c = srbs_to_be_setup_list_l{};
-      break;
-    case types::drbs_to_be_setup_list:
-      c = drbs_to_be_setup_list_l{};
-      break;
-    case types::inactivity_monitoring_request:
-      c = inactivity_monitoring_request_e{};
-      break;
-    case types::rat_freq_prio_info:
-      c = rat_freq_prio_info_c{};
-      break;
-    case types::rrc_container:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::masked_imeisv:
-      c = fixed_bitstring<64, false, true>{};
-      break;
-    case types::serving_plmn:
-      c = fixed_octstring<3, true>{};
-      break;
-    case types::gnb_du_ue_ambr_ul:
-      c = uint64_t{};
-      break;
-    case types::rrc_delivery_status_request:
-      c = rrc_delivery_status_request_e{};
-      break;
-    case types::res_coordination_transfer_info:
-      c = res_coordination_transfer_info_s{};
-      break;
-    case types::serving_cell_mo:
-      c = uint8_t{};
-      break;
-    case types::new_gnb_cu_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::ran_ue_id:
-      c = fixed_octstring<8, true>{};
-      break;
-    case types::trace_activation:
-      c = trace_activation_s{};
-      break;
-    case types::add_rrm_prio_idx:
-      c = fixed_bitstring<32, false, true>{};
-      break;
-    case types::bh_chs_to_be_setup_list:
-      c = bh_chs_to_be_setup_list_l{};
-      break;
-    case types::cfg_bap_address:
-      c = fixed_bitstring<10, false, true>{};
-      break;
-    case types::nr_v2x_services_authorized:
-      c = nr_v2x_services_authorized_s{};
-      break;
-    case types::ltev2x_services_authorized:
-      c = ltev2x_services_authorized_s{};
-      break;
-    case types::nr_ue_sidelink_aggr_max_bitrate:
-      c = nr_ue_sidelink_aggr_max_bitrate_s{};
-      break;
-    case types::lte_ue_sidelink_aggr_max_bitrate:
-      c = lte_ue_sidelink_aggr_max_bitrate_s{};
-      break;
-    case types::pc5_link_ambr:
-      c = uint64_t{};
-      break;
-    case types::sl_drbs_to_be_setup_list:
-      c = sl_drbs_to_be_setup_list_l{};
-      break;
-    case types::conditional_inter_du_mob_info:
-      c = conditional_inter_du_mob_info_s{};
-      break;
-    case types::management_based_mdt_plmn_list:
-      c = mdt_plmn_list_l{};
-      break;
-    case types::serving_n_id:
-      c = fixed_bitstring<44, false, true>{};
-      break;
-    case types::f1_c_transfer_path:
-      c = f1_c_transfer_path_s{};
-      break;
-    case types::f1_c_transfer_path_nr_dc:
-      c = f1_c_transfer_path_nr_dc_s{};
-      break;
-    case types::mdt_polluted_meas_ind:
-      c = mdt_polluted_meas_ind_e{};
-      break;
-    case types::scg_activation_request:
-      c = scg_activation_request_e{};
-      break;
-    case types::cg_sdt_session_info_old:
-      c = cg_sdt_session_info_s{};
-      break;
-    case types::five_g_pro_se_authorized:
-      c = five_g_pro_se_authorized_s{};
-      break;
-    case types::five_g_pro_se_ue_pc5_aggr_max_bitrate:
-      c = nr_ue_sidelink_aggr_max_bitrate_s{};
-      break;
-    case types::five_g_pro_se_pc5_link_ambr:
-      c = uint64_t{};
-      break;
-    case types::uu_rlc_ch_to_be_setup_list:
-      c = uu_rlc_ch_to_be_setup_list_l{};
-      break;
-    case types::pc5_rlc_ch_to_be_setup_list:
-      c = pc5_rlc_ch_to_be_setup_list_l{};
-      break;
-    case types::path_switch_cfg:
-      c = path_switch_cfg_s{};
-      break;
-    case types::gnb_du_ue_slice_max_bit_rate_list:
-      c = gnb_du_ue_slice_max_bit_rate_list_l{};
-      break;
-    case types::multicast_mbs_session_setup_list:
-      c = multicast_mbs_session_list_l{};
-      break;
-    case types::ue_multicast_m_rbs_to_be_setup_list:
-      c = ue_multicast_m_rbs_to_be_setup_list_l{};
-      break;
-    case types::serving_cell_mo_list:
-      c = serving_cell_mo_list_l{};
-      break;
-    case types::network_ctrl_repeater_authorized:
-      c = network_ctrl_repeater_authorized_e{};
-      break;
-    case types::sdt_volume_thres:
-      c = uint32_t{};
-      break;
-    case types::ltm_info_setup:
-      c = ltm_info_setup_s{};
-      break;
-    case types::ltm_cfg_id_map_list:
-      c = ltm_cfg_id_map_list_l{};
-      break;
-    case types::early_sync_info_request:
-      c = early_sync_info_request_s{};
-      break;
-    case types::path_addition_info:
-      c = path_addition_info_c{};
-      break;
-    case types::nr_a2_x_services_authorized:
-      c = nr_a2_x_services_authorized_s{};
-      break;
-    case types::ltea2_x_services_authorized:
-      c = ltea2_x_services_authorized_s{};
-      break;
-    case types::nr_ue_sidelink_aggr_max_bitrate_for_a2_x:
-      c = nr_ue_sidelink_aggr_max_bitrate_s{};
-      break;
-    case types::lte_ue_sidelink_aggr_max_bitrate_for_a2_x:
-      c = lte_ue_sidelink_aggr_max_bitrate_s{};
-      break;
-    case types::dl_lbt_fail_info_request:
-      c = dl_lbt_fail_info_request_e{};
-      break;
-    case types::sl_positioning_ranging_service_info:
-      c = sl_positioning_ranging_service_info_s{};
-      break;
-    case types::non_integer_drx_cycle:
-      c = non_integer_drx_cycle_s{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_setup_request_ies_o::value_c");
-  }
-}
-uint64_t& ue_context_setup_request_ies_o::value_c::gnb_cu_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint64_t& ue_context_setup_request_ies_o::value_c::gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-nr_cgi_s& ue_context_setup_request_ies_o::value_c::sp_cell_id()
-{
-  assert_choice_type(types::sp_cell_id, type_, "Value");
-  return c.get<nr_cgi_s>();
-}
-uint8_t& ue_context_setup_request_ies_o::value_c::serv_cell_idx()
-{
-  assert_choice_type(types::serv_cell_idx, type_, "Value");
-  return c.get<uint8_t>();
-}
-cell_ul_cfg_e& ue_context_setup_request_ies_o::value_c::sp_cell_ul_cfg()
-{
-  assert_choice_type(types::sp_cell_ul_cfg, type_, "Value");
-  return c.get<cell_ul_cfg_e>();
-}
-cu_to_du_rrc_info_s& ue_context_setup_request_ies_o::value_c::cu_to_du_rrc_info()
-{
-  assert_choice_type(types::cu_to_du_rrc_info, type_, "Value");
-  return c.get<cu_to_du_rrc_info_s>();
-}
-candidate_sp_cell_list_l& ue_context_setup_request_ies_o::value_c::candidate_sp_cell_list()
-{
-  assert_choice_type(types::candidate_sp_cell_list, type_, "Value");
-  return c.get<candidate_sp_cell_list_l>();
-}
-drx_cycle_s& ue_context_setup_request_ies_o::value_c::drx_cycle()
-{
-  assert_choice_type(types::drx_cycle, type_, "Value");
-  return c.get<drx_cycle_s>();
-}
-unbounded_octstring<true>& ue_context_setup_request_ies_o::value_c::res_coordination_transfer_container()
-{
-  assert_choice_type(types::res_coordination_transfer_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-scell_to_be_setup_list_l& ue_context_setup_request_ies_o::value_c::scell_to_be_setup_list()
-{
-  assert_choice_type(types::scell_to_be_setup_list, type_, "Value");
-  return c.get<scell_to_be_setup_list_l>();
-}
-srbs_to_be_setup_list_l& ue_context_setup_request_ies_o::value_c::srbs_to_be_setup_list()
-{
-  assert_choice_type(types::srbs_to_be_setup_list, type_, "Value");
-  return c.get<srbs_to_be_setup_list_l>();
-}
-drbs_to_be_setup_list_l& ue_context_setup_request_ies_o::value_c::drbs_to_be_setup_list()
-{
-  assert_choice_type(types::drbs_to_be_setup_list, type_, "Value");
-  return c.get<drbs_to_be_setup_list_l>();
-}
-inactivity_monitoring_request_e& ue_context_setup_request_ies_o::value_c::inactivity_monitoring_request()
-{
-  assert_choice_type(types::inactivity_monitoring_request, type_, "Value");
-  return c.get<inactivity_monitoring_request_e>();
-}
-rat_freq_prio_info_c& ue_context_setup_request_ies_o::value_c::rat_freq_prio_info()
-{
-  assert_choice_type(types::rat_freq_prio_info, type_, "Value");
-  return c.get<rat_freq_prio_info_c>();
-}
-unbounded_octstring<true>& ue_context_setup_request_ies_o::value_c::rrc_container()
-{
-  assert_choice_type(types::rrc_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-fixed_bitstring<64, false, true>& ue_context_setup_request_ies_o::value_c::masked_imeisv()
-{
-  assert_choice_type(types::masked_imeisv, type_, "Value");
-  return c.get<fixed_bitstring<64, false, true>>();
-}
-fixed_octstring<3, true>& ue_context_setup_request_ies_o::value_c::serving_plmn()
-{
-  assert_choice_type(types::serving_plmn, type_, "Value");
-  return c.get<fixed_octstring<3, true>>();
-}
-uint64_t& ue_context_setup_request_ies_o::value_c::gnb_du_ue_ambr_ul()
-{
-  assert_choice_type(types::gnb_du_ue_ambr_ul, type_, "Value");
-  return c.get<uint64_t>();
-}
-rrc_delivery_status_request_e& ue_context_setup_request_ies_o::value_c::rrc_delivery_status_request()
-{
-  assert_choice_type(types::rrc_delivery_status_request, type_, "Value");
-  return c.get<rrc_delivery_status_request_e>();
-}
-res_coordination_transfer_info_s& ue_context_setup_request_ies_o::value_c::res_coordination_transfer_info()
-{
-  assert_choice_type(types::res_coordination_transfer_info, type_, "Value");
-  return c.get<res_coordination_transfer_info_s>();
-}
-uint8_t& ue_context_setup_request_ies_o::value_c::serving_cell_mo()
-{
-  assert_choice_type(types::serving_cell_mo, type_, "Value");
-  return c.get<uint8_t>();
-}
-uint64_t& ue_context_setup_request_ies_o::value_c::new_gnb_cu_ue_f1ap_id()
-{
-  assert_choice_type(types::new_gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-fixed_octstring<8, true>& ue_context_setup_request_ies_o::value_c::ran_ue_id()
-{
-  assert_choice_type(types::ran_ue_id, type_, "Value");
-  return c.get<fixed_octstring<8, true>>();
-}
-trace_activation_s& ue_context_setup_request_ies_o::value_c::trace_activation()
-{
-  assert_choice_type(types::trace_activation, type_, "Value");
-  return c.get<trace_activation_s>();
-}
-fixed_bitstring<32, false, true>& ue_context_setup_request_ies_o::value_c::add_rrm_prio_idx()
-{
-  assert_choice_type(types::add_rrm_prio_idx, type_, "Value");
-  return c.get<fixed_bitstring<32, false, true>>();
-}
-bh_chs_to_be_setup_list_l& ue_context_setup_request_ies_o::value_c::bh_chs_to_be_setup_list()
-{
-  assert_choice_type(types::bh_chs_to_be_setup_list, type_, "Value");
-  return c.get<bh_chs_to_be_setup_list_l>();
-}
-fixed_bitstring<10, false, true>& ue_context_setup_request_ies_o::value_c::cfg_bap_address()
-{
-  assert_choice_type(types::cfg_bap_address, type_, "Value");
-  return c.get<fixed_bitstring<10, false, true>>();
-}
-nr_v2x_services_authorized_s& ue_context_setup_request_ies_o::value_c::nr_v2x_services_authorized()
-{
-  assert_choice_type(types::nr_v2x_services_authorized, type_, "Value");
-  return c.get<nr_v2x_services_authorized_s>();
-}
-ltev2x_services_authorized_s& ue_context_setup_request_ies_o::value_c::ltev2x_services_authorized()
-{
-  assert_choice_type(types::ltev2x_services_authorized, type_, "Value");
-  return c.get<ltev2x_services_authorized_s>();
-}
-nr_ue_sidelink_aggr_max_bitrate_s& ue_context_setup_request_ies_o::value_c::nr_ue_sidelink_aggr_max_bitrate()
-{
-  assert_choice_type(types::nr_ue_sidelink_aggr_max_bitrate, type_, "Value");
-  return c.get<nr_ue_sidelink_aggr_max_bitrate_s>();
-}
-lte_ue_sidelink_aggr_max_bitrate_s& ue_context_setup_request_ies_o::value_c::lte_ue_sidelink_aggr_max_bitrate()
-{
-  assert_choice_type(types::lte_ue_sidelink_aggr_max_bitrate, type_, "Value");
-  return c.get<lte_ue_sidelink_aggr_max_bitrate_s>();
-}
-uint64_t& ue_context_setup_request_ies_o::value_c::pc5_link_ambr()
-{
-  assert_choice_type(types::pc5_link_ambr, type_, "Value");
-  return c.get<uint64_t>();
-}
-sl_drbs_to_be_setup_list_l& ue_context_setup_request_ies_o::value_c::sl_drbs_to_be_setup_list()
-{
-  assert_choice_type(types::sl_drbs_to_be_setup_list, type_, "Value");
-  return c.get<sl_drbs_to_be_setup_list_l>();
-}
-conditional_inter_du_mob_info_s& ue_context_setup_request_ies_o::value_c::conditional_inter_du_mob_info()
-{
-  assert_choice_type(types::conditional_inter_du_mob_info, type_, "Value");
-  return c.get<conditional_inter_du_mob_info_s>();
-}
-mdt_plmn_list_l& ue_context_setup_request_ies_o::value_c::management_based_mdt_plmn_list()
-{
-  assert_choice_type(types::management_based_mdt_plmn_list, type_, "Value");
-  return c.get<mdt_plmn_list_l>();
-}
-fixed_bitstring<44, false, true>& ue_context_setup_request_ies_o::value_c::serving_n_id()
-{
-  assert_choice_type(types::serving_n_id, type_, "Value");
-  return c.get<fixed_bitstring<44, false, true>>();
-}
-f1_c_transfer_path_s& ue_context_setup_request_ies_o::value_c::f1_c_transfer_path()
-{
-  assert_choice_type(types::f1_c_transfer_path, type_, "Value");
-  return c.get<f1_c_transfer_path_s>();
-}
-f1_c_transfer_path_nr_dc_s& ue_context_setup_request_ies_o::value_c::f1_c_transfer_path_nr_dc()
-{
-  assert_choice_type(types::f1_c_transfer_path_nr_dc, type_, "Value");
-  return c.get<f1_c_transfer_path_nr_dc_s>();
-}
-mdt_polluted_meas_ind_e& ue_context_setup_request_ies_o::value_c::mdt_polluted_meas_ind()
-{
-  assert_choice_type(types::mdt_polluted_meas_ind, type_, "Value");
-  return c.get<mdt_polluted_meas_ind_e>();
-}
-scg_activation_request_e& ue_context_setup_request_ies_o::value_c::scg_activation_request()
-{
-  assert_choice_type(types::scg_activation_request, type_, "Value");
-  return c.get<scg_activation_request_e>();
-}
-cg_sdt_session_info_s& ue_context_setup_request_ies_o::value_c::cg_sdt_session_info_old()
-{
-  assert_choice_type(types::cg_sdt_session_info_old, type_, "Value");
-  return c.get<cg_sdt_session_info_s>();
-}
-five_g_pro_se_authorized_s& ue_context_setup_request_ies_o::value_c::five_g_pro_se_authorized()
-{
-  assert_choice_type(types::five_g_pro_se_authorized, type_, "Value");
-  return c.get<five_g_pro_se_authorized_s>();
-}
-nr_ue_sidelink_aggr_max_bitrate_s& ue_context_setup_request_ies_o::value_c::five_g_pro_se_ue_pc5_aggr_max_bitrate()
-{
-  assert_choice_type(types::five_g_pro_se_ue_pc5_aggr_max_bitrate, type_, "Value");
-  return c.get<nr_ue_sidelink_aggr_max_bitrate_s>();
-}
-uint64_t& ue_context_setup_request_ies_o::value_c::five_g_pro_se_pc5_link_ambr()
-{
-  assert_choice_type(types::five_g_pro_se_pc5_link_ambr, type_, "Value");
-  return c.get<uint64_t>();
-}
-uu_rlc_ch_to_be_setup_list_l& ue_context_setup_request_ies_o::value_c::uu_rlc_ch_to_be_setup_list()
-{
-  assert_choice_type(types::uu_rlc_ch_to_be_setup_list, type_, "Value");
-  return c.get<uu_rlc_ch_to_be_setup_list_l>();
-}
-pc5_rlc_ch_to_be_setup_list_l& ue_context_setup_request_ies_o::value_c::pc5_rlc_ch_to_be_setup_list()
-{
-  assert_choice_type(types::pc5_rlc_ch_to_be_setup_list, type_, "Value");
-  return c.get<pc5_rlc_ch_to_be_setup_list_l>();
-}
-path_switch_cfg_s& ue_context_setup_request_ies_o::value_c::path_switch_cfg()
-{
-  assert_choice_type(types::path_switch_cfg, type_, "Value");
-  return c.get<path_switch_cfg_s>();
-}
-gnb_du_ue_slice_max_bit_rate_list_l& ue_context_setup_request_ies_o::value_c::gnb_du_ue_slice_max_bit_rate_list()
-{
-  assert_choice_type(types::gnb_du_ue_slice_max_bit_rate_list, type_, "Value");
-  return c.get<gnb_du_ue_slice_max_bit_rate_list_l>();
-}
-multicast_mbs_session_list_l& ue_context_setup_request_ies_o::value_c::multicast_mbs_session_setup_list()
-{
-  assert_choice_type(types::multicast_mbs_session_setup_list, type_, "Value");
-  return c.get<multicast_mbs_session_list_l>();
-}
-ue_multicast_m_rbs_to_be_setup_list_l& ue_context_setup_request_ies_o::value_c::ue_multicast_m_rbs_to_be_setup_list()
-{
-  assert_choice_type(types::ue_multicast_m_rbs_to_be_setup_list, type_, "Value");
-  return c.get<ue_multicast_m_rbs_to_be_setup_list_l>();
-}
-serving_cell_mo_list_l& ue_context_setup_request_ies_o::value_c::serving_cell_mo_list()
-{
-  assert_choice_type(types::serving_cell_mo_list, type_, "Value");
-  return c.get<serving_cell_mo_list_l>();
-}
-network_ctrl_repeater_authorized_e& ue_context_setup_request_ies_o::value_c::network_ctrl_repeater_authorized()
-{
-  assert_choice_type(types::network_ctrl_repeater_authorized, type_, "Value");
-  return c.get<network_ctrl_repeater_authorized_e>();
-}
-uint32_t& ue_context_setup_request_ies_o::value_c::sdt_volume_thres()
-{
-  assert_choice_type(types::sdt_volume_thres, type_, "Value");
-  return c.get<uint32_t>();
-}
-ltm_info_setup_s& ue_context_setup_request_ies_o::value_c::ltm_info_setup()
-{
-  assert_choice_type(types::ltm_info_setup, type_, "Value");
-  return c.get<ltm_info_setup_s>();
-}
-ltm_cfg_id_map_list_l& ue_context_setup_request_ies_o::value_c::ltm_cfg_id_map_list()
-{
-  assert_choice_type(types::ltm_cfg_id_map_list, type_, "Value");
-  return c.get<ltm_cfg_id_map_list_l>();
-}
-early_sync_info_request_s& ue_context_setup_request_ies_o::value_c::early_sync_info_request()
-{
-  assert_choice_type(types::early_sync_info_request, type_, "Value");
-  return c.get<early_sync_info_request_s>();
-}
-path_addition_info_c& ue_context_setup_request_ies_o::value_c::path_addition_info()
-{
-  assert_choice_type(types::path_addition_info, type_, "Value");
-  return c.get<path_addition_info_c>();
-}
-nr_a2_x_services_authorized_s& ue_context_setup_request_ies_o::value_c::nr_a2_x_services_authorized()
-{
-  assert_choice_type(types::nr_a2_x_services_authorized, type_, "Value");
-  return c.get<nr_a2_x_services_authorized_s>();
-}
-ltea2_x_services_authorized_s& ue_context_setup_request_ies_o::value_c::ltea2_x_services_authorized()
-{
-  assert_choice_type(types::ltea2_x_services_authorized, type_, "Value");
-  return c.get<ltea2_x_services_authorized_s>();
-}
-nr_ue_sidelink_aggr_max_bitrate_s& ue_context_setup_request_ies_o::value_c::nr_ue_sidelink_aggr_max_bitrate_for_a2_x()
-{
-  assert_choice_type(types::nr_ue_sidelink_aggr_max_bitrate_for_a2_x, type_, "Value");
-  return c.get<nr_ue_sidelink_aggr_max_bitrate_s>();
-}
-lte_ue_sidelink_aggr_max_bitrate_s& ue_context_setup_request_ies_o::value_c::lte_ue_sidelink_aggr_max_bitrate_for_a2_x()
-{
-  assert_choice_type(types::lte_ue_sidelink_aggr_max_bitrate_for_a2_x, type_, "Value");
-  return c.get<lte_ue_sidelink_aggr_max_bitrate_s>();
-}
-dl_lbt_fail_info_request_e& ue_context_setup_request_ies_o::value_c::dl_lbt_fail_info_request()
-{
-  assert_choice_type(types::dl_lbt_fail_info_request, type_, "Value");
-  return c.get<dl_lbt_fail_info_request_e>();
-}
-sl_positioning_ranging_service_info_s& ue_context_setup_request_ies_o::value_c::sl_positioning_ranging_service_info()
-{
-  assert_choice_type(types::sl_positioning_ranging_service_info, type_, "Value");
-  return c.get<sl_positioning_ranging_service_info_s>();
-}
-non_integer_drx_cycle_s& ue_context_setup_request_ies_o::value_c::non_integer_drx_cycle()
-{
-  assert_choice_type(types::non_integer_drx_cycle, type_, "Value");
-  return c.get<non_integer_drx_cycle_s>();
-}
-const uint64_t& ue_context_setup_request_ies_o::value_c::gnb_cu_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint64_t& ue_context_setup_request_ies_o::value_c::gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const nr_cgi_s& ue_context_setup_request_ies_o::value_c::sp_cell_id() const
-{
-  assert_choice_type(types::sp_cell_id, type_, "Value");
-  return c.get<nr_cgi_s>();
-}
-const uint8_t& ue_context_setup_request_ies_o::value_c::serv_cell_idx() const
-{
-  assert_choice_type(types::serv_cell_idx, type_, "Value");
-  return c.get<uint8_t>();
-}
-const cell_ul_cfg_e& ue_context_setup_request_ies_o::value_c::sp_cell_ul_cfg() const
-{
-  assert_choice_type(types::sp_cell_ul_cfg, type_, "Value");
-  return c.get<cell_ul_cfg_e>();
-}
-const cu_to_du_rrc_info_s& ue_context_setup_request_ies_o::value_c::cu_to_du_rrc_info() const
-{
-  assert_choice_type(types::cu_to_du_rrc_info, type_, "Value");
-  return c.get<cu_to_du_rrc_info_s>();
-}
-const candidate_sp_cell_list_l& ue_context_setup_request_ies_o::value_c::candidate_sp_cell_list() const
-{
-  assert_choice_type(types::candidate_sp_cell_list, type_, "Value");
-  return c.get<candidate_sp_cell_list_l>();
-}
-const drx_cycle_s& ue_context_setup_request_ies_o::value_c::drx_cycle() const
-{
-  assert_choice_type(types::drx_cycle, type_, "Value");
-  return c.get<drx_cycle_s>();
-}
-const unbounded_octstring<true>& ue_context_setup_request_ies_o::value_c::res_coordination_transfer_container() const
-{
-  assert_choice_type(types::res_coordination_transfer_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const scell_to_be_setup_list_l& ue_context_setup_request_ies_o::value_c::scell_to_be_setup_list() const
-{
-  assert_choice_type(types::scell_to_be_setup_list, type_, "Value");
-  return c.get<scell_to_be_setup_list_l>();
-}
-const srbs_to_be_setup_list_l& ue_context_setup_request_ies_o::value_c::srbs_to_be_setup_list() const
-{
-  assert_choice_type(types::srbs_to_be_setup_list, type_, "Value");
-  return c.get<srbs_to_be_setup_list_l>();
-}
-const drbs_to_be_setup_list_l& ue_context_setup_request_ies_o::value_c::drbs_to_be_setup_list() const
-{
-  assert_choice_type(types::drbs_to_be_setup_list, type_, "Value");
-  return c.get<drbs_to_be_setup_list_l>();
-}
-const inactivity_monitoring_request_e& ue_context_setup_request_ies_o::value_c::inactivity_monitoring_request() const
-{
-  assert_choice_type(types::inactivity_monitoring_request, type_, "Value");
-  return c.get<inactivity_monitoring_request_e>();
-}
-const rat_freq_prio_info_c& ue_context_setup_request_ies_o::value_c::rat_freq_prio_info() const
-{
-  assert_choice_type(types::rat_freq_prio_info, type_, "Value");
-  return c.get<rat_freq_prio_info_c>();
-}
-const unbounded_octstring<true>& ue_context_setup_request_ies_o::value_c::rrc_container() const
-{
-  assert_choice_type(types::rrc_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const fixed_bitstring<64, false, true>& ue_context_setup_request_ies_o::value_c::masked_imeisv() const
-{
-  assert_choice_type(types::masked_imeisv, type_, "Value");
-  return c.get<fixed_bitstring<64, false, true>>();
-}
-const fixed_octstring<3, true>& ue_context_setup_request_ies_o::value_c::serving_plmn() const
-{
-  assert_choice_type(types::serving_plmn, type_, "Value");
-  return c.get<fixed_octstring<3, true>>();
-}
-const uint64_t& ue_context_setup_request_ies_o::value_c::gnb_du_ue_ambr_ul() const
-{
-  assert_choice_type(types::gnb_du_ue_ambr_ul, type_, "Value");
-  return c.get<uint64_t>();
-}
-const rrc_delivery_status_request_e& ue_context_setup_request_ies_o::value_c::rrc_delivery_status_request() const
-{
-  assert_choice_type(types::rrc_delivery_status_request, type_, "Value");
-  return c.get<rrc_delivery_status_request_e>();
-}
-const res_coordination_transfer_info_s& ue_context_setup_request_ies_o::value_c::res_coordination_transfer_info() const
-{
-  assert_choice_type(types::res_coordination_transfer_info, type_, "Value");
-  return c.get<res_coordination_transfer_info_s>();
-}
-const uint8_t& ue_context_setup_request_ies_o::value_c::serving_cell_mo() const
-{
-  assert_choice_type(types::serving_cell_mo, type_, "Value");
-  return c.get<uint8_t>();
-}
-const uint64_t& ue_context_setup_request_ies_o::value_c::new_gnb_cu_ue_f1ap_id() const
-{
-  assert_choice_type(types::new_gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const fixed_octstring<8, true>& ue_context_setup_request_ies_o::value_c::ran_ue_id() const
-{
-  assert_choice_type(types::ran_ue_id, type_, "Value");
-  return c.get<fixed_octstring<8, true>>();
-}
-const trace_activation_s& ue_context_setup_request_ies_o::value_c::trace_activation() const
-{
-  assert_choice_type(types::trace_activation, type_, "Value");
-  return c.get<trace_activation_s>();
-}
-const fixed_bitstring<32, false, true>& ue_context_setup_request_ies_o::value_c::add_rrm_prio_idx() const
-{
-  assert_choice_type(types::add_rrm_prio_idx, type_, "Value");
-  return c.get<fixed_bitstring<32, false, true>>();
-}
-const bh_chs_to_be_setup_list_l& ue_context_setup_request_ies_o::value_c::bh_chs_to_be_setup_list() const
-{
-  assert_choice_type(types::bh_chs_to_be_setup_list, type_, "Value");
-  return c.get<bh_chs_to_be_setup_list_l>();
-}
-const fixed_bitstring<10, false, true>& ue_context_setup_request_ies_o::value_c::cfg_bap_address() const
-{
-  assert_choice_type(types::cfg_bap_address, type_, "Value");
-  return c.get<fixed_bitstring<10, false, true>>();
-}
-const nr_v2x_services_authorized_s& ue_context_setup_request_ies_o::value_c::nr_v2x_services_authorized() const
-{
-  assert_choice_type(types::nr_v2x_services_authorized, type_, "Value");
-  return c.get<nr_v2x_services_authorized_s>();
-}
-const ltev2x_services_authorized_s& ue_context_setup_request_ies_o::value_c::ltev2x_services_authorized() const
-{
-  assert_choice_type(types::ltev2x_services_authorized, type_, "Value");
-  return c.get<ltev2x_services_authorized_s>();
-}
-const nr_ue_sidelink_aggr_max_bitrate_s&
-ue_context_setup_request_ies_o::value_c::nr_ue_sidelink_aggr_max_bitrate() const
-{
-  assert_choice_type(types::nr_ue_sidelink_aggr_max_bitrate, type_, "Value");
-  return c.get<nr_ue_sidelink_aggr_max_bitrate_s>();
-}
-const lte_ue_sidelink_aggr_max_bitrate_s&
-ue_context_setup_request_ies_o::value_c::lte_ue_sidelink_aggr_max_bitrate() const
-{
-  assert_choice_type(types::lte_ue_sidelink_aggr_max_bitrate, type_, "Value");
-  return c.get<lte_ue_sidelink_aggr_max_bitrate_s>();
-}
-const uint64_t& ue_context_setup_request_ies_o::value_c::pc5_link_ambr() const
-{
-  assert_choice_type(types::pc5_link_ambr, type_, "Value");
-  return c.get<uint64_t>();
-}
-const sl_drbs_to_be_setup_list_l& ue_context_setup_request_ies_o::value_c::sl_drbs_to_be_setup_list() const
-{
-  assert_choice_type(types::sl_drbs_to_be_setup_list, type_, "Value");
-  return c.get<sl_drbs_to_be_setup_list_l>();
-}
-const conditional_inter_du_mob_info_s& ue_context_setup_request_ies_o::value_c::conditional_inter_du_mob_info() const
-{
-  assert_choice_type(types::conditional_inter_du_mob_info, type_, "Value");
-  return c.get<conditional_inter_du_mob_info_s>();
-}
-const mdt_plmn_list_l& ue_context_setup_request_ies_o::value_c::management_based_mdt_plmn_list() const
-{
-  assert_choice_type(types::management_based_mdt_plmn_list, type_, "Value");
-  return c.get<mdt_plmn_list_l>();
-}
-const fixed_bitstring<44, false, true>& ue_context_setup_request_ies_o::value_c::serving_n_id() const
-{
-  assert_choice_type(types::serving_n_id, type_, "Value");
-  return c.get<fixed_bitstring<44, false, true>>();
-}
-const f1_c_transfer_path_s& ue_context_setup_request_ies_o::value_c::f1_c_transfer_path() const
-{
-  assert_choice_type(types::f1_c_transfer_path, type_, "Value");
-  return c.get<f1_c_transfer_path_s>();
-}
-const f1_c_transfer_path_nr_dc_s& ue_context_setup_request_ies_o::value_c::f1_c_transfer_path_nr_dc() const
-{
-  assert_choice_type(types::f1_c_transfer_path_nr_dc, type_, "Value");
-  return c.get<f1_c_transfer_path_nr_dc_s>();
-}
-const mdt_polluted_meas_ind_e& ue_context_setup_request_ies_o::value_c::mdt_polluted_meas_ind() const
-{
-  assert_choice_type(types::mdt_polluted_meas_ind, type_, "Value");
-  return c.get<mdt_polluted_meas_ind_e>();
-}
-const scg_activation_request_e& ue_context_setup_request_ies_o::value_c::scg_activation_request() const
-{
-  assert_choice_type(types::scg_activation_request, type_, "Value");
-  return c.get<scg_activation_request_e>();
-}
-const cg_sdt_session_info_s& ue_context_setup_request_ies_o::value_c::cg_sdt_session_info_old() const
-{
-  assert_choice_type(types::cg_sdt_session_info_old, type_, "Value");
-  return c.get<cg_sdt_session_info_s>();
-}
-const five_g_pro_se_authorized_s& ue_context_setup_request_ies_o::value_c::five_g_pro_se_authorized() const
-{
-  assert_choice_type(types::five_g_pro_se_authorized, type_, "Value");
-  return c.get<five_g_pro_se_authorized_s>();
-}
-const nr_ue_sidelink_aggr_max_bitrate_s&
-ue_context_setup_request_ies_o::value_c::five_g_pro_se_ue_pc5_aggr_max_bitrate() const
-{
-  assert_choice_type(types::five_g_pro_se_ue_pc5_aggr_max_bitrate, type_, "Value");
-  return c.get<nr_ue_sidelink_aggr_max_bitrate_s>();
-}
-const uint64_t& ue_context_setup_request_ies_o::value_c::five_g_pro_se_pc5_link_ambr() const
-{
-  assert_choice_type(types::five_g_pro_se_pc5_link_ambr, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uu_rlc_ch_to_be_setup_list_l& ue_context_setup_request_ies_o::value_c::uu_rlc_ch_to_be_setup_list() const
-{
-  assert_choice_type(types::uu_rlc_ch_to_be_setup_list, type_, "Value");
-  return c.get<uu_rlc_ch_to_be_setup_list_l>();
-}
-const pc5_rlc_ch_to_be_setup_list_l& ue_context_setup_request_ies_o::value_c::pc5_rlc_ch_to_be_setup_list() const
-{
-  assert_choice_type(types::pc5_rlc_ch_to_be_setup_list, type_, "Value");
-  return c.get<pc5_rlc_ch_to_be_setup_list_l>();
-}
-const path_switch_cfg_s& ue_context_setup_request_ies_o::value_c::path_switch_cfg() const
-{
-  assert_choice_type(types::path_switch_cfg, type_, "Value");
-  return c.get<path_switch_cfg_s>();
-}
-const gnb_du_ue_slice_max_bit_rate_list_l&
-ue_context_setup_request_ies_o::value_c::gnb_du_ue_slice_max_bit_rate_list() const
-{
-  assert_choice_type(types::gnb_du_ue_slice_max_bit_rate_list, type_, "Value");
-  return c.get<gnb_du_ue_slice_max_bit_rate_list_l>();
-}
-const multicast_mbs_session_list_l& ue_context_setup_request_ies_o::value_c::multicast_mbs_session_setup_list() const
-{
-  assert_choice_type(types::multicast_mbs_session_setup_list, type_, "Value");
-  return c.get<multicast_mbs_session_list_l>();
-}
-const ue_multicast_m_rbs_to_be_setup_list_l&
-ue_context_setup_request_ies_o::value_c::ue_multicast_m_rbs_to_be_setup_list() const
-{
-  assert_choice_type(types::ue_multicast_m_rbs_to_be_setup_list, type_, "Value");
-  return c.get<ue_multicast_m_rbs_to_be_setup_list_l>();
-}
-const serving_cell_mo_list_l& ue_context_setup_request_ies_o::value_c::serving_cell_mo_list() const
-{
-  assert_choice_type(types::serving_cell_mo_list, type_, "Value");
-  return c.get<serving_cell_mo_list_l>();
-}
-const network_ctrl_repeater_authorized_e&
-ue_context_setup_request_ies_o::value_c::network_ctrl_repeater_authorized() const
-{
-  assert_choice_type(types::network_ctrl_repeater_authorized, type_, "Value");
-  return c.get<network_ctrl_repeater_authorized_e>();
-}
-const uint32_t& ue_context_setup_request_ies_o::value_c::sdt_volume_thres() const
-{
-  assert_choice_type(types::sdt_volume_thres, type_, "Value");
-  return c.get<uint32_t>();
-}
-const ltm_info_setup_s& ue_context_setup_request_ies_o::value_c::ltm_info_setup() const
-{
-  assert_choice_type(types::ltm_info_setup, type_, "Value");
-  return c.get<ltm_info_setup_s>();
-}
-const ltm_cfg_id_map_list_l& ue_context_setup_request_ies_o::value_c::ltm_cfg_id_map_list() const
-{
-  assert_choice_type(types::ltm_cfg_id_map_list, type_, "Value");
-  return c.get<ltm_cfg_id_map_list_l>();
-}
-const early_sync_info_request_s& ue_context_setup_request_ies_o::value_c::early_sync_info_request() const
-{
-  assert_choice_type(types::early_sync_info_request, type_, "Value");
-  return c.get<early_sync_info_request_s>();
-}
-const path_addition_info_c& ue_context_setup_request_ies_o::value_c::path_addition_info() const
-{
-  assert_choice_type(types::path_addition_info, type_, "Value");
-  return c.get<path_addition_info_c>();
-}
-const nr_a2_x_services_authorized_s& ue_context_setup_request_ies_o::value_c::nr_a2_x_services_authorized() const
-{
-  assert_choice_type(types::nr_a2_x_services_authorized, type_, "Value");
-  return c.get<nr_a2_x_services_authorized_s>();
-}
-const ltea2_x_services_authorized_s& ue_context_setup_request_ies_o::value_c::ltea2_x_services_authorized() const
-{
-  assert_choice_type(types::ltea2_x_services_authorized, type_, "Value");
-  return c.get<ltea2_x_services_authorized_s>();
-}
-const nr_ue_sidelink_aggr_max_bitrate_s&
-ue_context_setup_request_ies_o::value_c::nr_ue_sidelink_aggr_max_bitrate_for_a2_x() const
-{
-  assert_choice_type(types::nr_ue_sidelink_aggr_max_bitrate_for_a2_x, type_, "Value");
-  return c.get<nr_ue_sidelink_aggr_max_bitrate_s>();
-}
-const lte_ue_sidelink_aggr_max_bitrate_s&
-ue_context_setup_request_ies_o::value_c::lte_ue_sidelink_aggr_max_bitrate_for_a2_x() const
-{
-  assert_choice_type(types::lte_ue_sidelink_aggr_max_bitrate_for_a2_x, type_, "Value");
-  return c.get<lte_ue_sidelink_aggr_max_bitrate_s>();
-}
-const dl_lbt_fail_info_request_e& ue_context_setup_request_ies_o::value_c::dl_lbt_fail_info_request() const
-{
-  assert_choice_type(types::dl_lbt_fail_info_request, type_, "Value");
-  return c.get<dl_lbt_fail_info_request_e>();
-}
-const sl_positioning_ranging_service_info_s&
-ue_context_setup_request_ies_o::value_c::sl_positioning_ranging_service_info() const
-{
-  assert_choice_type(types::sl_positioning_ranging_service_info, type_, "Value");
-  return c.get<sl_positioning_ranging_service_info_s>();
-}
-const non_integer_drx_cycle_s& ue_context_setup_request_ies_o::value_c::non_integer_drx_cycle() const
-{
-  assert_choice_type(types::non_integer_drx_cycle, type_, "Value");
-  return c.get<non_integer_drx_cycle_s>();
-}
-void ue_context_setup_request_ies_o::value_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::sp_cell_id:
-      j.write_fieldname("NRCGI");
-      c.get<nr_cgi_s>().to_json(j);
-      break;
-    case types::serv_cell_idx:
-      j.write_int("INTEGER (0..31,...)", c.get<uint8_t>());
-      break;
-    case types::sp_cell_ul_cfg:
-      j.write_str("CellULConfigured", c.get<cell_ul_cfg_e>().to_string());
-      break;
-    case types::cu_to_du_rrc_info:
-      j.write_fieldname("CUtoDURRCInformation");
-      c.get<cu_to_du_rrc_info_s>().to_json(j);
-      break;
-    case types::candidate_sp_cell_list:
-      j.start_array("Candidate-SpCell-List");
-      for (const auto& e1 : c.get<candidate_sp_cell_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::drx_cycle:
-      j.write_fieldname("DRXCycle");
-      c.get<drx_cycle_s>().to_json(j);
-      break;
-    case types::res_coordination_transfer_container:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::scell_to_be_setup_list:
-      j.start_array("SCell-ToBeSetup-List");
-      for (const auto& e1 : c.get<scell_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::srbs_to_be_setup_list:
-      j.start_array("SRBs-ToBeSetup-List");
-      for (const auto& e1 : c.get<srbs_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::drbs_to_be_setup_list:
-      j.start_array("DRBs-ToBeSetup-List");
-      for (const auto& e1 : c.get<drbs_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::inactivity_monitoring_request:
-      j.write_str("InactivityMonitoringRequest", "true");
-      break;
-    case types::rat_freq_prio_info:
-      j.write_fieldname("RAT-FrequencyPriorityInformation");
-      c.get<rat_freq_prio_info_c>().to_json(j);
-      break;
-    case types::rrc_container:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::masked_imeisv:
-      j.write_str("BIT STRING", c.get<fixed_bitstring<64, false, true>>().to_string());
-      break;
-    case types::serving_plmn:
-      j.write_str("OCTET STRING", c.get<fixed_octstring<3, true>>().to_string());
-      break;
-    case types::gnb_du_ue_ambr_ul:
-      j.write_int("INTEGER (0..4000000000000,...)", c.get<uint64_t>());
-      break;
-    case types::rrc_delivery_status_request:
-      j.write_str("RRCDeliveryStatusRequest", "true");
-      break;
-    case types::res_coordination_transfer_info:
-      j.write_fieldname("ResourceCoordinationTransferInformation");
-      c.get<res_coordination_transfer_info_s>().to_json(j);
-      break;
-    case types::serving_cell_mo:
-      j.write_int("INTEGER (1..64,...)", c.get<uint8_t>());
-      break;
-    case types::new_gnb_cu_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::ran_ue_id:
-      j.write_str("OCTET STRING", c.get<fixed_octstring<8, true>>().to_string());
-      break;
-    case types::trace_activation:
-      j.write_fieldname("TraceActivation");
-      c.get<trace_activation_s>().to_json(j);
-      break;
-    case types::add_rrm_prio_idx:
-      j.write_str("BIT STRING", c.get<fixed_bitstring<32, false, true>>().to_string());
-      break;
-    case types::bh_chs_to_be_setup_list:
-      j.start_array("BHChannels-ToBeSetup-List");
-      for (const auto& e1 : c.get<bh_chs_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::cfg_bap_address:
-      j.write_str("BIT STRING", c.get<fixed_bitstring<10, false, true>>().to_string());
-      break;
-    case types::nr_v2x_services_authorized:
-      j.write_fieldname("NRV2XServicesAuthorized");
-      c.get<nr_v2x_services_authorized_s>().to_json(j);
-      break;
-    case types::ltev2x_services_authorized:
-      j.write_fieldname("LTEV2XServicesAuthorized");
-      c.get<ltev2x_services_authorized_s>().to_json(j);
-      break;
-    case types::nr_ue_sidelink_aggr_max_bitrate:
-      j.write_fieldname("NRUESidelinkAggregateMaximumBitrate");
-      c.get<nr_ue_sidelink_aggr_max_bitrate_s>().to_json(j);
-      break;
-    case types::lte_ue_sidelink_aggr_max_bitrate:
-      j.write_fieldname("LTEUESidelinkAggregateMaximumBitrate");
-      c.get<lte_ue_sidelink_aggr_max_bitrate_s>().to_json(j);
-      break;
-    case types::pc5_link_ambr:
-      j.write_int("INTEGER (0..4000000000000,...)", c.get<uint64_t>());
-      break;
-    case types::sl_drbs_to_be_setup_list:
-      j.start_array("SLDRBs-ToBeSetup-List");
-      for (const auto& e1 : c.get<sl_drbs_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::conditional_inter_du_mob_info:
-      j.write_fieldname("ConditionalInterDUMobilityInformation");
-      c.get<conditional_inter_du_mob_info_s>().to_json(j);
-      break;
-    case types::management_based_mdt_plmn_list:
-      j.start_array("MDTPLMNList");
-      for (const auto& e1 : c.get<mdt_plmn_list_l>()) {
-        j.write_str(e1.to_string());
-      }
-      j.end_array();
-      break;
-    case types::serving_n_id:
-      j.write_str("BIT STRING", c.get<fixed_bitstring<44, false, true>>().to_string());
-      break;
-    case types::f1_c_transfer_path:
-      j.write_fieldname("F1CTransferPath");
-      c.get<f1_c_transfer_path_s>().to_json(j);
-      break;
-    case types::f1_c_transfer_path_nr_dc:
-      j.write_fieldname("F1CTransferPathNRDC");
-      c.get<f1_c_transfer_path_nr_dc_s>().to_json(j);
-      break;
-    case types::mdt_polluted_meas_ind:
-      j.write_str("MDTPollutedMeasurementIndicator", c.get<mdt_polluted_meas_ind_e>().to_string());
-      break;
-    case types::scg_activation_request:
-      j.write_str("SCGActivationRequest", c.get<scg_activation_request_e>().to_string());
-      break;
-    case types::cg_sdt_session_info_old:
-      j.write_fieldname("CG-SDTSessionInfo");
-      c.get<cg_sdt_session_info_s>().to_json(j);
-      break;
-    case types::five_g_pro_se_authorized:
-      j.write_fieldname("FiveG-ProSeAuthorized");
-      c.get<five_g_pro_se_authorized_s>().to_json(j);
-      break;
-    case types::five_g_pro_se_ue_pc5_aggr_max_bitrate:
-      j.write_fieldname("NRUESidelinkAggregateMaximumBitrate");
-      c.get<nr_ue_sidelink_aggr_max_bitrate_s>().to_json(j);
-      break;
-    case types::five_g_pro_se_pc5_link_ambr:
-      j.write_int("INTEGER (0..4000000000000,...)", c.get<uint64_t>());
-      break;
-    case types::uu_rlc_ch_to_be_setup_list:
-      j.start_array("UuRLCChannelToBeSetupList");
-      for (const auto& e1 : c.get<uu_rlc_ch_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::pc5_rlc_ch_to_be_setup_list:
-      j.start_array("PC5RLCChannelToBeSetupList");
-      for (const auto& e1 : c.get<pc5_rlc_ch_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::path_switch_cfg:
-      j.write_fieldname("PathSwitchConfiguration");
-      c.get<path_switch_cfg_s>().to_json(j);
-      break;
-    case types::gnb_du_ue_slice_max_bit_rate_list:
-      j.start_array("GNBDUUESliceMaximumBitRateList");
-      for (const auto& e1 : c.get<gnb_du_ue_slice_max_bit_rate_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::multicast_mbs_session_setup_list:
-      j.start_array("MulticastMBSSessionList");
-      for (const auto& e1 : c.get<multicast_mbs_session_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::ue_multicast_m_rbs_to_be_setup_list:
-      j.start_array("UE-MulticastMRBs-ToBeSetup-List");
-      for (const auto& e1 : c.get<ue_multicast_m_rbs_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::serving_cell_mo_list:
-      j.start_array("ServingCellMO-List");
-      for (const auto& e1 : c.get<serving_cell_mo_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::network_ctrl_repeater_authorized:
-      j.write_str("NetworkControlledRepeaterAuthorized", c.get<network_ctrl_repeater_authorized_e>().to_string());
-      break;
-    case types::sdt_volume_thres:
-      j.write_int("INTEGER (1..192000,...)", c.get<uint32_t>());
-      break;
-    case types::ltm_info_setup:
-      j.write_fieldname("LTMInformation-Setup");
-      c.get<ltm_info_setup_s>().to_json(j);
-      break;
-    case types::ltm_cfg_id_map_list:
-      j.start_array("LTMConfigurationIDMappingList");
-      for (const auto& e1 : c.get<ltm_cfg_id_map_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::early_sync_info_request:
-      j.write_fieldname("EarlySyncInformation-Request");
-      c.get<early_sync_info_request_s>().to_json(j);
-      break;
-    case types::path_addition_info:
-      j.write_fieldname("PathAdditionInformation");
-      c.get<path_addition_info_c>().to_json(j);
-      break;
-    case types::nr_a2_x_services_authorized:
-      j.write_fieldname("NRA2XServicesAuthorized");
-      c.get<nr_a2_x_services_authorized_s>().to_json(j);
-      break;
-    case types::ltea2_x_services_authorized:
-      j.write_fieldname("LTEA2XServicesAuthorized");
-      c.get<ltea2_x_services_authorized_s>().to_json(j);
-      break;
-    case types::nr_ue_sidelink_aggr_max_bitrate_for_a2_x:
-      j.write_fieldname("NRUESidelinkAggregateMaximumBitrate");
-      c.get<nr_ue_sidelink_aggr_max_bitrate_s>().to_json(j);
-      break;
-    case types::lte_ue_sidelink_aggr_max_bitrate_for_a2_x:
-      j.write_fieldname("LTEUESidelinkAggregateMaximumBitrate");
-      c.get<lte_ue_sidelink_aggr_max_bitrate_s>().to_json(j);
-      break;
-    case types::dl_lbt_fail_info_request:
-      j.write_str("DLLBTFailureInformationRequest", "inquiry");
-      break;
-    case types::sl_positioning_ranging_service_info:
-      j.write_fieldname("SLPositioning-Ranging-Service-Info");
-      c.get<sl_positioning_ranging_service_info_s>().to_json(j);
-      break;
-    case types::non_integer_drx_cycle:
-      j.write_fieldname("NonIntegerDRXCycle");
-      c.get<non_integer_drx_cycle_s>().to_json(j);
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_setup_request_ies_o::value_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE ue_context_setup_request_ies_o::value_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::sp_cell_id:
-      HANDLE_CODE(c.get<nr_cgi_s>().pack(bref));
-      break;
-    case types::serv_cell_idx:
-      HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)0u, (uint8_t)31u, true, true));
-      break;
-    case types::sp_cell_ul_cfg:
-      HANDLE_CODE(c.get<cell_ul_cfg_e>().pack(bref));
-      break;
-    case types::cu_to_du_rrc_info:
-      HANDLE_CODE(c.get<cu_to_du_rrc_info_s>().pack(bref));
-      break;
-    case types::candidate_sp_cell_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<candidate_sp_cell_list_l>(), 1, 64, true));
-      break;
-    case types::drx_cycle:
-      HANDLE_CODE(c.get<drx_cycle_s>().pack(bref));
-      break;
-    case types::res_coordination_transfer_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::scell_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<scell_to_be_setup_list_l>(), 1, 32, true));
-      break;
-    case types::srbs_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<srbs_to_be_setup_list_l>(), 1, 8, true));
-      break;
-    case types::drbs_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<drbs_to_be_setup_list_l>(), 1, 64, true));
-      break;
-    case types::inactivity_monitoring_request:
-      HANDLE_CODE(c.get<inactivity_monitoring_request_e>().pack(bref));
-      break;
-    case types::rat_freq_prio_info:
-      HANDLE_CODE(c.get<rat_freq_prio_info_c>().pack(bref));
-      break;
-    case types::rrc_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::masked_imeisv:
-      HANDLE_CODE((c.get<fixed_bitstring<64, false, true>>().pack(bref)));
-      break;
-    case types::serving_plmn:
-      HANDLE_CODE((c.get<fixed_octstring<3, true>>().pack(bref)));
-      break;
-    case types::gnb_du_ue_ambr_ul:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4000000000000u, true, true));
-      break;
-    case types::rrc_delivery_status_request:
-      HANDLE_CODE(c.get<rrc_delivery_status_request_e>().pack(bref));
-      break;
-    case types::res_coordination_transfer_info:
-      HANDLE_CODE(c.get<res_coordination_transfer_info_s>().pack(bref));
-      break;
-    case types::serving_cell_mo:
-      HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)1u, (uint8_t)64u, true, true));
-      break;
-    case types::new_gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::ran_ue_id:
-      HANDLE_CODE((c.get<fixed_octstring<8, true>>().pack(bref)));
-      break;
-    case types::trace_activation:
-      HANDLE_CODE(c.get<trace_activation_s>().pack(bref));
-      break;
-    case types::add_rrm_prio_idx:
-      HANDLE_CODE((c.get<fixed_bitstring<32, false, true>>().pack(bref)));
-      break;
-    case types::bh_chs_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<bh_chs_to_be_setup_list_l>(), 1, 65536, true));
-      break;
-    case types::cfg_bap_address:
-      HANDLE_CODE((c.get<fixed_bitstring<10, false, true>>().pack(bref)));
-      break;
-    case types::nr_v2x_services_authorized:
-      HANDLE_CODE(c.get<nr_v2x_services_authorized_s>().pack(bref));
-      break;
-    case types::ltev2x_services_authorized:
-      HANDLE_CODE(c.get<ltev2x_services_authorized_s>().pack(bref));
-      break;
-    case types::nr_ue_sidelink_aggr_max_bitrate:
-      HANDLE_CODE(c.get<nr_ue_sidelink_aggr_max_bitrate_s>().pack(bref));
-      break;
-    case types::lte_ue_sidelink_aggr_max_bitrate:
-      HANDLE_CODE(c.get<lte_ue_sidelink_aggr_max_bitrate_s>().pack(bref));
-      break;
-    case types::pc5_link_ambr:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4000000000000u, true, true));
-      break;
-    case types::sl_drbs_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<sl_drbs_to_be_setup_list_l>(), 1, 512, true));
-      break;
-    case types::conditional_inter_du_mob_info:
-      HANDLE_CODE(c.get<conditional_inter_du_mob_info_s>().pack(bref));
-      break;
-    case types::management_based_mdt_plmn_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<mdt_plmn_list_l>(), 1, 16, true));
-      break;
-    case types::serving_n_id:
-      HANDLE_CODE((c.get<fixed_bitstring<44, false, true>>().pack(bref)));
-      break;
-    case types::f1_c_transfer_path:
-      HANDLE_CODE(c.get<f1_c_transfer_path_s>().pack(bref));
-      break;
-    case types::f1_c_transfer_path_nr_dc:
-      HANDLE_CODE(c.get<f1_c_transfer_path_nr_dc_s>().pack(bref));
-      break;
-    case types::mdt_polluted_meas_ind:
-      HANDLE_CODE(c.get<mdt_polluted_meas_ind_e>().pack(bref));
-      break;
-    case types::scg_activation_request:
-      HANDLE_CODE(c.get<scg_activation_request_e>().pack(bref));
-      break;
-    case types::cg_sdt_session_info_old:
-      HANDLE_CODE(c.get<cg_sdt_session_info_s>().pack(bref));
-      break;
-    case types::five_g_pro_se_authorized:
-      HANDLE_CODE(c.get<five_g_pro_se_authorized_s>().pack(bref));
-      break;
-    case types::five_g_pro_se_ue_pc5_aggr_max_bitrate:
-      HANDLE_CODE(c.get<nr_ue_sidelink_aggr_max_bitrate_s>().pack(bref));
-      break;
-    case types::five_g_pro_se_pc5_link_ambr:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4000000000000u, true, true));
-      break;
-    case types::uu_rlc_ch_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<uu_rlc_ch_to_be_setup_list_l>(), 1, 32, true));
-      break;
-    case types::pc5_rlc_ch_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<pc5_rlc_ch_to_be_setup_list_l>(), 1, 512, true));
-      break;
-    case types::path_switch_cfg:
-      HANDLE_CODE(c.get<path_switch_cfg_s>().pack(bref));
-      break;
-    case types::gnb_du_ue_slice_max_bit_rate_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<gnb_du_ue_slice_max_bit_rate_list_l>(), 1, 8, true));
-      break;
-    case types::multicast_mbs_session_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<multicast_mbs_session_list_l>(), 1, 256, true));
-      break;
-    case types::ue_multicast_m_rbs_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<ue_multicast_m_rbs_to_be_setup_list_l>(), 1, 64, true));
-      break;
-    case types::serving_cell_mo_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<serving_cell_mo_list_l>(), 1, 16, true));
-      break;
-    case types::network_ctrl_repeater_authorized:
-      HANDLE_CODE(c.get<network_ctrl_repeater_authorized_e>().pack(bref));
-      break;
-    case types::sdt_volume_thres:
-      HANDLE_CODE(pack_integer(bref, c.get<uint32_t>(), (uint32_t)1u, (uint32_t)192000u, true, true));
-      break;
-    case types::ltm_info_setup:
-      HANDLE_CODE(c.get<ltm_info_setup_s>().pack(bref));
-      break;
-    case types::ltm_cfg_id_map_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<ltm_cfg_id_map_list_l>(), 1, 8, true));
-      break;
-    case types::early_sync_info_request:
-      HANDLE_CODE(c.get<early_sync_info_request_s>().pack(bref));
-      break;
-    case types::path_addition_info:
-      HANDLE_CODE(c.get<path_addition_info_c>().pack(bref));
-      break;
-    case types::nr_a2_x_services_authorized:
-      HANDLE_CODE(c.get<nr_a2_x_services_authorized_s>().pack(bref));
-      break;
-    case types::ltea2_x_services_authorized:
-      HANDLE_CODE(c.get<ltea2_x_services_authorized_s>().pack(bref));
-      break;
-    case types::nr_ue_sidelink_aggr_max_bitrate_for_a2_x:
-      HANDLE_CODE(c.get<nr_ue_sidelink_aggr_max_bitrate_s>().pack(bref));
-      break;
-    case types::lte_ue_sidelink_aggr_max_bitrate_for_a2_x:
-      HANDLE_CODE(c.get<lte_ue_sidelink_aggr_max_bitrate_s>().pack(bref));
-      break;
-    case types::dl_lbt_fail_info_request:
-      HANDLE_CODE(c.get<dl_lbt_fail_info_request_e>().pack(bref));
-      break;
-    case types::sl_positioning_ranging_service_info:
-      HANDLE_CODE(c.get<sl_positioning_ranging_service_info_s>().pack(bref));
-      break;
-    case types::non_integer_drx_cycle:
-      HANDLE_CODE(c.get<non_integer_drx_cycle_s>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_setup_request_ies_o::value_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE ue_context_setup_request_ies_o::value_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::sp_cell_id:
-      HANDLE_CODE(c.get<nr_cgi_s>().unpack(bref));
-      break;
-    case types::serv_cell_idx:
-      HANDLE_CODE(unpack_integer(c.get<uint8_t>(), bref, (uint8_t)0u, (uint8_t)31u, true, true));
-      break;
-    case types::sp_cell_ul_cfg:
-      HANDLE_CODE(c.get<cell_ul_cfg_e>().unpack(bref));
-      break;
-    case types::cu_to_du_rrc_info:
-      HANDLE_CODE(c.get<cu_to_du_rrc_info_s>().unpack(bref));
-      break;
-    case types::candidate_sp_cell_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<candidate_sp_cell_list_l>(), bref, 1, 64, true));
-      break;
-    case types::drx_cycle:
-      HANDLE_CODE(c.get<drx_cycle_s>().unpack(bref));
-      break;
-    case types::res_coordination_transfer_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::scell_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<scell_to_be_setup_list_l>(), bref, 1, 32, true));
-      break;
-    case types::srbs_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<srbs_to_be_setup_list_l>(), bref, 1, 8, true));
-      break;
-    case types::drbs_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<drbs_to_be_setup_list_l>(), bref, 1, 64, true));
-      break;
-    case types::inactivity_monitoring_request:
-      HANDLE_CODE(c.get<inactivity_monitoring_request_e>().unpack(bref));
-      break;
-    case types::rat_freq_prio_info:
-      HANDLE_CODE(c.get<rat_freq_prio_info_c>().unpack(bref));
-      break;
-    case types::rrc_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::masked_imeisv:
-      HANDLE_CODE((c.get<fixed_bitstring<64, false, true>>().unpack(bref)));
-      break;
-    case types::serving_plmn:
-      HANDLE_CODE((c.get<fixed_octstring<3, true>>().unpack(bref)));
-      break;
-    case types::gnb_du_ue_ambr_ul:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
-      break;
-    case types::rrc_delivery_status_request:
-      HANDLE_CODE(c.get<rrc_delivery_status_request_e>().unpack(bref));
-      break;
-    case types::res_coordination_transfer_info:
-      HANDLE_CODE(c.get<res_coordination_transfer_info_s>().unpack(bref));
-      break;
-    case types::serving_cell_mo:
-      HANDLE_CODE(unpack_integer(c.get<uint8_t>(), bref, (uint8_t)1u, (uint8_t)64u, true, true));
-      break;
-    case types::new_gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::ran_ue_id:
-      HANDLE_CODE((c.get<fixed_octstring<8, true>>().unpack(bref)));
-      break;
-    case types::trace_activation:
-      HANDLE_CODE(c.get<trace_activation_s>().unpack(bref));
-      break;
-    case types::add_rrm_prio_idx:
-      HANDLE_CODE((c.get<fixed_bitstring<32, false, true>>().unpack(bref)));
-      break;
-    case types::bh_chs_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<bh_chs_to_be_setup_list_l>(), bref, 1, 65536, true));
-      break;
-    case types::cfg_bap_address:
-      HANDLE_CODE((c.get<fixed_bitstring<10, false, true>>().unpack(bref)));
-      break;
-    case types::nr_v2x_services_authorized:
-      HANDLE_CODE(c.get<nr_v2x_services_authorized_s>().unpack(bref));
-      break;
-    case types::ltev2x_services_authorized:
-      HANDLE_CODE(c.get<ltev2x_services_authorized_s>().unpack(bref));
-      break;
-    case types::nr_ue_sidelink_aggr_max_bitrate:
-      HANDLE_CODE(c.get<nr_ue_sidelink_aggr_max_bitrate_s>().unpack(bref));
-      break;
-    case types::lte_ue_sidelink_aggr_max_bitrate:
-      HANDLE_CODE(c.get<lte_ue_sidelink_aggr_max_bitrate_s>().unpack(bref));
-      break;
-    case types::pc5_link_ambr:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
-      break;
-    case types::sl_drbs_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<sl_drbs_to_be_setup_list_l>(), bref, 1, 512, true));
-      break;
-    case types::conditional_inter_du_mob_info:
-      HANDLE_CODE(c.get<conditional_inter_du_mob_info_s>().unpack(bref));
-      break;
-    case types::management_based_mdt_plmn_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<mdt_plmn_list_l>(), bref, 1, 16, true));
-      break;
-    case types::serving_n_id:
-      HANDLE_CODE((c.get<fixed_bitstring<44, false, true>>().unpack(bref)));
-      break;
-    case types::f1_c_transfer_path:
-      HANDLE_CODE(c.get<f1_c_transfer_path_s>().unpack(bref));
-      break;
-    case types::f1_c_transfer_path_nr_dc:
-      HANDLE_CODE(c.get<f1_c_transfer_path_nr_dc_s>().unpack(bref));
-      break;
-    case types::mdt_polluted_meas_ind:
-      HANDLE_CODE(c.get<mdt_polluted_meas_ind_e>().unpack(bref));
-      break;
-    case types::scg_activation_request:
-      HANDLE_CODE(c.get<scg_activation_request_e>().unpack(bref));
-      break;
-    case types::cg_sdt_session_info_old:
-      HANDLE_CODE(c.get<cg_sdt_session_info_s>().unpack(bref));
-      break;
-    case types::five_g_pro_se_authorized:
-      HANDLE_CODE(c.get<five_g_pro_se_authorized_s>().unpack(bref));
-      break;
-    case types::five_g_pro_se_ue_pc5_aggr_max_bitrate:
-      HANDLE_CODE(c.get<nr_ue_sidelink_aggr_max_bitrate_s>().unpack(bref));
-      break;
-    case types::five_g_pro_se_pc5_link_ambr:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
-      break;
-    case types::uu_rlc_ch_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<uu_rlc_ch_to_be_setup_list_l>(), bref, 1, 32, true));
-      break;
-    case types::pc5_rlc_ch_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<pc5_rlc_ch_to_be_setup_list_l>(), bref, 1, 512, true));
-      break;
-    case types::path_switch_cfg:
-      HANDLE_CODE(c.get<path_switch_cfg_s>().unpack(bref));
-      break;
-    case types::gnb_du_ue_slice_max_bit_rate_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<gnb_du_ue_slice_max_bit_rate_list_l>(), bref, 1, 8, true));
-      break;
-    case types::multicast_mbs_session_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<multicast_mbs_session_list_l>(), bref, 1, 256, true));
-      break;
-    case types::ue_multicast_m_rbs_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<ue_multicast_m_rbs_to_be_setup_list_l>(), bref, 1, 64, true));
-      break;
-    case types::serving_cell_mo_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<serving_cell_mo_list_l>(), bref, 1, 16, true));
-      break;
-    case types::network_ctrl_repeater_authorized:
-      HANDLE_CODE(c.get<network_ctrl_repeater_authorized_e>().unpack(bref));
-      break;
-    case types::sdt_volume_thres:
-      HANDLE_CODE(unpack_integer(c.get<uint32_t>(), bref, (uint32_t)1u, (uint32_t)192000u, true, true));
-      break;
-    case types::ltm_info_setup:
-      HANDLE_CODE(c.get<ltm_info_setup_s>().unpack(bref));
-      break;
-    case types::ltm_cfg_id_map_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<ltm_cfg_id_map_list_l>(), bref, 1, 8, true));
-      break;
-    case types::early_sync_info_request:
-      HANDLE_CODE(c.get<early_sync_info_request_s>().unpack(bref));
-      break;
-    case types::path_addition_info:
-      HANDLE_CODE(c.get<path_addition_info_c>().unpack(bref));
-      break;
-    case types::nr_a2_x_services_authorized:
-      HANDLE_CODE(c.get<nr_a2_x_services_authorized_s>().unpack(bref));
-      break;
-    case types::ltea2_x_services_authorized:
-      HANDLE_CODE(c.get<ltea2_x_services_authorized_s>().unpack(bref));
-      break;
-    case types::nr_ue_sidelink_aggr_max_bitrate_for_a2_x:
-      HANDLE_CODE(c.get<nr_ue_sidelink_aggr_max_bitrate_s>().unpack(bref));
-      break;
-    case types::lte_ue_sidelink_aggr_max_bitrate_for_a2_x:
-      HANDLE_CODE(c.get<lte_ue_sidelink_aggr_max_bitrate_s>().unpack(bref));
-      break;
-    case types::dl_lbt_fail_info_request:
-      HANDLE_CODE(c.get<dl_lbt_fail_info_request_e>().unpack(bref));
-      break;
-    case types::sl_positioning_ranging_service_info:
-      HANDLE_CODE(c.get<sl_positioning_ranging_service_info_s>().unpack(bref));
-      break;
-    case types::non_integer_drx_cycle:
-      HANDLE_CODE(c.get<non_integer_drx_cycle_s>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_setup_request_ies_o::value_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* ue_context_setup_request_ies_o::value_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (0..4294967295)",
-                                "INTEGER (0..4294967295)",
-                                "NRCGI",
-                                "INTEGER (0..31,...)",
-                                "CellULConfigured",
-                                "CUtoDURRCInformation",
-                                "Candidate-SpCell-List",
-                                "DRXCycle",
-                                "OCTET STRING",
-                                "SCell-ToBeSetup-List",
-                                "SRBs-ToBeSetup-List",
-                                "DRBs-ToBeSetup-List",
-                                "InactivityMonitoringRequest",
-                                "RAT-FrequencyPriorityInformation",
-                                "OCTET STRING",
-                                "BIT STRING",
-                                "OCTET STRING",
-                                "INTEGER (0..4000000000000,...)",
-                                "RRCDeliveryStatusRequest",
-                                "ResourceCoordinationTransferInformation",
-                                "INTEGER (1..64,...)",
-                                "INTEGER (0..4294967295)",
-                                "OCTET STRING",
-                                "TraceActivation",
-                                "BIT STRING",
-                                "BHChannels-ToBeSetup-List",
-                                "BIT STRING",
-                                "NRV2XServicesAuthorized",
-                                "LTEV2XServicesAuthorized",
-                                "NRUESidelinkAggregateMaximumBitrate",
-                                "LTEUESidelinkAggregateMaximumBitrate",
-                                "INTEGER (0..4000000000000,...)",
-                                "SLDRBs-ToBeSetup-List",
-                                "ConditionalInterDUMobilityInformation",
-                                "MDTPLMNList",
-                                "BIT STRING",
-                                "F1CTransferPath",
-                                "F1CTransferPathNRDC",
-                                "MDTPollutedMeasurementIndicator",
-                                "SCGActivationRequest",
-                                "CG-SDTSessionInfo",
-                                "FiveG-ProSeAuthorized",
-                                "NRUESidelinkAggregateMaximumBitrate",
-                                "INTEGER (0..4000000000000,...)",
-                                "UuRLCChannelToBeSetupList",
-                                "PC5RLCChannelToBeSetupList",
-                                "PathSwitchConfiguration",
-                                "GNBDUUESliceMaximumBitRateList",
-                                "MulticastMBSSessionList",
-                                "UE-MulticastMRBs-ToBeSetup-List",
-                                "ServingCellMO-List",
-                                "NetworkControlledRepeaterAuthorized",
-                                "INTEGER (1..192000,...)",
-                                "LTMInformation-Setup",
-                                "LTMConfigurationIDMappingList",
-                                "EarlySyncInformation-Request",
-                                "PathAdditionInformation",
-                                "NRA2XServicesAuthorized",
-                                "LTEA2XServicesAuthorized",
-                                "NRUESidelinkAggregateMaximumBitrate",
-                                "LTEUESidelinkAggregateMaximumBitrate",
-                                "DLLBTFailureInformationRequest",
-                                "SLPositioning-Ranging-Service-Info",
-                                "NonIntegerDRXCycle"};
-  return convert_enum_idx(names, 64, value, "ue_context_setup_request_ies_o::value_c::types");
-}
-
-template struct asn1::protocol_ie_field_s<ue_context_setup_request_ies_o>;
-
 OCUDUASN_CODE ue_context_setup_request_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 4;
@@ -15708,391 +6680,264 @@ OCUDUASN_CODE ue_context_setup_request_ies_container::pack(bit_ref& bref) const
   nof_ies += dl_lbt_fail_info_request_present ? 1 : 0;
   nof_ies += sl_positioning_ranging_service_info_present ? 1 : 0;
   nof_ies += non_integer_drx_cycle_present ? 1 : 0;
-  pack_length(bref, nof_ies, 0u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 0u, 65535u, true));
 
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)40, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
+  HANDLE_CODE(pack_ie(bref, 40, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
   if (gnb_du_ue_f1ap_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)41, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+    HANDLE_CODE(pack_ie(bref, 41, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+    }));
   }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)63, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(sp_cell_id.pack(bref));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)107, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, serv_cell_idx, (uint8_t)0u, (uint8_t)31u, true, true));
-  }
+  HANDLE_CODE(pack_ie(bref, 63, crit_e{crit_e::reject}, [this, &bref]() { return sp_cell_id.pack(bref); }));
+  HANDLE_CODE(pack_ie(bref, 107, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, serv_cell_idx, (uint8_t)0u, (uint8_t)31u, true, true);
+  }));
   if (sp_cell_ul_cfg_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)96, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(sp_cell_ul_cfg.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 96, crit_e{crit_e::ignore}, [this, &bref]() { return sp_cell_ul_cfg.pack(bref); }));
   }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)9, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(cu_to_du_rrc_info.pack(bref));
-  }
+  HANDLE_CODE(pack_ie(bref, 9, crit_e{crit_e::reject}, [this, &bref]() { return cu_to_du_rrc_info.pack(bref); }));
   if (candidate_sp_cell_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)90, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, candidate_sp_cell_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 90, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, candidate_sp_cell_list, 1, 64, true);
+    }));
   }
   if (drx_cycle_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)38, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(drx_cycle.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 38, crit_e{crit_e::ignore}, [this, &bref]() { return drx_cycle.pack(bref); }));
   }
   if (res_coordination_transfer_container_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)49, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(res_coordination_transfer_container.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 49, crit_e{crit_e::ignore}, [this, &bref]() { return res_coordination_transfer_container.pack(bref); }));
   }
   if (scell_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)54, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, scell_to_be_setup_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 54, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, scell_to_be_setup_list, 1, 32, true);
+    }));
   }
   if (srbs_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)74, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, srbs_to_be_setup_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 74, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, srbs_to_be_setup_list, 1, 8, true);
+    }));
   }
   if (drbs_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)35, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, drbs_to_be_setup_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 35, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, drbs_to_be_setup_list, 1, 64, true);
+    }));
   }
   if (inactivity_monitoring_request_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)97, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(inactivity_monitoring_request.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 97, crit_e{crit_e::reject}, [this, &bref]() { return inactivity_monitoring_request.pack(bref); }));
   }
   if (rat_freq_prio_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)108, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(rat_freq_prio_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 108, crit_e{crit_e::reject}, [this, &bref]() { return rat_freq_prio_info.pack(bref); }));
   }
   if (rrc_container_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)50, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(rrc_container.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 50, crit_e{crit_e::ignore}, [this, &bref]() { return rrc_container.pack(bref); }));
   }
   if (masked_imeisv_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)126, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(masked_imeisv.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 126, crit_e{crit_e::ignore}, [this, &bref]() { return masked_imeisv.pack(bref); }));
   }
   if (serving_plmn_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)165, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(serving_plmn.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 165, crit_e{crit_e::ignore}, [this, &bref]() { return serving_plmn.pack(bref); }));
   }
   if (gnb_du_ue_ambr_ul_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)158, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_ambr_ul, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
+    HANDLE_CODE(pack_ie(bref, 158, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, gnb_du_ue_ambr_ul, (uint64_t)0u, (uint64_t)4000000000000u, true, true);
+    }));
   }
   if (rrc_delivery_status_request_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)184, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(rrc_delivery_status_request.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 184, crit_e{crit_e::ignore}, [this, &bref]() { return rrc_delivery_status_request.pack(bref); }));
   }
   if (res_coordination_transfer_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)195, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(res_coordination_transfer_info.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 195, crit_e{crit_e::ignore}, [this, &bref]() { return res_coordination_transfer_info.pack(bref); }));
   }
   if (serving_cell_mo_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)182, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, serving_cell_mo, (uint8_t)1u, (uint8_t)64u, true, true));
+    HANDLE_CODE(pack_ie(bref, 182, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, serving_cell_mo, (uint16_t)1u, (uint16_t)64u, true, true);
+    }));
   }
   if (new_gnb_cu_ue_f1ap_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)217, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, new_gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+    HANDLE_CODE(pack_ie(bref, 217, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_integer(bref, new_gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+    }));
   }
   if (ran_ue_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)226, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ran_ue_id.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 226, crit_e{crit_e::ignore}, [this, &bref]() { return ran_ue_id.pack(bref); }));
   }
   if (trace_activation_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)242, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(trace_activation.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 242, crit_e{crit_e::ignore}, [this, &bref]() { return trace_activation.pack(bref); }));
   }
   if (add_rrm_prio_idx_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)248, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(add_rrm_prio_idx.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 248, crit_e{crit_e::ignore}, [this, &bref]() { return add_rrm_prio_idx.pack(bref); }));
   }
   if (bh_chs_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)258, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, bh_chs_to_be_setup_list, 1, 65536, true));
+    HANDLE_CODE(pack_ie(bref, 258, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, bh_chs_to_be_setup_list, 1, 65536, true);
+    }));
   }
   if (cfg_bap_address_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)282, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(cfg_bap_address.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 282, crit_e{crit_e::reject}, [this, &bref]() { return cfg_bap_address.pack(bref); }));
   }
   if (nr_v2x_services_authorized_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)306, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(nr_v2x_services_authorized.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 306, crit_e{crit_e::ignore}, [this, &bref]() { return nr_v2x_services_authorized.pack(bref); }));
   }
   if (ltev2x_services_authorized_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)307, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ltev2x_services_authorized.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 307, crit_e{crit_e::ignore}, [this, &bref]() { return ltev2x_services_authorized.pack(bref); }));
   }
   if (nr_ue_sidelink_aggr_max_bitrate_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)308, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(nr_ue_sidelink_aggr_max_bitrate.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 308, crit_e{crit_e::ignore}, [this, &bref]() { return nr_ue_sidelink_aggr_max_bitrate.pack(bref); }));
   }
   if (lte_ue_sidelink_aggr_max_bitrate_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)309, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(lte_ue_sidelink_aggr_max_bitrate.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 309, crit_e{crit_e::ignore}, [this, &bref]() { return lte_ue_sidelink_aggr_max_bitrate.pack(bref); }));
   }
   if (pc5_link_ambr_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)340, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, pc5_link_ambr, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
+    HANDLE_CODE(pack_ie(bref, 340, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, pc5_link_ambr, (uint64_t)0u, (uint64_t)4000000000000u, true, true);
+    }));
   }
   if (sl_drbs_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)330, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, sl_drbs_to_be_setup_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 330, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, sl_drbs_to_be_setup_list, 1, 512, true);
+    }));
   }
   if (conditional_inter_du_mob_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)373, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(conditional_inter_du_mob_info.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 373, crit_e{crit_e::reject}, [this, &bref]() { return conditional_inter_du_mob_info.pack(bref); }));
   }
   if (management_based_mdt_plmn_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)377, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, management_based_mdt_plmn_list, 1, 16, true));
+    HANDLE_CODE(pack_ie(bref, 377, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, management_based_mdt_plmn_list, 1, 16, true);
+    }));
   }
   if (serving_n_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)382, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(serving_n_id.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 382, crit_e{crit_e::reject}, [this, &bref]() { return serving_n_id.pack(bref); }));
   }
   if (f1_c_transfer_path_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)428, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(f1_c_transfer_path.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 428, crit_e{crit_e::reject}, [this, &bref]() { return f1_c_transfer_path.pack(bref); }));
   }
   if (f1_c_transfer_path_nr_dc_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)511, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(f1_c_transfer_path_nr_dc.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 511, crit_e{crit_e::reject}, [this, &bref]() { return f1_c_transfer_path_nr_dc.pack(bref); }));
   }
   if (mdt_polluted_meas_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)536, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(mdt_polluted_meas_ind.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 536, crit_e{crit_e::ignore}, [this, &bref]() { return mdt_polluted_meas_ind.pack(bref); }));
   }
   if (scg_activation_request_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)547, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(scg_activation_request.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 547, crit_e{crit_e::ignore}, [this, &bref]() { return scg_activation_request.pack(bref); }));
   }
   if (cg_sdt_session_info_old_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)591, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(cg_sdt_session_info_old.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 591, crit_e{crit_e::ignore}, [this, &bref]() { return cg_sdt_session_info_old.pack(bref); }));
   }
   if (five_g_pro_se_authorized_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)594, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(five_g_pro_se_authorized.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 594, crit_e{crit_e::ignore}, [this, &bref]() { return five_g_pro_se_authorized.pack(bref); }));
   }
   if (five_g_pro_se_ue_pc5_aggr_max_bitrate_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)595, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(five_g_pro_se_ue_pc5_aggr_max_bitrate.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 595, crit_e{crit_e::ignore}, [this, &bref]() {
+      return five_g_pro_se_ue_pc5_aggr_max_bitrate.pack(bref);
+    }));
   }
   if (five_g_pro_se_pc5_link_ambr_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)596, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, five_g_pro_se_pc5_link_ambr, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
+    HANDLE_CODE(pack_ie(bref, 596, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, five_g_pro_se_pc5_link_ambr, (uint64_t)0u, (uint64_t)4000000000000u, true, true);
+    }));
   }
   if (uu_rlc_ch_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)599, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, uu_rlc_ch_to_be_setup_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 599, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, uu_rlc_ch_to_be_setup_list, 1, 32, true);
+    }));
   }
   if (pc5_rlc_ch_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)608, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, pc5_rlc_ch_to_be_setup_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 608, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, pc5_rlc_ch_to_be_setup_list, 1, 512, true);
+    }));
   }
   if (path_switch_cfg_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)619, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(path_switch_cfg.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 619, crit_e{crit_e::ignore}, [this, &bref]() { return path_switch_cfg.pack(bref); }));
   }
   if (gnb_du_ue_slice_max_bit_rate_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)626, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, gnb_du_ue_slice_max_bit_rate_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 626, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, gnb_du_ue_slice_max_bit_rate_list, 1, 8, true);
+    }));
   }
   if (multicast_mbs_session_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)632, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, multicast_mbs_session_setup_list, 1, 256, true));
+    HANDLE_CODE(pack_ie(bref, 632, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, multicast_mbs_session_setup_list, 1, 256, true);
+    }));
   }
   if (ue_multicast_m_rbs_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)630, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, ue_multicast_m_rbs_to_be_setup_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 630, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, ue_multicast_m_rbs_to_be_setup_list, 1, 64, true);
+    }));
   }
   if (serving_cell_mo_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)695, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, serving_cell_mo_list, 1, 16, true));
+    HANDLE_CODE(pack_ie(bref, 695, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, serving_cell_mo_list, 1, 16, true);
+    }));
   }
   if (network_ctrl_repeater_authorized_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)712, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(network_ctrl_repeater_authorized.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 712, crit_e{crit_e::ignore}, [this, &bref]() { return network_ctrl_repeater_authorized.pack(bref); }));
   }
   if (sdt_volume_thres_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)716, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, sdt_volume_thres, (uint32_t)1u, (uint32_t)192000u, true, true));
+    HANDLE_CODE(pack_ie(bref, 716, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, sdt_volume_thres, (uint32_t)1u, (uint32_t)192000u, true, true);
+    }));
   }
   if (ltm_info_setup_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)720, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ltm_info_setup.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 720, crit_e{crit_e::reject}, [this, &bref]() { return ltm_info_setup.pack(bref); }));
   }
   if (ltm_cfg_id_map_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)721, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, ltm_cfg_id_map_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 721, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, ltm_cfg_id_map_list, 1, 8, true);
+    }));
   }
   if (early_sync_info_request_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)726, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(early_sync_info_request.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 726, crit_e{crit_e::ignore}, [this, &bref]() { return early_sync_info_request.pack(bref); }));
   }
   if (path_addition_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)741, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(path_addition_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 741, crit_e{crit_e::reject}, [this, &bref]() { return path_addition_info.pack(bref); }));
   }
   if (nr_a2_x_services_authorized_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)779, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(nr_a2_x_services_authorized.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 779, crit_e{crit_e::ignore}, [this, &bref]() { return nr_a2_x_services_authorized.pack(bref); }));
   }
   if (ltea2_x_services_authorized_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)780, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ltea2_x_services_authorized.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 780, crit_e{crit_e::ignore}, [this, &bref]() { return ltea2_x_services_authorized.pack(bref); }));
   }
   if (nr_ue_sidelink_aggr_max_bitrate_for_a2_x_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)781, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(nr_ue_sidelink_aggr_max_bitrate_for_a2_x.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 781, crit_e{crit_e::ignore}, [this, &bref]() {
+      return nr_ue_sidelink_aggr_max_bitrate_for_a2_x.pack(bref);
+    }));
   }
   if (lte_ue_sidelink_aggr_max_bitrate_for_a2_x_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)782, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(lte_ue_sidelink_aggr_max_bitrate_for_a2_x.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 782, crit_e{crit_e::ignore}, [this, &bref]() {
+      return lte_ue_sidelink_aggr_max_bitrate_for_a2_x.pack(bref);
+    }));
   }
   if (dl_lbt_fail_info_request_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)794, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(dl_lbt_fail_info_request.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 794, crit_e{crit_e::ignore}, [this, &bref]() { return dl_lbt_fail_info_request.pack(bref); }));
   }
   if (sl_positioning_ranging_service_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)801, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(sl_positioning_ranging_service_info.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 801, crit_e{crit_e::ignore}, [this, &bref]() { return sl_positioning_ranging_service_info.pack(bref); }));
   }
   if (non_integer_drx_cycle_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)838, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(non_integer_drx_cycle.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 838, crit_e{crit_e::ignore}, [this, &bref]() { return non_integer_drx_cycle.pack(bref); }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -16100,405 +6945,377 @@ OCUDUASN_CODE ue_context_setup_request_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE ue_context_setup_request_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 0u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 0u, 65535u, true));
 
   uint32_t nof_mandatory_ies = 4;
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &ue_context_setup_request_ies_o::get_crit));
 
     switch (id) {
       case 40: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 41: {
         gnb_du_ue_f1ap_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 63: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(sp_cell_id.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return sp_cell_id.unpack(bref); }));
         break;
       }
       case 107: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(serv_cell_idx, bref, (uint8_t)0u, (uint8_t)31u, true, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(serv_cell_idx, bref, (uint8_t)0u, (uint8_t)31u, true, true);
+        }));
         break;
       }
       case 96: {
         sp_cell_ul_cfg_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(sp_cell_ul_cfg.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return sp_cell_ul_cfg.unpack(bref); }));
         break;
       }
       case 9: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(cu_to_du_rrc_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return cu_to_du_rrc_info.unpack(bref); }));
         break;
       }
       case 90: {
         candidate_sp_cell_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(candidate_sp_cell_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(candidate_sp_cell_list, bref, 1, 64, true); }));
         break;
       }
       case 38: {
         drx_cycle_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(drx_cycle.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return drx_cycle.unpack(bref); }));
         break;
       }
       case 49: {
         res_coordination_transfer_container_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(res_coordination_transfer_container.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return res_coordination_transfer_container.unpack(bref); }));
         break;
       }
       case 54: {
         scell_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(scell_to_be_setup_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(scell_to_be_setup_list, bref, 1, 32, true); }));
         break;
       }
       case 74: {
         srbs_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(srbs_to_be_setup_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(srbs_to_be_setup_list, bref, 1, 8, true); }));
         break;
       }
       case 35: {
         drbs_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(drbs_to_be_setup_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(drbs_to_be_setup_list, bref, 1, 64, true); }));
         break;
       }
       case 97: {
         inactivity_monitoring_request_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(inactivity_monitoring_request.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return inactivity_monitoring_request.unpack(bref); }));
         break;
       }
       case 108: {
         rat_freq_prio_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(rat_freq_prio_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return rat_freq_prio_info.unpack(bref); }));
         break;
       }
       case 50: {
         rrc_container_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(rrc_container.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return rrc_container.unpack(bref); }));
         break;
       }
       case 126: {
         masked_imeisv_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(masked_imeisv.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return masked_imeisv.unpack(bref); }));
         break;
       }
       case 165: {
         serving_plmn_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(serving_plmn.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return serving_plmn.unpack(bref); }));
         break;
       }
       case 158: {
         gnb_du_ue_ambr_ul_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_ambr_ul, bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_ambr_ul, bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true);
+        }));
         break;
       }
       case 184: {
         rrc_delivery_status_request_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(rrc_delivery_status_request.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return rrc_delivery_status_request.unpack(bref); }));
         break;
       }
       case 195: {
         res_coordination_transfer_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(res_coordination_transfer_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return res_coordination_transfer_info.unpack(bref); }));
         break;
       }
       case 182: {
         serving_cell_mo_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(serving_cell_mo, bref, (uint8_t)1u, (uint8_t)64u, true, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(serving_cell_mo, bref, (uint16_t)1u, (uint16_t)64u, true, true);
+        }));
         break;
       }
       case 217: {
         new_gnb_cu_ue_f1ap_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(new_gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(new_gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 226: {
         ran_ue_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ran_ue_id.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return ran_ue_id.unpack(bref); }));
         break;
       }
       case 242: {
         trace_activation_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(trace_activation.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return trace_activation.unpack(bref); }));
         break;
       }
       case 248: {
         add_rrm_prio_idx_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(add_rrm_prio_idx.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return add_rrm_prio_idx.unpack(bref); }));
         break;
       }
       case 258: {
         bh_chs_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(bh_chs_to_be_setup_list, bref, 1, 65536, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(bh_chs_to_be_setup_list, bref, 1, 65536, true); }));
         break;
       }
       case 282: {
         cfg_bap_address_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(cfg_bap_address.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return cfg_bap_address.unpack(bref); }));
         break;
       }
       case 306: {
         nr_v2x_services_authorized_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(nr_v2x_services_authorized.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return nr_v2x_services_authorized.unpack(bref); }));
         break;
       }
       case 307: {
         ltev2x_services_authorized_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ltev2x_services_authorized.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return ltev2x_services_authorized.unpack(bref); }));
         break;
       }
       case 308: {
         nr_ue_sidelink_aggr_max_bitrate_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(nr_ue_sidelink_aggr_max_bitrate.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return nr_ue_sidelink_aggr_max_bitrate.unpack(bref); }));
         break;
       }
       case 309: {
         lte_ue_sidelink_aggr_max_bitrate_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(lte_ue_sidelink_aggr_max_bitrate.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return lte_ue_sidelink_aggr_max_bitrate.unpack(bref); }));
         break;
       }
       case 340: {
         pc5_link_ambr_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(pc5_link_ambr, bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(pc5_link_ambr, bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true);
+        }));
         break;
       }
       case 330: {
         sl_drbs_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(sl_drbs_to_be_setup_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(sl_drbs_to_be_setup_list, bref, 1, 512, true); }));
         break;
       }
       case 373: {
         conditional_inter_du_mob_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(conditional_inter_du_mob_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return conditional_inter_du_mob_info.unpack(bref); }));
         break;
       }
       case 377: {
         management_based_mdt_plmn_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(management_based_mdt_plmn_list, bref, 1, 16, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(management_based_mdt_plmn_list, bref, 1, 16, true); }));
         break;
       }
       case 382: {
         serving_n_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(serving_n_id.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return serving_n_id.unpack(bref); }));
         break;
       }
       case 428: {
         f1_c_transfer_path_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(f1_c_transfer_path.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return f1_c_transfer_path.unpack(bref); }));
         break;
       }
       case 511: {
         f1_c_transfer_path_nr_dc_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(f1_c_transfer_path_nr_dc.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return f1_c_transfer_path_nr_dc.unpack(bref); }));
         break;
       }
       case 536: {
         mdt_polluted_meas_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(mdt_polluted_meas_ind.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return mdt_polluted_meas_ind.unpack(bref); }));
         break;
       }
       case 547: {
         scg_activation_request_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(scg_activation_request.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return scg_activation_request.unpack(bref); }));
         break;
       }
       case 591: {
         cg_sdt_session_info_old_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(cg_sdt_session_info_old.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return cg_sdt_session_info_old.unpack(bref); }));
         break;
       }
       case 594: {
         five_g_pro_se_authorized_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(five_g_pro_se_authorized.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return five_g_pro_se_authorized.unpack(bref); }));
         break;
       }
       case 595: {
         five_g_pro_se_ue_pc5_aggr_max_bitrate_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(five_g_pro_se_ue_pc5_aggr_max_bitrate.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return five_g_pro_se_ue_pc5_aggr_max_bitrate.unpack(bref); }));
         break;
       }
       case 596: {
         five_g_pro_se_pc5_link_ambr_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(
-            unpack_integer(five_g_pro_se_pc5_link_ambr, bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(five_g_pro_se_pc5_link_ambr, bref, (uint64_t)0u, (uint64_t)4000000000000u, true, true);
+        }));
         break;
       }
       case 599: {
         uu_rlc_ch_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(uu_rlc_ch_to_be_setup_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(uu_rlc_ch_to_be_setup_list, bref, 1, 32, true); }));
         break;
       }
       case 608: {
         pc5_rlc_ch_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(pc5_rlc_ch_to_be_setup_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(pc5_rlc_ch_to_be_setup_list, bref, 1, 512, true); }));
         break;
       }
       case 619: {
         path_switch_cfg_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(path_switch_cfg.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return path_switch_cfg.unpack(bref); }));
         break;
       }
       case 626: {
         gnb_du_ue_slice_max_bit_rate_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(gnb_du_ue_slice_max_bit_rate_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(gnb_du_ue_slice_max_bit_rate_list, bref, 1, 8, true); }));
         break;
       }
       case 632: {
         multicast_mbs_session_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(multicast_mbs_session_setup_list, bref, 1, 256, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(multicast_mbs_session_setup_list, bref, 1, 256, true); }));
         break;
       }
       case 630: {
         ue_multicast_m_rbs_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(ue_multicast_m_rbs_to_be_setup_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(ue_multicast_m_rbs_to_be_setup_list, bref, 1, 64, true);
+        }));
         break;
       }
       case 695: {
         serving_cell_mo_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(serving_cell_mo_list, bref, 1, 16, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(serving_cell_mo_list, bref, 1, 16, true); }));
         break;
       }
       case 712: {
         network_ctrl_repeater_authorized_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(network_ctrl_repeater_authorized.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return network_ctrl_repeater_authorized.unpack(bref); }));
         break;
       }
       case 716: {
         sdt_volume_thres_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(sdt_volume_thres, bref, (uint32_t)1u, (uint32_t)192000u, true, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(sdt_volume_thres, bref, (uint32_t)1u, (uint32_t)192000u, true, true);
+        }));
         break;
       }
       case 720: {
         ltm_info_setup_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ltm_info_setup.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return ltm_info_setup.unpack(bref); }));
         break;
       }
       case 721: {
         ltm_cfg_id_map_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(ltm_cfg_id_map_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(ltm_cfg_id_map_list, bref, 1, 8, true); }));
         break;
       }
       case 726: {
         early_sync_info_request_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(early_sync_info_request.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return early_sync_info_request.unpack(bref); }));
         break;
       }
       case 741: {
         path_addition_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(path_addition_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return path_addition_info.unpack(bref); }));
         break;
       }
       case 779: {
         nr_a2_x_services_authorized_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(nr_a2_x_services_authorized.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return nr_a2_x_services_authorized.unpack(bref); }));
         break;
       }
       case 780: {
         ltea2_x_services_authorized_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ltea2_x_services_authorized.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return ltea2_x_services_authorized.unpack(bref); }));
         break;
       }
       case 781: {
         nr_ue_sidelink_aggr_max_bitrate_for_a2_x_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(nr_ue_sidelink_aggr_max_bitrate_for_a2_x.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return nr_ue_sidelink_aggr_max_bitrate_for_a2_x.unpack(bref); }));
         break;
       }
       case 782: {
         lte_ue_sidelink_aggr_max_bitrate_for_a2_x_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(lte_ue_sidelink_aggr_max_bitrate_for_a2_x.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return lte_ue_sidelink_aggr_max_bitrate_for_a2_x.unpack(bref); }));
         break;
       }
       case 794: {
         dl_lbt_fail_info_request_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(dl_lbt_fail_info_request.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return dl_lbt_fail_info_request.unpack(bref); }));
         break;
       }
       case 801: {
         sl_positioning_ranging_service_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(sl_positioning_ranging_service_info.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return sl_positioning_ranging_service_info.unpack(bref); }));
         break;
       }
       case 838: {
         non_integer_drx_cycle_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(non_integer_drx_cycle.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return non_integer_drx_cycle.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
   if (nof_mandatory_ies > 0) {
@@ -16510,376 +7327,534 @@ OCUDUASN_CODE ue_context_setup_request_ies_container::unpack(cbit_ref& bref)
 }
 void ue_context_setup_request_ies_container::to_json(json_writer& j) const
 {
+  j.start_array();
   j.start_obj();
   j.write_int("id", 40);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_cu_ue_f1ap_id);
+  j.write_uint("value", gnb_cu_ue_f1ap_id);
+  j.end_obj();
   if (gnb_du_ue_f1ap_id_present) {
+    j.start_obj();
     j.write_int("id", 41);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", gnb_du_ue_f1ap_id);
+    j.write_uint("value", gnb_du_ue_f1ap_id);
+    j.end_obj();
   }
+  j.start_obj();
   j.write_int("id", 63);
   j.write_str("criticality", "reject");
+  j.write_fieldname("value");
   sp_cell_id.to_json(j);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 107);
   j.write_str("criticality", "reject");
-  j.write_int("Value", serv_cell_idx);
+  j.write_int("value", serv_cell_idx);
+  j.end_obj();
   if (sp_cell_ul_cfg_present) {
+    j.start_obj();
     j.write_int("id", 96);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", sp_cell_ul_cfg.to_string());
+    j.write_str("value", sp_cell_ul_cfg.to_string());
+    j.end_obj();
   }
+  j.start_obj();
   j.write_int("id", 9);
   j.write_str("criticality", "reject");
+  j.write_fieldname("value");
   cu_to_du_rrc_info.to_json(j);
+  j.end_obj();
   if (candidate_sp_cell_list_present) {
+    j.start_obj();
     j.write_int("id", 90);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : candidate_sp_cell_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (drx_cycle_present) {
+    j.start_obj();
     j.write_int("id", 38);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     drx_cycle.to_json(j);
+    j.end_obj();
   }
   if (res_coordination_transfer_container_present) {
+    j.start_obj();
     j.write_int("id", 49);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", res_coordination_transfer_container.to_string());
+    j.write_str("value", res_coordination_transfer_container.to_string());
+    j.end_obj();
   }
   if (scell_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 54);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : scell_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (srbs_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 74);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : srbs_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (drbs_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 35);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : drbs_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (inactivity_monitoring_request_present) {
+    j.start_obj();
     j.write_int("id", 97);
     j.write_str("criticality", "reject");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (rat_freq_prio_info_present) {
+    j.start_obj();
     j.write_int("id", 108);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     rat_freq_prio_info.to_json(j);
+    j.end_obj();
   }
   if (rrc_container_present) {
+    j.start_obj();
     j.write_int("id", 50);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", rrc_container.to_string());
+    j.write_str("value", rrc_container.to_string());
+    j.end_obj();
   }
   if (masked_imeisv_present) {
+    j.start_obj();
     j.write_int("id", 126);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", masked_imeisv.to_string());
+    j.write_fieldname("value");
+    masked_imeisv.to_json(j);
+    j.end_obj();
   }
   if (serving_plmn_present) {
+    j.start_obj();
     j.write_int("id", 165);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", serving_plmn.to_string());
+    j.write_str("value", serving_plmn.to_string());
+    j.end_obj();
   }
   if (gnb_du_ue_ambr_ul_present) {
+    j.start_obj();
     j.write_int("id", 158);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", gnb_du_ue_ambr_ul);
+    j.write_uint("value", gnb_du_ue_ambr_ul);
+    j.end_obj();
   }
   if (rrc_delivery_status_request_present) {
+    j.start_obj();
     j.write_int("id", 184);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (res_coordination_transfer_info_present) {
+    j.start_obj();
     j.write_int("id", 195);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     res_coordination_transfer_info.to_json(j);
+    j.end_obj();
   }
   if (serving_cell_mo_present) {
+    j.start_obj();
     j.write_int("id", 182);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", serving_cell_mo);
+    j.write_int("value", serving_cell_mo);
+    j.end_obj();
   }
   if (new_gnb_cu_ue_f1ap_id_present) {
+    j.start_obj();
     j.write_int("id", 217);
     j.write_str("criticality", "reject");
-    j.write_int("Value", new_gnb_cu_ue_f1ap_id);
+    j.write_uint("value", new_gnb_cu_ue_f1ap_id);
+    j.end_obj();
   }
   if (ran_ue_id_present) {
+    j.start_obj();
     j.write_int("id", 226);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", ran_ue_id.to_string());
+    j.write_str("value", ran_ue_id.to_string());
+    j.end_obj();
   }
   if (trace_activation_present) {
+    j.start_obj();
     j.write_int("id", 242);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     trace_activation.to_json(j);
+    j.end_obj();
   }
   if (add_rrm_prio_idx_present) {
+    j.start_obj();
     j.write_int("id", 248);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", add_rrm_prio_idx.to_string());
+    j.write_fieldname("value");
+    add_rrm_prio_idx.to_json(j);
+    j.end_obj();
   }
   if (bh_chs_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 258);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : bh_chs_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (cfg_bap_address_present) {
+    j.start_obj();
     j.write_int("id", 282);
     j.write_str("criticality", "reject");
-    j.write_str("Value", cfg_bap_address.to_string());
+    j.write_fieldname("value");
+    cfg_bap_address.to_json(j);
+    j.end_obj();
   }
   if (nr_v2x_services_authorized_present) {
+    j.start_obj();
     j.write_int("id", 306);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     nr_v2x_services_authorized.to_json(j);
+    j.end_obj();
   }
   if (ltev2x_services_authorized_present) {
+    j.start_obj();
     j.write_int("id", 307);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     ltev2x_services_authorized.to_json(j);
+    j.end_obj();
   }
   if (nr_ue_sidelink_aggr_max_bitrate_present) {
+    j.start_obj();
     j.write_int("id", 308);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     nr_ue_sidelink_aggr_max_bitrate.to_json(j);
+    j.end_obj();
   }
   if (lte_ue_sidelink_aggr_max_bitrate_present) {
+    j.start_obj();
     j.write_int("id", 309);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     lte_ue_sidelink_aggr_max_bitrate.to_json(j);
+    j.end_obj();
   }
   if (pc5_link_ambr_present) {
+    j.start_obj();
     j.write_int("id", 340);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", pc5_link_ambr);
+    j.write_uint("value", pc5_link_ambr);
+    j.end_obj();
   }
   if (sl_drbs_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 330);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : sl_drbs_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (conditional_inter_du_mob_info_present) {
+    j.start_obj();
     j.write_int("id", 373);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     conditional_inter_du_mob_info.to_json(j);
+    j.end_obj();
   }
   if (management_based_mdt_plmn_list_present) {
+    j.start_obj();
     j.write_int("id", 377);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : management_based_mdt_plmn_list) {
       j.write_str(e1.to_string());
     }
     j.end_array();
+    j.end_obj();
   }
   if (serving_n_id_present) {
+    j.start_obj();
     j.write_int("id", 382);
     j.write_str("criticality", "reject");
-    j.write_str("Value", serving_n_id.to_string());
+    j.write_fieldname("value");
+    serving_n_id.to_json(j);
+    j.end_obj();
   }
   if (f1_c_transfer_path_present) {
+    j.start_obj();
     j.write_int("id", 428);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     f1_c_transfer_path.to_json(j);
+    j.end_obj();
   }
   if (f1_c_transfer_path_nr_dc_present) {
+    j.start_obj();
     j.write_int("id", 511);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     f1_c_transfer_path_nr_dc.to_json(j);
+    j.end_obj();
   }
   if (mdt_polluted_meas_ind_present) {
+    j.start_obj();
     j.write_int("id", 536);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", mdt_polluted_meas_ind.to_string());
+    j.write_str("value", mdt_polluted_meas_ind.to_string());
+    j.end_obj();
   }
   if (scg_activation_request_present) {
+    j.start_obj();
     j.write_int("id", 547);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", scg_activation_request.to_string());
+    j.write_str("value", scg_activation_request.to_string());
+    j.end_obj();
   }
   if (cg_sdt_session_info_old_present) {
+    j.start_obj();
     j.write_int("id", 591);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     cg_sdt_session_info_old.to_json(j);
+    j.end_obj();
   }
   if (five_g_pro_se_authorized_present) {
+    j.start_obj();
     j.write_int("id", 594);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     five_g_pro_se_authorized.to_json(j);
+    j.end_obj();
   }
   if (five_g_pro_se_ue_pc5_aggr_max_bitrate_present) {
+    j.start_obj();
     j.write_int("id", 595);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     five_g_pro_se_ue_pc5_aggr_max_bitrate.to_json(j);
+    j.end_obj();
   }
   if (five_g_pro_se_pc5_link_ambr_present) {
+    j.start_obj();
     j.write_int("id", 596);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", five_g_pro_se_pc5_link_ambr);
+    j.write_uint("value", five_g_pro_se_pc5_link_ambr);
+    j.end_obj();
   }
   if (uu_rlc_ch_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 599);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : uu_rlc_ch_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (pc5_rlc_ch_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 608);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : pc5_rlc_ch_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (path_switch_cfg_present) {
+    j.start_obj();
     j.write_int("id", 619);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     path_switch_cfg.to_json(j);
+    j.end_obj();
   }
   if (gnb_du_ue_slice_max_bit_rate_list_present) {
+    j.start_obj();
     j.write_int("id", 626);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : gnb_du_ue_slice_max_bit_rate_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (multicast_mbs_session_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 632);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : multicast_mbs_session_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (ue_multicast_m_rbs_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 630);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : ue_multicast_m_rbs_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (serving_cell_mo_list_present) {
+    j.start_obj();
     j.write_int("id", 695);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : serving_cell_mo_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (network_ctrl_repeater_authorized_present) {
+    j.start_obj();
     j.write_int("id", 712);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", network_ctrl_repeater_authorized.to_string());
+    j.write_str("value", network_ctrl_repeater_authorized.to_string());
+    j.end_obj();
   }
   if (sdt_volume_thres_present) {
+    j.start_obj();
     j.write_int("id", 716);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", sdt_volume_thres);
+    j.write_int("value", sdt_volume_thres);
+    j.end_obj();
   }
   if (ltm_info_setup_present) {
+    j.start_obj();
     j.write_int("id", 720);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     ltm_info_setup.to_json(j);
+    j.end_obj();
   }
   if (ltm_cfg_id_map_list_present) {
+    j.start_obj();
     j.write_int("id", 721);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : ltm_cfg_id_map_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (early_sync_info_request_present) {
+    j.start_obj();
     j.write_int("id", 726);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     early_sync_info_request.to_json(j);
+    j.end_obj();
   }
   if (path_addition_info_present) {
+    j.start_obj();
     j.write_int("id", 741);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     path_addition_info.to_json(j);
+    j.end_obj();
   }
   if (nr_a2_x_services_authorized_present) {
+    j.start_obj();
     j.write_int("id", 779);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     nr_a2_x_services_authorized.to_json(j);
+    j.end_obj();
   }
   if (ltea2_x_services_authorized_present) {
+    j.start_obj();
     j.write_int("id", 780);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     ltea2_x_services_authorized.to_json(j);
+    j.end_obj();
   }
   if (nr_ue_sidelink_aggr_max_bitrate_for_a2_x_present) {
+    j.start_obj();
     j.write_int("id", 781);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     nr_ue_sidelink_aggr_max_bitrate_for_a2_x.to_json(j);
+    j.end_obj();
   }
   if (lte_ue_sidelink_aggr_max_bitrate_for_a2_x_present) {
+    j.start_obj();
     j.write_int("id", 782);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     lte_ue_sidelink_aggr_max_bitrate_for_a2_x.to_json(j);
+    j.end_obj();
   }
   if (dl_lbt_fail_info_request_present) {
+    j.start_obj();
     j.write_int("id", 794);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "inquiry");
+    j.write_str("value", "inquiry");
+    j.end_obj();
   }
   if (sl_positioning_ranging_service_info_present) {
+    j.start_obj();
     j.write_int("id", 801);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     sl_positioning_ranging_service_info.to_json(j);
+    j.end_obj();
   }
   if (non_integer_drx_cycle_present) {
+    j.start_obj();
     j.write_int("id", 838);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     non_integer_drx_cycle.to_json(j);
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // UEContextSetupResponseIEs ::= OBJECT SET OF F1AP-PROTOCOL-IES
@@ -16968,105 +7943,6 @@ crit_e ue_context_setup_resp_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-ue_context_setup_resp_ies_o::value_c ue_context_setup_resp_ies_o::get_value(const uint32_t& id)
-{
-  value_c ret{};
-  switch (id) {
-    case 40:
-      ret.set(value_c::types::gnb_cu_ue_f1ap_id);
-      break;
-    case 41:
-      ret.set(value_c::types::gnb_du_ue_f1ap_id);
-      break;
-    case 39:
-      ret.set(value_c::types::du_to_cu_rrc_info);
-      break;
-    case 95:
-      ret.set(value_c::types::c_rnti);
-      break;
-    case 49:
-      ret.set(value_c::types::res_coordination_transfer_container);
-      break;
-    case 94:
-      ret.set(value_c::types::full_cfg);
-      break;
-    case 27:
-      ret.set(value_c::types::drbs_setup_list);
-      break;
-    case 66:
-      ret.set(value_c::types::srbs_failed_to_be_setup_list);
-      break;
-    case 15:
-      ret.set(value_c::types::drbs_failed_to_be_setup_list);
-      break;
-    case 83:
-      ret.set(value_c::types::scell_failedto_setup_list);
-      break;
-    case 98:
-      ret.set(value_c::types::inactivity_monitoring_resp);
-      break;
-    case 7:
-      ret.set(value_c::types::crit_diagnostics);
-      break;
-    case 202:
-      ret.set(value_c::types::srbs_setup_list);
-      break;
-    case 260:
-      ret.set(value_c::types::bh_chs_setup_list);
-      break;
-    case 279:
-      ret.set(value_c::types::bh_chs_failed_to_be_setup_list);
-      break;
-    case 324:
-      ret.set(value_c::types::sl_drbs_setup_list);
-      break;
-    case 316:
-      ret.set(value_c::types::sl_drbs_failed_to_be_setup_list);
-      break;
-    case 376:
-      ret.set(value_c::types::requested_target_cell_global_id);
-      break;
-    case 548:
-      ret.set(value_c::types::scg_activation_status);
-      break;
-    case 602:
-      ret.set(value_c::types::uu_rlc_ch_setup_list);
-      break;
-    case 603:
-      ret.set(value_c::types::uu_rlc_ch_failed_to_be_setup_list);
-      break;
-    case 611:
-      ret.set(value_c::types::pc5_rlc_ch_setup_list);
-      break;
-    case 612:
-      ret.set(value_c::types::pc5_rlc_ch_failed_to_be_setup_list);
-      break;
-    case 697:
-      ret.set(value_c::types::serving_cell_mo_encoded_in_cgc_list);
-      break;
-    case 699:
-      ret.set(value_c::types::ue_multicast_m_rbs_setupnew_list);
-      break;
-    case 708:
-      ret.set(value_c::types::ded_si_delivery_ind);
-      break;
-    case 709:
-      ret.set(value_c::types::cfg_bwp_list);
-      break;
-    case 727:
-      ret.set(value_c::types::early_sync_info);
-      break;
-    case 725:
-      ret.set(value_c::types::ltm_cfg);
-      break;
-    case 792:
-      ret.set(value_c::types::s_cp_ac_cfg);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e ue_context_setup_resp_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -17136,817 +8012,6 @@ presence_e ue_context_setup_resp_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Value ::= OPEN TYPE
-void ue_context_setup_resp_ies_o::value_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::du_to_cu_rrc_info:
-      c = du_to_cu_rrc_info_s{};
-      break;
-    case types::c_rnti:
-      c = uint32_t{};
-      break;
-    case types::res_coordination_transfer_container:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::full_cfg:
-      c = full_cfg_e{};
-      break;
-    case types::drbs_setup_list:
-      c = drbs_setup_list_l{};
-      break;
-    case types::srbs_failed_to_be_setup_list:
-      c = srbs_failed_to_be_setup_list_l{};
-      break;
-    case types::drbs_failed_to_be_setup_list:
-      c = drbs_failed_to_be_setup_list_l{};
-      break;
-    case types::scell_failedto_setup_list:
-      c = scell_failedto_setup_list_l{};
-      break;
-    case types::inactivity_monitoring_resp:
-      c = inactivity_monitoring_resp_e{};
-      break;
-    case types::crit_diagnostics:
-      c = crit_diagnostics_s{};
-      break;
-    case types::srbs_setup_list:
-      c = srbs_setup_list_l{};
-      break;
-    case types::bh_chs_setup_list:
-      c = bh_chs_setup_list_l{};
-      break;
-    case types::bh_chs_failed_to_be_setup_list:
-      c = bh_chs_failed_to_be_setup_list_l{};
-      break;
-    case types::sl_drbs_setup_list:
-      c = sl_drbs_setup_list_l{};
-      break;
-    case types::sl_drbs_failed_to_be_setup_list:
-      c = sl_drbs_failed_to_be_setup_list_l{};
-      break;
-    case types::requested_target_cell_global_id:
-      c = nr_cgi_s{};
-      break;
-    case types::scg_activation_status:
-      c = scg_activation_status_e{};
-      break;
-    case types::uu_rlc_ch_setup_list:
-      c = uu_rlc_ch_setup_list_l{};
-      break;
-    case types::uu_rlc_ch_failed_to_be_setup_list:
-      c = uu_rlc_ch_failed_to_be_setup_list_l{};
-      break;
-    case types::pc5_rlc_ch_setup_list:
-      c = pc5_rlc_ch_setup_list_l{};
-      break;
-    case types::pc5_rlc_ch_failed_to_be_setup_list:
-      c = pc5_rlc_ch_failed_to_be_setup_list_l{};
-      break;
-    case types::serving_cell_mo_encoded_in_cgc_list:
-      c = serving_cell_mo_encoded_in_cgc_list_l{};
-      break;
-    case types::ue_multicast_m_rbs_setupnew_list:
-      c = ue_multicast_m_rbs_setupnew_list_l{};
-      break;
-    case types::ded_si_delivery_ind:
-      c = ded_si_delivery_ind_e{};
-      break;
-    case types::cfg_bwp_list:
-      c = cfg_bwp_list_l{};
-      break;
-    case types::early_sync_info:
-      c = early_sync_info_s{};
-      break;
-    case types::ltm_cfg:
-      c = ltm_cfg_s{};
-      break;
-    case types::s_cp_ac_cfg:
-      c = s_cp_ac_cfg_s{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_setup_resp_ies_o::value_c");
-  }
-}
-uint64_t& ue_context_setup_resp_ies_o::value_c::gnb_cu_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint64_t& ue_context_setup_resp_ies_o::value_c::gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-du_to_cu_rrc_info_s& ue_context_setup_resp_ies_o::value_c::du_to_cu_rrc_info()
-{
-  assert_choice_type(types::du_to_cu_rrc_info, type_, "Value");
-  return c.get<du_to_cu_rrc_info_s>();
-}
-uint32_t& ue_context_setup_resp_ies_o::value_c::c_rnti()
-{
-  assert_choice_type(types::c_rnti, type_, "Value");
-  return c.get<uint32_t>();
-}
-unbounded_octstring<true>& ue_context_setup_resp_ies_o::value_c::res_coordination_transfer_container()
-{
-  assert_choice_type(types::res_coordination_transfer_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-full_cfg_e& ue_context_setup_resp_ies_o::value_c::full_cfg()
-{
-  assert_choice_type(types::full_cfg, type_, "Value");
-  return c.get<full_cfg_e>();
-}
-drbs_setup_list_l& ue_context_setup_resp_ies_o::value_c::drbs_setup_list()
-{
-  assert_choice_type(types::drbs_setup_list, type_, "Value");
-  return c.get<drbs_setup_list_l>();
-}
-srbs_failed_to_be_setup_list_l& ue_context_setup_resp_ies_o::value_c::srbs_failed_to_be_setup_list()
-{
-  assert_choice_type(types::srbs_failed_to_be_setup_list, type_, "Value");
-  return c.get<srbs_failed_to_be_setup_list_l>();
-}
-drbs_failed_to_be_setup_list_l& ue_context_setup_resp_ies_o::value_c::drbs_failed_to_be_setup_list()
-{
-  assert_choice_type(types::drbs_failed_to_be_setup_list, type_, "Value");
-  return c.get<drbs_failed_to_be_setup_list_l>();
-}
-scell_failedto_setup_list_l& ue_context_setup_resp_ies_o::value_c::scell_failedto_setup_list()
-{
-  assert_choice_type(types::scell_failedto_setup_list, type_, "Value");
-  return c.get<scell_failedto_setup_list_l>();
-}
-inactivity_monitoring_resp_e& ue_context_setup_resp_ies_o::value_c::inactivity_monitoring_resp()
-{
-  assert_choice_type(types::inactivity_monitoring_resp, type_, "Value");
-  return c.get<inactivity_monitoring_resp_e>();
-}
-crit_diagnostics_s& ue_context_setup_resp_ies_o::value_c::crit_diagnostics()
-{
-  assert_choice_type(types::crit_diagnostics, type_, "Value");
-  return c.get<crit_diagnostics_s>();
-}
-srbs_setup_list_l& ue_context_setup_resp_ies_o::value_c::srbs_setup_list()
-{
-  assert_choice_type(types::srbs_setup_list, type_, "Value");
-  return c.get<srbs_setup_list_l>();
-}
-bh_chs_setup_list_l& ue_context_setup_resp_ies_o::value_c::bh_chs_setup_list()
-{
-  assert_choice_type(types::bh_chs_setup_list, type_, "Value");
-  return c.get<bh_chs_setup_list_l>();
-}
-bh_chs_failed_to_be_setup_list_l& ue_context_setup_resp_ies_o::value_c::bh_chs_failed_to_be_setup_list()
-{
-  assert_choice_type(types::bh_chs_failed_to_be_setup_list, type_, "Value");
-  return c.get<bh_chs_failed_to_be_setup_list_l>();
-}
-sl_drbs_setup_list_l& ue_context_setup_resp_ies_o::value_c::sl_drbs_setup_list()
-{
-  assert_choice_type(types::sl_drbs_setup_list, type_, "Value");
-  return c.get<sl_drbs_setup_list_l>();
-}
-sl_drbs_failed_to_be_setup_list_l& ue_context_setup_resp_ies_o::value_c::sl_drbs_failed_to_be_setup_list()
-{
-  assert_choice_type(types::sl_drbs_failed_to_be_setup_list, type_, "Value");
-  return c.get<sl_drbs_failed_to_be_setup_list_l>();
-}
-nr_cgi_s& ue_context_setup_resp_ies_o::value_c::requested_target_cell_global_id()
-{
-  assert_choice_type(types::requested_target_cell_global_id, type_, "Value");
-  return c.get<nr_cgi_s>();
-}
-scg_activation_status_e& ue_context_setup_resp_ies_o::value_c::scg_activation_status()
-{
-  assert_choice_type(types::scg_activation_status, type_, "Value");
-  return c.get<scg_activation_status_e>();
-}
-uu_rlc_ch_setup_list_l& ue_context_setup_resp_ies_o::value_c::uu_rlc_ch_setup_list()
-{
-  assert_choice_type(types::uu_rlc_ch_setup_list, type_, "Value");
-  return c.get<uu_rlc_ch_setup_list_l>();
-}
-uu_rlc_ch_failed_to_be_setup_list_l& ue_context_setup_resp_ies_o::value_c::uu_rlc_ch_failed_to_be_setup_list()
-{
-  assert_choice_type(types::uu_rlc_ch_failed_to_be_setup_list, type_, "Value");
-  return c.get<uu_rlc_ch_failed_to_be_setup_list_l>();
-}
-pc5_rlc_ch_setup_list_l& ue_context_setup_resp_ies_o::value_c::pc5_rlc_ch_setup_list()
-{
-  assert_choice_type(types::pc5_rlc_ch_setup_list, type_, "Value");
-  return c.get<pc5_rlc_ch_setup_list_l>();
-}
-pc5_rlc_ch_failed_to_be_setup_list_l& ue_context_setup_resp_ies_o::value_c::pc5_rlc_ch_failed_to_be_setup_list()
-{
-  assert_choice_type(types::pc5_rlc_ch_failed_to_be_setup_list, type_, "Value");
-  return c.get<pc5_rlc_ch_failed_to_be_setup_list_l>();
-}
-serving_cell_mo_encoded_in_cgc_list_l& ue_context_setup_resp_ies_o::value_c::serving_cell_mo_encoded_in_cgc_list()
-{
-  assert_choice_type(types::serving_cell_mo_encoded_in_cgc_list, type_, "Value");
-  return c.get<serving_cell_mo_encoded_in_cgc_list_l>();
-}
-ue_multicast_m_rbs_setupnew_list_l& ue_context_setup_resp_ies_o::value_c::ue_multicast_m_rbs_setupnew_list()
-{
-  assert_choice_type(types::ue_multicast_m_rbs_setupnew_list, type_, "Value");
-  return c.get<ue_multicast_m_rbs_setupnew_list_l>();
-}
-ded_si_delivery_ind_e& ue_context_setup_resp_ies_o::value_c::ded_si_delivery_ind()
-{
-  assert_choice_type(types::ded_si_delivery_ind, type_, "Value");
-  return c.get<ded_si_delivery_ind_e>();
-}
-cfg_bwp_list_l& ue_context_setup_resp_ies_o::value_c::cfg_bwp_list()
-{
-  assert_choice_type(types::cfg_bwp_list, type_, "Value");
-  return c.get<cfg_bwp_list_l>();
-}
-early_sync_info_s& ue_context_setup_resp_ies_o::value_c::early_sync_info()
-{
-  assert_choice_type(types::early_sync_info, type_, "Value");
-  return c.get<early_sync_info_s>();
-}
-ltm_cfg_s& ue_context_setup_resp_ies_o::value_c::ltm_cfg()
-{
-  assert_choice_type(types::ltm_cfg, type_, "Value");
-  return c.get<ltm_cfg_s>();
-}
-s_cp_ac_cfg_s& ue_context_setup_resp_ies_o::value_c::s_cp_ac_cfg()
-{
-  assert_choice_type(types::s_cp_ac_cfg, type_, "Value");
-  return c.get<s_cp_ac_cfg_s>();
-}
-const uint64_t& ue_context_setup_resp_ies_o::value_c::gnb_cu_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint64_t& ue_context_setup_resp_ies_o::value_c::gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const du_to_cu_rrc_info_s& ue_context_setup_resp_ies_o::value_c::du_to_cu_rrc_info() const
-{
-  assert_choice_type(types::du_to_cu_rrc_info, type_, "Value");
-  return c.get<du_to_cu_rrc_info_s>();
-}
-const uint32_t& ue_context_setup_resp_ies_o::value_c::c_rnti() const
-{
-  assert_choice_type(types::c_rnti, type_, "Value");
-  return c.get<uint32_t>();
-}
-const unbounded_octstring<true>& ue_context_setup_resp_ies_o::value_c::res_coordination_transfer_container() const
-{
-  assert_choice_type(types::res_coordination_transfer_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const full_cfg_e& ue_context_setup_resp_ies_o::value_c::full_cfg() const
-{
-  assert_choice_type(types::full_cfg, type_, "Value");
-  return c.get<full_cfg_e>();
-}
-const drbs_setup_list_l& ue_context_setup_resp_ies_o::value_c::drbs_setup_list() const
-{
-  assert_choice_type(types::drbs_setup_list, type_, "Value");
-  return c.get<drbs_setup_list_l>();
-}
-const srbs_failed_to_be_setup_list_l& ue_context_setup_resp_ies_o::value_c::srbs_failed_to_be_setup_list() const
-{
-  assert_choice_type(types::srbs_failed_to_be_setup_list, type_, "Value");
-  return c.get<srbs_failed_to_be_setup_list_l>();
-}
-const drbs_failed_to_be_setup_list_l& ue_context_setup_resp_ies_o::value_c::drbs_failed_to_be_setup_list() const
-{
-  assert_choice_type(types::drbs_failed_to_be_setup_list, type_, "Value");
-  return c.get<drbs_failed_to_be_setup_list_l>();
-}
-const scell_failedto_setup_list_l& ue_context_setup_resp_ies_o::value_c::scell_failedto_setup_list() const
-{
-  assert_choice_type(types::scell_failedto_setup_list, type_, "Value");
-  return c.get<scell_failedto_setup_list_l>();
-}
-const inactivity_monitoring_resp_e& ue_context_setup_resp_ies_o::value_c::inactivity_monitoring_resp() const
-{
-  assert_choice_type(types::inactivity_monitoring_resp, type_, "Value");
-  return c.get<inactivity_monitoring_resp_e>();
-}
-const crit_diagnostics_s& ue_context_setup_resp_ies_o::value_c::crit_diagnostics() const
-{
-  assert_choice_type(types::crit_diagnostics, type_, "Value");
-  return c.get<crit_diagnostics_s>();
-}
-const srbs_setup_list_l& ue_context_setup_resp_ies_o::value_c::srbs_setup_list() const
-{
-  assert_choice_type(types::srbs_setup_list, type_, "Value");
-  return c.get<srbs_setup_list_l>();
-}
-const bh_chs_setup_list_l& ue_context_setup_resp_ies_o::value_c::bh_chs_setup_list() const
-{
-  assert_choice_type(types::bh_chs_setup_list, type_, "Value");
-  return c.get<bh_chs_setup_list_l>();
-}
-const bh_chs_failed_to_be_setup_list_l& ue_context_setup_resp_ies_o::value_c::bh_chs_failed_to_be_setup_list() const
-{
-  assert_choice_type(types::bh_chs_failed_to_be_setup_list, type_, "Value");
-  return c.get<bh_chs_failed_to_be_setup_list_l>();
-}
-const sl_drbs_setup_list_l& ue_context_setup_resp_ies_o::value_c::sl_drbs_setup_list() const
-{
-  assert_choice_type(types::sl_drbs_setup_list, type_, "Value");
-  return c.get<sl_drbs_setup_list_l>();
-}
-const sl_drbs_failed_to_be_setup_list_l& ue_context_setup_resp_ies_o::value_c::sl_drbs_failed_to_be_setup_list() const
-{
-  assert_choice_type(types::sl_drbs_failed_to_be_setup_list, type_, "Value");
-  return c.get<sl_drbs_failed_to_be_setup_list_l>();
-}
-const nr_cgi_s& ue_context_setup_resp_ies_o::value_c::requested_target_cell_global_id() const
-{
-  assert_choice_type(types::requested_target_cell_global_id, type_, "Value");
-  return c.get<nr_cgi_s>();
-}
-const scg_activation_status_e& ue_context_setup_resp_ies_o::value_c::scg_activation_status() const
-{
-  assert_choice_type(types::scg_activation_status, type_, "Value");
-  return c.get<scg_activation_status_e>();
-}
-const uu_rlc_ch_setup_list_l& ue_context_setup_resp_ies_o::value_c::uu_rlc_ch_setup_list() const
-{
-  assert_choice_type(types::uu_rlc_ch_setup_list, type_, "Value");
-  return c.get<uu_rlc_ch_setup_list_l>();
-}
-const uu_rlc_ch_failed_to_be_setup_list_l&
-ue_context_setup_resp_ies_o::value_c::uu_rlc_ch_failed_to_be_setup_list() const
-{
-  assert_choice_type(types::uu_rlc_ch_failed_to_be_setup_list, type_, "Value");
-  return c.get<uu_rlc_ch_failed_to_be_setup_list_l>();
-}
-const pc5_rlc_ch_setup_list_l& ue_context_setup_resp_ies_o::value_c::pc5_rlc_ch_setup_list() const
-{
-  assert_choice_type(types::pc5_rlc_ch_setup_list, type_, "Value");
-  return c.get<pc5_rlc_ch_setup_list_l>();
-}
-const pc5_rlc_ch_failed_to_be_setup_list_l&
-ue_context_setup_resp_ies_o::value_c::pc5_rlc_ch_failed_to_be_setup_list() const
-{
-  assert_choice_type(types::pc5_rlc_ch_failed_to_be_setup_list, type_, "Value");
-  return c.get<pc5_rlc_ch_failed_to_be_setup_list_l>();
-}
-const serving_cell_mo_encoded_in_cgc_list_l&
-ue_context_setup_resp_ies_o::value_c::serving_cell_mo_encoded_in_cgc_list() const
-{
-  assert_choice_type(types::serving_cell_mo_encoded_in_cgc_list, type_, "Value");
-  return c.get<serving_cell_mo_encoded_in_cgc_list_l>();
-}
-const ue_multicast_m_rbs_setupnew_list_l& ue_context_setup_resp_ies_o::value_c::ue_multicast_m_rbs_setupnew_list() const
-{
-  assert_choice_type(types::ue_multicast_m_rbs_setupnew_list, type_, "Value");
-  return c.get<ue_multicast_m_rbs_setupnew_list_l>();
-}
-const ded_si_delivery_ind_e& ue_context_setup_resp_ies_o::value_c::ded_si_delivery_ind() const
-{
-  assert_choice_type(types::ded_si_delivery_ind, type_, "Value");
-  return c.get<ded_si_delivery_ind_e>();
-}
-const cfg_bwp_list_l& ue_context_setup_resp_ies_o::value_c::cfg_bwp_list() const
-{
-  assert_choice_type(types::cfg_bwp_list, type_, "Value");
-  return c.get<cfg_bwp_list_l>();
-}
-const early_sync_info_s& ue_context_setup_resp_ies_o::value_c::early_sync_info() const
-{
-  assert_choice_type(types::early_sync_info, type_, "Value");
-  return c.get<early_sync_info_s>();
-}
-const ltm_cfg_s& ue_context_setup_resp_ies_o::value_c::ltm_cfg() const
-{
-  assert_choice_type(types::ltm_cfg, type_, "Value");
-  return c.get<ltm_cfg_s>();
-}
-const s_cp_ac_cfg_s& ue_context_setup_resp_ies_o::value_c::s_cp_ac_cfg() const
-{
-  assert_choice_type(types::s_cp_ac_cfg, type_, "Value");
-  return c.get<s_cp_ac_cfg_s>();
-}
-void ue_context_setup_resp_ies_o::value_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::du_to_cu_rrc_info:
-      j.write_fieldname("DUtoCURRCInformation");
-      c.get<du_to_cu_rrc_info_s>().to_json(j);
-      break;
-    case types::c_rnti:
-      j.write_int("INTEGER (0..65535,...)", c.get<uint32_t>());
-      break;
-    case types::res_coordination_transfer_container:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::full_cfg:
-      j.write_str("FullConfiguration", "full");
-      break;
-    case types::drbs_setup_list:
-      j.start_array("DRBs-Setup-List");
-      for (const auto& e1 : c.get<drbs_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::srbs_failed_to_be_setup_list:
-      j.start_array("SRBs-FailedToBeSetup-List");
-      for (const auto& e1 : c.get<srbs_failed_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::drbs_failed_to_be_setup_list:
-      j.start_array("DRBs-FailedToBeSetup-List");
-      for (const auto& e1 : c.get<drbs_failed_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::scell_failedto_setup_list:
-      j.start_array("SCell-FailedtoSetup-List");
-      for (const auto& e1 : c.get<scell_failedto_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::inactivity_monitoring_resp:
-      j.write_str("InactivityMonitoringResponse", "not-supported");
-      break;
-    case types::crit_diagnostics:
-      j.write_fieldname("CriticalityDiagnostics");
-      c.get<crit_diagnostics_s>().to_json(j);
-      break;
-    case types::srbs_setup_list:
-      j.start_array("SRBs-Setup-List");
-      for (const auto& e1 : c.get<srbs_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::bh_chs_setup_list:
-      j.start_array("BHChannels-Setup-List");
-      for (const auto& e1 : c.get<bh_chs_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::bh_chs_failed_to_be_setup_list:
-      j.start_array("BHChannels-FailedToBeSetup-List");
-      for (const auto& e1 : c.get<bh_chs_failed_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::sl_drbs_setup_list:
-      j.start_array("SLDRBs-Setup-List");
-      for (const auto& e1 : c.get<sl_drbs_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::sl_drbs_failed_to_be_setup_list:
-      j.start_array("SLDRBs-FailedToBeSetup-List");
-      for (const auto& e1 : c.get<sl_drbs_failed_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::requested_target_cell_global_id:
-      j.write_fieldname("NRCGI");
-      c.get<nr_cgi_s>().to_json(j);
-      break;
-    case types::scg_activation_status:
-      j.write_str("SCGActivationStatus", c.get<scg_activation_status_e>().to_string());
-      break;
-    case types::uu_rlc_ch_setup_list:
-      j.start_array("UuRLCChannelSetupList");
-      for (const auto& e1 : c.get<uu_rlc_ch_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::uu_rlc_ch_failed_to_be_setup_list:
-      j.start_array("UuRLCChannelFailedToBeSetupList");
-      for (const auto& e1 : c.get<uu_rlc_ch_failed_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::pc5_rlc_ch_setup_list:
-      j.start_array("PC5RLCChannelSetupList");
-      for (const auto& e1 : c.get<pc5_rlc_ch_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::pc5_rlc_ch_failed_to_be_setup_list:
-      j.start_array("PC5RLCChannelFailedToBeSetupList");
-      for (const auto& e1 : c.get<pc5_rlc_ch_failed_to_be_setup_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::serving_cell_mo_encoded_in_cgc_list:
-      j.start_array("ServingCellMO-encoded-in-CGC-List");
-      for (const auto& e1 : c.get<serving_cell_mo_encoded_in_cgc_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::ue_multicast_m_rbs_setupnew_list:
-      j.start_array("UE-MulticastMRBs-Setupnew-List");
-      for (const auto& e1 : c.get<ue_multicast_m_rbs_setupnew_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::ded_si_delivery_ind:
-      j.write_str("DedicatedSIDeliveryIndication", "true");
-      break;
-    case types::cfg_bwp_list:
-      j.start_array("Configured-BWP-List");
-      for (const auto& e1 : c.get<cfg_bwp_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::early_sync_info:
-      j.write_fieldname("EarlySyncInformation");
-      c.get<early_sync_info_s>().to_json(j);
-      break;
-    case types::ltm_cfg:
-      j.write_fieldname("LTMConfiguration");
-      c.get<ltm_cfg_s>().to_json(j);
-      break;
-    case types::s_cp_ac_cfg:
-      j.write_fieldname("S-CPAC-Configuration");
-      c.get<s_cp_ac_cfg_s>().to_json(j);
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_setup_resp_ies_o::value_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE ue_context_setup_resp_ies_o::value_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::du_to_cu_rrc_info:
-      HANDLE_CODE(c.get<du_to_cu_rrc_info_s>().pack(bref));
-      break;
-    case types::c_rnti:
-      HANDLE_CODE(pack_integer(bref, c.get<uint32_t>(), (uint32_t)0u, (uint32_t)65535u, true, true));
-      break;
-    case types::res_coordination_transfer_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::full_cfg:
-      HANDLE_CODE(c.get<full_cfg_e>().pack(bref));
-      break;
-    case types::drbs_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<drbs_setup_list_l>(), 1, 64, true));
-      break;
-    case types::srbs_failed_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<srbs_failed_to_be_setup_list_l>(), 1, 8, true));
-      break;
-    case types::drbs_failed_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<drbs_failed_to_be_setup_list_l>(), 1, 64, true));
-      break;
-    case types::scell_failedto_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<scell_failedto_setup_list_l>(), 1, 32, true));
-      break;
-    case types::inactivity_monitoring_resp:
-      HANDLE_CODE(c.get<inactivity_monitoring_resp_e>().pack(bref));
-      break;
-    case types::crit_diagnostics:
-      HANDLE_CODE(c.get<crit_diagnostics_s>().pack(bref));
-      break;
-    case types::srbs_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<srbs_setup_list_l>(), 1, 8, true));
-      break;
-    case types::bh_chs_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<bh_chs_setup_list_l>(), 1, 65536, true));
-      break;
-    case types::bh_chs_failed_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<bh_chs_failed_to_be_setup_list_l>(), 1, 65536, true));
-      break;
-    case types::sl_drbs_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<sl_drbs_setup_list_l>(), 1, 512, true));
-      break;
-    case types::sl_drbs_failed_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<sl_drbs_failed_to_be_setup_list_l>(), 1, 512, true));
-      break;
-    case types::requested_target_cell_global_id:
-      HANDLE_CODE(c.get<nr_cgi_s>().pack(bref));
-      break;
-    case types::scg_activation_status:
-      HANDLE_CODE(c.get<scg_activation_status_e>().pack(bref));
-      break;
-    case types::uu_rlc_ch_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<uu_rlc_ch_setup_list_l>(), 1, 32, true));
-      break;
-    case types::uu_rlc_ch_failed_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<uu_rlc_ch_failed_to_be_setup_list_l>(), 1, 32, true));
-      break;
-    case types::pc5_rlc_ch_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<pc5_rlc_ch_setup_list_l>(), 1, 512, true));
-      break;
-    case types::pc5_rlc_ch_failed_to_be_setup_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<pc5_rlc_ch_failed_to_be_setup_list_l>(), 1, 512, true));
-      break;
-    case types::serving_cell_mo_encoded_in_cgc_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<serving_cell_mo_encoded_in_cgc_list_l>(), 1, 8, true));
-      break;
-    case types::ue_multicast_m_rbs_setupnew_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<ue_multicast_m_rbs_setupnew_list_l>(), 1, 64, true));
-      break;
-    case types::ded_si_delivery_ind:
-      HANDLE_CODE(c.get<ded_si_delivery_ind_e>().pack(bref));
-      break;
-    case types::cfg_bwp_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<cfg_bwp_list_l>(), 1, 8, true));
-      break;
-    case types::early_sync_info:
-      HANDLE_CODE(c.get<early_sync_info_s>().pack(bref));
-      break;
-    case types::ltm_cfg:
-      HANDLE_CODE(c.get<ltm_cfg_s>().pack(bref));
-      break;
-    case types::s_cp_ac_cfg:
-      HANDLE_CODE(c.get<s_cp_ac_cfg_s>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_setup_resp_ies_o::value_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE ue_context_setup_resp_ies_o::value_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::du_to_cu_rrc_info:
-      HANDLE_CODE(c.get<du_to_cu_rrc_info_s>().unpack(bref));
-      break;
-    case types::c_rnti:
-      HANDLE_CODE(unpack_integer(c.get<uint32_t>(), bref, (uint32_t)0u, (uint32_t)65535u, true, true));
-      break;
-    case types::res_coordination_transfer_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::full_cfg:
-      HANDLE_CODE(c.get<full_cfg_e>().unpack(bref));
-      break;
-    case types::drbs_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<drbs_setup_list_l>(), bref, 1, 64, true));
-      break;
-    case types::srbs_failed_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<srbs_failed_to_be_setup_list_l>(), bref, 1, 8, true));
-      break;
-    case types::drbs_failed_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<drbs_failed_to_be_setup_list_l>(), bref, 1, 64, true));
-      break;
-    case types::scell_failedto_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<scell_failedto_setup_list_l>(), bref, 1, 32, true));
-      break;
-    case types::inactivity_monitoring_resp:
-      HANDLE_CODE(c.get<inactivity_monitoring_resp_e>().unpack(bref));
-      break;
-    case types::crit_diagnostics:
-      HANDLE_CODE(c.get<crit_diagnostics_s>().unpack(bref));
-      break;
-    case types::srbs_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<srbs_setup_list_l>(), bref, 1, 8, true));
-      break;
-    case types::bh_chs_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<bh_chs_setup_list_l>(), bref, 1, 65536, true));
-      break;
-    case types::bh_chs_failed_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<bh_chs_failed_to_be_setup_list_l>(), bref, 1, 65536, true));
-      break;
-    case types::sl_drbs_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<sl_drbs_setup_list_l>(), bref, 1, 512, true));
-      break;
-    case types::sl_drbs_failed_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<sl_drbs_failed_to_be_setup_list_l>(), bref, 1, 512, true));
-      break;
-    case types::requested_target_cell_global_id:
-      HANDLE_CODE(c.get<nr_cgi_s>().unpack(bref));
-      break;
-    case types::scg_activation_status:
-      HANDLE_CODE(c.get<scg_activation_status_e>().unpack(bref));
-      break;
-    case types::uu_rlc_ch_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<uu_rlc_ch_setup_list_l>(), bref, 1, 32, true));
-      break;
-    case types::uu_rlc_ch_failed_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<uu_rlc_ch_failed_to_be_setup_list_l>(), bref, 1, 32, true));
-      break;
-    case types::pc5_rlc_ch_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<pc5_rlc_ch_setup_list_l>(), bref, 1, 512, true));
-      break;
-    case types::pc5_rlc_ch_failed_to_be_setup_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<pc5_rlc_ch_failed_to_be_setup_list_l>(), bref, 1, 512, true));
-      break;
-    case types::serving_cell_mo_encoded_in_cgc_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<serving_cell_mo_encoded_in_cgc_list_l>(), bref, 1, 8, true));
-      break;
-    case types::ue_multicast_m_rbs_setupnew_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<ue_multicast_m_rbs_setupnew_list_l>(), bref, 1, 64, true));
-      break;
-    case types::ded_si_delivery_ind:
-      HANDLE_CODE(c.get<ded_si_delivery_ind_e>().unpack(bref));
-      break;
-    case types::cfg_bwp_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<cfg_bwp_list_l>(), bref, 1, 8, true));
-      break;
-    case types::early_sync_info:
-      HANDLE_CODE(c.get<early_sync_info_s>().unpack(bref));
-      break;
-    case types::ltm_cfg:
-      HANDLE_CODE(c.get<ltm_cfg_s>().unpack(bref));
-      break;
-    case types::s_cp_ac_cfg:
-      HANDLE_CODE(c.get<s_cp_ac_cfg_s>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_context_setup_resp_ies_o::value_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* ue_context_setup_resp_ies_o::value_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (0..4294967295)",
-                                "INTEGER (0..4294967295)",
-                                "DUtoCURRCInformation",
-                                "INTEGER (0..65535,...)",
-                                "OCTET STRING",
-                                "FullConfiguration",
-                                "DRBs-Setup-List",
-                                "SRBs-FailedToBeSetup-List",
-                                "DRBs-FailedToBeSetup-List",
-                                "SCell-FailedtoSetup-List",
-                                "InactivityMonitoringResponse",
-                                "CriticalityDiagnostics",
-                                "SRBs-Setup-List",
-                                "BHChannels-Setup-List",
-                                "BHChannels-FailedToBeSetup-List",
-                                "SLDRBs-Setup-List",
-                                "SLDRBs-FailedToBeSetup-List",
-                                "NRCGI",
-                                "SCGActivationStatus",
-                                "UuRLCChannelSetupList",
-                                "UuRLCChannelFailedToBeSetupList",
-                                "PC5RLCChannelSetupList",
-                                "PC5RLCChannelFailedToBeSetupList",
-                                "ServingCellMO-encoded-in-CGC-List",
-                                "UE-MulticastMRBs-Setupnew-List",
-                                "DedicatedSIDeliveryIndication",
-                                "Configured-BWP-List",
-                                "EarlySyncInformation",
-                                "LTMConfiguration",
-                                "S-CPAC-Configuration"};
-  return convert_enum_idx(names, 30, value, "ue_context_setup_resp_ies_o::value_c::types");
-}
-
-template struct asn1::protocol_ie_field_s<ue_context_setup_resp_ies_o>;
-
 OCUDUASN_CODE ue_context_setup_resp_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 3;
@@ -17977,187 +8042,133 @@ OCUDUASN_CODE ue_context_setup_resp_ies_container::pack(bit_ref& bref) const
   nof_ies += early_sync_info_present ? 1 : 0;
   nof_ies += ltm_cfg_present ? 1 : 0;
   nof_ies += s_cp_ac_cfg_present ? 1 : 0;
-  pack_length(bref, nof_ies, 0u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 0u, 65535u, true));
 
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)40, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)41, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)39, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(du_to_cu_rrc_info.pack(bref));
-  }
+  HANDLE_CODE(pack_ie(bref, 40, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 41, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 39, crit_e{crit_e::reject}, [this, &bref]() { return du_to_cu_rrc_info.pack(bref); }));
   if (c_rnti_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)95, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, c_rnti, (uint32_t)0u, (uint32_t)65535u, true, true));
+    HANDLE_CODE(pack_ie(bref, 95, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, c_rnti, (uint32_t)0u, (uint32_t)65535u, true, true);
+    }));
   }
   if (res_coordination_transfer_container_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)49, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(res_coordination_transfer_container.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 49, crit_e{crit_e::ignore}, [this, &bref]() { return res_coordination_transfer_container.pack(bref); }));
   }
   if (full_cfg_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)94, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(full_cfg.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 94, crit_e{crit_e::reject}, [this, &bref]() { return full_cfg.pack(bref); }));
   }
   if (drbs_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)27, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, drbs_setup_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 27, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, drbs_setup_list, 1, 64, true);
+    }));
   }
   if (srbs_failed_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)66, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, srbs_failed_to_be_setup_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 66, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, srbs_failed_to_be_setup_list, 1, 8, true);
+    }));
   }
   if (drbs_failed_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)15, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, drbs_failed_to_be_setup_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 15, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, drbs_failed_to_be_setup_list, 1, 64, true);
+    }));
   }
   if (scell_failedto_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)83, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, scell_failedto_setup_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 83, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, scell_failedto_setup_list, 1, 32, true);
+    }));
   }
   if (inactivity_monitoring_resp_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)98, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(inactivity_monitoring_resp.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 98, crit_e{crit_e::reject}, [this, &bref]() { return inactivity_monitoring_resp.pack(bref); }));
   }
   if (crit_diagnostics_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)7, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(crit_diagnostics.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 7, crit_e{crit_e::ignore}, [this, &bref]() { return crit_diagnostics.pack(bref); }));
   }
   if (srbs_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)202, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, srbs_setup_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 202, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, srbs_setup_list, 1, 8, true);
+    }));
   }
   if (bh_chs_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)260, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, bh_chs_setup_list, 1, 65536, true));
+    HANDLE_CODE(pack_ie(bref, 260, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, bh_chs_setup_list, 1, 65536, true);
+    }));
   }
   if (bh_chs_failed_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)279, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, bh_chs_failed_to_be_setup_list, 1, 65536, true));
+    HANDLE_CODE(pack_ie(bref, 279, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, bh_chs_failed_to_be_setup_list, 1, 65536, true);
+    }));
   }
   if (sl_drbs_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)324, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, sl_drbs_setup_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 324, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, sl_drbs_setup_list, 1, 512, true);
+    }));
   }
   if (sl_drbs_failed_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)316, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, sl_drbs_failed_to_be_setup_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 316, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, sl_drbs_failed_to_be_setup_list, 1, 512, true);
+    }));
   }
   if (requested_target_cell_global_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)376, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(requested_target_cell_global_id.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 376, crit_e{crit_e::reject}, [this, &bref]() { return requested_target_cell_global_id.pack(bref); }));
   }
   if (scg_activation_status_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)548, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(scg_activation_status.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 548, crit_e{crit_e::ignore}, [this, &bref]() { return scg_activation_status.pack(bref); }));
   }
   if (uu_rlc_ch_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)602, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, uu_rlc_ch_setup_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 602, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, uu_rlc_ch_setup_list, 1, 32, true);
+    }));
   }
   if (uu_rlc_ch_failed_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)603, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, uu_rlc_ch_failed_to_be_setup_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 603, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, uu_rlc_ch_failed_to_be_setup_list, 1, 32, true);
+    }));
   }
   if (pc5_rlc_ch_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)611, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, pc5_rlc_ch_setup_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 611, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, pc5_rlc_ch_setup_list, 1, 512, true);
+    }));
   }
   if (pc5_rlc_ch_failed_to_be_setup_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)612, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, pc5_rlc_ch_failed_to_be_setup_list, 1, 512, true));
+    HANDLE_CODE(pack_ie(bref, 612, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, pc5_rlc_ch_failed_to_be_setup_list, 1, 512, true);
+    }));
   }
   if (serving_cell_mo_encoded_in_cgc_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)697, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, serving_cell_mo_encoded_in_cgc_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 697, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, serving_cell_mo_encoded_in_cgc_list, 1, 8, true);
+    }));
   }
   if (ue_multicast_m_rbs_setupnew_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)699, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, ue_multicast_m_rbs_setupnew_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 699, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, ue_multicast_m_rbs_setupnew_list, 1, 64, true);
+    }));
   }
   if (ded_si_delivery_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)708, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ded_si_delivery_ind.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 708, crit_e{crit_e::ignore}, [this, &bref]() { return ded_si_delivery_ind.pack(bref); }));
   }
   if (cfg_bwp_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)709, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, cfg_bwp_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 709, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, cfg_bwp_list, 1, 8, true);
+    }));
   }
   if (early_sync_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)727, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(early_sync_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 727, crit_e{crit_e::ignore}, [this, &bref]() { return early_sync_info.pack(bref); }));
   }
   if (ltm_cfg_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)725, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ltm_cfg.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 725, crit_e{crit_e::ignore}, [this, &bref]() { return ltm_cfg.pack(bref); }));
   }
   if (s_cp_ac_cfg_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)792, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(s_cp_ac_cfg.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 792, crit_e{crit_e::ignore}, [this, &bref]() { return s_cp_ac_cfg.pack(bref); }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -18165,200 +8176,194 @@ OCUDUASN_CODE ue_context_setup_resp_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE ue_context_setup_resp_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 0u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 0u, 65535u, true));
 
   uint32_t nof_mandatory_ies = 3;
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &ue_context_setup_resp_ies_o::get_crit));
 
     switch (id) {
       case 40: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 41: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 39: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(du_to_cu_rrc_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return du_to_cu_rrc_info.unpack(bref); }));
         break;
       }
       case 95: {
         c_rnti_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(c_rnti, bref, (uint32_t)0u, (uint32_t)65535u, true, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(c_rnti, bref, (uint32_t)0u, (uint32_t)65535u, true, true);
+        }));
         break;
       }
       case 49: {
         res_coordination_transfer_container_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(res_coordination_transfer_container.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return res_coordination_transfer_container.unpack(bref); }));
         break;
       }
       case 94: {
         full_cfg_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(full_cfg.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return full_cfg.unpack(bref); }));
         break;
       }
       case 27: {
         drbs_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(drbs_setup_list, bref, 1, 64, true));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return unpack_dyn_seq_of(drbs_setup_list, bref, 1, 64, true); }));
         break;
       }
       case 66: {
         srbs_failed_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(srbs_failed_to_be_setup_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(srbs_failed_to_be_setup_list, bref, 1, 8, true); }));
         break;
       }
       case 15: {
         drbs_failed_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(drbs_failed_to_be_setup_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(drbs_failed_to_be_setup_list, bref, 1, 64, true); }));
         break;
       }
       case 83: {
         scell_failedto_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(scell_failedto_setup_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(scell_failedto_setup_list, bref, 1, 32, true); }));
         break;
       }
       case 98: {
         inactivity_monitoring_resp_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(inactivity_monitoring_resp.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return inactivity_monitoring_resp.unpack(bref); }));
         break;
       }
       case 7: {
         crit_diagnostics_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(crit_diagnostics.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return crit_diagnostics.unpack(bref); }));
         break;
       }
       case 202: {
         srbs_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(srbs_setup_list, bref, 1, 8, true));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return unpack_dyn_seq_of(srbs_setup_list, bref, 1, 8, true); }));
         break;
       }
       case 260: {
         bh_chs_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(bh_chs_setup_list, bref, 1, 65536, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(bh_chs_setup_list, bref, 1, 65536, true); }));
         break;
       }
       case 279: {
         bh_chs_failed_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(bh_chs_failed_to_be_setup_list, bref, 1, 65536, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(bh_chs_failed_to_be_setup_list, bref, 1, 65536, true); }));
         break;
       }
       case 324: {
         sl_drbs_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(sl_drbs_setup_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(sl_drbs_setup_list, bref, 1, 512, true); }));
         break;
       }
       case 316: {
         sl_drbs_failed_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(sl_drbs_failed_to_be_setup_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(sl_drbs_failed_to_be_setup_list, bref, 1, 512, true); }));
         break;
       }
       case 376: {
         requested_target_cell_global_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(requested_target_cell_global_id.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return requested_target_cell_global_id.unpack(bref); }));
         break;
       }
       case 548: {
         scg_activation_status_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(scg_activation_status.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return scg_activation_status.unpack(bref); }));
         break;
       }
       case 602: {
         uu_rlc_ch_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(uu_rlc_ch_setup_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(uu_rlc_ch_setup_list, bref, 1, 32, true); }));
         break;
       }
       case 603: {
         uu_rlc_ch_failed_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(uu_rlc_ch_failed_to_be_setup_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(uu_rlc_ch_failed_to_be_setup_list, bref, 1, 32, true); }));
         break;
       }
       case 611: {
         pc5_rlc_ch_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(pc5_rlc_ch_setup_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(pc5_rlc_ch_setup_list, bref, 1, 512, true); }));
         break;
       }
       case 612: {
         pc5_rlc_ch_failed_to_be_setup_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(pc5_rlc_ch_failed_to_be_setup_list, bref, 1, 512, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(pc5_rlc_ch_failed_to_be_setup_list, bref, 1, 512, true);
+        }));
         break;
       }
       case 697: {
         serving_cell_mo_encoded_in_cgc_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(serving_cell_mo_encoded_in_cgc_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(serving_cell_mo_encoded_in_cgc_list, bref, 1, 8, true);
+        }));
         break;
       }
       case 699: {
         ue_multicast_m_rbs_setupnew_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(ue_multicast_m_rbs_setupnew_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(ue_multicast_m_rbs_setupnew_list, bref, 1, 64, true); }));
         break;
       }
       case 708: {
         ded_si_delivery_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ded_si_delivery_ind.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return ded_si_delivery_ind.unpack(bref); }));
         break;
       }
       case 709: {
         cfg_bwp_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(cfg_bwp_list, bref, 1, 8, true));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return unpack_dyn_seq_of(cfg_bwp_list, bref, 1, 8, true); }));
         break;
       }
       case 727: {
         early_sync_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(early_sync_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return early_sync_info.unpack(bref); }));
         break;
       }
       case 725: {
         ltm_cfg_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ltm_cfg.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return ltm_cfg.unpack(bref); }));
         break;
       }
       case 792: {
         s_cp_ac_cfg_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(s_cp_ac_cfg.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return s_cp_ac_cfg.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
   if (nof_mandatory_ies > 0) {
@@ -18370,216 +8375,282 @@ OCUDUASN_CODE ue_context_setup_resp_ies_container::unpack(cbit_ref& bref)
 }
 void ue_context_setup_resp_ies_container::to_json(json_writer& j) const
 {
+  j.start_array();
   j.start_obj();
   j.write_int("id", 40);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_cu_ue_f1ap_id);
+  j.write_uint("value", gnb_cu_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 41);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_du_ue_f1ap_id);
+  j.write_uint("value", gnb_du_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 39);
   j.write_str("criticality", "reject");
+  j.write_fieldname("value");
   du_to_cu_rrc_info.to_json(j);
+  j.end_obj();
   if (c_rnti_present) {
+    j.start_obj();
     j.write_int("id", 95);
     j.write_str("criticality", "ignore");
-    j.write_int("Value", c_rnti);
+    j.write_int("value", c_rnti);
+    j.end_obj();
   }
   if (res_coordination_transfer_container_present) {
+    j.start_obj();
     j.write_int("id", 49);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", res_coordination_transfer_container.to_string());
+    j.write_str("value", res_coordination_transfer_container.to_string());
+    j.end_obj();
   }
   if (full_cfg_present) {
+    j.start_obj();
     j.write_int("id", 94);
     j.write_str("criticality", "reject");
-    j.write_str("Value", "full");
+    j.write_str("value", "full");
+    j.end_obj();
   }
   if (drbs_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 27);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : drbs_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (srbs_failed_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 66);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : srbs_failed_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (drbs_failed_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 15);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : drbs_failed_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (scell_failedto_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 83);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : scell_failedto_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (inactivity_monitoring_resp_present) {
+    j.start_obj();
     j.write_int("id", 98);
     j.write_str("criticality", "reject");
-    j.write_str("Value", "not-supported");
+    j.write_str("value", "not-supported");
+    j.end_obj();
   }
   if (crit_diagnostics_present) {
+    j.start_obj();
     j.write_int("id", 7);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     crit_diagnostics.to_json(j);
+    j.end_obj();
   }
   if (srbs_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 202);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : srbs_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (bh_chs_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 260);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : bh_chs_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (bh_chs_failed_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 279);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : bh_chs_failed_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (sl_drbs_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 324);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : sl_drbs_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (sl_drbs_failed_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 316);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : sl_drbs_failed_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (requested_target_cell_global_id_present) {
+    j.start_obj();
     j.write_int("id", 376);
     j.write_str("criticality", "reject");
+    j.write_fieldname("value");
     requested_target_cell_global_id.to_json(j);
+    j.end_obj();
   }
   if (scg_activation_status_present) {
+    j.start_obj();
     j.write_int("id", 548);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", scg_activation_status.to_string());
+    j.write_str("value", scg_activation_status.to_string());
+    j.end_obj();
   }
   if (uu_rlc_ch_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 602);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : uu_rlc_ch_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (uu_rlc_ch_failed_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 603);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : uu_rlc_ch_failed_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (pc5_rlc_ch_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 611);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : pc5_rlc_ch_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (pc5_rlc_ch_failed_to_be_setup_list_present) {
+    j.start_obj();
     j.write_int("id", 612);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : pc5_rlc_ch_failed_to_be_setup_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (serving_cell_mo_encoded_in_cgc_list_present) {
+    j.start_obj();
     j.write_int("id", 697);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : serving_cell_mo_encoded_in_cgc_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (ue_multicast_m_rbs_setupnew_list_present) {
+    j.start_obj();
     j.write_int("id", 699);
     j.write_str("criticality", "reject");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : ue_multicast_m_rbs_setupnew_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (ded_si_delivery_ind_present) {
+    j.start_obj();
     j.write_int("id", 708);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", "true");
+    j.write_str("value", "true");
+    j.end_obj();
   }
   if (cfg_bwp_list_present) {
+    j.start_obj();
     j.write_int("id", 709);
     j.write_str("criticality", "ignore");
-    j.start_array("Value");
+    j.start_array("value");
     for (const auto& e1 : cfg_bwp_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (early_sync_info_present) {
+    j.start_obj();
     j.write_int("id", 727);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     early_sync_info.to_json(j);
+    j.end_obj();
   }
   if (ltm_cfg_present) {
+    j.start_obj();
     j.write_int("id", 725);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     ltm_cfg.to_json(j);
+    j.end_obj();
   }
   if (s_cp_ac_cfg_present) {
+    j.start_obj();
     j.write_int("id", 792);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("value");
     s_cp_ac_cfg.to_json(j);
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // UEInactivityNotificationIEs ::= OBJECT SET OF F1AP-PROTOCOL-IES
@@ -18614,27 +8685,6 @@ crit_e ue_inactivity_notif_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-ue_inactivity_notif_ies_o::value_c ue_inactivity_notif_ies_o::get_value(const uint32_t& id)
-{
-  value_c ret{};
-  switch (id) {
-    case 40:
-      ret.set(value_c::types::gnb_cu_ue_f1ap_id);
-      break;
-    case 41:
-      ret.set(value_c::types::gnb_du_ue_f1ap_id);
-      break;
-    case 100:
-      ret.set(value_c::types::drb_activity_list);
-      break;
-    case 635:
-      ret.set(value_c::types::sdt_termination_request);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e ue_inactivity_notif_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -18652,177 +8702,24 @@ presence_e ue_inactivity_notif_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Value ::= OPEN TYPE
-void ue_inactivity_notif_ies_o::value_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::drb_activity_list:
-      c = drb_activity_list_l{};
-      break;
-    case types::sdt_termination_request:
-      c = sdt_termination_request_e{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_inactivity_notif_ies_o::value_c");
-  }
-}
-uint64_t& ue_inactivity_notif_ies_o::value_c::gnb_cu_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint64_t& ue_inactivity_notif_ies_o::value_c::gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-drb_activity_list_l& ue_inactivity_notif_ies_o::value_c::drb_activity_list()
-{
-  assert_choice_type(types::drb_activity_list, type_, "Value");
-  return c.get<drb_activity_list_l>();
-}
-sdt_termination_request_e& ue_inactivity_notif_ies_o::value_c::sdt_termination_request()
-{
-  assert_choice_type(types::sdt_termination_request, type_, "Value");
-  return c.get<sdt_termination_request_e>();
-}
-const uint64_t& ue_inactivity_notif_ies_o::value_c::gnb_cu_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint64_t& ue_inactivity_notif_ies_o::value_c::gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const drb_activity_list_l& ue_inactivity_notif_ies_o::value_c::drb_activity_list() const
-{
-  assert_choice_type(types::drb_activity_list, type_, "Value");
-  return c.get<drb_activity_list_l>();
-}
-const sdt_termination_request_e& ue_inactivity_notif_ies_o::value_c::sdt_termination_request() const
-{
-  assert_choice_type(types::sdt_termination_request, type_, "Value");
-  return c.get<sdt_termination_request_e>();
-}
-void ue_inactivity_notif_ies_o::value_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::drb_activity_list:
-      j.start_array("DRB-Activity-List");
-      for (const auto& e1 : c.get<drb_activity_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::sdt_termination_request:
-      j.write_str("SDT-Termination-Request", c.get<sdt_termination_request_e>().to_string());
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_inactivity_notif_ies_o::value_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE ue_inactivity_notif_ies_o::value_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::drb_activity_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<drb_activity_list_l>(), 1, 64, true));
-      break;
-    case types::sdt_termination_request:
-      HANDLE_CODE(c.get<sdt_termination_request_e>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_inactivity_notif_ies_o::value_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE ue_inactivity_notif_ies_o::value_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::drb_activity_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<drb_activity_list_l>(), bref, 1, 64, true));
-      break;
-    case types::sdt_termination_request:
-      HANDLE_CODE(c.get<sdt_termination_request_e>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ue_inactivity_notif_ies_o::value_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* ue_inactivity_notif_ies_o::value_c::types_opts::to_string() const
-{
-  static const char* names[] = {
-      "INTEGER (0..4294967295)", "INTEGER (0..4294967295)", "DRB-Activity-List", "SDT-Termination-Request"};
-  return convert_enum_idx(names, 4, value, "ue_inactivity_notif_ies_o::value_c::types");
-}
-
-template struct asn1::protocol_ie_field_s<ue_inactivity_notif_ies_o>;
-
 OCUDUASN_CODE ue_inactivity_notif_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 3;
   nof_ies += sdt_termination_request_present ? 1 : 0;
-  pack_length(bref, nof_ies, 0u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 0u, 65535u, true));
 
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)40, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)41, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)100, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, drb_activity_list, 1, 64, true));
-  }
+  HANDLE_CODE(pack_ie(bref, 40, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 41, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 100, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_dyn_seq_of(bref, drb_activity_list, 1, 64, true);
+  }));
   if (sdt_termination_request_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)635, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(sdt_termination_request.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 635, crit_e{crit_e::ignore}, [this, &bref]() { return sdt_termination_request.pack(bref); }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -18830,44 +8727,44 @@ OCUDUASN_CODE ue_inactivity_notif_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE ue_inactivity_notif_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 0u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 0u, 65535u, true));
 
   uint32_t nof_mandatory_ies = 3;
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &ue_inactivity_notif_ies_o::get_crit));
 
     switch (id) {
       case 40: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 41: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 100: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(drb_activity_list, bref, 1, 64, true));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return unpack_dyn_seq_of(drb_activity_list, bref, 1, 64, true); }));
         break;
       }
       case 635: {
         sdt_termination_request_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(sdt_termination_request.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return sdt_termination_request.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
   if (nof_mandatory_ies > 0) {
@@ -18879,26 +8776,34 @@ OCUDUASN_CODE ue_inactivity_notif_ies_container::unpack(cbit_ref& bref)
 }
 void ue_inactivity_notif_ies_container::to_json(json_writer& j) const
 {
+  j.start_array();
   j.start_obj();
   j.write_int("id", 40);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_cu_ue_f1ap_id);
+  j.write_uint("value", gnb_cu_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 41);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_du_ue_f1ap_id);
+  j.write_uint("value", gnb_du_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 100);
   j.write_str("criticality", "reject");
-  j.start_array("Value");
+  j.start_array("value");
   for (const auto& e1 : drb_activity_list) {
     e1.to_json(j);
   }
   j.end_array();
+  j.end_obj();
   if (sdt_termination_request_present) {
+    j.start_obj();
     j.write_int("id", 635);
     j.write_str("criticality", "ignore");
-    j.write_str("Value", sdt_termination_request.to_string());
+    j.write_str("value", sdt_termination_request.to_string());
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // ULRRCMessageTransferIEs ::= OBJECT SET OF F1AP-PROTOCOL-IES
@@ -18937,33 +8842,6 @@ crit_e ul_rrc_msg_transfer_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-ul_rrc_msg_transfer_ies_o::value_c ul_rrc_msg_transfer_ies_o::get_value(const uint32_t& id)
-{
-  value_c ret{};
-  switch (id) {
-    case 40:
-      ret.set(value_c::types::gnb_cu_ue_f1ap_id);
-      break;
-    case 41:
-      ret.set(value_c::types::gnb_du_ue_f1ap_id);
-      break;
-    case 64:
-      ret.set(value_c::types::srb_id);
-      break;
-    case 50:
-      ret.set(value_c::types::rrc_container);
-      break;
-    case 224:
-      ret.set(value_c::types::sel_plmn_id);
-      break;
-    case 219:
-      ret.set(value_c::types::new_gnb_du_ue_f1ap_id);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e ul_rrc_msg_transfer_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -18985,234 +8863,30 @@ presence_e ul_rrc_msg_transfer_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Value ::= OPEN TYPE
-void ul_rrc_msg_transfer_ies_o::value_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::srb_id:
-      c = uint8_t{};
-      break;
-    case types::rrc_container:
-      c = unbounded_octstring<true>{};
-      break;
-    case types::sel_plmn_id:
-      c = fixed_octstring<3, true>{};
-      break;
-    case types::new_gnb_du_ue_f1ap_id:
-      c = uint64_t{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "ul_rrc_msg_transfer_ies_o::value_c");
-  }
-}
-uint64_t& ul_rrc_msg_transfer_ies_o::value_c::gnb_cu_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint64_t& ul_rrc_msg_transfer_ies_o::value_c::gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-uint8_t& ul_rrc_msg_transfer_ies_o::value_c::srb_id()
-{
-  assert_choice_type(types::srb_id, type_, "Value");
-  return c.get<uint8_t>();
-}
-unbounded_octstring<true>& ul_rrc_msg_transfer_ies_o::value_c::rrc_container()
-{
-  assert_choice_type(types::rrc_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-fixed_octstring<3, true>& ul_rrc_msg_transfer_ies_o::value_c::sel_plmn_id()
-{
-  assert_choice_type(types::sel_plmn_id, type_, "Value");
-  return c.get<fixed_octstring<3, true>>();
-}
-uint64_t& ul_rrc_msg_transfer_ies_o::value_c::new_gnb_du_ue_f1ap_id()
-{
-  assert_choice_type(types::new_gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint64_t& ul_rrc_msg_transfer_ies_o::value_c::gnb_cu_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_cu_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint64_t& ul_rrc_msg_transfer_ies_o::value_c::gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-const uint8_t& ul_rrc_msg_transfer_ies_o::value_c::srb_id() const
-{
-  assert_choice_type(types::srb_id, type_, "Value");
-  return c.get<uint8_t>();
-}
-const unbounded_octstring<true>& ul_rrc_msg_transfer_ies_o::value_c::rrc_container() const
-{
-  assert_choice_type(types::rrc_container, type_, "Value");
-  return c.get<unbounded_octstring<true>>();
-}
-const fixed_octstring<3, true>& ul_rrc_msg_transfer_ies_o::value_c::sel_plmn_id() const
-{
-  assert_choice_type(types::sel_plmn_id, type_, "Value");
-  return c.get<fixed_octstring<3, true>>();
-}
-const uint64_t& ul_rrc_msg_transfer_ies_o::value_c::new_gnb_du_ue_f1ap_id() const
-{
-  assert_choice_type(types::new_gnb_du_ue_f1ap_id, type_, "Value");
-  return c.get<uint64_t>();
-}
-void ul_rrc_msg_transfer_ies_o::value_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    case types::srb_id:
-      j.write_int("INTEGER (0..3,...)", c.get<uint8_t>());
-      break;
-    case types::rrc_container:
-      j.write_str("OCTET STRING", c.get<unbounded_octstring<true>>().to_string());
-      break;
-    case types::sel_plmn_id:
-      j.write_str("OCTET STRING", c.get<fixed_octstring<3, true>>().to_string());
-      break;
-    case types::new_gnb_du_ue_f1ap_id:
-      j.write_int("INTEGER (0..4294967295)", c.get<uint64_t>());
-      break;
-    default:
-      log_invalid_choice_id(type_, "ul_rrc_msg_transfer_ies_o::value_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE ul_rrc_msg_transfer_ies_o::value_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::srb_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)0u, (uint8_t)3u, true, true));
-      break;
-    case types::rrc_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().pack(bref));
-      break;
-    case types::sel_plmn_id:
-      HANDLE_CODE((c.get<fixed_octstring<3, true>>().pack(bref)));
-      break;
-    case types::new_gnb_du_ue_f1ap_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint64_t>(), (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ul_rrc_msg_transfer_ies_o::value_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE ul_rrc_msg_transfer_ies_o::value_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::gnb_cu_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    case types::srb_id:
-      HANDLE_CODE(unpack_integer(c.get<uint8_t>(), bref, (uint8_t)0u, (uint8_t)3u, true, true));
-      break;
-    case types::rrc_container:
-      HANDLE_CODE(c.get<unbounded_octstring<true>>().unpack(bref));
-      break;
-    case types::sel_plmn_id:
-      HANDLE_CODE((c.get<fixed_octstring<3, true>>().unpack(bref)));
-      break;
-    case types::new_gnb_du_ue_f1ap_id:
-      HANDLE_CODE(unpack_integer(c.get<uint64_t>(), bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ul_rrc_msg_transfer_ies_o::value_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* ul_rrc_msg_transfer_ies_o::value_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (0..4294967295)",
-                                "INTEGER (0..4294967295)",
-                                "INTEGER (0..3,...)",
-                                "OCTET STRING",
-                                "OCTET STRING",
-                                "INTEGER (0..4294967295)"};
-  return convert_enum_idx(names, 6, value, "ul_rrc_msg_transfer_ies_o::value_c::types");
-}
-
-template struct asn1::protocol_ie_field_s<ul_rrc_msg_transfer_ies_o>;
-
 OCUDUASN_CODE ul_rrc_msg_transfer_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 4;
   nof_ies += sel_plmn_id_present ? 1 : 0;
   nof_ies += new_gnb_du_ue_f1ap_id_present ? 1 : 0;
-  pack_length(bref, nof_ies, 0u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 0u, 65535u, true));
 
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)40, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)41, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)64, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, srb_id, (uint8_t)0u, (uint8_t)3u, true, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)50, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(rrc_container.pack(bref));
-  }
+  HANDLE_CODE(pack_ie(bref, 40, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_cu_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 41, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 64, crit_e{crit_e::reject}, [this, &bref]() {
+    return pack_integer(bref, srb_id, (uint8_t)0u, (uint8_t)3u, true, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 50, crit_e{crit_e::reject}, [this, &bref]() { return rrc_container.pack(bref); }));
   if (sel_plmn_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)224, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(sel_plmn_id.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 224, crit_e{crit_e::reject}, [this, &bref]() { return sel_plmn_id.pack(bref); }));
   }
   if (new_gnb_du_ue_f1ap_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)219, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::reject}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, new_gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+    HANDLE_CODE(pack_ie(bref, 219, crit_e{crit_e::reject}, [this, &bref]() {
+      return pack_integer(bref, new_gnb_du_ue_f1ap_id, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+    }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -19220,56 +8894,56 @@ OCUDUASN_CODE ul_rrc_msg_transfer_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE ul_rrc_msg_transfer_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 0u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 0u, 65535u, true));
 
   uint32_t nof_mandatory_ies = 4;
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &ul_rrc_msg_transfer_ies_o::get_crit));
 
     switch (id) {
       case 40: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_cu_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 41: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       case 64: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(srb_id, bref, (uint8_t)0u, (uint8_t)3u, true, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_integer(srb_id, bref, (uint8_t)0u, (uint8_t)3u, true, true); }));
         break;
       }
       case 50: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(rrc_container.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return rrc_container.unpack(bref); }));
         break;
       }
       case 224: {
         sel_plmn_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(sel_plmn_id.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return sel_plmn_id.unpack(bref); }));
         break;
       }
       case 219: {
         new_gnb_du_ue_f1ap_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(new_gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(new_gnb_du_ue_f1ap_id, bref, (uint64_t)0u, (uint64_t)4294967295u, false, true);
+        }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
   if (nof_mandatory_ies > 0) {
@@ -19281,28 +8955,40 @@ OCUDUASN_CODE ul_rrc_msg_transfer_ies_container::unpack(cbit_ref& bref)
 }
 void ul_rrc_msg_transfer_ies_container::to_json(json_writer& j) const
 {
+  j.start_array();
   j.start_obj();
   j.write_int("id", 40);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_cu_ue_f1ap_id);
+  j.write_uint("value", gnb_cu_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 41);
   j.write_str("criticality", "reject");
-  j.write_int("Value", gnb_du_ue_f1ap_id);
+  j.write_uint("value", gnb_du_ue_f1ap_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 64);
   j.write_str("criticality", "reject");
-  j.write_int("Value", srb_id);
+  j.write_int("value", srb_id);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 50);
   j.write_str("criticality", "reject");
-  j.write_str("Value", rrc_container.to_string());
+  j.write_str("value", rrc_container.to_string());
+  j.end_obj();
   if (sel_plmn_id_present) {
+    j.start_obj();
     j.write_int("id", 224);
     j.write_str("criticality", "reject");
-    j.write_str("Value", sel_plmn_id.to_string());
+    j.write_str("value", sel_plmn_id.to_string());
+    j.end_obj();
   }
   if (new_gnb_du_ue_f1ap_id_present) {
+    j.start_obj();
     j.write_int("id", 219);
     j.write_str("criticality", "reject");
-    j.write_int("Value", new_gnb_du_ue_f1ap_id);
+    j.write_uint("value", new_gnb_du_ue_f1ap_id);
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }

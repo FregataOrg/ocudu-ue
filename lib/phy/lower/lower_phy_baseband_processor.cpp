@@ -59,10 +59,14 @@ void lower_phy_baseband_processor::start(baseband_gateway_timestamp init_time, b
                             "Failed to execute initial downlink task.");
 }
 
-void lower_phy_baseband_processor::stop()
+void lower_phy_baseband_processor::request_stop()
 {
   rx_state.request_stop();
   tx_state.request_stop();
+}
+
+void lower_phy_baseband_processor::wait_stop()
+{
   rx_state.wait_stop();
   tx_state.wait_stop();
 }
@@ -144,7 +148,7 @@ void lower_phy_baseband_processor::ul_process()
   }
 
   // Get receive buffer.
-  baseband_buffer_pool::ptr rx_buffer = rx_buffers.get();
+  baseband_gateway_buffer_ptr rx_buffer = rx_buffers.get();
   if (!rx_buffer) {
     logger.warning("Insufficient number of receive buffers in the baseband processor (i.e., {}). Discarding...",
                    rx_buffers.capacity());
@@ -173,11 +177,14 @@ void lower_phy_baseband_processor::ul_process()
     trace_point ul_tp = ru_tracer.now();
 
     // Process UL.
-    uplink_processor.process(ul_buffer->get_reader(), apply_timestamp_sfn0_ref(rx_metadata.ts));
+    uplink_processor.process(std::move(ul_buffer), apply_timestamp_sfn0_ref(rx_metadata.ts));
 
     ru_tracer << trace_event("uplink_baseband", ul_tp);
   });
-  report_fatal_error_if_not(success, "Failed to execute uplink processing task.");
+
+  if (!success) {
+    logger.warning("Failed to execute uplink processing task. Dropping baseband buffer processing...");
+  }
 
   // Enqueue next iteration if it is running.
   report_fatal_error_if_not(rx_executor.defer([this]() { ul_process(); }), "Failed to execute receive task.");

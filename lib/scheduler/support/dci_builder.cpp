@@ -13,8 +13,42 @@
 #include "ocudu/scheduler/config/bwp_configuration.h"
 #include "ocudu/scheduler/support/rb_helper.h"
 #include <algorithm>
+#include <type_traits>
+#include <variant>
 
 using namespace ocudu;
+
+// dci_dl_info::type() and dci_ul_info::type() convert the payload variant index into the DCI type. Each enumerator must
+// therefore index the payload alternative it names, and each payload alternative must have an enumerator.
+namespace {
+
+template <dci_dl_rnti_config_type Type, typename Payload>
+constexpr bool dl_dci_type_matches_payload =
+    std::is_same_v<std::variant_alternative_t<static_cast<std::size_t>(Type), dci_dl_info::payload_type>, Payload>;
+
+template <dci_ul_rnti_config_type Type, typename Payload>
+constexpr bool ul_dci_type_matches_payload =
+    std::is_same_v<std::variant_alternative_t<static_cast<std::size_t>(Type), dci_ul_info::payload_type>, Payload>;
+
+} // namespace
+
+static_assert(dl_dci_type_matches_payload<dci_dl_rnti_config_type::si_f1_0, dci_1_0_si_rnti_configuration>);
+static_assert(dl_dci_type_matches_payload<dci_dl_rnti_config_type::ra_f1_0, dci_1_0_ra_rnti_configuration>);
+static_assert(dl_dci_type_matches_payload<dci_dl_rnti_config_type::c_rnti_f1_0, dci_1_0_c_rnti_configuration>);
+static_assert(dl_dci_type_matches_payload<dci_dl_rnti_config_type::tc_rnti_f1_0, dci_1_0_tc_rnti_configuration>);
+static_assert(dl_dci_type_matches_payload<dci_dl_rnti_config_type::p_rnti_f1_0, dci_1_0_p_rnti_configuration>);
+static_assert(dl_dci_type_matches_payload<dci_dl_rnti_config_type::c_rnti_f1_1, dci_1_1_configuration>);
+static_assert(std::variant_size_v<dci_dl_info::payload_type> ==
+                  static_cast<std::size_t>(dci_dl_rnti_config_type::c_rnti_f1_1) + 1,
+              "dci_dl_info::payload_type has alternatives with no matching dci_dl_rnti_config_type");
+
+static_assert(ul_dci_type_matches_payload<dci_ul_rnti_config_type::tc_rnti_f0_0, dci_0_0_tc_rnti_configuration>);
+static_assert(ul_dci_type_matches_payload<dci_ul_rnti_config_type::c_rnti_f0_0, dci_0_0_c_rnti_configuration>);
+static_assert(ul_dci_type_matches_payload<dci_ul_rnti_config_type::c_rnti_f0_1, dci_0_1_configuration>);
+static_assert(ul_dci_type_matches_payload<dci_ul_rnti_config_type::cs_rnti_f0_1, dci_0_1_cs_rnti_configuration>);
+static_assert(std::variant_size_v<dci_ul_info::payload_type> ==
+                  static_cast<std::size_t>(dci_ul_rnti_config_type::cs_rnti_f0_1) + 1,
+              "dci_ul_info::payload_type has alternatives with no matching dci_ul_rnti_config_type");
 
 /// Get PDSCH-to-HARQ-timing-indicator field as per TS38.213, 9.2.3.
 static unsigned get_dci_1_0_pdsch_to_harq_timing_indicator(unsigned k1)
@@ -223,7 +257,7 @@ void ocudu::build_dci_f1_0_c_rnti(dci_dl_info&                  dci,
 void ocudu::build_dci_f1_1_c_rnti(dci_dl_info&                  dci,
                                   const ue_cell_configuration&  ue_cell_cfg,
                                   search_space_id               ss_id,
-                                  vrb_interval                  vrbs,
+                                  const vrb_alloc&              vrbs,
                                   unsigned                      time_resource,
                                   unsigned                      k1,
                                   unsigned                      pucch_res_indicator,
@@ -263,13 +297,28 @@ void ocudu::build_dci_f1_1_c_rnti(dci_dl_info&                  dci,
                                                                 max_len,
                                                                 are_both_cws_enabled);
 
-  // See 38.212, clause 7.3.1.2.2 - N^{DL,BWP}_RB for C-RNTI.
-  f1_1.frequency_resource = ra_frequency_type1_get_riv(
-      ra_frequency_type1_configuration{active_dl_bwp.crbs.length(), vrbs.start(), vrbs.length()});
-  f1_1.time_resource = time_resource;
-
   const dci_size_config& dci_sz_cfg = ss_info.dci_sz_cfg;
   const dci_sizes&       dci_sz     = ss_info.dci_sz;
+
+  if (vrbs.is_type0()) {
+    ocudu_assert(dci_sz_cfg.pdsch_res_allocation_type != resource_allocation::resource_allocation_type_1,
+                 "Resource allocation type 0 is not configured");
+    ocudu_assert(not enable_interleaving, "Resource allocation type 0 requires non-interleaved VRB-to-PRB mapping");
+    // See 38.214, clause 5.1.2.2.1 - The RBG bitmap maps RBG 0 to the MSB.
+    const nominal_rbg_size P = get_nominal_rbg_size(active_dl_bwp.crbs.length(), ss_info.bwp->dl.pdsch().ded()->rbg_sz);
+    f1_1.frequency_resource  = convert_vrbs_to_rbgs(vrbs.type0(), active_dl_bwp.crbs, P).to_uint64();
+  } else {
+    ocudu_assert(dci_sz_cfg.pdsch_res_allocation_type != resource_allocation::resource_allocation_type_0,
+                 "Resource allocation type 1 is not configured");
+    // See 38.212, clause 7.3.1.2.2 - N^{DL,BWP}_RB for C-RNTI.
+    f1_1.frequency_resource = ra_frequency_type1_get_riv(
+        ra_frequency_type1_configuration{active_dl_bwp.crbs.length(), vrbs.type1().start(), vrbs.type1().length()});
+  }
+  if (dci_sz_cfg.pdsch_res_allocation_type == resource_allocation::dynamic_switch) {
+    f1_1.dynamic_pdsch_res_allocation_type =
+        vrbs.is_type0() ? dynamic_resource_allocation::type_0 : dynamic_resource_allocation::type_1;
+  }
+  f1_1.time_resource = time_resource;
 
   // Compute DCI size.
   f1_1.payload_size = dci_sz.format1_1_ue_size.value();
@@ -447,4 +496,79 @@ void ocudu::build_dci_f0_1_c_rnti(dci_ul_info&                  dci,
   }
 
   f0_1.srs_request = srs_request;
+}
+
+void ocudu::build_dci_f0_1_cg_activation(dci_ul_info&                 dci,
+                                         const ue_cell_configuration& ue_cell_cfg,
+                                         search_space_id              ss_id,
+                                         const vrb_interval&          vrbs,
+                                         unsigned                     time_resource,
+                                         sch_mcs_index                mcs_index)
+{
+  const search_space_info& ss_info = ue_cell_cfg.search_space(ss_id);
+  ocudu_assert(not ss_info.cfg->is_common_search_space(), "SearchSpace must be of type UE-Specific SearchSpace");
+
+  const bwp_configuration& active_ul_bwp = ss_info.bwp->ul.cfg();
+
+  // The CG Type 2 activation DCI has its CRC scrambled with the CS-RNTI, as per TS 38.213, Section 10.2.
+  dci_0_1_cs_rnti_configuration& f0_1 = dci.set_cs_rnti_f0_1();
+
+  const dci_sizes& dci_sz = ss_info.dci_sz;
+
+  f0_1.payload_size = dci_sz.format0_1_ue_size.value();
+
+  f0_1.ul_sul_indicator                = {};
+  static constexpr uint8_t default_tpc = 1;
+  f0_1.tpc_command                     = default_tpc;
+  f0_1.dmrs_seq_initialization         = 0;
+  // NOTE: unlike the C-RNTI builder, this does not consult use_pusch_transform_precoding_dci_0_1(): the whole CG path
+  // assumes CP-OFDM, and build_cg_pusch_cfg_params() sizes the grant on the same assumption, so the antenna-port row
+  // has to be picked from the same table. validate_cg_cfg() rejects a CG combined with transform precoding.
+  bool use_transform_precoder = false;
+  // Only 1 layer currently supported for Configured Grant.
+  static constexpr uint8_t nof_layers = 1;
+  f0_1.antenna_ports                  = get_pusch_antenna_port_mapping_row_index(
+      nof_layers, use_transform_precoder, dmrs_config_type::type1, dmrs_max_length::len1);
+  // TODO: adapt this to more than 1 antenna.
+  constexpr unsigned default_tpmi = 0U;
+  f0_1.precoding_info_nof_layers  = get_pusch_precoding_info_row_index(
+      nof_layers,
+      ue_cell_cfg.get_pusch_codebook_config().max_rank.value(),
+      static_cast<srs_resource_configuration::one_two_four_enum>(ue_cell_cfg.get_srs_nof_ports()),
+      default_tpmi);
+
+  // See 38.212, clause 7.3.1.1.2 - N^{UL,BWP}_RB for C-RNTI.
+  f0_1.frequency_resource = ra_frequency_type1_get_riv(
+      ra_frequency_type1_configuration{active_ul_bwp.crbs.length(), vrbs.start(), vrbs.length()});
+  f0_1.time_resource = time_resource;
+
+  f0_1.modulation_coding_scheme = mcs_index.value();
+
+  // Values set to 0U as per TS for CG type 2 activation.
+  static constexpr uint8_t cg_activation_fields = 0U;
+  f0_1.harq_process_number                      = cg_activation_fields;
+  f0_1.new_data_indicator                       = false;
+  f0_1.redundancy_version                       = cg_activation_fields;
+
+  // TODO: Set values for -
+  //  - srs_resource_indicator
+  //  - beta_offset_indicator
+  //  - ptrs_dmrs_association
+  //  - cbg_transmission_info
+
+  // The CG PUSCH carries UL-SCH, so this must be set. A value of 0 tells the UE not to transmit UL-SCH on the PUSCH
+  // and, combined with an all-zero CSI request and SRS request, forms a field combination that a UE "is not expected to
+  // receive" and may discard outright, as per TS 38.212, Section 7.3.1.1.2.
+  f0_1.ul_sch_indicator = 1;
+
+  // Not applicable for CG activation.
+  f0_1.first_dl_assignment_index = 0;
+  f0_1.srs_request               = 0U;
+
+  // The activation must not trigger an aperiodic CSI report, so the CSI request field is all zeros. It still has to be
+  // set whenever the field has a non-zero size, since dci_0_1_pack() skips the field altogether when the optional is
+  // empty, and the payload would then fall short of payload_size.total.
+  if (f0_1.payload_size.csi_request.value() > 0) {
+    f0_1.csi_request = 0;
+  }
 }

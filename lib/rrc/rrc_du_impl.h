@@ -23,11 +23,6 @@ public:
 
   void on_new_rrc_connection() override { metrics_handler.handle_successful_rrc_setup(); }
 
-  void on_attempted_rrc_connection_establishment(establishment_cause_t cause) override
-  {
-    metrics_handler.handle_attempted_rrc_setup(cause);
-  }
-
   void on_successful_rrc_connection_establishment(establishment_cause_t     cause,
                                                   std::chrono::milliseconds setup_time) override
   {
@@ -40,11 +35,6 @@ public:
     metrics_handler.handle_failed_rrc_connection_establishment(cause);
   }
 
-  void on_attempted_rrc_connection_reestablishment() override
-  {
-    metrics_handler.handle_attempted_rrc_reestablishment();
-  }
-
   void on_successful_rrc_connection_reestablishment() override
   {
     metrics_handler.handle_successful_rrc_reestablishment();
@@ -53,6 +43,11 @@ public:
   void on_successful_rrc_connection_reestablishment_fallback() override
   {
     metrics_handler.handle_successful_rrc_reestablishment_fallback();
+  }
+
+  void on_attempted_rrc_connection_reestablishment_followed_by_rrc_setup() override
+  {
+    metrics_handler.handle_attempted_rrc_reestablishment_followed_by_rrc_setup();
   }
 
   void on_successful_rrc_connection_resume(resume_cause_t cause) override
@@ -101,12 +96,12 @@ public:
   std::optional<arfcn_t> get_ssb_arfcn(const byte_buffer& encoded) override;
 
   // rrc_du_ue_repository.
-  byte_buffer                         get_rrc_reject() override;
-  byte_buffer                         pack_meas_config(const rrc_meas_cfg& meas_cfg) override;
-  std::optional<rrc_resume_context_t> get_rrc_resume_context(byte_buffer rrc_container) override;
-  rrc_ue_interface*                   add_ue(const rrc_ue_creation_message& msg) override;
-  void                                release_ues() override;
-  size_t                              get_nof_ues() const override { return ue_db.size(); }
+  byte_buffer                       get_rrc_reject() override;
+  byte_buffer                       pack_meas_config(const rrc_meas_cfg& meas_cfg) override;
+  std::optional<ul_ccch_msg_info_t> parse_ul_ccch_msg(byte_buffer rrc_container) override;
+  rrc_ue_interface*                 add_ue(const rrc_ue_creation_message& msg) override;
+  void                              release_ues() override;
+  size_t                            get_nof_ues() const override { return ue_db.size(); }
 
   // rrc_ue_handler.
   rrc_ue_interface* find_ue(cu_cp_ue_index_t ue_index) override
@@ -127,10 +122,12 @@ public:
   void handle_attempted_rrc_reestablishment() override;
   void handle_successful_rrc_reestablishment() override;
   void handle_successful_rrc_reestablishment_fallback() override;
+  void handle_attempted_rrc_reestablishment_followed_by_rrc_setup() override;
   void handle_attempted_rrc_resume(resume_cause_t cause) override;
   void handle_successful_rrc_resume(resume_cause_t cause) override;
   void handle_successful_rrc_resume_with_fallback(resume_cause_t cause) override;
   void handle_rrc_resume_followed_by_network_release(resume_cause_t cause) override;
+  void handle_rrc_resume_followed_by_suspension(resume_cause_t cause) override;
   void handle_attempted_rrc_resume_followed_by_rrc_setup(resume_cause_t cause) override;
 
   rrc_du_cell_manager&             get_rrc_du_cell_manager() override { return *this; }

@@ -9,6 +9,7 @@
 #include "test_helpers.h"
 #include "ocudu/cu_cp/cu_cp_configuration.h"
 #include "ocudu/ngap/ngap.h"
+#include "ocudu/ngap/ngap_ran_ue_id_allocator.h"
 #include "ocudu/ran/cu_cp_types.h"
 #include "ocudu/ran/cu_types.h"
 #include "ocudu/support/executors/manual_task_worker.h"
@@ -75,16 +76,19 @@ protected:
 
   std::unordered_map<cu_cp_ue_index_t, test_ue> test_ues;
 
-  timer_manager           timers;
-  manual_task_worker      ctrl_worker{128};
-  cu_cp_configuration     cu_cp_cfg;
-  ue_manager_config       ue_cfg;
+  timer_manager       timers;
+  manual_task_worker  ctrl_worker{128};
+  cu_cp_configuration cu_cp_cfg;
+  ue_manager_config   ue_cfg;
+
+  cu_cp_dependencies      cu_cp_deps;
   ue_manager_dependencies ue_dependencies;
 
   ue_manager                      ue_mng{ue_cfg, ue_dependencies};
   dummy_n2_gateway                n2_gw;
   dummy_ngap_message_handler      dummy_amf;
   dummy_ngap_cu_cp_notifier       cu_cp_notifier{ue_mng};
+  ngap_ran_ue_id_allocator        ran_ue_ids;
   std::unique_ptr<ngap_interface> ngap;
 };
 

@@ -20,8 +20,10 @@ static std::shared_ptr<lower_phy_factory> create_lower_phy_factory(const lower_p
   unsigned nof_tx_ports = get_total_nof_ports(config.tx_ant_topology);
 
   // Create DFT factory.
-  std::shared_ptr<dft_processor_factory> dft_factory = create_dft_processor_factory();
-  report_fatal_error_if_not(dft_factory, "Failed to create DFT factory.");
+  report_fatal_error_if_not(!config.dft_processor_type.empty(), "Lower PHY DFT processor type is not set.");
+  std::shared_ptr<dft_processor_factory> dft_factory = create_dft_processor_factory(config.dft_processor_type);
+  report_fatal_error_if_not(
+      dft_factory, "Failed to create lower PHY DFT factory of type '{}'.", config.dft_processor_type);
 
   // Create OFDM modulator factory.
   ofdm_factory_generic_configuration      ofdm_common_config = {.dft_factory = dft_factory};
@@ -37,6 +39,11 @@ static std::shared_ptr<lower_phy_factory> create_lower_phy_factory(const lower_p
   std::shared_ptr<ofdm_demodulator_factory> demodulator_factory =
       create_ofdm_demodulator_factory_generic(ofdm_common_config);
   report_fatal_error_if_not(demodulator_factory, "Failed to create OFDM demodulator factory.");
+
+  // Wrap the OFDM demodulator factory with a pool factory.
+  demodulator_factory =
+      create_ofdm_demodulator_pool_factory(std::move(demodulator_factory), MAX_NSYMB_PER_SLOT * config.nof_rx_ports);
+  report_fatal_error_if_not(demodulator_factory, "Failed to create OFDM demodulator pool factory.");
 
   // Create OFDM PRACH demodulator factory.
   std::shared_ptr<ofdm_prach_demodulator_factory> prach_demodulator_factory =
@@ -79,16 +86,17 @@ std::unique_ptr<lower_phy_sector> ocudu::create_lower_phy_sector(const lower_phy
 {
   auto sector = std::make_unique<lower_phy_sector>(sector_deps.timing_notifier);
 
-  lower_phy_dependencies dependencies = {.logger               = sector_deps.logger,
-                                         .bb_gateway           = sector_deps.bb_gateway,
-                                         .rx_symbol_notifier   = sector_deps.rx_symbol_notifier,
-                                         .timing_notifier      = sector->get_timing_notifier(),
-                                         .error_notifier       = sector_deps.error_notifier,
-                                         .rx_task_executor     = sector_deps.rx_task_executor,
-                                         .tx_task_executor     = sector_deps.tx_task_executor,
-                                         .dl_task_executor     = sector_deps.dl_task_executor,
-                                         .ul_task_executor     = sector_deps.ul_task_executor,
-                                         .prach_async_executor = sector_deps.prach_async_executor};
+  lower_phy_dependencies dependencies = {.logger                 = sector_deps.logger,
+                                         .bb_gateway             = sector_deps.bb_gateway,
+                                         .rx_symbol_notifier     = sector_deps.rx_symbol_notifier,
+                                         .timing_notifier        = sector->get_timing_notifier(),
+                                         .error_notifier         = sector_deps.error_notifier,
+                                         .rx_task_executor       = sector_deps.rx_task_executor,
+                                         .tx_task_executor       = sector_deps.tx_task_executor,
+                                         .dl_task_executor       = sector_deps.dl_task_executor,
+                                         .ul_task_executor       = sector_deps.ul_task_executor,
+                                         .ul_demod_task_executor = sector_deps.ul_demod_task_executor,
+                                         .prach_async_executor   = sector_deps.prach_async_executor};
 
   // Create lower PHY factory.
   auto lphy_factory = create_lower_phy_factory(lower_phy_config, dependencies.prach_async_executor);

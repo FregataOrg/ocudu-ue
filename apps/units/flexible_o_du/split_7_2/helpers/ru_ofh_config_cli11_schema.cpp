@@ -200,6 +200,20 @@ static void configure_cli11_ru_ofh_base_cell_args(CLI::App& app, ru_ofh_unit_bas
              config.is_downlink_static_comp_hdr_enabled,
              "Downlink static compression header enabled flag")
       ->capture_default_str();
+  add_option(app,
+             "--fs_offset_dl",
+             config.fs_offset_dl,
+             "O-RAN FS_Offset of the downlink IQ full scale in 3 dB steps. Must match the RU. If not set, no scaling "
+             "is applied and the OCUDU native full scale is used, i.e., 0 without compression and 2*(bitwidth-1) for "
+             "BFP (16 for BFP9). Not setting it differs from setting it to the O-RAN default of 0")
+      ->range(0, 255);
+  add_option(app,
+             "--fs_offset_ul",
+             config.fs_offset_ul,
+             "O-RAN FS_Offset of the uplink and PRACH IQ full scale in 3 dB steps. Must match the RU. If not set, no "
+             "scaling is applied and the OCUDU native full scale is used, i.e., 0 without compression and "
+             "2*(bitwidth-1) for BFP (16 for BFP9). Not setting it differs from setting it to the O-RAN default of 0")
+      ->range(0, 255);
 
   add_option_function<float>(
       app,
@@ -210,7 +224,8 @@ static void configure_cli11_ru_ofh_base_cell_args(CLI::App& app, ru_ofh_unit_bas
         }
         std::get<ru_ofh_scaling_config>(config.iq_scaling_config).ru_reference_level_dBFS = value;
       },
-      "RU IQ reference level mapped to the maximum RF power")
+      "IQ power of a single subcarrier mapped to the RU maximum RF power (O-RAN Reference_Level). 0 dBFS is the "
+      "I or Q full scale before compression set in accordance with fs_offset_dl")
       ->range(-std::numeric_limits<float>::infinity(), 0.0f)
       ->check([&config](const std::string& value) -> std::string {
         if (std::holds_alternative<ru_ofh_legacy_scaling_config>(config.iq_scaling_config)) {
@@ -234,7 +249,7 @@ static void configure_cli11_ru_ofh_base_cell_args(CLI::App& app, ru_ofh_unit_bas
           std::get<ru_ofh_scaling_config>(config.iq_scaling_config).subcarrier_rms_backoff_dB = backoff;
         }
       },
-      "Power back-off attenuation applied to all subcarriers with respect to the RU reference level")
+      "Subcarrier RMS power back-off with respect to the RU reference level. 'auto' sets it to 10*log10(12*N_RB)")
       ->check(CLI::Range(0.0f, std::numeric_limits<float>::infinity()) | CLI::IsMember({"auto"}))
       ->check([&config](const std::string& value) -> std::string {
         if (std::holds_alternative<ru_ofh_legacy_scaling_config>(config.iq_scaling_config)) {
@@ -252,7 +267,7 @@ static void configure_cli11_ru_ofh_base_cell_args(CLI::App& app, ru_ofh_unit_bas
         }
         std::get<ru_ofh_legacy_scaling_config>(config.iq_scaling_config).iq_scaling = value;
       },
-      "Linear IQ scaling factor. It replaces the RU reference level and subarrier back-off")
+      "Linear IQ scaling factor. It replaces the RU reference level and subcarrier back-off")
       ->range(0.0, 100.0)
       ->check([&config](const std::string& value) -> std::string {
         if (std::holds_alternative<ru_ofh_scaling_config>(config.iq_scaling_config)) {

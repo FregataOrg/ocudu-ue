@@ -4,6 +4,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "ocudu/asn1/nrppa/nrppa_ies.h"
+
 using namespace asn1;
 using namespace asn1::nrppa;
 
@@ -21,8 +22,7 @@ const char* trigger_msg_opts::to_string() const
 // LocationUncertainty ::= SEQUENCE
 OCUDUASN_CODE location_uncertainty_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, horizontal_uncertainty, (uint16_t)0u, (uint16_t)255u, false, true));
   HANDLE_CODE(pack_integer(bref, horizontal_confidence, (uint8_t)0u, (uint8_t)100u, false, true));
@@ -36,8 +36,8 @@ OCUDUASN_CODE location_uncertainty_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE location_uncertainty_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(horizontal_uncertainty, bref, (uint16_t)0u, (uint16_t)255u, false, true));
   HANDLE_CODE(unpack_integer(horizontal_confidence, bref, (uint8_t)0u, (uint8_t)100u, false, true));
@@ -47,6 +47,10 @@ OCUDUASN_CODE location_uncertainty_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void location_uncertainty_s::to_json(json_writer& j) const
@@ -66,8 +70,7 @@ void location_uncertainty_s::to_json(json_writer& j) const
 // RelativeGeodeticLocation ::= SEQUENCE
 OCUDUASN_CODE relative_geodetic_location_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(milli_arc_second_units.pack(bref));
   HANDLE_CODE(height_units.pack(bref));
@@ -83,8 +86,8 @@ OCUDUASN_CODE relative_geodetic_location_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE relative_geodetic_location_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(milli_arc_second_units.unpack(bref));
   HANDLE_CODE(height_units.unpack(bref));
@@ -96,6 +99,10 @@ OCUDUASN_CODE relative_geodetic_location_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void relative_geodetic_location_s::to_json(json_writer& j) const
@@ -130,8 +137,7 @@ const char* relative_geodetic_location_s::height_units_opts::to_string() const
 // RelativeCartesianLocation ::= SEQUENCE
 OCUDUASN_CODE relative_cartesian_location_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(xy_zunit.pack(bref));
   HANDLE_CODE(pack_integer(bref, xvalue, (int32_t)-65536, (int32_t)65535, false, true));
@@ -146,8 +152,8 @@ OCUDUASN_CODE relative_cartesian_location_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE relative_cartesian_location_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(xy_zunit.unpack(bref));
   HANDLE_CODE(unpack_integer(xvalue, bref, (int32_t)-65536, (int32_t)65535, false, true));
@@ -158,6 +164,10 @@ OCUDUASN_CODE relative_cartesian_location_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void relative_cartesian_location_s::to_json(json_writer& j) const
@@ -300,7 +310,7 @@ void arp_location_type_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE arp_location_type_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::arp_position_relative_geodetic:
       HANDLE_CODE(c.get<relative_geodetic_location_s>().pack(bref));
@@ -320,7 +330,7 @@ OCUDUASN_CODE arp_location_type_c::pack(bit_ref& bref) const
 OCUDUASN_CODE arp_location_type_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::arp_position_relative_geodetic:
@@ -348,8 +358,7 @@ const char* arp_location_type_c::types_opts::to_string() const
 // ARPLocationInformation-Item ::= SEQUENCE
 OCUDUASN_CODE arp_location_info_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, arp_id, (uint8_t)1u, (uint8_t)16u, true, true));
   HANDLE_CODE(arp_location_type.pack(bref));
@@ -361,8 +370,8 @@ OCUDUASN_CODE arp_location_info_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE arp_location_info_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(arp_id, bref, (uint8_t)1u, (uint8_t)16u, true, true));
   HANDLE_CODE(arp_location_type.unpack(bref));
@@ -370,6 +379,10 @@ OCUDUASN_CODE arp_location_info_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void arp_location_info_item_s::to_json(json_writer& j) const
@@ -388,8 +401,7 @@ void arp_location_info_item_s::to_json(json_writer& j) const
 // SCS-SpecificCarrier ::= SEQUENCE
 OCUDUASN_CODE scs_specific_carrier_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, offset_to_carrier, (uint16_t)0u, (uint16_t)2199u, true, true));
   HANDLE_CODE(subcarrier_spacing.pack(bref));
@@ -402,8 +414,8 @@ OCUDUASN_CODE scs_specific_carrier_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE scs_specific_carrier_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(offset_to_carrier, bref, (uint16_t)0u, (uint16_t)2199u, true, true));
   HANDLE_CODE(subcarrier_spacing.unpack(bref));
@@ -412,6 +424,10 @@ OCUDUASN_CODE scs_specific_carrier_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void scs_specific_carrier_s::to_json(json_writer& j) const
@@ -441,9 +457,7 @@ uint16_t scs_specific_carrier_s::subcarrier_spacing_opts::to_number() const
 // Combined-PosSRSResourceSet-Item ::= SEQUENCE
 OCUDUASN_CODE combined_pos_srs_res_set_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(pci_nr_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, pci_nr_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, point_a, (uint32_t)0u, (uint32_t)3279165u, false, true));
   if (pci_nr_present) {
@@ -459,9 +473,8 @@ OCUDUASN_CODE combined_pos_srs_res_set_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE combined_pos_srs_res_set_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(pci_nr_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &pci_nr_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(point_a, bref, (uint32_t)0u, (uint32_t)3279165u, false, true));
   if (pci_nr_present) {
@@ -473,6 +486,10 @@ OCUDUASN_CODE combined_pos_srs_res_set_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void combined_pos_srs_res_set_item_s::to_json(json_writer& j) const
@@ -495,8 +512,7 @@ void combined_pos_srs_res_set_item_s::to_json(json_writer& j) const
 // PosSRSResourceSet-Aggregation-Item ::= SEQUENCE
 OCUDUASN_CODE pos_srs_res_set_aggregation_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_dyn_seq_of(bref, combined_pos_srs_res_set_list, 2, 3, true));
   if (ie_exts_present) {
@@ -507,14 +523,18 @@ OCUDUASN_CODE pos_srs_res_set_aggregation_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE pos_srs_res_set_aggregation_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_dyn_seq_of(combined_pos_srs_res_set_list, bref, 2, 3, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void pos_srs_res_set_aggregation_item_s::to_json(json_writer& j) const
@@ -570,13 +590,11 @@ presence_e abort_tx_ext_ies_o::get_presence(const uint32_t& id)
 // Value ::= OPEN TYPE
 void abort_tx_ext_ies_o::value_c::to_json(json_writer& j) const
 {
-  j.start_obj();
-  j.start_array("PosSRSResourceSet-Aggregation-List");
+  j.start_array("");
   for (const auto& e1 : c) {
     e1.to_json(j);
   }
   j.end_array();
-  j.end_obj();
 }
 OCUDUASN_CODE abort_tx_ext_ies_o::value_c::pack(bit_ref& bref) const
 {
@@ -689,6 +707,7 @@ void abort_tx_c::to_json(json_writer& j) const
       j.write_int("deactivateSRSResourceSetID", c.get<uint8_t>());
       break;
     case types::release_all:
+      j.write_null("releaseALL");
       break;
     case types::choice_ext:
       j.write_fieldname("choice-extension");
@@ -701,7 +720,7 @@ void abort_tx_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE abort_tx_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::deactiv_srs_res_set_id:
       HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)0u, (uint8_t)15u, true, true));
@@ -720,7 +739,7 @@ OCUDUASN_CODE abort_tx_c::pack(bit_ref& bref) const
 OCUDUASN_CODE abort_tx_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::deactiv_srs_res_set_id:
@@ -819,10 +838,7 @@ presence_e tx_comb_ext_ies_o::get_presence(const uint32_t& id)
 // Value ::= OPEN TYPE
 void tx_comb_ext_ies_o::value_c::to_json(json_writer& j) const
 {
-  j.start_obj();
-  j.write_fieldname("TransmissionCombn8");
   c.to_json(j);
-  j.end_obj();
 }
 OCUDUASN_CODE tx_comb_ext_ies_o::value_c::pack(bit_ref& bref) const
 {
@@ -972,7 +988,7 @@ void tx_comb_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE tx_comb_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::n2:
       HANDLE_CODE(pack_integer(bref, c.get<n2_s_>().comb_offset_n2, (uint8_t)0u, (uint8_t)1u, false, true));
@@ -994,7 +1010,7 @@ OCUDUASN_CODE tx_comb_c::pack(bit_ref& bref) const
 OCUDUASN_CODE tx_comb_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::n2:
@@ -1029,8 +1045,7 @@ uint8_t tx_comb_c::types_opts::to_number() const
 // ResourceTypePeriodic ::= SEQUENCE
 OCUDUASN_CODE res_type_periodic_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(periodicity.pack(bref));
   HANDLE_CODE(pack_integer(bref, offset, (uint16_t)0u, (uint16_t)2559u, true, true));
@@ -1042,8 +1057,8 @@ OCUDUASN_CODE res_type_periodic_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE res_type_periodic_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(periodicity.unpack(bref));
   HANDLE_CODE(unpack_integer(offset, bref, (uint16_t)0u, (uint16_t)2559u, true, true));
@@ -1051,6 +1066,10 @@ OCUDUASN_CODE res_type_periodic_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void res_type_periodic_s::to_json(json_writer& j) const
@@ -1095,8 +1114,7 @@ uint16_t res_type_periodic_s::periodicity_opts::to_number() const
 // ResourceTypeSemi-persistent ::= SEQUENCE
 OCUDUASN_CODE res_type_semi_persistent_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(periodicity.pack(bref));
   HANDLE_CODE(pack_integer(bref, offset, (uint16_t)0u, (uint16_t)2559u, true, true));
@@ -1108,8 +1126,8 @@ OCUDUASN_CODE res_type_semi_persistent_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE res_type_semi_persistent_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(periodicity.unpack(bref));
   HANDLE_CODE(unpack_integer(offset, bref, (uint16_t)0u, (uint16_t)2559u, true, true));
@@ -1117,6 +1135,10 @@ OCUDUASN_CODE res_type_semi_persistent_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void res_type_semi_persistent_s::to_json(json_writer& j) const
@@ -1161,8 +1183,7 @@ uint16_t res_type_semi_persistent_s::periodicity_opts::to_number() const
 // ResourceTypeAperiodic ::= SEQUENCE
 OCUDUASN_CODE res_type_aperiodic_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(aperiodic_res_type.pack(bref));
   if (ie_exts_present) {
@@ -1173,14 +1194,18 @@ OCUDUASN_CODE res_type_aperiodic_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE res_type_aperiodic_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(aperiodic_res_type.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void res_type_aperiodic_s::to_json(json_writer& j) const
@@ -1339,7 +1364,7 @@ void res_type_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE res_type_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::periodic:
       HANDLE_CODE(c.get<res_type_periodic_s>().pack(bref));
@@ -1362,7 +1387,7 @@ OCUDUASN_CODE res_type_c::pack(bit_ref& bref) const
 OCUDUASN_CODE res_type_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::periodic:
@@ -1529,7 +1554,7 @@ void start_rb_idx_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE start_rb_idx_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::freq_scaling_factor2:
       HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)0u, (uint8_t)1u, false, true));
@@ -1549,7 +1574,7 @@ OCUDUASN_CODE start_rb_idx_c::pack(bit_ref& bref) const
 OCUDUASN_CODE start_rb_idx_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::freq_scaling_factor2:
@@ -1611,27 +1636,6 @@ crit_e srs_res_ext_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-srs_res_ext_ies_o::ext_c srs_res_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  switch (id) {
-    case 107:
-      ret.set(ext_c::types::nrof_symbols_extended);
-      break;
-    case 108:
-      ret.set(ext_c::types::repeat_factor_extended);
-      break;
-    case 109:
-      ret.set(ext_c::types::start_rb_hop);
-      break;
-    case 110:
-      ret.set(ext_c::types::start_rb_idx);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e srs_res_ext_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -1649,144 +1653,6 @@ presence_e srs_res_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void srs_res_ext_ies_o::ext_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::nrof_symbols_extended:
-      c = nrof_symbols_extended_e{};
-      break;
-    case types::repeat_factor_extended:
-      c = repeat_factor_extended_e{};
-      break;
-    case types::start_rb_hop:
-      c = start_rb_hop_e{};
-      break;
-    case types::start_rb_idx:
-      c = start_rb_idx_c{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "srs_res_ext_ies_o::ext_c");
-  }
-}
-nrof_symbols_extended_e& srs_res_ext_ies_o::ext_c::nrof_symbols_extended()
-{
-  assert_choice_type(types::nrof_symbols_extended, type_, "Extension");
-  return c.get<nrof_symbols_extended_e>();
-}
-repeat_factor_extended_e& srs_res_ext_ies_o::ext_c::repeat_factor_extended()
-{
-  assert_choice_type(types::repeat_factor_extended, type_, "Extension");
-  return c.get<repeat_factor_extended_e>();
-}
-start_rb_hop_e& srs_res_ext_ies_o::ext_c::start_rb_hop()
-{
-  assert_choice_type(types::start_rb_hop, type_, "Extension");
-  return c.get<start_rb_hop_e>();
-}
-start_rb_idx_c& srs_res_ext_ies_o::ext_c::start_rb_idx()
-{
-  assert_choice_type(types::start_rb_idx, type_, "Extension");
-  return c.get<start_rb_idx_c>();
-}
-const nrof_symbols_extended_e& srs_res_ext_ies_o::ext_c::nrof_symbols_extended() const
-{
-  assert_choice_type(types::nrof_symbols_extended, type_, "Extension");
-  return c.get<nrof_symbols_extended_e>();
-}
-const repeat_factor_extended_e& srs_res_ext_ies_o::ext_c::repeat_factor_extended() const
-{
-  assert_choice_type(types::repeat_factor_extended, type_, "Extension");
-  return c.get<repeat_factor_extended_e>();
-}
-const start_rb_hop_e& srs_res_ext_ies_o::ext_c::start_rb_hop() const
-{
-  assert_choice_type(types::start_rb_hop, type_, "Extension");
-  return c.get<start_rb_hop_e>();
-}
-const start_rb_idx_c& srs_res_ext_ies_o::ext_c::start_rb_idx() const
-{
-  assert_choice_type(types::start_rb_idx, type_, "Extension");
-  return c.get<start_rb_idx_c>();
-}
-void srs_res_ext_ies_o::ext_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::nrof_symbols_extended:
-      j.write_str("NrofSymbolsExtended", c.get<nrof_symbols_extended_e>().to_string());
-      break;
-    case types::repeat_factor_extended:
-      j.write_str("RepetitionFactorExtended", c.get<repeat_factor_extended_e>().to_string());
-      break;
-    case types::start_rb_hop:
-      j.write_str("StartRBHopping", "enable");
-      break;
-    case types::start_rb_idx:
-      j.write_fieldname("StartRBIndex");
-      c.get<start_rb_idx_c>().to_json(j);
-      break;
-    default:
-      log_invalid_choice_id(type_, "srs_res_ext_ies_o::ext_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE srs_res_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::nrof_symbols_extended:
-      HANDLE_CODE(c.get<nrof_symbols_extended_e>().pack(bref));
-      break;
-    case types::repeat_factor_extended:
-      HANDLE_CODE(c.get<repeat_factor_extended_e>().pack(bref));
-      break;
-    case types::start_rb_hop:
-      HANDLE_CODE(c.get<start_rb_hop_e>().pack(bref));
-      break;
-    case types::start_rb_idx:
-      HANDLE_CODE(c.get<start_rb_idx_c>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "srs_res_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE srs_res_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::nrof_symbols_extended:
-      HANDLE_CODE(c.get<nrof_symbols_extended_e>().unpack(bref));
-      break;
-    case types::repeat_factor_extended:
-      HANDLE_CODE(c.get<repeat_factor_extended_e>().unpack(bref));
-      break;
-    case types::start_rb_hop:
-      HANDLE_CODE(c.get<start_rb_hop_e>().unpack(bref));
-      break;
-    case types::start_rb_idx:
-      HANDLE_CODE(c.get<start_rb_idx_c>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "srs_res_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* srs_res_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {"NrofSymbolsExtended", "RepetitionFactorExtended", "StartRBHopping", "StartRBIndex"};
-  return convert_enum_idx(names, 4, value, "srs_res_ext_ies_o::ext_c::types");
-}
-
-template struct asn1::protocol_ext_field_s<srs_res_ext_ies_o>;
-
 OCUDUASN_CODE srs_res_ext_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 0;
@@ -1794,31 +1660,21 @@ OCUDUASN_CODE srs_res_ext_ies_container::pack(bit_ref& bref) const
   nof_ies += repeat_factor_extended_present ? 1 : 0;
   nof_ies += start_rb_hop_present ? 1 : 0;
   nof_ies += start_rb_idx_present ? 1 : 0;
-  pack_length(bref, nof_ies, 1u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
   if (nrof_symbols_extended_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)107, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(nrof_symbols_extended.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 107, crit_e{crit_e::ignore}, [this, &bref]() { return nrof_symbols_extended.pack(bref); }));
   }
   if (repeat_factor_extended_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)108, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(repeat_factor_extended.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 108, crit_e{crit_e::ignore}, [this, &bref]() { return repeat_factor_extended.pack(bref); }));
   }
   if (start_rb_hop_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)109, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(start_rb_hop.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 109, crit_e{crit_e::ignore}, [this, &bref]() { return start_rb_hop.pack(bref); }));
   }
   if (start_rb_idx_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)110, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(start_rb_idx.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 110, crit_e{crit_e::ignore}, [this, &bref]() { return start_rb_idx.pack(bref); }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -1826,42 +1682,37 @@ OCUDUASN_CODE srs_res_ext_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE srs_res_ext_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 1u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &srs_res_ext_ies_o::get_crit));
 
     switch (id) {
       case 107: {
         nrof_symbols_extended_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(nrof_symbols_extended.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return nrof_symbols_extended.unpack(bref); }));
         break;
       }
       case 108: {
         repeat_factor_extended_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(repeat_factor_extended.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return repeat_factor_extended.unpack(bref); }));
         break;
       }
       case 109: {
         start_rb_hop_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(start_rb_hop.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return start_rb_hop.unpack(bref); }));
         break;
       }
       case 110: {
         start_rb_idx_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(start_rb_idx.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return start_rb_idx.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
 
@@ -1869,35 +1720,43 @@ OCUDUASN_CODE srs_res_ext_ies_container::unpack(cbit_ref& bref)
 }
 void srs_res_ext_ies_container::to_json(json_writer& j) const
 {
-  j.start_obj();
+  j.start_array();
   if (nrof_symbols_extended_present) {
+    j.start_obj();
     j.write_int("id", 107);
     j.write_str("criticality", "ignore");
-    j.write_str("Extension", nrof_symbols_extended.to_string());
+    j.write_str("extensionValue", nrof_symbols_extended.to_string());
+    j.end_obj();
   }
   if (repeat_factor_extended_present) {
+    j.start_obj();
     j.write_int("id", 108);
     j.write_str("criticality", "ignore");
-    j.write_str("Extension", repeat_factor_extended.to_string());
+    j.write_str("extensionValue", repeat_factor_extended.to_string());
+    j.end_obj();
   }
   if (start_rb_hop_present) {
+    j.start_obj();
     j.write_int("id", 109);
     j.write_str("criticality", "ignore");
-    j.write_str("Extension", "enable");
+    j.write_str("extensionValue", "enable");
+    j.end_obj();
   }
   if (start_rb_idx_present) {
+    j.start_obj();
     j.write_int("id", 110);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("extensionValue");
     start_rb_idx.to_json(j);
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // SRSResource ::= SEQUENCE
 OCUDUASN_CODE srs_res_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, srs_res_id, (uint8_t)0u, (uint8_t)63u, false, true));
   HANDLE_CODE(nrof_srs_ports.pack(bref));
@@ -1921,8 +1780,8 @@ OCUDUASN_CODE srs_res_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE srs_res_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(srs_res_id, bref, (uint8_t)0u, (uint8_t)63u, false, true));
   HANDLE_CODE(nrof_srs_ports.unpack(bref));
@@ -1942,6 +1801,10 @@ OCUDUASN_CODE srs_res_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void srs_res_s::to_json(json_writer& j) const
@@ -2157,7 +2020,7 @@ void tx_comb_pos_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE tx_comb_pos_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::n2:
       HANDLE_CODE(pack_integer(bref, c.get<n2_s_>().comb_offset_n2, (uint8_t)0u, (uint8_t)1u, false, true));
@@ -2183,7 +2046,7 @@ OCUDUASN_CODE tx_comb_pos_c::pack(bit_ref& bref) const
 OCUDUASN_CODE tx_comb_pos_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::n2:
@@ -2265,14 +2128,6 @@ crit_e res_type_periodic_pos_ext_ies_o::get_crit(const uint32_t& id)
   asn1::log_error("The id={} is not recognized", id);
   return {};
 }
-res_type_periodic_pos_ext_ies_o::ext_c res_type_periodic_pos_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  if (id != 165) {
-    asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e res_type_periodic_pos_ext_ies_o::get_presence(const uint32_t& id)
 {
   if (id == 165) {
@@ -2282,58 +2137,82 @@ presence_e res_type_periodic_pos_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void res_type_periodic_pos_ext_ies_o::ext_c::to_json(json_writer& j) const
+OCUDUASN_CODE res_type_periodic_pos_ext_ies_container::pack(bit_ref& bref) const
 {
-  j.start_obj();
-  j.write_str("SRSPosPeriodicConfigHyperSFNIndex", c.to_string());
-  j.end_obj();
-}
-OCUDUASN_CODE res_type_periodic_pos_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.pack(bref));
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE res_type_periodic_pos_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.unpack(bref));
-  return OCUDUASN_SUCCESS;
-}
+  uint32_t nof_ies = 0;
+  nof_ies += srs_pos_periodic_cfg_hyper_sfn_idx_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
-const char* res_type_periodic_pos_ext_ies_o::ext_c::types_opts::to_string() const
+  if (srs_pos_periodic_cfg_hyper_sfn_idx_present) {
+    HANDLE_CODE(pack_ie(
+        bref, 165, crit_e{crit_e::ignore}, [this, &bref]() { return srs_pos_periodic_cfg_hyper_sfn_idx.pack(bref); }));
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+OCUDUASN_CODE res_type_periodic_pos_ext_ies_container::unpack(cbit_ref& bref)
 {
-  static const char* names[] = {"SRSPosPeriodicConfigHyperSFNIndex"};
-  return convert_enum_idx(names, 1, value, "res_type_periodic_pos_ext_ies_o::ext_c::types");
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &res_type_periodic_pos_ext_ies_o::get_crit));
+
+    if (id == 165) {
+      {
+        srs_pos_periodic_cfg_hyper_sfn_idx_present = true;
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return srs_pos_periodic_cfg_hyper_sfn_idx.unpack(bref); }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void res_type_periodic_pos_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (srs_pos_periodic_cfg_hyper_sfn_idx_present) {
+    j.start_obj();
+    j.write_int("id", 165);
+    j.write_str("criticality", "ignore");
+    j.write_str("extensionValue", srs_pos_periodic_cfg_hyper_sfn_idx.to_string());
+    j.end_obj();
+  }
+  j.end_array();
 }
 
 // ResourceTypePeriodicPos ::= SEQUENCE
 OCUDUASN_CODE res_type_periodic_pos_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(srs_periodicity.pack(bref));
   HANDLE_CODE(pack_integer(bref, offset, (uint32_t)0u, (uint32_t)81919u, true, true));
-  if (ie_exts.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_exts, 1, 65535, true));
+  if (ie_exts_present) {
+    HANDLE_CODE(ie_exts.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE res_type_periodic_pos_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  bool ie_exts_present;
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(srs_periodicity.unpack(bref));
   HANDLE_CODE(unpack_integer(offset, bref, (uint32_t)0u, (uint32_t)81919u, true, true));
   if (ie_exts_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_exts, bref, 1, 65535, true));
+    HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void res_type_periodic_pos_s::to_json(json_writer& j) const
@@ -2341,8 +2220,9 @@ void res_type_periodic_pos_s::to_json(json_writer& j) const
   j.start_obj();
   j.write_str("sRSPeriodicity", srs_periodicity.to_string());
   j.write_int("offset", offset);
-  if (ie_exts.size() > 0) {
+  if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
+    ie_exts.to_json(j);
   }
   j.end_obj();
 }
@@ -2365,14 +2245,6 @@ crit_e res_type_semi_persistent_pos_ext_ies_o::get_crit(const uint32_t& id)
   asn1::log_error("The id={} is not recognized", id);
   return {};
 }
-res_type_semi_persistent_pos_ext_ies_o::ext_c res_type_semi_persistent_pos_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  if (id != 165) {
-    asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e res_type_semi_persistent_pos_ext_ies_o::get_presence(const uint32_t& id)
 {
   if (id == 165) {
@@ -2382,58 +2254,82 @@ presence_e res_type_semi_persistent_pos_ext_ies_o::get_presence(const uint32_t& 
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void res_type_semi_persistent_pos_ext_ies_o::ext_c::to_json(json_writer& j) const
+OCUDUASN_CODE res_type_semi_persistent_pos_ext_ies_container::pack(bit_ref& bref) const
 {
-  j.start_obj();
-  j.write_str("SRSPosPeriodicConfigHyperSFNIndex", c.to_string());
-  j.end_obj();
-}
-OCUDUASN_CODE res_type_semi_persistent_pos_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.pack(bref));
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE res_type_semi_persistent_pos_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.unpack(bref));
-  return OCUDUASN_SUCCESS;
-}
+  uint32_t nof_ies = 0;
+  nof_ies += srs_pos_periodic_cfg_hyper_sfn_idx_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
-const char* res_type_semi_persistent_pos_ext_ies_o::ext_c::types_opts::to_string() const
+  if (srs_pos_periodic_cfg_hyper_sfn_idx_present) {
+    HANDLE_CODE(pack_ie(
+        bref, 165, crit_e{crit_e::ignore}, [this, &bref]() { return srs_pos_periodic_cfg_hyper_sfn_idx.pack(bref); }));
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+OCUDUASN_CODE res_type_semi_persistent_pos_ext_ies_container::unpack(cbit_ref& bref)
 {
-  static const char* names[] = {"SRSPosPeriodicConfigHyperSFNIndex"};
-  return convert_enum_idx(names, 1, value, "res_type_semi_persistent_pos_ext_ies_o::ext_c::types");
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &res_type_semi_persistent_pos_ext_ies_o::get_crit));
+
+    if (id == 165) {
+      {
+        srs_pos_periodic_cfg_hyper_sfn_idx_present = true;
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return srs_pos_periodic_cfg_hyper_sfn_idx.unpack(bref); }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void res_type_semi_persistent_pos_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (srs_pos_periodic_cfg_hyper_sfn_idx_present) {
+    j.start_obj();
+    j.write_int("id", 165);
+    j.write_str("criticality", "ignore");
+    j.write_str("extensionValue", srs_pos_periodic_cfg_hyper_sfn_idx.to_string());
+    j.end_obj();
+  }
+  j.end_array();
 }
 
 // ResourceTypeSemi-persistentPos ::= SEQUENCE
 OCUDUASN_CODE res_type_semi_persistent_pos_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(srs_periodicity.pack(bref));
   HANDLE_CODE(pack_integer(bref, offset, (uint32_t)0u, (uint32_t)81919u, true, true));
-  if (ie_exts.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_exts, 1, 65535, true));
+  if (ie_exts_present) {
+    HANDLE_CODE(ie_exts.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE res_type_semi_persistent_pos_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  bool ie_exts_present;
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(srs_periodicity.unpack(bref));
   HANDLE_CODE(unpack_integer(offset, bref, (uint32_t)0u, (uint32_t)81919u, true, true));
   if (ie_exts_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_exts, bref, 1, 65535, true));
+    HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void res_type_semi_persistent_pos_s::to_json(json_writer& j) const
@@ -2441,8 +2337,9 @@ void res_type_semi_persistent_pos_s::to_json(json_writer& j) const
   j.start_obj();
   j.write_str("sRSPeriodicity", srs_periodicity.to_string());
   j.write_int("offset", offset);
-  if (ie_exts.size() > 0) {
+  if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
+    ie_exts.to_json(j);
   }
   j.end_obj();
 }
@@ -2450,8 +2347,7 @@ void res_type_semi_persistent_pos_s::to_json(json_writer& j) const
 // ResourceTypeAperiodicPos ::= SEQUENCE
 OCUDUASN_CODE res_type_aperiodic_pos_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, slot_offset, (uint8_t)0u, (uint8_t)32u, false, true));
   if (ie_exts_present) {
@@ -2462,14 +2358,18 @@ OCUDUASN_CODE res_type_aperiodic_pos_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE res_type_aperiodic_pos_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(slot_offset, bref, (uint8_t)0u, (uint8_t)32u, false, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void res_type_aperiodic_pos_s::to_json(json_writer& j) const
@@ -2622,7 +2522,7 @@ void res_type_pos_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE res_type_pos_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::periodic:
       HANDLE_CODE(c.get<res_type_periodic_pos_s>().pack(bref));
@@ -2645,7 +2545,7 @@ OCUDUASN_CODE res_type_pos_c::pack(bit_ref& bref) const
 OCUDUASN_CODE res_type_pos_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::periodic:
@@ -2676,9 +2576,7 @@ const char* res_type_pos_c::types_opts::to_string() const
 // SSB ::= SEQUENCE
 OCUDUASN_CODE ssb_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ssb_idx_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ssb_idx_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, pci_nr, (uint16_t)0u, (uint16_t)1007u, false, true));
   if (ssb_idx_present) {
@@ -2692,9 +2590,8 @@ OCUDUASN_CODE ssb_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE ssb_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ssb_idx_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ssb_idx_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(pci_nr, bref, (uint16_t)0u, (uint16_t)1007u, false, true));
   if (ssb_idx_present) {
@@ -2704,6 +2601,10 @@ OCUDUASN_CODE ssb_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void ssb_s::to_json(json_writer& j) const
@@ -2723,9 +2624,7 @@ void ssb_s::to_json(json_writer& j) const
 // PRSInformationPos ::= SEQUENCE
 OCUDUASN_CODE pr_si_nformation_pos_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(prs_res_id_pos_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, prs_res_id_pos_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, prs_id_pos, (uint16_t)0u, (uint16_t)255u, false, true));
   HANDLE_CODE(pack_integer(bref, prs_res_set_id_pos, (uint8_t)0u, (uint8_t)7u, false, true));
@@ -2740,9 +2639,8 @@ OCUDUASN_CODE pr_si_nformation_pos_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE pr_si_nformation_pos_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(prs_res_id_pos_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &prs_res_id_pos_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(prs_id_pos, bref, (uint16_t)0u, (uint16_t)255u, false, true));
   HANDLE_CODE(unpack_integer(prs_res_set_id_pos, bref, (uint8_t)0u, (uint8_t)7u, false, true));
@@ -2753,6 +2651,10 @@ OCUDUASN_CODE pr_si_nformation_pos_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void pr_si_nformation_pos_s::to_json(json_writer& j) const
@@ -2888,7 +2790,7 @@ void spatial_relation_pos_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE spatial_relation_pos_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::ssb_pos:
       HANDLE_CODE(c.get<ssb_s>().pack(bref));
@@ -2908,7 +2810,7 @@ OCUDUASN_CODE spatial_relation_pos_c::pack(bit_ref& bref) const
 OCUDUASN_CODE spatial_relation_pos_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::ssb_pos:
@@ -2936,10 +2838,7 @@ const char* spatial_relation_pos_c::types_opts::to_string() const
 // SlotOffsetRemainingHopsAperiodic ::= SEQUENCE
 OCUDUASN_CODE slot_offset_remaining_hops_aperiodic_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(slot_offset_present, 1));
-  HANDLE_CODE(bref.pack(start_position_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, slot_offset_present, start_position_present, ie_exts_present}));
 
   if (slot_offset_present) {
     HANDLE_CODE(pack_integer(bref, slot_offset, (uint8_t)1u, (uint8_t)32u, false, true));
@@ -2955,10 +2854,8 @@ OCUDUASN_CODE slot_offset_remaining_hops_aperiodic_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE slot_offset_remaining_hops_aperiodic_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(slot_offset_present, 1));
-  HANDLE_CODE(bref.unpack(start_position_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &slot_offset_present, &start_position_present, &ie_exts_present}));
 
   if (slot_offset_present) {
     HANDLE_CODE(unpack_integer(slot_offset, bref, (uint8_t)1u, (uint8_t)32u, false, true));
@@ -2970,6 +2867,10 @@ OCUDUASN_CODE slot_offset_remaining_hops_aperiodic_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void slot_offset_remaining_hops_aperiodic_s::to_json(json_writer& j) const
@@ -2991,9 +2892,7 @@ void slot_offset_remaining_hops_aperiodic_s::to_json(json_writer& j) const
 // SlotOffsetRemainingHopsSemiPersistent ::= SEQUENCE
 OCUDUASN_CODE slot_offset_remaining_hops_semi_persistent_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(start_position_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, start_position_present, ie_exts_present}));
 
   HANDLE_CODE(srs_periodicity.pack(bref));
   HANDLE_CODE(pack_integer(bref, offset, (uint32_t)0u, (uint32_t)81919u, true, true));
@@ -3008,9 +2907,8 @@ OCUDUASN_CODE slot_offset_remaining_hops_semi_persistent_s::pack(bit_ref& bref) 
 }
 OCUDUASN_CODE slot_offset_remaining_hops_semi_persistent_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(start_position_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &start_position_present, &ie_exts_present}));
 
   HANDLE_CODE(srs_periodicity.unpack(bref));
   HANDLE_CODE(unpack_integer(offset, bref, (uint32_t)0u, (uint32_t)81919u, true, true));
@@ -3021,6 +2919,10 @@ OCUDUASN_CODE slot_offset_remaining_hops_semi_persistent_s::unpack(cbit_ref& bre
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void slot_offset_remaining_hops_semi_persistent_s::to_json(json_writer& j) const
@@ -3041,9 +2943,7 @@ void slot_offset_remaining_hops_semi_persistent_s::to_json(json_writer& j) const
 // SlotOffsetRemainingHopsPeriodic ::= SEQUENCE
 OCUDUASN_CODE slot_offset_remaining_hops_periodic_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(start_position_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, start_position_present, ie_exts_present}));
 
   HANDLE_CODE(srs_periodicity.pack(bref));
   HANDLE_CODE(pack_integer(bref, offset, (uint32_t)0u, (uint32_t)81919u, true, true));
@@ -3058,9 +2958,8 @@ OCUDUASN_CODE slot_offset_remaining_hops_periodic_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE slot_offset_remaining_hops_periodic_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(start_position_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &start_position_present, &ie_exts_present}));
 
   HANDLE_CODE(srs_periodicity.unpack(bref));
   HANDLE_CODE(unpack_integer(offset, bref, (uint32_t)0u, (uint32_t)81919u, true, true));
@@ -3071,6 +2970,10 @@ OCUDUASN_CODE slot_offset_remaining_hops_periodic_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void slot_offset_remaining_hops_periodic_s::to_json(json_writer& j) const
@@ -3227,7 +3130,7 @@ void slot_offset_remaining_hops_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE slot_offset_remaining_hops_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::aperiodic:
       HANDLE_CODE(c.get<slot_offset_remaining_hops_aperiodic_s>().pack(bref));
@@ -3250,7 +3153,7 @@ OCUDUASN_CODE slot_offset_remaining_hops_c::pack(bit_ref& bref) const
 OCUDUASN_CODE slot_offset_remaining_hops_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::aperiodic:
@@ -3281,8 +3184,7 @@ const char* slot_offset_remaining_hops_c::types_opts::to_string() const
 // SlotOffsetForRemainingHopsItem ::= SEQUENCE
 OCUDUASN_CODE slot_offset_for_remaining_hops_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(slot_offset_remaining_hops.pack(bref));
   if (ie_exts_present) {
@@ -3293,14 +3195,18 @@ OCUDUASN_CODE slot_offset_for_remaining_hops_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE slot_offset_for_remaining_hops_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(slot_offset_remaining_hops.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void slot_offset_for_remaining_hops_item_s::to_json(json_writer& j) const
@@ -3318,8 +3224,7 @@ void slot_offset_for_remaining_hops_item_s::to_json(json_writer& j) const
 // TxHoppingConfiguration ::= SEQUENCE
 OCUDUASN_CODE tx_hop_cfg_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(overlap_value.pack(bref));
   HANDLE_CODE(pack_integer(bref, nof_hops, (uint8_t)2u, (uint8_t)6u, false, true));
@@ -3332,8 +3237,8 @@ OCUDUASN_CODE tx_hop_cfg_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE tx_hop_cfg_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(overlap_value.unpack(bref));
   HANDLE_CODE(unpack_integer(nof_hops, bref, (uint8_t)2u, (uint8_t)6u, false, true));
@@ -3342,6 +3247,10 @@ OCUDUASN_CODE tx_hop_cfg_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void tx_hop_cfg_s::to_json(json_writer& j) const
@@ -3390,14 +3299,6 @@ crit_e pos_srs_res_item_ext_ies_o::get_crit(const uint32_t& id)
   asn1::log_error("The id={} is not recognized", id);
   return {};
 }
-pos_srs_res_item_ext_ies_o::ext_c pos_srs_res_item_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  if (id != 139) {
-    asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e pos_srs_res_item_ext_ies_o::get_presence(const uint32_t& id)
 {
   if (id == 139) {
@@ -3407,39 +3308,58 @@ presence_e pos_srs_res_item_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void pos_srs_res_item_ext_ies_o::ext_c::to_json(json_writer& j) const
+OCUDUASN_CODE pos_srs_res_item_ext_ies_container::pack(bit_ref& bref) const
 {
-  j.start_obj();
-  j.write_fieldname("TxHoppingConfiguration");
-  c.to_json(j);
-  j.end_obj();
-}
-OCUDUASN_CODE pos_srs_res_item_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.pack(bref));
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE pos_srs_res_item_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.unpack(bref));
-  return OCUDUASN_SUCCESS;
-}
+  uint32_t nof_ies = 0;
+  nof_ies += tx_hop_cfg_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
-const char* pos_srs_res_item_ext_ies_o::ext_c::types_opts::to_string() const
+  if (tx_hop_cfg_present) {
+    HANDLE_CODE(pack_ie(bref, 139, crit_e{crit_e::ignore}, [this, &bref]() { return tx_hop_cfg.pack(bref); }));
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+OCUDUASN_CODE pos_srs_res_item_ext_ies_container::unpack(cbit_ref& bref)
 {
-  static const char* names[] = {"TxHoppingConfiguration"};
-  return convert_enum_idx(names, 1, value, "pos_srs_res_item_ext_ies_o::ext_c::types");
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &pos_srs_res_item_ext_ies_o::get_crit));
+
+    if (id == 139) {
+      {
+        tx_hop_cfg_present = true;
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return tx_hop_cfg.unpack(bref); }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void pos_srs_res_item_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (tx_hop_cfg_present) {
+    j.start_obj();
+    j.write_int("id", 139);
+    j.write_str("criticality", "ignore");
+    j.write_fieldname("extensionValue");
+    tx_hop_cfg.to_json(j);
+    j.end_obj();
+  }
+  j.end_array();
 }
 
 // PosSRSResource-Item ::= SEQUENCE
 OCUDUASN_CODE pos_srs_res_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(spatial_relation_pos_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref, {false, spatial_relation_pos_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, srs_pos_res_id, (uint8_t)0u, (uint8_t)63u, false, true));
   HANDLE_CODE(tx_comb_pos.pack(bref));
@@ -3453,18 +3373,16 @@ OCUDUASN_CODE pos_srs_res_item_s::pack(bit_ref& bref) const
   if (spatial_relation_pos_present) {
     HANDLE_CODE(spatial_relation_pos.pack(bref));
   }
-  if (ie_exts.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_exts, 1, 65535, true));
+  if (ie_exts_present) {
+    HANDLE_CODE(ie_exts.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE pos_srs_res_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(spatial_relation_pos_present, 1));
-  bool ie_exts_present;
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &spatial_relation_pos_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(srs_pos_res_id, bref, (uint8_t)0u, (uint8_t)63u, false, true));
   HANDLE_CODE(tx_comb_pos.unpack(bref));
@@ -3479,9 +3397,13 @@ OCUDUASN_CODE pos_srs_res_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(spatial_relation_pos.unpack(bref));
   }
   if (ie_exts_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_exts, bref, 1, 65535, true));
+    HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void pos_srs_res_item_s::to_json(json_writer& j) const
@@ -3502,8 +3424,9 @@ void pos_srs_res_item_s::to_json(json_writer& j) const
     j.write_fieldname("spatialRelationPos");
     spatial_relation_pos.to_json(j);
   }
-  if (ie_exts.size() > 0) {
+  if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
+    ie_exts.to_json(j);
   }
   j.end_obj();
 }
@@ -3528,8 +3451,7 @@ const char* pos_srs_res_item_s::group_or_seq_hop_opts::to_string() const
 // ResourceSetTypePeriodic ::= SEQUENCE
 OCUDUASN_CODE res_set_type_periodic_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(periodic_set.pack(bref));
   if (ie_exts_present) {
@@ -3540,14 +3462,18 @@ OCUDUASN_CODE res_set_type_periodic_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE res_set_type_periodic_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(periodic_set.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void res_set_type_periodic_s::to_json(json_writer& j) const
@@ -3570,8 +3496,7 @@ const char* res_set_type_periodic_s::periodic_set_opts::to_string() const
 // ResourceSetTypeSemi-persistent ::= SEQUENCE
 OCUDUASN_CODE res_set_type_semi_persistent_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(semi_persistent_set.pack(bref));
   if (ie_exts_present) {
@@ -3582,14 +3507,18 @@ OCUDUASN_CODE res_set_type_semi_persistent_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE res_set_type_semi_persistent_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(semi_persistent_set.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void res_set_type_semi_persistent_s::to_json(json_writer& j) const
@@ -3612,8 +3541,7 @@ const char* res_set_type_semi_persistent_s::semi_persistent_set_opts::to_string(
 // ResourceSetTypeAperiodic ::= SEQUENCE
 OCUDUASN_CODE res_set_type_aperiodic_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, srs_res_trigger, (uint8_t)1u, (uint8_t)3u, false, true));
   HANDLE_CODE(pack_integer(bref, slotoffset, (uint8_t)0u, (uint8_t)32u, false, true));
@@ -3625,8 +3553,8 @@ OCUDUASN_CODE res_set_type_aperiodic_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE res_set_type_aperiodic_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(srs_res_trigger, bref, (uint8_t)1u, (uint8_t)3u, false, true));
   HANDLE_CODE(unpack_integer(slotoffset, bref, (uint8_t)0u, (uint8_t)32u, false, true));
@@ -3634,6 +3562,10 @@ OCUDUASN_CODE res_set_type_aperiodic_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void res_set_type_aperiodic_s::to_json(json_writer& j) const
@@ -3787,7 +3719,7 @@ void res_set_type_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE res_set_type_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::periodic:
       HANDLE_CODE(c.get<res_set_type_periodic_s>().pack(bref));
@@ -3810,7 +3742,7 @@ OCUDUASN_CODE res_set_type_c::pack(bit_ref& bref) const
 OCUDUASN_CODE res_set_type_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::periodic:
@@ -3841,11 +3773,10 @@ const char* res_set_type_c::types_opts::to_string() const
 // SRSResourceSet ::= SEQUENCE
 OCUDUASN_CODE srs_res_set_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, srs_res_set_id1, (uint8_t)0u, (uint8_t)15u, false, true));
-  HANDLE_CODE(pack_dyn_seq_of(bref, srs_res_id_list, 1, 16, integer_packer<uint8_t>(0, 63, false, true)));
+  HANDLE_CODE(pack_dyn_seq_of(bref, srs_res_id_list, 1, 16, integer_packer<uint8_t>(0, 63, false, true), true));
   HANDLE_CODE(res_set_type.pack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.pack(bref));
@@ -3855,16 +3786,20 @@ OCUDUASN_CODE srs_res_set_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE srs_res_set_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(srs_res_set_id1, bref, (uint8_t)0u, (uint8_t)15u, false, true));
-  HANDLE_CODE(unpack_dyn_seq_of(srs_res_id_list, bref, 1, 16, integer_packer<uint8_t>(0, 63, false, true)));
+  HANDLE_CODE(unpack_dyn_seq_of(srs_res_id_list, bref, 1, 16, integer_packer<uint8_t>(0, 63, false, true), true));
   HANDLE_CODE(res_set_type.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void srs_res_set_s::to_json(json_writer& j) const
@@ -3888,8 +3823,7 @@ void srs_res_set_s::to_json(json_writer& j) const
 // PosResourceSetTypePeriodic ::= SEQUENCE
 OCUDUASN_CODE pos_res_set_type_periodic_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(posperiodic_set.pack(bref));
   if (ie_exts_present) {
@@ -3900,14 +3834,18 @@ OCUDUASN_CODE pos_res_set_type_periodic_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE pos_res_set_type_periodic_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(posperiodic_set.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void pos_res_set_type_periodic_s::to_json(json_writer& j) const
@@ -3930,8 +3868,7 @@ const char* pos_res_set_type_periodic_s::posperiodic_set_opts::to_string() const
 // PosResourceSetTypeSemi-persistent ::= SEQUENCE
 OCUDUASN_CODE pos_res_set_type_semi_persistent_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(possemi_persistent_set.pack(bref));
   if (ie_exts_present) {
@@ -3942,14 +3879,18 @@ OCUDUASN_CODE pos_res_set_type_semi_persistent_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE pos_res_set_type_semi_persistent_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(possemi_persistent_set.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void pos_res_set_type_semi_persistent_s::to_json(json_writer& j) const
@@ -3972,8 +3913,7 @@ const char* pos_res_set_type_semi_persistent_s::possemi_persistent_set_opts::to_
 // PosResourceSetTypeAperiodic ::= SEQUENCE
 OCUDUASN_CODE pos_res_set_type_aperiodic_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, srs_res_trigger, (uint8_t)1u, (uint8_t)3u, false, true));
   if (ie_exts_present) {
@@ -3984,14 +3924,18 @@ OCUDUASN_CODE pos_res_set_type_aperiodic_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE pos_res_set_type_aperiodic_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(srs_res_trigger, bref, (uint8_t)1u, (uint8_t)3u, false, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void pos_res_set_type_aperiodic_s::to_json(json_writer& j) const
@@ -4144,7 +4088,7 @@ void pos_res_set_type_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE pos_res_set_type_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::periodic:
       HANDLE_CODE(c.get<pos_res_set_type_periodic_s>().pack(bref));
@@ -4167,7 +4111,7 @@ OCUDUASN_CODE pos_res_set_type_c::pack(bit_ref& bref) const
 OCUDUASN_CODE pos_res_set_type_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::periodic:
@@ -4198,11 +4142,11 @@ const char* pos_res_set_type_c::types_opts::to_string() const
 // PosSRSResourceSet-Item ::= SEQUENCE
 OCUDUASN_CODE pos_srs_res_set_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, possrs_res_set_id, (uint8_t)0u, (uint8_t)15u, false, true));
-  HANDLE_CODE(pack_dyn_seq_of(bref, poss_rs_res_id_per_set_list, 1, 16, integer_packer<uint8_t>(0, 63, false, true)));
+  HANDLE_CODE(
+      pack_dyn_seq_of(bref, poss_rs_res_id_per_set_list, 1, 16, integer_packer<uint8_t>(0, 63, false, true), true));
   HANDLE_CODE(posres_set_type.pack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.pack(bref));
@@ -4212,16 +4156,21 @@ OCUDUASN_CODE pos_srs_res_set_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE pos_srs_res_set_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(possrs_res_set_id, bref, (uint8_t)0u, (uint8_t)15u, false, true));
-  HANDLE_CODE(unpack_dyn_seq_of(poss_rs_res_id_per_set_list, bref, 1, 16, integer_packer<uint8_t>(0, 63, false, true)));
+  HANDLE_CODE(
+      unpack_dyn_seq_of(poss_rs_res_id_per_set_list, bref, 1, 16, integer_packer<uint8_t>(0, 63, false, true), true));
   HANDLE_CODE(posres_set_type.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void pos_srs_res_set_item_s::to_json(json_writer& j) const
@@ -4245,12 +4194,13 @@ void pos_srs_res_set_item_s::to_json(json_writer& j) const
 // SRSConfig ::= SEQUENCE
 OCUDUASN_CODE srs_cfg_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(srs_res_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(pos_srs_res_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(srs_res_set_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(pos_srs_res_set_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref,
+                        {false,
+                         srs_res_list.size() > 0,
+                         pos_srs_res_list.size() > 0,
+                         srs_res_set_list.size() > 0,
+                         pos_srs_res_set_list.size() > 0,
+                         ie_exts_present}));
 
   if (srs_res_list.size() > 0) {
     HANDLE_CODE(pack_dyn_seq_of(bref, srs_res_list, 1, 64, true));
@@ -4272,16 +4222,18 @@ OCUDUASN_CODE srs_cfg_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE srs_cfg_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
+  bool ext;
   bool srs_res_list_present;
-  HANDLE_CODE(bref.unpack(srs_res_list_present, 1));
   bool pos_srs_res_list_present;
-  HANDLE_CODE(bref.unpack(pos_srs_res_list_present, 1));
   bool srs_res_set_list_present;
-  HANDLE_CODE(bref.unpack(srs_res_set_list_present, 1));
   bool pos_srs_res_set_list_present;
-  HANDLE_CODE(bref.unpack(pos_srs_res_set_list_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(unpack_bits(bref,
+                          {&ext,
+                           &srs_res_list_present,
+                           &pos_srs_res_list_present,
+                           &srs_res_set_list_present,
+                           &pos_srs_res_set_list_present,
+                           &ie_exts_present}));
 
   if (srs_res_list_present) {
     HANDLE_CODE(unpack_dyn_seq_of(srs_res_list, bref, 1, 64, true));
@@ -4299,6 +4251,10 @@ OCUDUASN_CODE srs_cfg_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void srs_cfg_s::to_json(json_writer& j) const
@@ -4342,11 +4298,9 @@ void srs_cfg_s::to_json(json_writer& j) const
 // ActiveULBWP ::= SEQUENCE
 OCUDUASN_CODE active_ul_bwp_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(shift7dot5k_hz_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, shift7dot5k_hz_present, ie_exts_present}));
 
-  HANDLE_CODE(pack_integer(bref, location_and_bw, (uint16_t)0u, (uint16_t)37949u, true, true));
+  HANDLE_CODE(pack_integer(bref, location_and_bw, (uint32_t)0u, (uint32_t)37949u, true, true));
   HANDLE_CODE(subcarrier_spacing.pack(bref));
   HANDLE_CODE(cp.pack(bref));
   HANDLE_CODE(pack_integer(bref, tx_direct_current_location, (uint16_t)0u, (uint16_t)3301u, true, true));
@@ -4362,11 +4316,10 @@ OCUDUASN_CODE active_ul_bwp_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE active_ul_bwp_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(shift7dot5k_hz_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &shift7dot5k_hz_present, &ie_exts_present}));
 
-  HANDLE_CODE(unpack_integer(location_and_bw, bref, (uint16_t)0u, (uint16_t)37949u, true, true));
+  HANDLE_CODE(unpack_integer(location_and_bw, bref, (uint32_t)0u, (uint32_t)37949u, true, true));
   HANDLE_CODE(subcarrier_spacing.unpack(bref));
   HANDLE_CODE(cp.unpack(bref));
   HANDLE_CODE(unpack_integer(tx_direct_current_location, bref, (uint16_t)0u, (uint16_t)3301u, true, true));
@@ -4378,6 +4331,10 @@ OCUDUASN_CODE active_ul_bwp_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void active_ul_bwp_s::to_json(json_writer& j) const
@@ -4597,30 +4554,28 @@ const uint32_t& relative_path_delay_ext_ies_o::value_c::report_granularitykminus
 }
 void relative_path_delay_ext_ies_o::value_c::to_json(json_writer& j) const
 {
-  j.start_obj();
   switch (type_) {
     case types::report_granularitykminus1_add_path:
-      j.write_int("INTEGER (0..32701)", c.get<uint16_t>());
+      j.write_int(c.get<uint16_t>());
       break;
     case types::report_granularitykminus2_add_path:
-      j.write_int("INTEGER (0..65401)", c.get<uint16_t>());
+      j.write_int(c.get<uint16_t>());
       break;
     case types::report_granularitykminus3_add_path:
-      j.write_int("INTEGER (0..130801)", c.get<uint32_t>());
+      j.write_int(c.get<uint32_t>());
       break;
     case types::report_granularitykminus4_add_path:
-      j.write_int("INTEGER (0..261601)", c.get<uint32_t>());
+      j.write_int(c.get<uint32_t>());
       break;
     case types::report_granularitykminus5_add_path:
-      j.write_int("INTEGER (0..523201)", c.get<uint32_t>());
+      j.write_int(c.get<uint32_t>());
       break;
     case types::report_granularitykminus6_add_path:
-      j.write_int("INTEGER (0..1046401)", c.get<uint32_t>());
+      j.write_int(c.get<uint32_t>());
       break;
     default:
       log_invalid_choice_id(type_, "relative_path_delay_ext_ies_o::value_c");
   }
-  j.end_obj();
 }
 OCUDUASN_CODE relative_path_delay_ext_ies_o::value_c::pack(bit_ref& bref) const
 {
@@ -4862,7 +4817,7 @@ void relative_path_delay_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE relative_path_delay_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::k0:
       HANDLE_CODE(pack_integer(bref, c.get<uint16_t>(), (uint16_t)0u, (uint16_t)16351u, false, true));
@@ -4894,7 +4849,7 @@ OCUDUASN_CODE relative_path_delay_c::pack(bit_ref& bref) const
 OCUDUASN_CODE relative_path_delay_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::k0:
@@ -4939,8 +4894,7 @@ uint8_t relative_path_delay_c::types_opts::to_number() const
 // TrpMeasurementTimingQuality ::= SEQUENCE
 OCUDUASN_CODE trp_meas_timing_quality_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, meas_quality, (uint8_t)0u, (uint8_t)31u, false, true));
   HANDLE_CODE(resolution.pack(bref));
@@ -4952,8 +4906,8 @@ OCUDUASN_CODE trp_meas_timing_quality_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_meas_timing_quality_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(meas_quality, bref, (uint8_t)0u, (uint8_t)31u, false, true));
   HANDLE_CODE(resolution.unpack(bref));
@@ -4961,6 +4915,10 @@ OCUDUASN_CODE trp_meas_timing_quality_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_meas_timing_quality_s::to_json(json_writer& j) const
@@ -4994,9 +4952,7 @@ const char* trp_meas_timing_quality_s::resolution_opts::to_number_string() const
 // TrpMeasurementAngleQuality ::= SEQUENCE
 OCUDUASN_CODE trp_meas_angle_quality_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(zenith_quality_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, zenith_quality_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, azimuth_quality, (uint16_t)0u, (uint16_t)255u, false, true));
   if (zenith_quality_present) {
@@ -5011,9 +4967,8 @@ OCUDUASN_CODE trp_meas_angle_quality_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_meas_angle_quality_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(zenith_quality_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &zenith_quality_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(azimuth_quality, bref, (uint16_t)0u, (uint16_t)255u, false, true));
   if (zenith_quality_present) {
@@ -5024,6 +4979,10 @@ OCUDUASN_CODE trp_meas_angle_quality_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_meas_angle_quality_s::to_json(json_writer& j) const
@@ -5060,8 +5019,7 @@ const char* trp_meas_angle_quality_s::resolution_opts::to_number_string() const
 // TRPPhaseQuality ::= SEQUENCE
 OCUDUASN_CODE trp_phase_quality_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, phase_quality_idx, (uint8_t)0u, (uint8_t)179u, false, true));
   HANDLE_CODE(resolution.pack(bref));
@@ -5073,8 +5031,8 @@ OCUDUASN_CODE trp_phase_quality_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_phase_quality_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(phase_quality_idx, bref, (uint8_t)0u, (uint8_t)179u, false, true));
   HANDLE_CODE(resolution.unpack(bref));
@@ -5082,6 +5040,10 @@ OCUDUASN_CODE trp_phase_quality_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_phase_quality_s::to_json(json_writer& j) const
@@ -5150,10 +5112,7 @@ presence_e trp_meas_quality_ext_ies_o::get_presence(const uint32_t& id)
 // Value ::= OPEN TYPE
 void trp_meas_quality_ext_ies_o::value_c::to_json(json_writer& j) const
 {
-  j.start_obj();
-  j.write_fieldname("TRPPhaseQuality");
   c.to_json(j);
-  j.end_obj();
 }
 OCUDUASN_CODE trp_meas_quality_ext_ies_o::value_c::pack(bit_ref& bref) const
 {
@@ -5292,7 +5251,7 @@ void trp_meas_quality_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE trp_meas_quality_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::timing_meas_quality:
       HANDLE_CODE(c.get<trp_meas_timing_quality_s>().pack(bref));
@@ -5312,7 +5271,7 @@ OCUDUASN_CODE trp_meas_quality_c::pack(bit_ref& bref) const
 OCUDUASN_CODE trp_meas_quality_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::timing_meas_quality:
@@ -5340,8 +5299,7 @@ const char* trp_meas_quality_c::types_opts::to_string() const
 // LCS-to-GCS-Translation ::= SEQUENCE
 OCUDUASN_CODE lcs_to_gcs_translation_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, alpha, (uint16_t)0u, (uint16_t)3599u, false, true));
   HANDLE_CODE(pack_integer(bref, beta, (uint16_t)0u, (uint16_t)3599u, false, true));
@@ -5354,8 +5312,8 @@ OCUDUASN_CODE lcs_to_gcs_translation_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE lcs_to_gcs_translation_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(alpha, bref, (uint16_t)0u, (uint16_t)3599u, false, true));
   HANDLE_CODE(unpack_integer(beta, bref, (uint16_t)0u, (uint16_t)3599u, false, true));
@@ -5364,6 +5322,10 @@ OCUDUASN_CODE lcs_to_gcs_translation_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void lcs_to_gcs_translation_s::to_json(json_writer& j) const
@@ -5382,10 +5344,7 @@ void lcs_to_gcs_translation_s::to_json(json_writer& j) const
 // UL-AoA ::= SEQUENCE
 OCUDUASN_CODE ul_ao_a_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(zenith_ao_a_present, 1));
-  HANDLE_CODE(bref.pack(lcs_to_gcs_translation_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, zenith_ao_a_present, lcs_to_gcs_translation_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, azimuth_ao_a, (uint16_t)0u, (uint16_t)3599u, false, true));
   if (zenith_ao_a_present) {
@@ -5402,10 +5361,8 @@ OCUDUASN_CODE ul_ao_a_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE ul_ao_a_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(zenith_ao_a_present, 1));
-  HANDLE_CODE(bref.unpack(lcs_to_gcs_translation_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &zenith_ao_a_present, &lcs_to_gcs_translation_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(azimuth_ao_a, bref, (uint16_t)0u, (uint16_t)3599u, false, true));
   if (zenith_ao_a_present) {
@@ -5418,6 +5375,10 @@ OCUDUASN_CODE ul_ao_a_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void ul_ao_a_s::to_json(json_writer& j) const
@@ -5441,9 +5402,7 @@ void ul_ao_a_s::to_json(json_writer& j) const
 // ZoA ::= SEQUENCE
 OCUDUASN_CODE zo_a_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(lcs_to_gcs_translation_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, lcs_to_gcs_translation_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, zenith_ao_a, (uint16_t)0u, (uint16_t)1799u, false, true));
   if (lcs_to_gcs_translation_present) {
@@ -5457,9 +5416,8 @@ OCUDUASN_CODE zo_a_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE zo_a_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(lcs_to_gcs_translation_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &lcs_to_gcs_translation_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(zenith_ao_a, bref, (uint16_t)0u, (uint16_t)1799u, false, true));
   if (lcs_to_gcs_translation_present) {
@@ -5469,6 +5427,10 @@ OCUDUASN_CODE zo_a_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void zo_a_s::to_json(json_writer& j) const
@@ -5604,7 +5566,7 @@ void multiple_ul_ao_a_item_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE multiple_ul_ao_a_item_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::ul_ao_a:
       HANDLE_CODE(c.get<ul_ao_a_s>().pack(bref));
@@ -5624,7 +5586,7 @@ OCUDUASN_CODE multiple_ul_ao_a_item_c::pack(bit_ref& bref) const
 OCUDUASN_CODE multiple_ul_ao_a_item_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::ul_ao_a:
@@ -5652,8 +5614,7 @@ const char* multiple_ul_ao_a_item_c::types_opts::to_string() const
 // MultipleULAoA ::= SEQUENCE
 OCUDUASN_CODE multiple_ul_ao_a_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_dyn_seq_of(bref, multiple_ul_ao_a, 1, 8, true));
   if (ie_exts_present) {
@@ -5664,14 +5625,18 @@ OCUDUASN_CODE multiple_ul_ao_a_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE multiple_ul_ao_a_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_dyn_seq_of(multiple_ul_ao_a, bref, 1, 8, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void multiple_ul_ao_a_s::to_json(json_writer& j) const
@@ -5692,8 +5657,7 @@ void multiple_ul_ao_a_s::to_json(json_writer& j) const
 // UL-SRS-RSRPP ::= SEQUENCE
 OCUDUASN_CODE ul_srs_rsrp_p_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, first_path_rsrp_p, (uint8_t)0u, (uint8_t)126u, false, true));
   if (ie_exts_present) {
@@ -5704,14 +5668,18 @@ OCUDUASN_CODE ul_srs_rsrp_p_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE ul_srs_rsrp_p_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(first_path_rsrp_p, bref, (uint8_t)0u, (uint8_t)126u, false, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void ul_srs_rsrp_p_s::to_json(json_writer& j) const
@@ -5753,21 +5721,6 @@ crit_e add_path_list_item_ext_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-add_path_list_item_ext_ies_o::ext_c add_path_list_item_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  switch (id) {
-    case 74:
-      ret.set(ext_c::types::multiple_ul_ao_a);
-      break;
-    case 96:
-      ret.set(ext_c::types::path_pwr);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e add_path_list_item_ext_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -5781,119 +5734,18 @@ presence_e add_path_list_item_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void add_path_list_item_ext_ies_o::ext_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::multiple_ul_ao_a:
-      c = multiple_ul_ao_a_s{};
-      break;
-    case types::path_pwr:
-      c = ul_srs_rsrp_p_s{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "add_path_list_item_ext_ies_o::ext_c");
-  }
-}
-multiple_ul_ao_a_s& add_path_list_item_ext_ies_o::ext_c::multiple_ul_ao_a()
-{
-  assert_choice_type(types::multiple_ul_ao_a, type_, "Extension");
-  return c.get<multiple_ul_ao_a_s>();
-}
-ul_srs_rsrp_p_s& add_path_list_item_ext_ies_o::ext_c::path_pwr()
-{
-  assert_choice_type(types::path_pwr, type_, "Extension");
-  return c.get<ul_srs_rsrp_p_s>();
-}
-const multiple_ul_ao_a_s& add_path_list_item_ext_ies_o::ext_c::multiple_ul_ao_a() const
-{
-  assert_choice_type(types::multiple_ul_ao_a, type_, "Extension");
-  return c.get<multiple_ul_ao_a_s>();
-}
-const ul_srs_rsrp_p_s& add_path_list_item_ext_ies_o::ext_c::path_pwr() const
-{
-  assert_choice_type(types::path_pwr, type_, "Extension");
-  return c.get<ul_srs_rsrp_p_s>();
-}
-void add_path_list_item_ext_ies_o::ext_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::multiple_ul_ao_a:
-      j.write_fieldname("MultipleULAoA");
-      c.get<multiple_ul_ao_a_s>().to_json(j);
-      break;
-    case types::path_pwr:
-      j.write_fieldname("UL-SRS-RSRPP");
-      c.get<ul_srs_rsrp_p_s>().to_json(j);
-      break;
-    default:
-      log_invalid_choice_id(type_, "add_path_list_item_ext_ies_o::ext_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE add_path_list_item_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::multiple_ul_ao_a:
-      HANDLE_CODE(c.get<multiple_ul_ao_a_s>().pack(bref));
-      break;
-    case types::path_pwr:
-      HANDLE_CODE(c.get<ul_srs_rsrp_p_s>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "add_path_list_item_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE add_path_list_item_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::multiple_ul_ao_a:
-      HANDLE_CODE(c.get<multiple_ul_ao_a_s>().unpack(bref));
-      break;
-    case types::path_pwr:
-      HANDLE_CODE(c.get<ul_srs_rsrp_p_s>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "add_path_list_item_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* add_path_list_item_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {"MultipleULAoA", "UL-SRS-RSRPP"};
-  return convert_enum_idx(names, 2, value, "add_path_list_item_ext_ies_o::ext_c::types");
-}
-
-template struct asn1::protocol_ext_field_s<add_path_list_item_ext_ies_o>;
-
 OCUDUASN_CODE add_path_list_item_ext_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 0;
   nof_ies += multiple_ul_ao_a_present ? 1 : 0;
   nof_ies += path_pwr_present ? 1 : 0;
-  pack_length(bref, nof_ies, 1u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
   if (multiple_ul_ao_a_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)74, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(multiple_ul_ao_a.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 74, crit_e{crit_e::ignore}, [this, &bref]() { return multiple_ul_ao_a.pack(bref); }));
   }
   if (path_pwr_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)96, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(path_pwr.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 96, crit_e{crit_e::ignore}, [this, &bref]() { return path_pwr.pack(bref); }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -5901,30 +5753,27 @@ OCUDUASN_CODE add_path_list_item_ext_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE add_path_list_item_ext_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 1u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &add_path_list_item_ext_ies_o::get_crit));
 
     switch (id) {
       case 74: {
         multiple_ul_ao_a_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(multiple_ul_ao_a.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return multiple_ul_ao_a.unpack(bref); }));
         break;
       }
       case 96: {
         path_pwr_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(path_pwr.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return path_pwr.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
 
@@ -5932,26 +5781,30 @@ OCUDUASN_CODE add_path_list_item_ext_ies_container::unpack(cbit_ref& bref)
 }
 void add_path_list_item_ext_ies_container::to_json(json_writer& j) const
 {
-  j.start_obj();
+  j.start_array();
   if (multiple_ul_ao_a_present) {
+    j.start_obj();
     j.write_int("id", 74);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("extensionValue");
     multiple_ul_ao_a.to_json(j);
+    j.end_obj();
   }
   if (path_pwr_present) {
+    j.start_obj();
     j.write_int("id", 96);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("extensionValue");
     path_pwr.to_json(j);
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // AdditionalPathListItem ::= SEQUENCE
 OCUDUASN_CODE add_path_list_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(path_quality_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, path_quality_present, ie_exts_present}));
 
   HANDLE_CODE(relative_time_of_path.pack(bref));
   if (path_quality_present) {
@@ -5965,9 +5818,8 @@ OCUDUASN_CODE add_path_list_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE add_path_list_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(path_quality_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &path_quality_present, &ie_exts_present}));
 
   HANDLE_CODE(relative_time_of_path.unpack(bref));
   if (path_quality_present) {
@@ -5977,6 +5829,10 @@ OCUDUASN_CODE add_path_list_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void add_path_list_item_s::to_json(json_writer& j) const
@@ -5998,8 +5854,7 @@ void add_path_list_item_s::to_json(json_writer& j) const
 // DL-PRS-ResourceSet-Item ::= SEQUENCE
 OCUDUASN_CODE dl_prs_res_set_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, dl_prs_res_set_idx, (uint8_t)1u, (uint8_t)8u, false, true));
   if (ie_exts_present) {
@@ -6010,14 +5865,18 @@ OCUDUASN_CODE dl_prs_res_set_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE dl_prs_res_set_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(dl_prs_res_set_idx, bref, (uint8_t)1u, (uint8_t)8u, false, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void dl_prs_res_set_item_s::to_json(json_writer& j) const
@@ -6034,8 +5893,7 @@ void dl_prs_res_set_item_s::to_json(json_writer& j) const
 // AggregatedPRSResourceSet-Item ::= SEQUENCE
 OCUDUASN_CODE aggr_prs_res_set_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_dyn_seq_of(bref, dl_prs_res_set_list, 1, 3, true));
   if (ie_exts_present) {
@@ -6046,14 +5904,18 @@ OCUDUASN_CODE aggr_prs_res_set_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE aggr_prs_res_set_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_dyn_seq_of(dl_prs_res_set_list, bref, 1, 3, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void aggr_prs_res_set_item_s::to_json(json_writer& j) const
@@ -6101,24 +5963,6 @@ crit_e aggr_pos_srs_res_id_item_ext_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-aggr_pos_srs_res_id_item_ext_ies_o::ext_c aggr_pos_srs_res_id_item_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  switch (id) {
-    case 154:
-      ret.set(ext_c::types::point_a);
-      break;
-    case 156:
-      ret.set(ext_c::types::scs_specific_carrier);
-      break;
-    case 155:
-      ret.set(ext_c::types::nr_pci);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e aggr_pos_srs_res_id_item_ext_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -6134,145 +5978,20 @@ presence_e aggr_pos_srs_res_id_item_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void aggr_pos_srs_res_id_item_ext_ies_o::ext_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::point_a:
-      c = uint32_t{};
-      break;
-    case types::scs_specific_carrier:
-      c = scs_specific_carrier_s{};
-      break;
-    case types::nr_pci:
-      c = uint16_t{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "aggr_pos_srs_res_id_item_ext_ies_o::ext_c");
-  }
-}
-uint32_t& aggr_pos_srs_res_id_item_ext_ies_o::ext_c::point_a()
-{
-  assert_choice_type(types::point_a, type_, "Extension");
-  return c.get<uint32_t>();
-}
-scs_specific_carrier_s& aggr_pos_srs_res_id_item_ext_ies_o::ext_c::scs_specific_carrier()
-{
-  assert_choice_type(types::scs_specific_carrier, type_, "Extension");
-  return c.get<scs_specific_carrier_s>();
-}
-uint16_t& aggr_pos_srs_res_id_item_ext_ies_o::ext_c::nr_pci()
-{
-  assert_choice_type(types::nr_pci, type_, "Extension");
-  return c.get<uint16_t>();
-}
-const uint32_t& aggr_pos_srs_res_id_item_ext_ies_o::ext_c::point_a() const
-{
-  assert_choice_type(types::point_a, type_, "Extension");
-  return c.get<uint32_t>();
-}
-const scs_specific_carrier_s& aggr_pos_srs_res_id_item_ext_ies_o::ext_c::scs_specific_carrier() const
-{
-  assert_choice_type(types::scs_specific_carrier, type_, "Extension");
-  return c.get<scs_specific_carrier_s>();
-}
-const uint16_t& aggr_pos_srs_res_id_item_ext_ies_o::ext_c::nr_pci() const
-{
-  assert_choice_type(types::nr_pci, type_, "Extension");
-  return c.get<uint16_t>();
-}
-void aggr_pos_srs_res_id_item_ext_ies_o::ext_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::point_a:
-      j.write_int("INTEGER (0..3279165)", c.get<uint32_t>());
-      break;
-    case types::scs_specific_carrier:
-      j.write_fieldname("SCS-SpecificCarrier");
-      c.get<scs_specific_carrier_s>().to_json(j);
-      break;
-    case types::nr_pci:
-      j.write_int("INTEGER (0..1007)", c.get<uint16_t>());
-      break;
-    default:
-      log_invalid_choice_id(type_, "aggr_pos_srs_res_id_item_ext_ies_o::ext_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE aggr_pos_srs_res_id_item_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::point_a:
-      HANDLE_CODE(pack_integer(bref, c.get<uint32_t>(), (uint32_t)0u, (uint32_t)3279165u, false, true));
-      break;
-    case types::scs_specific_carrier:
-      HANDLE_CODE(c.get<scs_specific_carrier_s>().pack(bref));
-      break;
-    case types::nr_pci:
-      HANDLE_CODE(pack_integer(bref, c.get<uint16_t>(), (uint16_t)0u, (uint16_t)1007u, false, true));
-      break;
-    default:
-      log_invalid_choice_id(type_, "aggr_pos_srs_res_id_item_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE aggr_pos_srs_res_id_item_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::point_a:
-      HANDLE_CODE(unpack_integer(c.get<uint32_t>(), bref, (uint32_t)0u, (uint32_t)3279165u, false, true));
-      break;
-    case types::scs_specific_carrier:
-      HANDLE_CODE(c.get<scs_specific_carrier_s>().unpack(bref));
-      break;
-    case types::nr_pci:
-      HANDLE_CODE(unpack_integer(c.get<uint16_t>(), bref, (uint16_t)0u, (uint16_t)1007u, false, true));
-      break;
-    default:
-      log_invalid_choice_id(type_, "aggr_pos_srs_res_id_item_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* aggr_pos_srs_res_id_item_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (0..3279165)", "SCS-SpecificCarrier", "INTEGER (0..1007)"};
-  return convert_enum_idx(names, 3, value, "aggr_pos_srs_res_id_item_ext_ies_o::ext_c::types");
-}
-
-template struct asn1::protocol_ext_field_s<aggr_pos_srs_res_id_item_ext_ies_o>;
-
 OCUDUASN_CODE aggr_pos_srs_res_id_item_ext_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 2;
   nof_ies += nr_pci_present ? 1 : 0;
-  pack_length(bref, nof_ies, 1u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)154, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, point_a, (uint32_t)0u, (uint32_t)3279165u, false, true));
-  }
-  {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)156, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(scs_specific_carrier.pack(bref));
-  }
+  HANDLE_CODE(pack_ie(bref, 154, crit_e{crit_e::ignore}, [this, &bref]() {
+    return pack_integer(bref, point_a, (uint32_t)0u, (uint32_t)3279165u, false, true);
+  }));
+  HANDLE_CODE(pack_ie(bref, 156, crit_e{crit_e::ignore}, [this, &bref]() { return scs_specific_carrier.pack(bref); }));
   if (nr_pci_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)155, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, nr_pci, (uint16_t)0u, (uint16_t)1007u, false, true));
+    HANDLE_CODE(pack_ie(bref, 155, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, nr_pci, (uint16_t)0u, (uint16_t)1007u, false, true);
+    }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -6280,38 +5999,38 @@ OCUDUASN_CODE aggr_pos_srs_res_id_item_ext_ies_container::pack(bit_ref& bref) co
 OCUDUASN_CODE aggr_pos_srs_res_id_item_ext_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 1u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
 
   uint32_t nof_mandatory_ies = 2;
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &aggr_pos_srs_res_id_item_ext_ies_o::get_crit));
 
     switch (id) {
       case 154: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(point_a, bref, (uint32_t)0u, (uint32_t)3279165u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(point_a, bref, (uint32_t)0u, (uint32_t)3279165u, false, true);
+        }));
         break;
       }
       case 156: {
         nof_mandatory_ies--;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(scs_specific_carrier.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return scs_specific_carrier.unpack(bref); }));
         break;
       }
       case 155: {
         nr_pci_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(nr_pci, bref, (uint16_t)0u, (uint16_t)1007u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(nr_pci, bref, (uint16_t)0u, (uint16_t)1007u, false, true);
+        }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
   if (nof_mandatory_ies > 0) {
@@ -6323,26 +6042,32 @@ OCUDUASN_CODE aggr_pos_srs_res_id_item_ext_ies_container::unpack(cbit_ref& bref)
 }
 void aggr_pos_srs_res_id_item_ext_ies_container::to_json(json_writer& j) const
 {
+  j.start_array();
   j.start_obj();
   j.write_int("id", 154);
   j.write_str("criticality", "ignore");
-  j.write_int("Extension", point_a);
+  j.write_int("extensionValue", point_a);
+  j.end_obj();
+  j.start_obj();
   j.write_int("id", 156);
   j.write_str("criticality", "ignore");
+  j.write_fieldname("extensionValue");
   scs_specific_carrier.to_json(j);
+  j.end_obj();
   if (nr_pci_present) {
+    j.start_obj();
     j.write_int("id", 155);
     j.write_str("criticality", "ignore");
-    j.write_int("Extension", nr_pci);
+    j.write_int("extensionValue", nr_pci);
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // AggregatedPosSRSResourceID-Item ::= SEQUENCE
 OCUDUASN_CODE aggr_pos_srs_res_id_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, srs_pos_res_id, (uint8_t)0u, (uint8_t)63u, false, true));
   if (ie_exts_present) {
@@ -6353,14 +6078,18 @@ OCUDUASN_CODE aggr_pos_srs_res_id_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE aggr_pos_srs_res_id_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(srs_pos_res_id, bref, (uint8_t)0u, (uint8_t)63u, false, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void aggr_pos_srs_res_id_item_s::to_json(json_writer& j) const
@@ -6377,8 +6106,7 @@ void aggr_pos_srs_res_id_item_s::to_json(json_writer& j) const
 // Expected-Azimuth-AoA ::= SEQUENCE
 OCUDUASN_CODE expected_azimuth_ao_a_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, expected_azimuth_ao_a_value, (uint16_t)0u, (uint16_t)3599u, false, true));
   HANDLE_CODE(pack_integer(bref, expected_azimuth_ao_a_uncertainty, (uint16_t)0u, (uint16_t)3599u, false, true));
@@ -6390,8 +6118,8 @@ OCUDUASN_CODE expected_azimuth_ao_a_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE expected_azimuth_ao_a_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(expected_azimuth_ao_a_value, bref, (uint16_t)0u, (uint16_t)3599u, false, true));
   HANDLE_CODE(unpack_integer(expected_azimuth_ao_a_uncertainty, bref, (uint16_t)0u, (uint16_t)3599u, false, true));
@@ -6399,6 +6127,10 @@ OCUDUASN_CODE expected_azimuth_ao_a_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void expected_azimuth_ao_a_s::to_json(json_writer& j) const
@@ -6416,8 +6148,7 @@ void expected_azimuth_ao_a_s::to_json(json_writer& j) const
 // Expected-Zenith-AoA ::= SEQUENCE
 OCUDUASN_CODE expected_zenith_ao_a_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, expected_zenith_ao_a_value, (uint16_t)0u, (uint16_t)1799u, false, true));
   HANDLE_CODE(pack_integer(bref, expected_zenith_ao_a_uncertainty, (uint16_t)0u, (uint16_t)1799u, false, true));
@@ -6429,8 +6160,8 @@ OCUDUASN_CODE expected_zenith_ao_a_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE expected_zenith_ao_a_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(expected_zenith_ao_a_value, bref, (uint16_t)0u, (uint16_t)1799u, false, true));
   HANDLE_CODE(unpack_integer(expected_zenith_ao_a_uncertainty, bref, (uint16_t)0u, (uint16_t)1799u, false, true));
@@ -6438,6 +6169,10 @@ OCUDUASN_CODE expected_zenith_ao_a_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void expected_zenith_ao_a_s::to_json(json_writer& j) const
@@ -6455,9 +6190,7 @@ void expected_zenith_ao_a_s::to_json(json_writer& j) const
 // Expected-UL-AoA ::= SEQUENCE
 OCUDUASN_CODE expected_ul_ao_a_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(expected_zenith_ao_a_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, expected_zenith_ao_a_present, ie_exts_present}));
 
   HANDLE_CODE(expected_azimuth_ao_a.pack(bref));
   if (expected_zenith_ao_a_present) {
@@ -6471,9 +6204,8 @@ OCUDUASN_CODE expected_ul_ao_a_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE expected_ul_ao_a_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(expected_zenith_ao_a_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &expected_zenith_ao_a_present, &ie_exts_present}));
 
   HANDLE_CODE(expected_azimuth_ao_a.unpack(bref));
   if (expected_zenith_ao_a_present) {
@@ -6483,6 +6215,10 @@ OCUDUASN_CODE expected_ul_ao_a_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void expected_ul_ao_a_s::to_json(json_writer& j) const
@@ -6504,8 +6240,7 @@ void expected_ul_ao_a_s::to_json(json_writer& j) const
 // Expected-ZoA-only ::= SEQUENCE
 OCUDUASN_CODE expected_zo_a_only_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(expected_zo_a_only.pack(bref));
   if (ie_exts_present) {
@@ -6516,14 +6251,18 @@ OCUDUASN_CODE expected_zo_a_only_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE expected_zo_a_only_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(expected_zo_a_only.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void expected_zo_a_only_s::to_json(json_writer& j) const
@@ -6656,7 +6395,7 @@ void angle_meas_type_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE angle_meas_type_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::expected_ul_ao_a:
       HANDLE_CODE(c.get<expected_ul_ao_a_s>().pack(bref));
@@ -6676,7 +6415,7 @@ OCUDUASN_CODE angle_meas_type_c::pack(bit_ref& bref) const
 OCUDUASN_CODE angle_meas_type_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::expected_ul_ao_a:
@@ -6704,9 +6443,7 @@ const char* angle_meas_type_c::types_opts::to_string() const
 // AoA-AssistanceInfo ::= SEQUENCE
 OCUDUASN_CODE ao_a_assist_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(lcs_to_gcs_translation_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, lcs_to_gcs_translation_present, ie_exts_present}));
 
   HANDLE_CODE(angle_meas.pack(bref));
   if (lcs_to_gcs_translation_present) {
@@ -6720,9 +6457,8 @@ OCUDUASN_CODE ao_a_assist_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE ao_a_assist_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(lcs_to_gcs_translation_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &lcs_to_gcs_translation_present, &ie_exts_present}));
 
   HANDLE_CODE(angle_meas.unpack(bref));
   if (lcs_to_gcs_translation_present) {
@@ -6732,6 +6468,10 @@ OCUDUASN_CODE ao_a_assist_info_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void ao_a_assist_info_s::to_json(json_writer& j) const
@@ -6781,8 +6521,7 @@ const char* pos_sib_type_opts::to_string() const
 
 OCUDUASN_CODE pos_sib_segments_item_s_::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(assist_data_sib_elem.pack(bref));
   if (ie_exts_present) {
@@ -6793,14 +6532,18 @@ OCUDUASN_CODE pos_sib_segments_item_s_::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE pos_sib_segments_item_s_::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(assist_data_sib_elem.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void pos_sib_segments_item_s_::to_json(json_writer& j) const
@@ -6817,11 +6560,7 @@ void pos_sib_segments_item_s_::to_json(json_writer& j) const
 // AssistanceInformationMetaData ::= SEQUENCE
 OCUDUASN_CODE assist_info_meta_data_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(encrypted_present, 1));
-  HANDLE_CODE(bref.pack(gns_si_d_present, 1));
-  HANDLE_CODE(bref.pack(sba_si_d_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, encrypted_present, gns_si_d_present, sba_si_d_present, ie_exts_present}));
 
   if (encrypted_present) {
     HANDLE_CODE(encrypted.pack(bref));
@@ -6840,11 +6579,8 @@ OCUDUASN_CODE assist_info_meta_data_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE assist_info_meta_data_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(encrypted_present, 1));
-  HANDLE_CODE(bref.unpack(gns_si_d_present, 1));
-  HANDLE_CODE(bref.unpack(sba_si_d_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &encrypted_present, &gns_si_d_present, &sba_si_d_present, &ie_exts_present}));
 
   if (encrypted_present) {
     HANDLE_CODE(encrypted.unpack(bref));
@@ -6859,6 +6595,10 @@ OCUDUASN_CODE assist_info_meta_data_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void assist_info_meta_data_s::to_json(json_writer& j) const
@@ -6900,10 +6640,7 @@ const char* assist_info_meta_data_s::sba_si_d_opts::to_string() const
 
 OCUDUASN_CODE pos_sibs_item_s_::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(assist_info_meta_data_present, 1));
-  HANDLE_CODE(bref.pack(broadcast_prio_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, assist_info_meta_data_present, broadcast_prio_present, ie_exts_present}));
 
   HANDLE_CODE(pos_sib_type.pack(bref));
   HANDLE_CODE(pack_dyn_seq_of(bref, pos_sib_segments, 1, 64, true));
@@ -6921,10 +6658,8 @@ OCUDUASN_CODE pos_sibs_item_s_::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE pos_sibs_item_s_::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(assist_info_meta_data_present, 1));
-  HANDLE_CODE(bref.unpack(broadcast_prio_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &assist_info_meta_data_present, &broadcast_prio_present, &ie_exts_present}));
 
   HANDLE_CODE(pos_sib_type.unpack(bref));
   HANDLE_CODE(unpack_dyn_seq_of(pos_sib_segments, bref, 1, 64, true));
@@ -6938,6 +6673,10 @@ OCUDUASN_CODE pos_sibs_item_s_::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void pos_sibs_item_s_::to_json(json_writer& j) const
@@ -6965,8 +6704,7 @@ void pos_sibs_item_s_::to_json(json_writer& j) const
 
 OCUDUASN_CODE sys_info_item_s_::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(broadcast_periodicity.pack(bref));
   HANDLE_CODE(pack_dyn_seq_of(bref, pos_sibs, 1, 32, true));
@@ -6978,8 +6716,8 @@ OCUDUASN_CODE sys_info_item_s_::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE sys_info_item_s_::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(broadcast_periodicity.unpack(bref));
   HANDLE_CODE(unpack_dyn_seq_of(pos_sibs, bref, 1, 32, true));
@@ -6987,6 +6725,10 @@ OCUDUASN_CODE sys_info_item_s_::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void sys_info_item_s_::to_json(json_writer& j) const
@@ -7008,8 +6750,7 @@ void sys_info_item_s_::to_json(json_writer& j) const
 // Assistance-Information ::= SEQUENCE
 OCUDUASN_CODE assist_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_dyn_seq_of(bref, sys_info, 1, 32, true));
   if (ie_exts_present) {
@@ -7020,14 +6761,18 @@ OCUDUASN_CODE assist_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE assist_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_dyn_seq_of(sys_info, bref, 1, 32, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void assist_info_s::to_json(json_writer& j) const
@@ -7054,8 +6799,7 @@ const char* outcome_opts::to_string() const
 
 OCUDUASN_CODE assist_info_fail_list_item_s_::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pos_sib_type.pack(bref));
   HANDLE_CODE(outcome.pack(bref));
@@ -7067,8 +6811,8 @@ OCUDUASN_CODE assist_info_fail_list_item_s_::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE assist_info_fail_list_item_s_::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(pos_sib_type.unpack(bref));
   HANDLE_CODE(outcome.unpack(bref));
@@ -7076,6 +6820,10 @@ OCUDUASN_CODE assist_info_fail_list_item_s_::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void assist_info_fail_list_item_s_::to_json(json_writer& j) const
@@ -7205,7 +6953,7 @@ void bw_srs_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE bw_srs_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::fr1:
       HANDLE_CODE(c.get<fr1_e_>().pack(bref));
@@ -7225,7 +6973,7 @@ OCUDUASN_CODE bw_srs_c::pack(bit_ref& bref) const
 OCUDUASN_CODE bw_srs_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::fr1:
@@ -7303,8 +7051,7 @@ const char* broadcast_opts::to_string() const
 // CGI-EUTRA ::= SEQUENCE
 OCUDUASN_CODE cgi_eutra_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(plmn_id.pack(bref));
   HANDLE_CODE(eutr_acell_id.pack(bref));
@@ -7316,8 +7063,8 @@ OCUDUASN_CODE cgi_eutra_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE cgi_eutra_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(plmn_id.unpack(bref));
   HANDLE_CODE(eutr_acell_id.unpack(bref));
@@ -7325,13 +7072,18 @@ OCUDUASN_CODE cgi_eutra_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void cgi_eutra_s::to_json(json_writer& j) const
 {
   j.start_obj();
   j.write_str("pLMN-Identity", plmn_id.to_string());
-  j.write_str("eUTRAcellIdentifier", eutr_acell_id.to_string());
+  j.write_fieldname("eUTRAcellIdentifier");
+  eutr_acell_id.to_json(j);
   if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
     ie_exts.to_json(j);
@@ -7342,8 +7094,7 @@ void cgi_eutra_s::to_json(json_writer& j) const
 // CGI-NR ::= SEQUENCE
 OCUDUASN_CODE cgi_nr_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(plmn_id.pack(bref));
   HANDLE_CODE(nr_cell_id.pack(bref));
@@ -7355,8 +7106,8 @@ OCUDUASN_CODE cgi_nr_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE cgi_nr_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(plmn_id.unpack(bref));
   HANDLE_CODE(nr_cell_id.unpack(bref));
@@ -7364,13 +7115,18 @@ OCUDUASN_CODE cgi_nr_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void cgi_nr_s::to_json(json_writer& j) const
 {
   j.start_obj();
   j.write_str("pLMN-Identity", plmn_id.to_string());
-  j.write_str("nRcellIdentifier", nr_cell_id.to_string());
+  j.write_fieldname("nRcellIdentifier");
+  nr_cell_id.to_json(j);
   if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
     ie_exts.to_json(j);
@@ -7388,8 +7144,7 @@ const char* cp_len_eutra_opts::to_string() const
 // CarrierFreq ::= SEQUENCE
 OCUDUASN_CODE carrier_freq_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, point_a, (uint32_t)0u, (uint32_t)3279165u, false, true));
   HANDLE_CODE(pack_integer(bref, offset_to_carrier, (uint16_t)0u, (uint16_t)2199u, true, true));
@@ -7401,8 +7156,8 @@ OCUDUASN_CODE carrier_freq_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE carrier_freq_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(point_a, bref, (uint32_t)0u, (uint32_t)3279165u, false, true));
   HANDLE_CODE(unpack_integer(offset_to_carrier, bref, (uint16_t)0u, (uint16_t)2199u, true, true));
@@ -7410,6 +7165,10 @@ OCUDUASN_CODE carrier_freq_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void carrier_freq_s::to_json(json_writer& j) const
@@ -7579,7 +7338,7 @@ void cause_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE cause_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::radio_network:
       HANDLE_CODE(c.get<cause_radio_network_e>().pack(bref));
@@ -7602,7 +7361,7 @@ OCUDUASN_CODE cause_c::pack(bit_ref& bref) const
 OCUDUASN_CODE cause_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::radio_network:
@@ -7638,10 +7397,7 @@ uint8_t cause_c::types_opts::to_number() const
 // TRP-Beam-Power-Item ::= SEQUENCE
 OCUDUASN_CODE trp_beam_pwr_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(prs_res_set_id_present, 1));
-  HANDLE_CODE(bref.pack(relative_pwr_fine_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, prs_res_set_id_present, relative_pwr_fine_present, ie_exts_present}));
 
   if (prs_res_set_id_present) {
     HANDLE_CODE(pack_integer(bref, prs_res_set_id, (uint8_t)0u, (uint8_t)7u, false, true));
@@ -7659,10 +7415,8 @@ OCUDUASN_CODE trp_beam_pwr_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_beam_pwr_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(prs_res_set_id_present, 1));
-  HANDLE_CODE(bref.unpack(relative_pwr_fine_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &prs_res_set_id_present, &relative_pwr_fine_present, &ie_exts_present}));
 
   if (prs_res_set_id_present) {
     HANDLE_CODE(unpack_integer(prs_res_set_id, bref, (uint8_t)0u, (uint8_t)7u, false, true));
@@ -7676,6 +7430,10 @@ OCUDUASN_CODE trp_beam_pwr_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_beam_pwr_item_s::to_json(json_writer& j) const
@@ -7699,9 +7457,7 @@ void trp_beam_pwr_item_s::to_json(json_writer& j) const
 // TRP-ElevationAngleList-Item ::= SEQUENCE
 OCUDUASN_CODE trp_elevation_angle_list_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(trp_elevation_angle_fine_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, trp_elevation_angle_fine_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, trp_elevation_angle, (uint8_t)0u, (uint8_t)180u, false, true));
   if (trp_elevation_angle_fine_present) {
@@ -7716,9 +7472,8 @@ OCUDUASN_CODE trp_elevation_angle_list_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_elevation_angle_list_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(trp_elevation_angle_fine_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &trp_elevation_angle_fine_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(trp_elevation_angle, bref, (uint8_t)0u, (uint8_t)180u, false, true));
   if (trp_elevation_angle_fine_present) {
@@ -7729,6 +7484,10 @@ OCUDUASN_CODE trp_elevation_angle_list_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_elevation_angle_list_item_s::to_json(json_writer& j) const
@@ -7753,9 +7512,7 @@ void trp_elevation_angle_list_item_s::to_json(json_writer& j) const
 // TRP-BeamAntennaAnglesList-Item ::= SEQUENCE
 OCUDUASN_CODE trp_beam_ant_angles_list_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(trp_azimuth_angle_fine_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, trp_azimuth_angle_fine_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, trp_azimuth_angle, (uint16_t)0u, (uint16_t)359u, false, true));
   if (trp_azimuth_angle_fine_present) {
@@ -7770,9 +7527,8 @@ OCUDUASN_CODE trp_beam_ant_angles_list_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_beam_ant_angles_list_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(trp_azimuth_angle_fine_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &trp_azimuth_angle_fine_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(trp_azimuth_angle, bref, (uint16_t)0u, (uint16_t)359u, false, true));
   if (trp_azimuth_angle_fine_present) {
@@ -7783,6 +7539,10 @@ OCUDUASN_CODE trp_beam_ant_angles_list_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_beam_ant_angles_list_item_s::to_json(json_writer& j) const
@@ -7807,9 +7567,7 @@ void trp_beam_ant_angles_list_item_s::to_json(json_writer& j) const
 // TRP-BeamAntennaExplicitInformation ::= SEQUENCE
 OCUDUASN_CODE trp_beam_ant_explicit_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(lcs_to_gcs_translation_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, lcs_to_gcs_translation_present, ie_exts_present}));
 
   HANDLE_CODE(pack_dyn_seq_of(bref, trp_beam_ant_angles, 1, 3600, true));
   if (lcs_to_gcs_translation_present) {
@@ -7823,9 +7581,8 @@ OCUDUASN_CODE trp_beam_ant_explicit_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_beam_ant_explicit_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(lcs_to_gcs_translation_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &lcs_to_gcs_translation_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_dyn_seq_of(trp_beam_ant_angles, bref, 1, 3600, true));
   if (lcs_to_gcs_translation_present) {
@@ -7835,6 +7592,10 @@ OCUDUASN_CODE trp_beam_ant_explicit_info_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_beam_ant_explicit_info_s::to_json(json_writer& j) const
@@ -7860,7 +7621,7 @@ void trp_beam_ant_explicit_info_s::to_json(json_writer& j) const
 void choice_trp_beam_ant_info_item_c::destroy_()
 {
   switch (type_) {
-    case types::explicit_type:
+    case types::explicit_value:
       c.destroy<trp_beam_ant_explicit_info_s>();
       break;
     case types::choice_ext:
@@ -7877,7 +7638,7 @@ void choice_trp_beam_ant_info_item_c::set(types::options e)
   switch (type_) {
     case types::ref:
       break;
-    case types::explicit_type:
+    case types::explicit_value:
       c.init<trp_beam_ant_explicit_info_s>();
       break;
     case types::no_change:
@@ -7898,7 +7659,7 @@ choice_trp_beam_ant_info_item_c::choice_trp_beam_ant_info_item_c(const choice_tr
     case types::ref:
       c.init(other.c.get<uint32_t>());
       break;
-    case types::explicit_type:
+    case types::explicit_value:
       c.init(other.c.get<trp_beam_ant_explicit_info_s>());
       break;
     case types::no_change:
@@ -7923,7 +7684,7 @@ choice_trp_beam_ant_info_item_c::operator=(const choice_trp_beam_ant_info_item_c
     case types::ref:
       c.set(other.c.get<uint32_t>());
       break;
-    case types::explicit_type:
+    case types::explicit_value:
       c.set(other.c.get<trp_beam_ant_explicit_info_s>());
       break;
     case types::no_change:
@@ -7944,9 +7705,9 @@ uint32_t& choice_trp_beam_ant_info_item_c::set_ref()
   set(types::ref);
   return c.get<uint32_t>();
 }
-trp_beam_ant_explicit_info_s& choice_trp_beam_ant_info_item_c::set_explicit_type()
+trp_beam_ant_explicit_info_s& choice_trp_beam_ant_info_item_c::set_explicit_value()
 {
-  set(types::explicit_type);
+  set(types::explicit_value);
   return c.get<trp_beam_ant_explicit_info_s>();
 }
 void choice_trp_beam_ant_info_item_c::set_no_change()
@@ -7965,11 +7726,12 @@ void choice_trp_beam_ant_info_item_c::to_json(json_writer& j) const
     case types::ref:
       j.write_int("reference", c.get<uint32_t>());
       break;
-    case types::explicit_type:
+    case types::explicit_value:
       j.write_fieldname("explicit");
       c.get<trp_beam_ant_explicit_info_s>().to_json(j);
       break;
     case types::no_change:
+      j.write_null("noChange");
       break;
     case types::choice_ext:
       j.write_fieldname("choice-extension");
@@ -7982,12 +7744,12 @@ void choice_trp_beam_ant_info_item_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE choice_trp_beam_ant_info_item_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::ref:
       HANDLE_CODE(pack_integer(bref, c.get<uint32_t>(), (uint32_t)1u, (uint32_t)65535u, true, true));
       break;
-    case types::explicit_type:
+    case types::explicit_value:
       HANDLE_CODE(c.get<trp_beam_ant_explicit_info_s>().pack(bref));
       break;
     case types::no_change:
@@ -8004,13 +7766,13 @@ OCUDUASN_CODE choice_trp_beam_ant_info_item_c::pack(bit_ref& bref) const
 OCUDUASN_CODE choice_trp_beam_ant_info_item_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::ref:
       HANDLE_CODE(unpack_integer(c.get<uint32_t>(), bref, (uint32_t)1u, (uint32_t)65535u, true, true));
       break;
-    case types::explicit_type:
+    case types::explicit_value:
       HANDLE_CODE(c.get<trp_beam_ant_explicit_info_s>().unpack(bref));
       break;
     case types::no_change:
@@ -8034,8 +7796,7 @@ const char* choice_trp_beam_ant_info_item_c::types_opts::to_string() const
 // CommonTAParameters ::= SEQUENCE
 OCUDUASN_CODE common_ta_params_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(epoch_time.pack(bref));
   HANDLE_CODE(ta_info.pack(bref));
@@ -8047,8 +7808,8 @@ OCUDUASN_CODE common_ta_params_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE common_ta_params_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(epoch_time.unpack(bref));
   HANDLE_CODE(ta_info.unpack(bref));
@@ -8056,6 +7817,10 @@ OCUDUASN_CODE common_ta_params_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void common_ta_params_s::to_json(json_writer& j) const
@@ -8079,8 +7844,7 @@ const char* type_of_error_opts::to_string() const
 
 OCUDUASN_CODE crit_diagnostics_ie_list_item_s_::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(ie_crit.pack(bref));
   HANDLE_CODE(pack_integer(bref, ie_id, (uint32_t)0u, (uint32_t)65535u, false, true));
@@ -8093,8 +7857,8 @@ OCUDUASN_CODE crit_diagnostics_ie_list_item_s_::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE crit_diagnostics_ie_list_item_s_::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(ie_crit.unpack(bref));
   HANDLE_CODE(unpack_integer(ie_id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
@@ -8103,6 +7867,10 @@ OCUDUASN_CODE crit_diagnostics_ie_list_item_s_::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void crit_diagnostics_ie_list_item_s_::to_json(json_writer& j) const
@@ -8121,13 +7889,14 @@ void crit_diagnostics_ie_list_item_s_::to_json(json_writer& j) const
 // CriticalityDiagnostics ::= SEQUENCE
 OCUDUASN_CODE crit_diagnostics_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(proc_code_present, 1));
-  HANDLE_CODE(bref.pack(trigger_msg_present, 1));
-  HANDLE_CODE(bref.pack(proc_crit_present, 1));
-  HANDLE_CODE(bref.pack(nrppatransaction_id_present, 1));
-  HANDLE_CODE(bref.pack(ies_crit_diagnostics.size() > 0, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref,
+                        {false,
+                         proc_code_present,
+                         trigger_msg_present,
+                         proc_crit_present,
+                         nrppatransaction_id_present,
+                         ies_crit_diagnostics.size() > 0,
+                         ie_exts_present}));
 
   if (proc_code_present) {
     HANDLE_CODE(pack_integer(bref, proc_code, (uint16_t)0u, (uint16_t)255u, false, true));
@@ -8152,14 +7921,16 @@ OCUDUASN_CODE crit_diagnostics_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE crit_diagnostics_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(proc_code_present, 1));
-  HANDLE_CODE(bref.unpack(trigger_msg_present, 1));
-  HANDLE_CODE(bref.unpack(proc_crit_present, 1));
-  HANDLE_CODE(bref.unpack(nrppatransaction_id_present, 1));
+  bool ext;
   bool ies_crit_diagnostics_present;
-  HANDLE_CODE(bref.unpack(ies_crit_diagnostics_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(unpack_bits(bref,
+                          {&ext,
+                           &proc_code_present,
+                           &trigger_msg_present,
+                           &proc_crit_present,
+                           &nrppatransaction_id_present,
+                           &ies_crit_diagnostics_present,
+                           &ie_exts_present}));
 
   if (proc_code_present) {
     HANDLE_CODE(unpack_integer(proc_code, bref, (uint16_t)0u, (uint16_t)255u, false, true));
@@ -8180,6 +7951,10 @@ OCUDUASN_CODE crit_diagnostics_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void crit_diagnostics_s::to_json(json_writer& j) const
@@ -8226,9 +8001,7 @@ uint8_t dl_bw_eutra_opts::to_number() const
 // DL-PRS ::= SEQUENCE
 OCUDUASN_CODE dl_prs_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(dl_prs_res_id_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, dl_prs_res_id_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, prsid, (uint16_t)0u, (uint16_t)255u, false, true));
   HANDLE_CODE(pack_integer(bref, dl_prs_res_set_id, (uint8_t)0u, (uint8_t)7u, false, true));
@@ -8243,9 +8016,8 @@ OCUDUASN_CODE dl_prs_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE dl_prs_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(dl_prs_res_id_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &dl_prs_res_id_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(prsid, bref, (uint16_t)0u, (uint16_t)255u, false, true));
   HANDLE_CODE(unpack_integer(dl_prs_res_set_id, bref, (uint8_t)0u, (uint8_t)7u, false, true));
@@ -8256,6 +8028,10 @@ OCUDUASN_CODE dl_prs_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void dl_prs_s::to_json(json_writer& j) const
@@ -8276,8 +8052,7 @@ void dl_prs_s::to_json(json_writer& j) const
 // DL-PRSBWAggregationRequestInfo-Item ::= SEQUENCE
 OCUDUASN_CODE dl_prsbw_aggregation_request_info_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, dl_prs_res_set_idx, (uint8_t)1u, (uint8_t)8u, false, true));
   if (ie_exts_present) {
@@ -8288,14 +8063,18 @@ OCUDUASN_CODE dl_prsbw_aggregation_request_info_item_s::pack(bit_ref& bref) cons
 }
 OCUDUASN_CODE dl_prsbw_aggregation_request_info_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(dl_prs_res_set_idx, bref, (uint8_t)1u, (uint8_t)8u, false, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void dl_prsbw_aggregation_request_info_item_s::to_json(json_writer& j) const
@@ -8477,22 +8256,28 @@ void dl_prs_muting_pattern_c::to_json(json_writer& j) const
   j.start_obj();
   switch (type_) {
     case types::two:
-      j.write_str("two", c.get<fixed_bitstring<2, false, true>>().to_string());
+      j.write_fieldname("two");
+      c.get<fixed_bitstring<2, false, true>>().to_json(j);
       break;
     case types::four:
-      j.write_str("four", c.get<fixed_bitstring<4, false, true>>().to_string());
+      j.write_fieldname("four");
+      c.get<fixed_bitstring<4, false, true>>().to_json(j);
       break;
     case types::six:
-      j.write_str("six", c.get<fixed_bitstring<6, false, true>>().to_string());
+      j.write_fieldname("six");
+      c.get<fixed_bitstring<6, false, true>>().to_json(j);
       break;
     case types::eight:
-      j.write_str("eight", c.get<fixed_bitstring<8, false, true>>().to_string());
+      j.write_fieldname("eight");
+      c.get<fixed_bitstring<8, false, true>>().to_json(j);
       break;
     case types::sixteen:
-      j.write_str("sixteen", c.get<fixed_bitstring<16, false, true>>().to_string());
+      j.write_fieldname("sixteen");
+      c.get<fixed_bitstring<16, false, true>>().to_json(j);
       break;
     case types::thirty_two:
-      j.write_str("thirty-two", c.get<fixed_bitstring<32, false, true>>().to_string());
+      j.write_fieldname("thirty-two");
+      c.get<fixed_bitstring<32, false, true>>().to_json(j);
       break;
     case types::choice_ext:
       j.write_fieldname("choice-extension");
@@ -8505,7 +8290,7 @@ void dl_prs_muting_pattern_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE dl_prs_muting_pattern_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::two:
       HANDLE_CODE((c.get<fixed_bitstring<2, false, true>>().pack(bref)));
@@ -8537,7 +8322,7 @@ OCUDUASN_CODE dl_prs_muting_pattern_c::pack(bit_ref& bref) const
 OCUDUASN_CODE dl_prs_muting_pattern_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::two:
@@ -8692,7 +8477,7 @@ void dl_prs_res_arp_location_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE dl_prs_res_arp_location_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::relative_geodetic_location:
       HANDLE_CODE(c.get<relative_geodetic_location_s>().pack(bref));
@@ -8712,7 +8497,7 @@ OCUDUASN_CODE dl_prs_res_arp_location_c::pack(bit_ref& bref) const
 OCUDUASN_CODE dl_prs_res_arp_location_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::relative_geodetic_location:
@@ -8855,7 +8640,7 @@ void dl_prs_res_set_arp_location_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE dl_prs_res_set_arp_location_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::relative_geodetic_location:
       HANDLE_CODE(c.get<relative_geodetic_location_s>().pack(bref));
@@ -8875,7 +8660,7 @@ OCUDUASN_CODE dl_prs_res_set_arp_location_c::pack(bit_ref& bref) const
 OCUDUASN_CODE dl_prs_res_set_arp_location_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::relative_geodetic_location:
@@ -8910,8 +8695,7 @@ const char* dl_ref_sig_ue_rx_tx_td_opts::to_string() const
 // DLPRSResourceARP ::= SEQUENCE
 OCUDUASN_CODE dl_prs_res_arp_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, dl_prs_res_id, (uint8_t)0u, (uint8_t)63u, false, true));
   HANDLE_CODE(dl_prs_res_arp_location.pack(bref));
@@ -8923,8 +8707,8 @@ OCUDUASN_CODE dl_prs_res_arp_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE dl_prs_res_arp_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(dl_prs_res_id, bref, (uint8_t)0u, (uint8_t)63u, false, true));
   HANDLE_CODE(dl_prs_res_arp_location.unpack(bref));
@@ -8932,6 +8716,10 @@ OCUDUASN_CODE dl_prs_res_arp_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void dl_prs_res_arp_s::to_json(json_writer& j) const
@@ -8950,8 +8738,7 @@ void dl_prs_res_arp_s::to_json(json_writer& j) const
 // DLPRSResourceSetARP ::= SEQUENCE
 OCUDUASN_CODE dl_prs_res_set_arp_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, dl_prs_res_set_id, (uint8_t)0u, (uint8_t)7u, false, true));
   HANDLE_CODE(dl_prs_res_set_arp_location.pack(bref));
@@ -8964,8 +8751,8 @@ OCUDUASN_CODE dl_prs_res_set_arp_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE dl_prs_res_set_arp_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(dl_prs_res_set_id, bref, (uint8_t)0u, (uint8_t)7u, false, true));
   HANDLE_CODE(dl_prs_res_set_arp_location.unpack(bref));
@@ -8974,6 +8761,10 @@ OCUDUASN_CODE dl_prs_res_set_arp_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void dl_prs_res_set_arp_s::to_json(json_writer& j) const
@@ -8997,8 +8788,7 @@ void dl_prs_res_set_arp_s::to_json(json_writer& j) const
 // DLPRSResourceCoordinates ::= SEQUENCE
 OCUDUASN_CODE dl_prs_res_coordinates_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_dyn_seq_of(bref, listof_dl_prs_res_set_arp, 1, 2, true));
   if (ie_exts_present) {
@@ -9009,14 +8799,18 @@ OCUDUASN_CODE dl_prs_res_coordinates_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE dl_prs_res_coordinates_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_dyn_seq_of(listof_dl_prs_res_set_arp, bref, 1, 2, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void dl_prs_res_coordinates_s::to_json(json_writer& j) const
@@ -9037,8 +8831,7 @@ void dl_prs_res_coordinates_s::to_json(json_writer& j) const
 // DLPRSResourceID-Item ::= SEQUENCE
 OCUDUASN_CODE dl_prs_res_id_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, dl_prs_res_id, (uint8_t)0u, (uint8_t)63u, false, true));
   if (ie_exts_present) {
@@ -9049,14 +8842,18 @@ OCUDUASN_CODE dl_prs_res_id_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE dl_prs_res_id_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(dl_prs_res_id, bref, (uint8_t)0u, (uint8_t)63u, false, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void dl_prs_res_id_item_s::to_json(json_writer& j) const
@@ -9170,10 +8967,12 @@ void ng_ran_cell_c::to_json(json_writer& j) const
   j.start_obj();
   switch (type_) {
     case types::eutra_cell_id:
-      j.write_str("eUTRA-CellID", c.get<fixed_bitstring<28, false, true>>().to_string());
+      j.write_fieldname("eUTRA-CellID");
+      c.get<fixed_bitstring<28, false, true>>().to_json(j);
       break;
     case types::nr_cell_id:
-      j.write_str("nR-CellID", c.get<fixed_bitstring<36, false, true>>().to_string());
+      j.write_fieldname("nR-CellID");
+      c.get<fixed_bitstring<36, false, true>>().to_json(j);
       break;
     case types::choice_ext:
       j.write_fieldname("choice-Extension");
@@ -9186,7 +8985,7 @@ void ng_ran_cell_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE ng_ran_cell_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::eutra_cell_id:
       HANDLE_CODE((c.get<fixed_bitstring<28, false, true>>().pack(bref)));
@@ -9206,7 +9005,7 @@ OCUDUASN_CODE ng_ran_cell_c::pack(bit_ref& bref) const
 OCUDUASN_CODE ng_ran_cell_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::eutra_cell_id:
@@ -9234,11 +9033,10 @@ const char* ng_ran_cell_c::types_opts::to_string() const
 // NG-RAN-CGI ::= SEQUENCE
 OCUDUASN_CODE ng_ran_cgi_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(plmn_id.pack(bref));
-  HANDLE_CODE(ng_ra_ncell.pack(bref));
+  HANDLE_CODE(ng_ran_cell.pack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.pack(bref));
   }
@@ -9247,15 +9045,19 @@ OCUDUASN_CODE ng_ran_cgi_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE ng_ran_cgi_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(plmn_id.unpack(bref));
-  HANDLE_CODE(ng_ra_ncell.unpack(bref));
+  HANDLE_CODE(ng_ran_cell.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void ng_ran_cgi_s::to_json(json_writer& j) const
@@ -9263,7 +9065,7 @@ void ng_ran_cgi_s::to_json(json_writer& j) const
   j.start_obj();
   j.write_str("pLMN-Identity", plmn_id.to_string());
   j.write_fieldname("nG-RANcell");
-  ng_ra_ncell.to_json(j);
+  ng_ran_cell.to_json(j);
   if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
     ie_exts.to_json(j);
@@ -9274,8 +9076,7 @@ void ng_ran_cgi_s::to_json(json_writer& j) const
 // NG-RANAccessPointPosition ::= SEQUENCE
 OCUDUASN_CODE ng_ran_access_point_position_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(latitude_sign.pack(bref));
   HANDLE_CODE(pack_integer(bref, latitude, (uint32_t)0u, (uint32_t)8388607u, false, true));
@@ -9295,8 +9096,8 @@ OCUDUASN_CODE ng_ran_access_point_position_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE ng_ran_access_point_position_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(latitude_sign.unpack(bref));
   HANDLE_CODE(unpack_integer(latitude, bref, (uint32_t)0u, (uint32_t)8388607u, false, true));
@@ -9312,6 +9113,10 @@ OCUDUASN_CODE ng_ran_access_point_position_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void ng_ran_access_point_position_s::to_json(json_writer& j) const
@@ -9354,16 +9159,14 @@ uint8_t ng_ran_access_point_position_s::direction_of_altitude_opts::to_number() 
 // ResultRSRP-EUTRA-Item ::= SEQUENCE
 OCUDUASN_CODE result_rsrp_eutra_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(cgi_eutra_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, cgi_eutra_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, pci_eutra, (uint16_t)0u, (uint16_t)503u, true, true));
   HANDLE_CODE(pack_integer(bref, earfcn, (uint32_t)0u, (uint32_t)262143u, true, true));
   if (cgi_eutra_present) {
     HANDLE_CODE(cgi_eutra.pack(bref));
   }
-  HANDLE_CODE(pack_integer(bref, value_rsrp_eutra, (uint8_t)0u, (uint8_t)97u, true, true));
+  HANDLE_CODE(pack_integer(bref, value_rsrp_eutra, (uint16_t)0u, (uint16_t)97u, true, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.pack(bref));
   }
@@ -9372,20 +9175,23 @@ OCUDUASN_CODE result_rsrp_eutra_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE result_rsrp_eutra_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(cgi_eutra_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &cgi_eutra_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(pci_eutra, bref, (uint16_t)0u, (uint16_t)503u, true, true));
   HANDLE_CODE(unpack_integer(earfcn, bref, (uint32_t)0u, (uint32_t)262143u, true, true));
   if (cgi_eutra_present) {
     HANDLE_CODE(cgi_eutra.unpack(bref));
   }
-  HANDLE_CODE(unpack_integer(value_rsrp_eutra, bref, (uint8_t)0u, (uint8_t)97u, true, true));
+  HANDLE_CODE(unpack_integer(value_rsrp_eutra, bref, (uint16_t)0u, (uint16_t)97u, true, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void result_rsrp_eutra_item_s::to_json(json_writer& j) const
@@ -9408,9 +9214,7 @@ void result_rsrp_eutra_item_s::to_json(json_writer& j) const
 // ResultRSRQ-EUTRA-Item ::= SEQUENCE
 OCUDUASN_CODE result_rsrq_eutra_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(cgi_utra_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, cgi_utra_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, pci_eutra, (uint16_t)0u, (uint16_t)503u, true, true));
   HANDLE_CODE(pack_integer(bref, earfcn, (uint32_t)0u, (uint32_t)262143u, true, true));
@@ -9426,9 +9230,8 @@ OCUDUASN_CODE result_rsrq_eutra_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE result_rsrq_eutra_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(cgi_utra_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &cgi_utra_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(pci_eutra, bref, (uint16_t)0u, (uint16_t)503u, true, true));
   HANDLE_CODE(unpack_integer(earfcn, bref, (uint32_t)0u, (uint32_t)262143u, true, true));
@@ -9440,6 +9243,10 @@ OCUDUASN_CODE result_rsrq_eutra_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void result_rsrq_eutra_item_s::to_json(json_writer& j) const
@@ -9462,8 +9269,7 @@ void result_rsrq_eutra_item_s::to_json(json_writer& j) const
 // ResultSS-RSRP-PerSSB-Item ::= SEQUENCE
 OCUDUASN_CODE result_ss_rsrp_per_ssb_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, ssb_idx, (uint8_t)0u, (uint8_t)63u, false, true));
   HANDLE_CODE(pack_integer(bref, value_ss_rsrp, (uint8_t)0u, (uint8_t)127u, false, true));
@@ -9475,8 +9281,8 @@ OCUDUASN_CODE result_ss_rsrp_per_ssb_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE result_ss_rsrp_per_ssb_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(ssb_idx, bref, (uint8_t)0u, (uint8_t)63u, false, true));
   HANDLE_CODE(unpack_integer(value_ss_rsrp, bref, (uint8_t)0u, (uint8_t)127u, false, true));
@@ -9484,6 +9290,10 @@ OCUDUASN_CODE result_ss_rsrp_per_ssb_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void result_ss_rsrp_per_ssb_item_s::to_json(json_writer& j) const
@@ -9501,11 +9311,8 @@ void result_ss_rsrp_per_ssb_item_s::to_json(json_writer& j) const
 // ResultSS-RSRP-Item ::= SEQUENCE
 OCUDUASN_CODE result_ss_rsrp_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(cgi_nr_present, 1));
-  HANDLE_CODE(bref.pack(value_ss_rsrp_cell_present, 1));
-  HANDLE_CODE(bref.pack(ss_rsrp_per_ssb.size() > 0, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(
+      bref, {false, cgi_nr_present, value_ss_rsrp_cell_present, ss_rsrp_per_ssb.size() > 0, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, nr_pci, (uint16_t)0u, (uint16_t)1007u, false, true));
   HANDLE_CODE(pack_integer(bref, nr_arfcn, (uint32_t)0u, (uint32_t)3279165u, false, true));
@@ -9526,12 +9333,10 @@ OCUDUASN_CODE result_ss_rsrp_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE result_ss_rsrp_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(cgi_nr_present, 1));
-  HANDLE_CODE(bref.unpack(value_ss_rsrp_cell_present, 1));
+  bool ext;
   bool ss_rsrp_per_ssb_present;
-  HANDLE_CODE(bref.unpack(ss_rsrp_per_ssb_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(unpack_bits(
+      bref, {&ext, &cgi_nr_present, &value_ss_rsrp_cell_present, &ss_rsrp_per_ssb_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(nr_pci, bref, (uint16_t)0u, (uint16_t)1007u, false, true));
   HANDLE_CODE(unpack_integer(nr_arfcn, bref, (uint32_t)0u, (uint32_t)3279165u, false, true));
@@ -9548,6 +9353,10 @@ OCUDUASN_CODE result_ss_rsrp_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void result_ss_rsrp_item_s::to_json(json_writer& j) const
@@ -9579,8 +9388,7 @@ void result_ss_rsrp_item_s::to_json(json_writer& j) const
 // ResultSS-RSRQ-PerSSB-Item ::= SEQUENCE
 OCUDUASN_CODE result_ss_rsrq_per_ssb_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, ssb_idx, (uint8_t)0u, (uint8_t)63u, false, true));
   HANDLE_CODE(pack_integer(bref, value_ss_rsrq, (uint8_t)0u, (uint8_t)127u, false, true));
@@ -9592,8 +9400,8 @@ OCUDUASN_CODE result_ss_rsrq_per_ssb_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE result_ss_rsrq_per_ssb_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(ssb_idx, bref, (uint8_t)0u, (uint8_t)63u, false, true));
   HANDLE_CODE(unpack_integer(value_ss_rsrq, bref, (uint8_t)0u, (uint8_t)127u, false, true));
@@ -9601,6 +9409,10 @@ OCUDUASN_CODE result_ss_rsrq_per_ssb_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void result_ss_rsrq_per_ssb_item_s::to_json(json_writer& j) const
@@ -9618,11 +9430,8 @@ void result_ss_rsrq_per_ssb_item_s::to_json(json_writer& j) const
 // ResultSS-RSRQ-Item ::= SEQUENCE
 OCUDUASN_CODE result_ss_rsrq_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(cgi_nr_present, 1));
-  HANDLE_CODE(bref.pack(value_ss_rsrq_cell_present, 1));
-  HANDLE_CODE(bref.pack(ss_rsrq_per_ssb.size() > 0, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(
+      bref, {false, cgi_nr_present, value_ss_rsrq_cell_present, ss_rsrq_per_ssb.size() > 0, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, nr_pci, (uint16_t)0u, (uint16_t)1007u, false, true));
   HANDLE_CODE(pack_integer(bref, nr_arfcn, (uint32_t)0u, (uint32_t)3279165u, false, true));
@@ -9643,12 +9452,10 @@ OCUDUASN_CODE result_ss_rsrq_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE result_ss_rsrq_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(cgi_nr_present, 1));
-  HANDLE_CODE(bref.unpack(value_ss_rsrq_cell_present, 1));
+  bool ext;
   bool ss_rsrq_per_ssb_present;
-  HANDLE_CODE(bref.unpack(ss_rsrq_per_ssb_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(unpack_bits(
+      bref, {&ext, &cgi_nr_present, &value_ss_rsrq_cell_present, &ss_rsrq_per_ssb_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(nr_pci, bref, (uint16_t)0u, (uint16_t)1007u, false, true));
   HANDLE_CODE(unpack_integer(nr_arfcn, bref, (uint32_t)0u, (uint32_t)3279165u, false, true));
@@ -9665,6 +9472,10 @@ OCUDUASN_CODE result_ss_rsrq_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void result_ss_rsrq_item_s::to_json(json_writer& j) const
@@ -9696,8 +9507,7 @@ void result_ss_rsrq_item_s::to_json(json_writer& j) const
 // ResultCSI-RSRP-PerCSI-RS-Item ::= SEQUENCE
 OCUDUASN_CODE result_csi_rsrp_per_csi_rs_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, csi_rs_idx, (uint8_t)0u, (uint8_t)95u, false, true));
   HANDLE_CODE(pack_integer(bref, value_csi_rsrp, (uint8_t)0u, (uint8_t)127u, false, true));
@@ -9709,8 +9519,8 @@ OCUDUASN_CODE result_csi_rsrp_per_csi_rs_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE result_csi_rsrp_per_csi_rs_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(csi_rs_idx, bref, (uint8_t)0u, (uint8_t)95u, false, true));
   HANDLE_CODE(unpack_integer(value_csi_rsrp, bref, (uint8_t)0u, (uint8_t)127u, false, true));
@@ -9718,6 +9528,10 @@ OCUDUASN_CODE result_csi_rsrp_per_csi_rs_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void result_csi_rsrp_per_csi_rs_item_s::to_json(json_writer& j) const
@@ -9735,11 +9549,8 @@ void result_csi_rsrp_per_csi_rs_item_s::to_json(json_writer& j) const
 // ResultCSI-RSRP-Item ::= SEQUENCE
 OCUDUASN_CODE result_csi_rsrp_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(cgi_nr_present, 1));
-  HANDLE_CODE(bref.pack(value_csi_rsrp_cell_present, 1));
-  HANDLE_CODE(bref.pack(csi_rsrp_per_csi_rs.size() > 0, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(
+      bref, {false, cgi_nr_present, value_csi_rsrp_cell_present, csi_rsrp_per_csi_rs.size() > 0, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, nr_pci, (uint16_t)0u, (uint16_t)1007u, false, true));
   HANDLE_CODE(pack_integer(bref, nr_arfcn, (uint32_t)0u, (uint32_t)3279165u, false, true));
@@ -9760,12 +9571,10 @@ OCUDUASN_CODE result_csi_rsrp_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE result_csi_rsrp_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(cgi_nr_present, 1));
-  HANDLE_CODE(bref.unpack(value_csi_rsrp_cell_present, 1));
+  bool ext;
   bool csi_rsrp_per_csi_rs_present;
-  HANDLE_CODE(bref.unpack(csi_rsrp_per_csi_rs_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(unpack_bits(
+      bref, {&ext, &cgi_nr_present, &value_csi_rsrp_cell_present, &csi_rsrp_per_csi_rs_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(nr_pci, bref, (uint16_t)0u, (uint16_t)1007u, false, true));
   HANDLE_CODE(unpack_integer(nr_arfcn, bref, (uint32_t)0u, (uint32_t)3279165u, false, true));
@@ -9782,6 +9591,10 @@ OCUDUASN_CODE result_csi_rsrp_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void result_csi_rsrp_item_s::to_json(json_writer& j) const
@@ -9813,8 +9626,7 @@ void result_csi_rsrp_item_s::to_json(json_writer& j) const
 // ResultCSI-RSRQ-PerCSI-RS-Item ::= SEQUENCE
 OCUDUASN_CODE result_csi_rsrq_per_csi_rs_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, csi_rs_idx, (uint8_t)0u, (uint8_t)95u, false, true));
   HANDLE_CODE(pack_integer(bref, value_csi_rsrq, (uint8_t)0u, (uint8_t)127u, false, true));
@@ -9826,8 +9638,8 @@ OCUDUASN_CODE result_csi_rsrq_per_csi_rs_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE result_csi_rsrq_per_csi_rs_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(csi_rs_idx, bref, (uint8_t)0u, (uint8_t)95u, false, true));
   HANDLE_CODE(unpack_integer(value_csi_rsrq, bref, (uint8_t)0u, (uint8_t)127u, false, true));
@@ -9835,6 +9647,10 @@ OCUDUASN_CODE result_csi_rsrq_per_csi_rs_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void result_csi_rsrq_per_csi_rs_item_s::to_json(json_writer& j) const
@@ -9852,11 +9668,8 @@ void result_csi_rsrq_per_csi_rs_item_s::to_json(json_writer& j) const
 // ResultCSI-RSRQ-Item ::= SEQUENCE
 OCUDUASN_CODE result_csi_rsrq_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(cgi_nr_present, 1));
-  HANDLE_CODE(bref.pack(value_csi_rsrq_cell_present, 1));
-  HANDLE_CODE(bref.pack(csi_rsrq_per_csi_rs.size() > 0, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(
+      bref, {false, cgi_nr_present, value_csi_rsrq_cell_present, csi_rsrq_per_csi_rs.size() > 0, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, nr_pci, (uint16_t)0u, (uint16_t)1007u, false, true));
   HANDLE_CODE(pack_integer(bref, nr_arfcn, (uint32_t)0u, (uint32_t)3279165u, false, true));
@@ -9877,12 +9690,10 @@ OCUDUASN_CODE result_csi_rsrq_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE result_csi_rsrq_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(cgi_nr_present, 1));
-  HANDLE_CODE(bref.unpack(value_csi_rsrq_cell_present, 1));
+  bool ext;
   bool csi_rsrq_per_csi_rs_present;
-  HANDLE_CODE(bref.unpack(csi_rsrq_per_csi_rs_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(unpack_bits(
+      bref, {&ext, &cgi_nr_present, &value_csi_rsrq_cell_present, &csi_rsrq_per_csi_rs_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(nr_pci, bref, (uint16_t)0u, (uint16_t)1007u, false, true));
   HANDLE_CODE(unpack_integer(nr_arfcn, bref, (uint32_t)0u, (uint32_t)3279165u, false, true));
@@ -9899,6 +9710,10 @@ OCUDUASN_CODE result_csi_rsrq_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void result_csi_rsrq_item_s::to_json(json_writer& j) const
@@ -10122,50 +9937,47 @@ const uint16_t& measured_results_value_ext_ie_o::value_c::ue_rx_tx_time_diff() c
 }
 void measured_results_value_ext_ie_o::value_c::to_json(json_writer& j) const
 {
-  j.start_obj();
   switch (type_) {
     case types::result_ss_rsrp:
-      j.start_array("ResultSS-RSRP");
+      j.start_array("");
       for (const auto& e1 : c.get<result_ss_rsrp_l>()) {
         e1.to_json(j);
       }
       j.end_array();
       break;
     case types::result_ss_rsrq:
-      j.start_array("ResultSS-RSRQ");
+      j.start_array("");
       for (const auto& e1 : c.get<result_ss_rsrq_l>()) {
         e1.to_json(j);
       }
       j.end_array();
       break;
     case types::result_csi_rsrp:
-      j.start_array("ResultCSI-RSRP");
+      j.start_array("");
       for (const auto& e1 : c.get<result_csi_rsrp_l>()) {
         e1.to_json(j);
       }
       j.end_array();
       break;
     case types::result_csi_rsrq:
-      j.start_array("ResultCSI-RSRQ");
+      j.start_array("");
       for (const auto& e1 : c.get<result_csi_rsrq_l>()) {
         e1.to_json(j);
       }
       j.end_array();
       break;
     case types::angle_of_arrival_nr:
-      j.write_fieldname("UL-AoA");
       c.get<ul_ao_a_s>().to_json(j);
       break;
     case types::nr_tadv:
-      j.write_int("INTEGER (0..7690)", c.get<uint16_t>());
+      j.write_int(c.get<uint16_t>());
       break;
     case types::ue_rx_tx_time_diff:
-      j.write_int("INTEGER (0..61565)", c.get<uint16_t>());
+      j.write_int(c.get<uint16_t>());
       break;
     default:
       log_invalid_choice_id(type_, "measured_results_value_ext_ie_o::value_c");
   }
-  j.end_obj();
 }
 OCUDUASN_CODE measured_results_value_ext_ie_o::value_c::pack(bit_ref& bref) const
 {
@@ -10414,7 +10226,7 @@ void measured_results_value_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE measured_results_value_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::value_angle_of_arrival_eutra:
       HANDLE_CODE(pack_integer(bref, c.get<uint16_t>(), (uint16_t)0u, (uint16_t)719u, false, true));
@@ -10443,7 +10255,7 @@ OCUDUASN_CODE measured_results_value_c::pack(bit_ref& bref) const
 OCUDUASN_CODE measured_results_value_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::value_angle_of_arrival_eutra:
@@ -10497,8 +10309,7 @@ uint8_t measured_results_value_c::types_opts::to_number() const
 // NGRANHighAccuracyAccessPointPosition ::= SEQUENCE
 OCUDUASN_CODE ngran_high_accuracy_access_point_position_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, latitude, (int64_t)-2147483648, (int64_t)2147483647, false, true));
   HANDLE_CODE(pack_integer(bref, longitude, (int64_t)-2147483648, (int64_t)2147483647, false, true));
@@ -10517,8 +10328,8 @@ OCUDUASN_CODE ngran_high_accuracy_access_point_position_s::pack(bit_ref& bref) c
 }
 OCUDUASN_CODE ngran_high_accuracy_access_point_position_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(latitude, bref, (int64_t)-2147483648, (int64_t)2147483647, false, true));
   HANDLE_CODE(unpack_integer(longitude, bref, (int64_t)-2147483648, (int64_t)2147483647, false, true));
@@ -10533,6 +10344,10 @@ OCUDUASN_CODE ngran_high_accuracy_access_point_position_s::unpack(cbit_ref& bref
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void ngran_high_accuracy_access_point_position_s::to_json(json_writer& j) const
@@ -10672,7 +10487,7 @@ void trp_position_direct_accuracy_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE trp_position_direct_accuracy_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::trp_position:
       HANDLE_CODE(c.get<ng_ran_access_point_position_s>().pack(bref));
@@ -10692,7 +10507,7 @@ OCUDUASN_CODE trp_position_direct_accuracy_c::pack(bit_ref& bref) const
 OCUDUASN_CODE trp_position_direct_accuracy_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::trp_position:
@@ -10720,8 +10535,7 @@ const char* trp_position_direct_accuracy_c::types_opts::to_string() const
 // TRPPositionDirect ::= SEQUENCE
 OCUDUASN_CODE trp_position_direct_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(accuracy.pack(bref));
   if (ie_exts_present) {
@@ -10732,14 +10546,18 @@ OCUDUASN_CODE trp_position_direct_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_position_direct_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(accuracy.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_position_direct_s::to_json(json_writer& j) const
@@ -10757,9 +10575,7 @@ void trp_position_direct_s::to_json(json_writer& j) const
 // LocalOrigin ::= SEQUENCE
 OCUDUASN_CODE local_origin_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ref_point_coordinate_ha_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ref_point_coordinate_ha_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, relative_coordinate_id, (uint16_t)0u, (uint16_t)511u, true, true));
   HANDLE_CODE(pack_integer(bref, horizontal_axes_orientation, (uint16_t)0u, (uint16_t)3599u, false, true));
@@ -10774,9 +10590,8 @@ OCUDUASN_CODE local_origin_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE local_origin_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ref_point_coordinate_ha_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ref_point_coordinate_ha_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(relative_coordinate_id, bref, (uint16_t)0u, (uint16_t)511u, true, true));
   HANDLE_CODE(unpack_integer(horizontal_axes_orientation, bref, (uint16_t)0u, (uint16_t)3599u, false, true));
@@ -10787,6 +10602,10 @@ OCUDUASN_CODE local_origin_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void local_origin_s::to_json(json_writer& j) const
@@ -10843,10 +10662,7 @@ presence_e ref_point_ext_ies_o::get_presence(const uint32_t& id)
 // Value ::= OPEN TYPE
 void ref_point_ext_ies_o::value_c::to_json(json_writer& j) const
 {
-  j.start_obj();
-  j.write_fieldname("LocalOrigin");
   c.to_json(j);
-  j.end_obj();
 }
 OCUDUASN_CODE ref_point_ext_ies_o::value_c::pack(bit_ref& bref) const
 {
@@ -11001,7 +10817,7 @@ void ref_point_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE ref_point_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::relative_coordinate_id:
       HANDLE_CODE(pack_integer(bref, c.get<uint16_t>(), (uint16_t)0u, (uint16_t)511u, true, true));
@@ -11024,7 +10840,7 @@ OCUDUASN_CODE ref_point_c::pack(bit_ref& bref) const
 OCUDUASN_CODE ref_point_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::relative_coordinate_id:
@@ -11171,7 +10987,7 @@ void trp_ref_point_type_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE trp_ref_point_type_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::trp_position_relative_geodetic:
       HANDLE_CODE(c.get<relative_geodetic_location_s>().pack(bref));
@@ -11191,7 +11007,7 @@ OCUDUASN_CODE trp_ref_point_type_c::pack(bit_ref& bref) const
 OCUDUASN_CODE trp_ref_point_type_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::trp_position_relative_geodetic:
@@ -11219,8 +11035,7 @@ const char* trp_ref_point_type_c::types_opts::to_string() const
 // TRPPositionReferenced ::= SEQUENCE
 OCUDUASN_CODE trp_position_refd_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(ref_point.pack(bref));
   HANDLE_CODE(ref_point_type.pack(bref));
@@ -11232,8 +11047,8 @@ OCUDUASN_CODE trp_position_refd_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_position_refd_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(ref_point.unpack(bref));
   HANDLE_CODE(ref_point_type.unpack(bref));
@@ -11241,6 +11056,10 @@ OCUDUASN_CODE trp_position_refd_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_position_refd_s::to_json(json_writer& j) const
@@ -11375,7 +11194,7 @@ void trp_position_definition_type_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE trp_position_definition_type_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::direct:
       HANDLE_CODE(c.get<trp_position_direct_s>().pack(bref));
@@ -11395,7 +11214,7 @@ OCUDUASN_CODE trp_position_definition_type_c::pack(bit_ref& bref) const
 OCUDUASN_CODE trp_position_definition_type_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::direct:
@@ -11438,14 +11257,6 @@ crit_e geographical_coordinates_ext_ies_o::get_crit(const uint32_t& id)
   asn1::log_error("The id={} is not recognized", id);
   return {};
 }
-geographical_coordinates_ext_ies_o::ext_c geographical_coordinates_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  if (id != 78) {
-    asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e geographical_coordinates_ext_ies_o::get_presence(const uint32_t& id)
 {
   if (id == 78) {
@@ -11455,68 +11266,92 @@ presence_e geographical_coordinates_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void geographical_coordinates_ext_ies_o::ext_c::to_json(json_writer& j) const
+OCUDUASN_CODE geographical_coordinates_ext_ies_container::pack(bit_ref& bref) const
 {
-  j.start_obj();
-  j.start_array("ARPLocationInformation");
-  for (const auto& e1 : c) {
-    e1.to_json(j);
+  uint32_t nof_ies = 0;
+  nof_ies += arp_location_info_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
+
+  if (arp_location_info_present) {
+    HANDLE_CODE(pack_ie(bref, 78, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, arp_location_info, 1, 16, true);
+    }));
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+OCUDUASN_CODE geographical_coordinates_ext_ies_container::unpack(cbit_ref& bref)
+{
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &geographical_coordinates_ext_ies_o::get_crit));
+
+    if (id == 78) {
+      {
+        arp_location_info_present = true;
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return unpack_dyn_seq_of(arp_location_info, bref, 1, 16, true); }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void geographical_coordinates_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (arp_location_info_present) {
+    j.start_obj();
+    j.write_int("id", 78);
+    j.write_str("criticality", "ignore");
+    j.start_array("extensionValue");
+    for (const auto& e1 : arp_location_info) {
+      e1.to_json(j);
+    }
+    j.end_array();
+    j.end_obj();
   }
   j.end_array();
-  j.end_obj();
-}
-OCUDUASN_CODE geographical_coordinates_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  HANDLE_CODE(pack_dyn_seq_of(bref, c, 1, 16, true));
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE geographical_coordinates_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  HANDLE_CODE(unpack_dyn_seq_of(c, bref, 1, 16, true));
-  return OCUDUASN_SUCCESS;
-}
-
-const char* geographical_coordinates_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {"ARPLocationInformation"};
-  return convert_enum_idx(names, 1, value, "geographical_coordinates_ext_ies_o::ext_c::types");
 }
 
 // GeographicalCoordinates ::= SEQUENCE
 OCUDUASN_CODE geographical_coordinates_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(dl_prs_res_coordinates_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref, {false, dl_prs_res_coordinates_present, ie_exts_present}));
 
   HANDLE_CODE(trp_position_definition_type.pack(bref));
   if (dl_prs_res_coordinates_present) {
     HANDLE_CODE(dl_prs_res_coordinates.pack(bref));
   }
-  if (ie_exts.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_exts, 1, 65535, true));
+  if (ie_exts_present) {
+    HANDLE_CODE(ie_exts.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE geographical_coordinates_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(dl_prs_res_coordinates_present, 1));
-  bool ie_exts_present;
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &dl_prs_res_coordinates_present, &ie_exts_present}));
 
   HANDLE_CODE(trp_position_definition_type.unpack(bref));
   if (dl_prs_res_coordinates_present) {
     HANDLE_CODE(dl_prs_res_coordinates.unpack(bref));
   }
   if (ie_exts_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_exts, bref, 1, 65535, true));
+    HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void geographical_coordinates_s::to_json(json_writer& j) const
@@ -11528,8 +11363,9 @@ void geographical_coordinates_s::to_json(json_writer& j) const
     j.write_fieldname("dLPRSResourceCoordinates");
     dl_prs_res_coordinates.to_json(j);
   }
-  if (ie_exts.size() > 0) {
+  if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
+    ie_exts.to_json(j);
   }
   j.end_obj();
 }
@@ -11629,18 +11465,16 @@ const uint16_t& time_stamp_slot_idx_ext_ies_o::value_c::scs_960() const
 }
 void time_stamp_slot_idx_ext_ies_o::value_c::to_json(json_writer& j) const
 {
-  j.start_obj();
   switch (type_) {
     case types::scs_480:
-      j.write_int("INTEGER (0..319)", c.get<uint16_t>());
+      j.write_int(c.get<uint16_t>());
       break;
     case types::scs_960:
-      j.write_int("INTEGER (0..639)", c.get<uint16_t>());
+      j.write_int(c.get<uint16_t>());
       break;
     default:
       log_invalid_choice_id(type_, "time_stamp_slot_idx_ext_ies_o::value_c");
   }
-  j.end_obj();
 }
 OCUDUASN_CODE time_stamp_slot_idx_ext_ies_o::value_c::pack(bit_ref& bref) const
 {
@@ -11821,7 +11655,7 @@ void time_stamp_slot_idx_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE time_stamp_slot_idx_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::scs_15:
       HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)0u, (uint8_t)9u, false, true));
@@ -11847,7 +11681,7 @@ OCUDUASN_CODE time_stamp_slot_idx_c::pack(bit_ref& bref) const
 OCUDUASN_CODE time_stamp_slot_idx_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::scs_15:
@@ -11901,14 +11735,6 @@ crit_e time_stamp_ext_ies_o::get_crit(const uint32_t& id)
   asn1::log_error("The id={} is not recognized", id);
   return {};
 }
-time_stamp_ext_ies_o::ext_c time_stamp_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  if (id != 127) {
-    asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e time_stamp_ext_ies_o::get_presence(const uint32_t& id)
 {
   if (id == 127) {
@@ -11918,61 +11744,77 @@ presence_e time_stamp_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void time_stamp_ext_ies_o::ext_c::to_json(json_writer& j) const
+OCUDUASN_CODE time_stamp_ext_ies_container::pack(bit_ref& bref) const
 {
-  j.start_obj();
-  j.write_int("INTEGER (0..13)", c);
-  j.end_obj();
-}
-OCUDUASN_CODE time_stamp_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  HANDLE_CODE(pack_integer(bref, c, (uint8_t)0u, (uint8_t)13u, false, true));
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE time_stamp_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  HANDLE_CODE(unpack_integer(c, bref, (uint8_t)0u, (uint8_t)13u, false, true));
-  return OCUDUASN_SUCCESS;
-}
+  uint32_t nof_ies = 0;
+  nof_ies += symbol_idx_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
-const char* time_stamp_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (0..13)"};
-  return convert_enum_idx(names, 1, value, "time_stamp_ext_ies_o::ext_c::types");
+  if (symbol_idx_present) {
+    HANDLE_CODE(pack_ie(bref, 127, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, symbol_idx, (uint8_t)0u, (uint8_t)13u, false, true);
+    }));
+  }
+
+  return OCUDUASN_SUCCESS;
 }
-uint8_t time_stamp_ext_ies_o::ext_c::types_opts::to_number() const
+OCUDUASN_CODE time_stamp_ext_ies_container::unpack(cbit_ref& bref)
 {
-  static const uint8_t numbers[] = {0};
-  return map_enum_number(numbers, 1, value, "time_stamp_ext_ies_o::ext_c::types");
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &time_stamp_ext_ies_o::get_crit));
+
+    if (id == 127) {
+      {
+        symbol_idx_present = true;
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(symbol_idx, bref, (uint8_t)0u, (uint8_t)13u, false, true);
+        }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void time_stamp_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (symbol_idx_present) {
+    j.start_obj();
+    j.write_int("id", 127);
+    j.write_str("criticality", "ignore");
+    j.write_int("extensionValue", symbol_idx);
+    j.end_obj();
+  }
+  j.end_array();
 }
 
 // TimeStamp ::= SEQUENCE
 OCUDUASN_CODE time_stamp_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(meas_time_present, 1));
-  HANDLE_CODE(bref.pack(ie_ext.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref, {false, meas_time_present, ie_ext_present}));
 
   HANDLE_CODE(pack_integer(bref, sys_frame_num, (uint16_t)0u, (uint16_t)1023u, false, true));
   HANDLE_CODE(slot_idx.pack(bref));
   if (meas_time_present) {
     HANDLE_CODE(meas_time.pack(bref));
   }
-  if (ie_ext.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_ext, 1, 65535, true));
+  if (ie_ext_present) {
+    HANDLE_CODE(ie_ext.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE time_stamp_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(meas_time_present, 1));
-  bool ie_ext_present;
-  HANDLE_CODE(bref.unpack(ie_ext_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &meas_time_present, &ie_ext_present}));
 
   HANDLE_CODE(unpack_integer(sys_frame_num, bref, (uint16_t)0u, (uint16_t)1023u, false, true));
   HANDLE_CODE(slot_idx.unpack(bref));
@@ -11980,9 +11822,13 @@ OCUDUASN_CODE time_stamp_s::unpack(cbit_ref& bref)
     HANDLE_CODE(meas_time.unpack(bref));
   }
   if (ie_ext_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_ext, bref, 1, 65535, true));
+    HANDLE_CODE(ie_ext.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void time_stamp_s::to_json(json_writer& j) const
@@ -11992,10 +11838,12 @@ void time_stamp_s::to_json(json_writer& j) const
   j.write_fieldname("slotIndex");
   slot_idx.to_json(j);
   if (meas_time_present) {
-    j.write_str("measurementTime", meas_time.to_string());
+    j.write_fieldname("measurementTime");
+    meas_time.to_json(j);
   }
-  if (ie_ext.size() > 0) {
+  if (ie_ext_present) {
     j.write_fieldname("iE-Extension");
+    ie_ext.to_json(j);
   }
   j.end_obj();
 }
@@ -12003,10 +11851,7 @@ void time_stamp_s::to_json(json_writer& j) const
 // Mobile-TRP-LocationInformation ::= SEQUENCE
 OCUDUASN_CODE mobile_trp_location_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(velocity_info.size() > 0, 1));
-  HANDLE_CODE(bref.pack(location_time_stamp_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, velocity_info.size() > 0, location_time_stamp_present, ie_exts_present}));
 
   HANDLE_CODE(location_info.pack(bref));
   if (velocity_info.size() > 0) {
@@ -12023,11 +11868,9 @@ OCUDUASN_CODE mobile_trp_location_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE mobile_trp_location_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
+  bool ext;
   bool velocity_info_present;
-  HANDLE_CODE(bref.unpack(velocity_info_present, 1));
-  HANDLE_CODE(bref.unpack(location_time_stamp_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(unpack_bits(bref, {&ext, &velocity_info_present, &location_time_stamp_present, &ie_exts_present}));
 
   HANDLE_CODE(location_info.unpack(bref));
   if (velocity_info_present) {
@@ -12040,6 +11883,10 @@ OCUDUASN_CODE mobile_trp_location_info_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void mobile_trp_location_info_s::to_json(json_writer& j) const
@@ -12078,15 +11925,6 @@ crit_e measured_results_associated_info_item_ext_ies_o::get_crit(const uint32_t&
   asn1::log_error("The id={} is not recognized", id);
   return {};
 }
-measured_results_associated_info_item_ext_ies_o::ext_c
-measured_results_associated_info_item_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  if (id != 164) {
-    asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e measured_results_associated_info_item_ext_ies_o::get_presence(const uint32_t& id)
 {
   if (id == 164) {
@@ -12096,39 +11934,58 @@ presence_e measured_results_associated_info_item_ext_ies_o::get_presence(const u
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void measured_results_associated_info_item_ext_ies_o::ext_c::to_json(json_writer& j) const
+OCUDUASN_CODE measured_results_associated_info_item_ext_ies_container::pack(bit_ref& bref) const
 {
-  j.start_obj();
-  j.write_str("DL-reference-signal-UERxTx-TD", c.to_string());
-  j.end_obj();
-}
-OCUDUASN_CODE measured_results_associated_info_item_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.pack(bref));
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE measured_results_associated_info_item_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.unpack(bref));
-  return OCUDUASN_SUCCESS;
-}
+  uint32_t nof_ies = 0;
+  nof_ies += dl_ref_sig_ue_rx_tx_td_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
-const char* measured_results_associated_info_item_ext_ies_o::ext_c::types_opts::to_string() const
+  if (dl_ref_sig_ue_rx_tx_td_present) {
+    HANDLE_CODE(
+        pack_ie(bref, 164, crit_e{crit_e::ignore}, [this, &bref]() { return dl_ref_sig_ue_rx_tx_td.pack(bref); }));
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+OCUDUASN_CODE measured_results_associated_info_item_ext_ies_container::unpack(cbit_ref& bref)
 {
-  static const char* names[] = {"DL-reference-signal-UERxTx-TD"};
-  return convert_enum_idx(names, 1, value, "measured_results_associated_info_item_ext_ies_o::ext_c::types");
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &measured_results_associated_info_item_ext_ies_o::get_crit));
+
+    if (id == 164) {
+      {
+        dl_ref_sig_ue_rx_tx_td_present = true;
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return dl_ref_sig_ue_rx_tx_td.unpack(bref); }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void measured_results_associated_info_item_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (dl_ref_sig_ue_rx_tx_td_present) {
+    j.start_obj();
+    j.write_int("id", 164);
+    j.write_str("criticality", "ignore");
+    j.write_str("extensionValue", dl_ref_sig_ue_rx_tx_td.to_string());
+    j.end_obj();
+  }
+  j.end_array();
 }
 
 // MeasuredResultsAssociatedInfoItem ::= SEQUENCE
 OCUDUASN_CODE measured_results_associated_info_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(time_stamp_present, 1));
-  HANDLE_CODE(bref.pack(meas_quality_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref, {false, time_stamp_present, meas_quality_present, ie_exts_present}));
 
   if (time_stamp_present) {
     HANDLE_CODE(time_stamp.pack(bref));
@@ -12136,19 +11993,16 @@ OCUDUASN_CODE measured_results_associated_info_item_s::pack(bit_ref& bref) const
   if (meas_quality_present) {
     HANDLE_CODE(meas_quality.pack(bref));
   }
-  if (ie_exts.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_exts, 1, 65535, true));
+  if (ie_exts_present) {
+    HANDLE_CODE(ie_exts.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE measured_results_associated_info_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(time_stamp_present, 1));
-  HANDLE_CODE(bref.unpack(meas_quality_present, 1));
-  bool ie_exts_present;
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &time_stamp_present, &meas_quality_present, &ie_exts_present}));
 
   if (time_stamp_present) {
     HANDLE_CODE(time_stamp.unpack(bref));
@@ -12157,9 +12011,13 @@ OCUDUASN_CODE measured_results_associated_info_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(meas_quality.unpack(bref));
   }
   if (ie_exts_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_exts, bref, 1, 65535, true));
+    HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void measured_results_associated_info_item_s::to_json(json_writer& j) const
@@ -12173,8 +12031,9 @@ void measured_results_associated_info_item_s::to_json(json_writer& j) const
     j.write_fieldname("measurementQuality");
     meas_quality.to_json(j);
   }
-  if (ie_exts.size() > 0) {
+  if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
+    ie_exts.to_json(j);
   }
   j.end_obj();
 }
@@ -12209,24 +12068,6 @@ crit_e e_c_id_meas_result_ext_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-e_c_id_meas_result_ext_ies_o::ext_c e_c_id_meas_result_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  switch (id) {
-    case 37:
-      ret.set(ext_c::types::geographical_coordinates);
-      break;
-    case 116:
-      ret.set(ext_c::types::mobile_access_point_location);
-      break;
-    case 153:
-      ret.set(ext_c::types::measured_results_associated_info_list);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e e_c_id_meas_result_ext_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -12242,154 +12083,26 @@ presence_e e_c_id_meas_result_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void e_c_id_meas_result_ext_ies_o::ext_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::geographical_coordinates:
-      c = geographical_coordinates_s{};
-      break;
-    case types::mobile_access_point_location:
-      c = mobile_trp_location_info_s{};
-      break;
-    case types::measured_results_associated_info_list:
-      c = measured_results_associated_info_list_l{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "e_c_id_meas_result_ext_ies_o::ext_c");
-  }
-}
-geographical_coordinates_s& e_c_id_meas_result_ext_ies_o::ext_c::geographical_coordinates()
-{
-  assert_choice_type(types::geographical_coordinates, type_, "Extension");
-  return c.get<geographical_coordinates_s>();
-}
-mobile_trp_location_info_s& e_c_id_meas_result_ext_ies_o::ext_c::mobile_access_point_location()
-{
-  assert_choice_type(types::mobile_access_point_location, type_, "Extension");
-  return c.get<mobile_trp_location_info_s>();
-}
-measured_results_associated_info_list_l& e_c_id_meas_result_ext_ies_o::ext_c::measured_results_associated_info_list()
-{
-  assert_choice_type(types::measured_results_associated_info_list, type_, "Extension");
-  return c.get<measured_results_associated_info_list_l>();
-}
-const geographical_coordinates_s& e_c_id_meas_result_ext_ies_o::ext_c::geographical_coordinates() const
-{
-  assert_choice_type(types::geographical_coordinates, type_, "Extension");
-  return c.get<geographical_coordinates_s>();
-}
-const mobile_trp_location_info_s& e_c_id_meas_result_ext_ies_o::ext_c::mobile_access_point_location() const
-{
-  assert_choice_type(types::mobile_access_point_location, type_, "Extension");
-  return c.get<mobile_trp_location_info_s>();
-}
-const measured_results_associated_info_list_l&
-e_c_id_meas_result_ext_ies_o::ext_c::measured_results_associated_info_list() const
-{
-  assert_choice_type(types::measured_results_associated_info_list, type_, "Extension");
-  return c.get<measured_results_associated_info_list_l>();
-}
-void e_c_id_meas_result_ext_ies_o::ext_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::geographical_coordinates:
-      j.write_fieldname("GeographicalCoordinates");
-      c.get<geographical_coordinates_s>().to_json(j);
-      break;
-    case types::mobile_access_point_location:
-      j.write_fieldname("Mobile-TRP-LocationInformation");
-      c.get<mobile_trp_location_info_s>().to_json(j);
-      break;
-    case types::measured_results_associated_info_list:
-      j.start_array("MeasuredResultsAssociatedInfoList");
-      for (const auto& e1 : c.get<measured_results_associated_info_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    default:
-      log_invalid_choice_id(type_, "e_c_id_meas_result_ext_ies_o::ext_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE e_c_id_meas_result_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::geographical_coordinates:
-      HANDLE_CODE(c.get<geographical_coordinates_s>().pack(bref));
-      break;
-    case types::mobile_access_point_location:
-      HANDLE_CODE(c.get<mobile_trp_location_info_s>().pack(bref));
-      break;
-    case types::measured_results_associated_info_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<measured_results_associated_info_list_l>(), 1, 64, true));
-      break;
-    default:
-      log_invalid_choice_id(type_, "e_c_id_meas_result_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE e_c_id_meas_result_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::geographical_coordinates:
-      HANDLE_CODE(c.get<geographical_coordinates_s>().unpack(bref));
-      break;
-    case types::mobile_access_point_location:
-      HANDLE_CODE(c.get<mobile_trp_location_info_s>().unpack(bref));
-      break;
-    case types::measured_results_associated_info_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<measured_results_associated_info_list_l>(), bref, 1, 64, true));
-      break;
-    default:
-      log_invalid_choice_id(type_, "e_c_id_meas_result_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* e_c_id_meas_result_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {
-      "GeographicalCoordinates", "Mobile-TRP-LocationInformation", "MeasuredResultsAssociatedInfoList"};
-  return convert_enum_idx(names, 3, value, "e_c_id_meas_result_ext_ies_o::ext_c::types");
-}
-
-template struct asn1::protocol_ext_field_s<e_c_id_meas_result_ext_ies_o>;
-
 OCUDUASN_CODE e_c_id_meas_result_ext_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 0;
   nof_ies += geographical_coordinates_present ? 1 : 0;
   nof_ies += mobile_access_point_location_present ? 1 : 0;
   nof_ies += measured_results_associated_info_list_present ? 1 : 0;
-  pack_length(bref, nof_ies, 1u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
   if (geographical_coordinates_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)37, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(geographical_coordinates.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 37, crit_e{crit_e::ignore}, [this, &bref]() { return geographical_coordinates.pack(bref); }));
   }
   if (mobile_access_point_location_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)116, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(mobile_access_point_location.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 116, crit_e{crit_e::ignore}, [this, &bref]() { return mobile_access_point_location.pack(bref); }));
   }
   if (measured_results_associated_info_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)153, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, measured_results_associated_info_list, 1, 64, true));
+    HANDLE_CODE(pack_ie(bref, 153, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, measured_results_associated_info_list, 1, 64, true);
+    }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -12397,36 +12110,34 @@ OCUDUASN_CODE e_c_id_meas_result_ext_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE e_c_id_meas_result_ext_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 1u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &e_c_id_meas_result_ext_ies_o::get_crit));
 
     switch (id) {
       case 37: {
         geographical_coordinates_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(geographical_coordinates.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return geographical_coordinates.unpack(bref); }));
         break;
       }
       case 116: {
         mobile_access_point_location_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(mobile_access_point_location.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return mobile_access_point_location.unpack(bref); }));
         break;
       }
       case 153: {
         measured_results_associated_info_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(measured_results_associated_info_list, bref, 1, 64, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(measured_results_associated_info_list, bref, 1, 64, true);
+        }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
 
@@ -12434,36 +12145,42 @@ OCUDUASN_CODE e_c_id_meas_result_ext_ies_container::unpack(cbit_ref& bref)
 }
 void e_c_id_meas_result_ext_ies_container::to_json(json_writer& j) const
 {
-  j.start_obj();
+  j.start_array();
   if (geographical_coordinates_present) {
+    j.start_obj();
     j.write_int("id", 37);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("extensionValue");
     geographical_coordinates.to_json(j);
+    j.end_obj();
   }
   if (mobile_access_point_location_present) {
+    j.start_obj();
     j.write_int("id", 116);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("extensionValue");
     mobile_access_point_location.to_json(j);
+    j.end_obj();
   }
   if (measured_results_associated_info_list_present) {
+    j.start_obj();
     j.write_int("id", 153);
     j.write_str("criticality", "ignore");
-    j.start_array("Extension");
+    j.start_array("extensionValue");
     for (const auto& e1 : measured_results_associated_info_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // E-CID-MeasurementResult ::= SEQUENCE
 OCUDUASN_CODE e_c_id_meas_result_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ng_ran_access_point_position_present, 1));
-  HANDLE_CODE(bref.pack(measured_results.size() > 0, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(
+      pack_bits(bref, {false, ng_ran_access_point_position_present, measured_results.size() > 0, ie_exts_present}));
 
   HANDLE_CODE(serving_cell_id.pack(bref));
   HANDLE_CODE(serving_cell_tac.pack(bref));
@@ -12481,11 +12198,10 @@ OCUDUASN_CODE e_c_id_meas_result_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE e_c_id_meas_result_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ng_ran_access_point_position_present, 1));
+  bool ext;
   bool measured_results_present;
-  HANDLE_CODE(bref.unpack(measured_results_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(
+      unpack_bits(bref, {&ext, &ng_ran_access_point_position_present, &measured_results_present, &ie_exts_present}));
 
   HANDLE_CODE(serving_cell_id.unpack(bref));
   HANDLE_CODE(serving_cell_tac.unpack(bref));
@@ -12499,6 +12215,10 @@ OCUDUASN_CODE e_c_id_meas_result_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void e_c_id_meas_result_s::to_json(json_writer& j) const
@@ -12528,11 +12248,8 @@ void e_c_id_meas_result_s::to_json(json_writer& j) const
 // ExtendedAdditionalPathList-Item ::= SEQUENCE
 OCUDUASN_CODE extended_add_path_list_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(path_quality_present, 1));
-  HANDLE_CODE(bref.pack(multiple_ul_ao_a_present, 1));
-  HANDLE_CODE(bref.pack(path_pwr_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(
+      pack_bits(bref, {false, path_quality_present, multiple_ul_ao_a_present, path_pwr_present, ie_exts_present}));
 
   HANDLE_CODE(relative_time_of_path.pack(bref));
   if (path_quality_present) {
@@ -12552,11 +12269,9 @@ OCUDUASN_CODE extended_add_path_list_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE extended_add_path_list_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(path_quality_present, 1));
-  HANDLE_CODE(bref.unpack(multiple_ul_ao_a_present, 1));
-  HANDLE_CODE(bref.unpack(path_pwr_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(
+      unpack_bits(bref, {&ext, &path_quality_present, &multiple_ul_ao_a_present, &path_pwr_present, &ie_exts_present}));
 
   HANDLE_CODE(relative_time_of_path.unpack(bref));
   if (path_quality_present) {
@@ -12572,6 +12287,10 @@ OCUDUASN_CODE extended_add_path_list_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void extended_add_path_list_item_s::to_json(json_writer& j) const
@@ -12773,30 +12492,28 @@ const uint32_t& gnb_rx_tx_time_diff_meas_ext_ies_o::value_c::report_granularityk
 }
 void gnb_rx_tx_time_diff_meas_ext_ies_o::value_c::to_json(json_writer& j) const
 {
-  j.start_obj();
   switch (type_) {
     case types::report_granularitykminus1:
-      j.write_int("INTEGER (0..3940097)", c.get<uint32_t>());
+      j.write_int(c.get<uint32_t>());
       break;
     case types::report_granularitykminus2:
-      j.write_int("INTEGER (0..7880193)", c.get<uint32_t>());
+      j.write_int(c.get<uint32_t>());
       break;
     case types::report_granularitykminus3:
-      j.write_int("INTEGER (0..15760385)", c.get<uint32_t>());
+      j.write_int(c.get<uint32_t>());
       break;
     case types::report_granularitykminus4:
-      j.write_int("INTEGER (0..31520769)", c.get<uint32_t>());
+      j.write_int(c.get<uint32_t>());
       break;
     case types::report_granularitykminus5:
-      j.write_int("INTEGER (0..63041537)", c.get<uint32_t>());
+      j.write_int(c.get<uint32_t>());
       break;
     case types::report_granularitykminus6:
-      j.write_int("INTEGER (0..126083073)", c.get<uint32_t>());
+      j.write_int(c.get<uint32_t>());
       break;
     default:
       log_invalid_choice_id(type_, "gnb_rx_tx_time_diff_meas_ext_ies_o::value_c");
   }
-  j.end_obj();
 }
 OCUDUASN_CODE gnb_rx_tx_time_diff_meas_ext_ies_o::value_c::pack(bit_ref& bref) const
 {
@@ -13038,7 +12755,7 @@ void gnb_rx_tx_time_diff_meas_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE gnb_rx_tx_time_diff_meas_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::k0:
       HANDLE_CODE(pack_integer(bref, c.get<uint32_t>(), (uint32_t)0u, (uint32_t)1970049u, false, true));
@@ -13070,7 +12787,7 @@ OCUDUASN_CODE gnb_rx_tx_time_diff_meas_c::pack(bit_ref& bref) const
 OCUDUASN_CODE gnb_rx_tx_time_diff_meas_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::k0:
@@ -13149,8 +12866,7 @@ const char* rx_tx_timing_error_margin_opts::to_number_string() const
 // TRP-RxTx-TEGInformation ::= SEQUENCE
 OCUDUASN_CODE trp_rx_tx_teg_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, trp_rx_tx_teg_id, (uint16_t)0u, (uint16_t)255u, false, true));
   HANDLE_CODE(trp_rx_tx_timing_error_margin.pack(bref));
@@ -13162,8 +12878,8 @@ OCUDUASN_CODE trp_rx_tx_teg_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_rx_tx_teg_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(trp_rx_tx_teg_id, bref, (uint16_t)0u, (uint16_t)255u, false, true));
   HANDLE_CODE(trp_rx_tx_timing_error_margin.unpack(bref));
@@ -13171,6 +12887,10 @@ OCUDUASN_CODE trp_rx_tx_teg_info_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_rx_tx_teg_info_s::to_json(json_writer& j) const
@@ -13215,8 +12935,7 @@ uint8_t timing_error_margin_opts::to_number() const
 // TRP-Tx-TEGInformation ::= SEQUENCE
 OCUDUASN_CODE trp_tx_teg_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, trp_tx_teg_id, (uint8_t)0u, (uint8_t)7u, false, true));
   HANDLE_CODE(trp_tx_timing_error_margin.pack(bref));
@@ -13228,8 +12947,8 @@ OCUDUASN_CODE trp_tx_teg_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_tx_teg_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(trp_tx_teg_id, bref, (uint8_t)0u, (uint8_t)7u, false, true));
   HANDLE_CODE(trp_tx_timing_error_margin.unpack(bref));
@@ -13237,6 +12956,10 @@ OCUDUASN_CODE trp_tx_teg_info_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_tx_teg_info_s::to_json(json_writer& j) const
@@ -13254,9 +12977,7 @@ void trp_tx_teg_info_s::to_json(json_writer& j) const
 // RxTxTEG ::= SEQUENCE
 OCUDUASN_CODE rx_tx_teg_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(trp_tx_teg_info_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, trp_tx_teg_info_present, ie_exts_present}));
 
   HANDLE_CODE(trp_rx_tx_teg_info.pack(bref));
   if (trp_tx_teg_info_present) {
@@ -13270,9 +12991,8 @@ OCUDUASN_CODE rx_tx_teg_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE rx_tx_teg_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(trp_tx_teg_info_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &trp_tx_teg_info_present, &ie_exts_present}));
 
   HANDLE_CODE(trp_rx_tx_teg_info.unpack(bref));
   if (trp_tx_teg_info_present) {
@@ -13282,6 +13002,10 @@ OCUDUASN_CODE rx_tx_teg_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void rx_tx_teg_s::to_json(json_writer& j) const
@@ -13303,8 +13027,7 @@ void rx_tx_teg_s::to_json(json_writer& j) const
 // TRP-Rx-TEGInformation ::= SEQUENCE
 OCUDUASN_CODE trp_rx_teg_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, trp_rx_teg_id, (uint8_t)0u, (uint8_t)31u, false, true));
   HANDLE_CODE(trp_rx_timing_error_margin.pack(bref));
@@ -13316,8 +13039,8 @@ OCUDUASN_CODE trp_rx_teg_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_rx_teg_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(trp_rx_teg_id, bref, (uint8_t)0u, (uint8_t)31u, false, true));
   HANDLE_CODE(trp_rx_timing_error_margin.unpack(bref));
@@ -13325,6 +13048,10 @@ OCUDUASN_CODE trp_rx_teg_info_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_rx_teg_info_s::to_json(json_writer& j) const
@@ -13342,8 +13069,7 @@ void trp_rx_teg_info_s::to_json(json_writer& j) const
 // RxTEG ::= SEQUENCE
 OCUDUASN_CODE rx_teg_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(trp_rx_teg_info.pack(bref));
   HANDLE_CODE(trp_tx_teg_info.pack(bref));
@@ -13355,8 +13081,8 @@ OCUDUASN_CODE rx_teg_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE rx_teg_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(trp_rx_teg_info.unpack(bref));
   HANDLE_CODE(trp_tx_teg_info.unpack(bref));
@@ -13364,6 +13090,10 @@ OCUDUASN_CODE rx_teg_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void rx_teg_s::to_json(json_writer& j) const
@@ -13498,7 +13228,7 @@ void trpteg_info_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE trpteg_info_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::rx_tx_teg:
       HANDLE_CODE(c.get<rx_tx_teg_s>().pack(bref));
@@ -13518,7 +13248,7 @@ OCUDUASN_CODE trpteg_info_c::pack(bit_ref& bref) const
 OCUDUASN_CODE trpteg_info_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::rx_tx_teg:
@@ -13571,21 +13301,6 @@ crit_e gnb_rx_tx_time_diff_ext_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-gnb_rx_tx_time_diff_ext_ies_o::ext_c gnb_rx_tx_time_diff_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  switch (id) {
-    case 77:
-      ret.set(ext_c::types::extended_add_path_list);
-      break;
-    case 85:
-      ret.set(ext_c::types::trpteg_info);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e gnb_rx_tx_time_diff_ext_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -13599,122 +13314,20 @@ presence_e gnb_rx_tx_time_diff_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void gnb_rx_tx_time_diff_ext_ies_o::ext_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::extended_add_path_list:
-      c = extended_add_path_list_l{};
-      break;
-    case types::trpteg_info:
-      c = trpteg_info_c{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "gnb_rx_tx_time_diff_ext_ies_o::ext_c");
-  }
-}
-extended_add_path_list_l& gnb_rx_tx_time_diff_ext_ies_o::ext_c::extended_add_path_list()
-{
-  assert_choice_type(types::extended_add_path_list, type_, "Extension");
-  return c.get<extended_add_path_list_l>();
-}
-trpteg_info_c& gnb_rx_tx_time_diff_ext_ies_o::ext_c::trpteg_info()
-{
-  assert_choice_type(types::trpteg_info, type_, "Extension");
-  return c.get<trpteg_info_c>();
-}
-const extended_add_path_list_l& gnb_rx_tx_time_diff_ext_ies_o::ext_c::extended_add_path_list() const
-{
-  assert_choice_type(types::extended_add_path_list, type_, "Extension");
-  return c.get<extended_add_path_list_l>();
-}
-const trpteg_info_c& gnb_rx_tx_time_diff_ext_ies_o::ext_c::trpteg_info() const
-{
-  assert_choice_type(types::trpteg_info, type_, "Extension");
-  return c.get<trpteg_info_c>();
-}
-void gnb_rx_tx_time_diff_ext_ies_o::ext_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::extended_add_path_list:
-      j.start_array("ExtendedAdditionalPathList");
-      for (const auto& e1 : c.get<extended_add_path_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::trpteg_info:
-      j.write_fieldname("TRPTEGInformation");
-      c.get<trpteg_info_c>().to_json(j);
-      break;
-    default:
-      log_invalid_choice_id(type_, "gnb_rx_tx_time_diff_ext_ies_o::ext_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE gnb_rx_tx_time_diff_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::extended_add_path_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<extended_add_path_list_l>(), 1, 8, true));
-      break;
-    case types::trpteg_info:
-      HANDLE_CODE(c.get<trpteg_info_c>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "gnb_rx_tx_time_diff_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE gnb_rx_tx_time_diff_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::extended_add_path_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<extended_add_path_list_l>(), bref, 1, 8, true));
-      break;
-    case types::trpteg_info:
-      HANDLE_CODE(c.get<trpteg_info_c>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "gnb_rx_tx_time_diff_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* gnb_rx_tx_time_diff_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {"ExtendedAdditionalPathList", "TRPTEGInformation"};
-  return convert_enum_idx(names, 2, value, "gnb_rx_tx_time_diff_ext_ies_o::ext_c::types");
-}
-
-template struct asn1::protocol_ext_field_s<gnb_rx_tx_time_diff_ext_ies_o>;
-
 OCUDUASN_CODE gnb_rx_tx_time_diff_ext_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 0;
   nof_ies += extended_add_path_list_present ? 1 : 0;
   nof_ies += trpteg_info_present ? 1 : 0;
-  pack_length(bref, nof_ies, 1u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
   if (extended_add_path_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)77, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, extended_add_path_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 77, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, extended_add_path_list, 1, 8, true);
+    }));
   }
   if (trpteg_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)85, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(trpteg_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 85, crit_e{crit_e::ignore}, [this, &bref]() { return trpteg_info.pack(bref); }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -13722,30 +13335,28 @@ OCUDUASN_CODE gnb_rx_tx_time_diff_ext_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE gnb_rx_tx_time_diff_ext_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 1u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &gnb_rx_tx_time_diff_ext_ies_o::get_crit));
 
     switch (id) {
       case 77: {
         extended_add_path_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(extended_add_path_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(extended_add_path_list, bref, 1, 8, true); }));
         break;
       }
       case 85: {
         trpteg_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(trpteg_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return trpteg_info.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
 
@@ -13753,30 +13364,33 @@ OCUDUASN_CODE gnb_rx_tx_time_diff_ext_ies_container::unpack(cbit_ref& bref)
 }
 void gnb_rx_tx_time_diff_ext_ies_container::to_json(json_writer& j) const
 {
-  j.start_obj();
+  j.start_array();
   if (extended_add_path_list_present) {
+    j.start_obj();
     j.write_int("id", 77);
     j.write_str("criticality", "ignore");
-    j.start_array("Extension");
+    j.start_array("extensionValue");
     for (const auto& e1 : extended_add_path_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (trpteg_info_present) {
+    j.start_obj();
     j.write_int("id", 85);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("extensionValue");
     trpteg_info.to_json(j);
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // GNB-RxTxTimeDiff ::= SEQUENCE
 OCUDUASN_CODE gnb_rx_tx_time_diff_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(add_path_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, add_path_list.size() > 0, ie_exts_present}));
 
   HANDLE_CODE(rx_tx_time_diff.pack(bref));
   if (add_path_list.size() > 0) {
@@ -13790,10 +13404,9 @@ OCUDUASN_CODE gnb_rx_tx_time_diff_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE gnb_rx_tx_time_diff_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
+  bool ext;
   bool add_path_list_present;
-  HANDLE_CODE(bref.unpack(add_path_list_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(unpack_bits(bref, {&ext, &add_path_list_present, &ie_exts_present}));
 
   HANDLE_CODE(rx_tx_time_diff.unpack(bref));
   if (add_path_list_present) {
@@ -13803,6 +13416,10 @@ OCUDUASN_CODE gnb_rx_tx_time_diff_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void gnb_rx_tx_time_diff_s::to_json(json_writer& j) const
@@ -13827,11 +13444,7 @@ void gnb_rx_tx_time_diff_s::to_json(json_writer& j) const
 // LCS-to-GCS-TranslationItem ::= SEQUENCE
 OCUDUASN_CODE lcs_to_gcs_translation_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(alpha_fine_present, 1));
-  HANDLE_CODE(bref.pack(beta_fine_present, 1));
-  HANDLE_CODE(bref.pack(gamma_fine_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, alpha_fine_present, beta_fine_present, gamma_fine_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, alpha, (uint16_t)0u, (uint16_t)359u, false, true));
   if (alpha_fine_present) {
@@ -13853,11 +13466,9 @@ OCUDUASN_CODE lcs_to_gcs_translation_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE lcs_to_gcs_translation_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(alpha_fine_present, 1));
-  HANDLE_CODE(bref.unpack(beta_fine_present, 1));
-  HANDLE_CODE(bref.unpack(gamma_fine_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(
+      unpack_bits(bref, {&ext, &alpha_fine_present, &beta_fine_present, &gamma_fine_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(alpha, bref, (uint16_t)0u, (uint16_t)359u, false, true));
   if (alpha_fine_present) {
@@ -13875,6 +13486,10 @@ OCUDUASN_CODE lcs_to_gcs_translation_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void lcs_to_gcs_translation_item_s::to_json(json_writer& j) const
@@ -14014,7 +13629,7 @@ void lo_s_n_lo_si_nformation_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE lo_s_n_lo_si_nformation_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::lo_s_n_lo_si_ndicator_soft:
       HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)0u, (uint8_t)10u, false, true));
@@ -14034,7 +13649,7 @@ OCUDUASN_CODE lo_s_n_lo_si_nformation_c::pack(bit_ref& bref) const
 OCUDUASN_CODE lo_s_n_lo_si_nformation_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::lo_s_n_lo_si_ndicator_soft:
@@ -14088,11 +13703,7 @@ uint8_t meas_amount_opts::to_number() const
 // MeasurementBeamInfo ::= SEQUENCE
 OCUDUASN_CODE meas_beam_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(prs_res_id_present, 1));
-  HANDLE_CODE(bref.pack(prs_res_set_id_present, 1));
-  HANDLE_CODE(bref.pack(ssb_idx_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, prs_res_id_present, prs_res_set_id_present, ssb_idx_present, ie_exts_present}));
 
   if (prs_res_id_present) {
     HANDLE_CODE(pack_integer(bref, prs_res_id, (uint8_t)0u, (uint8_t)63u, false, true));
@@ -14111,11 +13722,9 @@ OCUDUASN_CODE meas_beam_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE meas_beam_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(prs_res_id_present, 1));
-  HANDLE_CODE(bref.unpack(prs_res_set_id_present, 1));
-  HANDLE_CODE(bref.unpack(ssb_idx_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(
+      unpack_bits(bref, {&ext, &prs_res_id_present, &prs_res_set_id_present, &ssb_idx_present, &ie_exts_present}));
 
   if (prs_res_id_present) {
     HANDLE_CODE(unpack_integer(prs_res_id, bref, (uint8_t)0u, (uint8_t)63u, false, true));
@@ -14130,6 +13739,10 @@ OCUDUASN_CODE meas_beam_info_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void meas_beam_info_s::to_json(json_writer& j) const
@@ -14258,8 +13871,7 @@ uint8_t meas_quantities_value_opts::to_number() const
 // MeasurementQuantities-Item ::= SEQUENCE
 OCUDUASN_CODE meas_quantities_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(meas_quantities_value.pack(bref));
   if (ie_exts_present) {
@@ -14270,14 +13882,18 @@ OCUDUASN_CODE meas_quantities_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE meas_quantities_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(meas_quantities_value.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void meas_quantities_item_s::to_json(json_writer& j) const
@@ -14329,10 +13945,7 @@ presence_e meas_quantities_item_ies_o::get_presence(const uint32_t& id)
 // Value ::= OPEN TYPE
 void meas_quantities_item_ies_o::value_c::to_json(json_writer& j) const
 {
-  j.start_obj();
-  j.write_fieldname("MeasurementQuantities-Item");
   c.to_json(j);
-  j.end_obj();
 }
 OCUDUASN_CODE meas_quantities_item_ies_o::value_c::pack(bit_ref& bref) const
 {
@@ -14383,14 +13996,6 @@ crit_e prs_angle_item_ext_ies_o::get_crit(const uint32_t& id)
   asn1::log_error("The id={} is not recognized", id);
   return {};
 }
-prs_angle_item_ext_ies_o::ext_c prs_angle_item_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  if (id != 65) {
-    asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e prs_angle_item_ext_ies_o::get_presence(const uint32_t& id)
 {
   if (id == 65) {
@@ -14400,45 +14005,63 @@ presence_e prs_angle_item_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void prs_angle_item_ext_ies_o::ext_c::to_json(json_writer& j) const
+OCUDUASN_CODE prs_angle_item_ext_ies_container::pack(bit_ref& bref) const
 {
-  j.start_obj();
-  j.write_int("INTEGER (0..63)", c);
-  j.end_obj();
-}
-OCUDUASN_CODE prs_angle_item_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  HANDLE_CODE(pack_integer(bref, c, (uint8_t)0u, (uint8_t)63u, false, true));
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE prs_angle_item_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  HANDLE_CODE(unpack_integer(c, bref, (uint8_t)0u, (uint8_t)63u, false, true));
-  return OCUDUASN_SUCCESS;
-}
+  uint32_t nof_ies = 0;
+  nof_ies += prs_res_id_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
-const char* prs_angle_item_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (0..63)"};
-  return convert_enum_idx(names, 1, value, "prs_angle_item_ext_ies_o::ext_c::types");
+  if (prs_res_id_present) {
+    HANDLE_CODE(pack_ie(bref, 65, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, prs_res_id, (uint8_t)0u, (uint8_t)63u, false, true);
+    }));
+  }
+
+  return OCUDUASN_SUCCESS;
 }
-uint8_t prs_angle_item_ext_ies_o::ext_c::types_opts::to_number() const
+OCUDUASN_CODE prs_angle_item_ext_ies_container::unpack(cbit_ref& bref)
 {
-  static const uint8_t numbers[] = {0};
-  return map_enum_number(numbers, 1, value, "prs_angle_item_ext_ies_o::ext_c::types");
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &prs_angle_item_ext_ies_o::get_crit));
+
+    if (id == 65) {
+      {
+        prs_res_id_present = true;
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(prs_res_id, bref, (uint8_t)0u, (uint8_t)63u, false, true);
+        }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void prs_angle_item_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (prs_res_id_present) {
+    j.start_obj();
+    j.write_int("id", 65);
+    j.write_str("criticality", "ignore");
+    j.write_int("extensionValue", prs_res_id);
+    j.end_obj();
+  }
+  j.end_array();
 }
 
 // PRSAngleItem ::= SEQUENCE
 OCUDUASN_CODE prs_angle_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(nr_prs_azimuth_fine_present, 1));
-  HANDLE_CODE(bref.pack(nr_prs_elevation_present, 1));
-  HANDLE_CODE(bref.pack(nr_prs_elevation_fine_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts.size() > 0, 1));
+  HANDLE_CODE(pack_bits(
+      bref,
+      {false, nr_prs_azimuth_fine_present, nr_prs_elevation_present, nr_prs_elevation_fine_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, nr_prs_azimuth, (uint16_t)0u, (uint16_t)359u, false, true));
   if (nr_prs_azimuth_fine_present) {
@@ -14450,20 +14073,21 @@ OCUDUASN_CODE prs_angle_item_s::pack(bit_ref& bref) const
   if (nr_prs_elevation_fine_present) {
     HANDLE_CODE(pack_integer(bref, nr_prs_elevation_fine, (uint8_t)0u, (uint8_t)9u, false, true));
   }
-  if (ie_exts.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_exts, 1, 65535, true));
+  if (ie_exts_present) {
+    HANDLE_CODE(ie_exts.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE prs_angle_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(nr_prs_azimuth_fine_present, 1));
-  HANDLE_CODE(bref.unpack(nr_prs_elevation_present, 1));
-  HANDLE_CODE(bref.unpack(nr_prs_elevation_fine_present, 1));
-  bool ie_exts_present;
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref,
+                          {&ext,
+                           &nr_prs_azimuth_fine_present,
+                           &nr_prs_elevation_present,
+                           &nr_prs_elevation_fine_present,
+                           &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(nr_prs_azimuth, bref, (uint16_t)0u, (uint16_t)359u, false, true));
   if (nr_prs_azimuth_fine_present) {
@@ -14476,9 +14100,13 @@ OCUDUASN_CODE prs_angle_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(unpack_integer(nr_prs_elevation_fine, bref, (uint8_t)0u, (uint8_t)9u, false, true));
   }
   if (ie_exts_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_exts, bref, 1, 65535, true));
+    HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prs_angle_item_s::to_json(json_writer& j) const
@@ -14494,8 +14122,9 @@ void prs_angle_item_s::to_json(json_writer& j) const
   if (nr_prs_elevation_fine_present) {
     j.write_int("nRPRSElevationFine", nr_prs_elevation_fine);
   }
-  if (ie_exts.size() > 0) {
+  if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
+    ie_exts.to_json(j);
   }
   j.end_obj();
 }
@@ -14503,8 +14132,7 @@ void prs_angle_item_s::to_json(json_writer& j) const
 // NR-PRS-Beam-InformationItem ::= SEQUENCE
 OCUDUASN_CODE nr_prs_beam_info_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, pr_sres_set_id, (uint8_t)0u, (uint8_t)7u, false, true));
   HANDLE_CODE(pack_dyn_seq_of(bref, prs_angle, 1, 64, true));
@@ -14516,8 +14144,8 @@ OCUDUASN_CODE nr_prs_beam_info_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE nr_prs_beam_info_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(pr_sres_set_id, bref, (uint8_t)0u, (uint8_t)7u, false, true));
   HANDLE_CODE(unpack_dyn_seq_of(prs_angle, bref, 1, 64, true));
@@ -14525,6 +14153,10 @@ OCUDUASN_CODE nr_prs_beam_info_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void nr_prs_beam_info_item_s::to_json(json_writer& j) const
@@ -14546,9 +14178,7 @@ void nr_prs_beam_info_item_s::to_json(json_writer& j) const
 // NR-PRS-Beam-Information ::= SEQUENCE
 OCUDUASN_CODE nr_prs_beam_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(lcs_to_gcs_translation_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, lcs_to_gcs_translation_list.size() > 0, ie_exts_present}));
 
   HANDLE_CODE(pack_dyn_seq_of(bref, nr_prs_beam_info_list, 1, 2, true));
   if (lcs_to_gcs_translation_list.size() > 0) {
@@ -14562,10 +14192,9 @@ OCUDUASN_CODE nr_prs_beam_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE nr_prs_beam_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
+  bool ext;
   bool lcs_to_gcs_translation_list_present;
-  HANDLE_CODE(bref.unpack(lcs_to_gcs_translation_list_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(unpack_bits(bref, {&ext, &lcs_to_gcs_translation_list_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_dyn_seq_of(nr_prs_beam_info_list, bref, 1, 2, true));
   if (lcs_to_gcs_translation_list_present) {
@@ -14575,6 +14204,10 @@ OCUDUASN_CODE nr_prs_beam_info_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void nr_prs_beam_info_s::to_json(json_writer& j) const
@@ -14934,34 +14567,44 @@ void prs_muting_cfg_eutra_c::to_json(json_writer& j) const
   j.start_obj();
   switch (type_) {
     case types::two:
-      j.write_str("two", c.get<fixed_bitstring<2, false, true>>().to_string());
+      j.write_fieldname("two");
+      c.get<fixed_bitstring<2, false, true>>().to_json(j);
       break;
     case types::four:
-      j.write_str("four", c.get<fixed_bitstring<4, false, true>>().to_string());
+      j.write_fieldname("four");
+      c.get<fixed_bitstring<4, false, true>>().to_json(j);
       break;
     case types::eight:
-      j.write_str("eight", c.get<fixed_bitstring<8, false, true>>().to_string());
+      j.write_fieldname("eight");
+      c.get<fixed_bitstring<8, false, true>>().to_json(j);
       break;
     case types::sixteen:
-      j.write_str("sixteen", c.get<fixed_bitstring<16, false, true>>().to_string());
+      j.write_fieldname("sixteen");
+      c.get<fixed_bitstring<16, false, true>>().to_json(j);
       break;
     case types::thirty_two:
-      j.write_str("thirty-two", c.get<fixed_bitstring<32, false, true>>().to_string());
+      j.write_fieldname("thirty-two");
+      c.get<fixed_bitstring<32, false, true>>().to_json(j);
       break;
     case types::sixty_four:
-      j.write_str("sixty-four", c.get<fixed_bitstring<64, false, true>>().to_string());
+      j.write_fieldname("sixty-four");
+      c.get<fixed_bitstring<64, false, true>>().to_json(j);
       break;
     case types::one_hundred_and_twenty_eight:
-      j.write_str("one-hundred-and-twenty-eight", c.get<fixed_bitstring<128, false, true>>().to_string());
+      j.write_fieldname("one-hundred-and-twenty-eight");
+      c.get<fixed_bitstring<128, false, true>>().to_json(j);
       break;
     case types::two_hundred_and_fifty_six:
-      j.write_str("two-hundred-and-fifty-six", c.get<fixed_bitstring<256, false, true>>().to_string());
+      j.write_fieldname("two-hundred-and-fifty-six");
+      c.get<fixed_bitstring<256, false, true>>().to_json(j);
       break;
     case types::five_hundred_and_twelve:
-      j.write_str("five-hundred-and-twelve", c.get<fixed_bitstring<512, false, true>>().to_string());
+      j.write_fieldname("five-hundred-and-twelve");
+      c.get<fixed_bitstring<512, false, true>>().to_json(j);
       break;
     case types::one_thousand_and_twenty_four:
-      j.write_str("one-thousand-and-twenty-four", c.get<fixed_bitstring<1024, false, true>>().to_string());
+      j.write_fieldname("one-thousand-and-twenty-four");
+      c.get<fixed_bitstring<1024, false, true>>().to_json(j);
       break;
     case types::choice_ext:
       j.write_fieldname("choice-Extension");
@@ -14974,7 +14617,7 @@ void prs_muting_cfg_eutra_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE prs_muting_cfg_eutra_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::two:
       HANDLE_CODE((c.get<fixed_bitstring<2, false, true>>().pack(bref)));
@@ -15018,7 +14661,7 @@ OCUDUASN_CODE prs_muting_cfg_eutra_c::pack(bit_ref& bref) const
 OCUDUASN_CODE prs_muting_cfg_eutra_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::two:
@@ -15099,11 +14742,10 @@ uint8_t prs_occasion_group_eutra_opts::to_number() const
 // PRSFrequencyHoppingConfiguration-EUTRA ::= SEQUENCE
 OCUDUASN_CODE prs_freq_hop_cfg_eutra_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(no_of_freq_hop_bands.pack(bref));
-  HANDLE_CODE(pack_dyn_seq_of(bref, band_positions, 1, 7, integer_packer<uint8_t>(0, 15, true, true)));
+  HANDLE_CODE(pack_dyn_seq_of(bref, band_positions, 1, 7, integer_packer<uint8_t>(0, 15, true, true), true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.pack(bref));
   }
@@ -15112,15 +14754,19 @@ OCUDUASN_CODE prs_freq_hop_cfg_eutra_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE prs_freq_hop_cfg_eutra_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(no_of_freq_hop_bands.unpack(bref));
-  HANDLE_CODE(unpack_dyn_seq_of(band_positions, bref, 1, 7, integer_packer<uint8_t>(0, 15, true, true)));
+  HANDLE_CODE(unpack_dyn_seq_of(band_positions, bref, 1, 7, integer_packer<uint8_t>(0, 15, true, true), true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prs_freq_hop_cfg_eutra_s::to_json(json_writer& j) const
@@ -15142,8 +14788,7 @@ void prs_freq_hop_cfg_eutra_s::to_json(json_writer& j) const
 // TDD-Config-EUTRA-Item ::= SEQUENCE
 OCUDUASN_CODE tdd_cfg_eutra_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(sf_assign.pack(bref));
   if (ie_exts_present) {
@@ -15154,14 +14799,18 @@ OCUDUASN_CODE tdd_cfg_eutra_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE tdd_cfg_eutra_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(sf_assign.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void tdd_cfg_eutra_item_s::to_json(json_writer& j) const
@@ -15301,23 +14950,19 @@ const fixed_bitstring<64, false, true>& otdoa_cell_info_item_ext_ie_o::value_c::
 }
 void otdoa_cell_info_item_ext_ie_o::value_c::to_json(json_writer& j) const
 {
-  j.start_obj();
   switch (type_) {
     case types::tdd_cfg_eutra_item:
-      j.write_fieldname("TDD-Config-EUTRA-Item");
       c.get<tdd_cfg_eutra_item_s>().to_json(j);
       break;
     case types::cgi_nr:
-      j.write_fieldname("CGI-NR");
       c.get<cgi_nr_s>().to_json(j);
       break;
     case types::sfn_initisation_time_nr:
-      j.write_str("BIT STRING", c.get<fixed_bitstring<64, false, true>>().to_string());
+      c.get<fixed_bitstring<64, false, true>>().to_json(j);
       break;
     default:
       log_invalid_choice_id(type_, "otdoa_cell_info_item_ext_ie_o::value_c");
   }
-  j.end_obj();
 }
 OCUDUASN_CODE otdoa_cell_info_item_ext_ie_o::value_c::pack(bit_ref& bref) const
 {
@@ -15503,7 +15148,7 @@ otdoa_cell_info_item_c::otdoa_cell_info_item_c(const otdoa_cell_info_item_c& oth
       c.init(other.c.get<tp_type_eutra_e>());
       break;
     case types::nof_dl_frames_extended_eutra:
-      c.init(other.c.get<uint8_t>());
+      c.init(other.c.get<uint16_t>());
       break;
     case types::crs_cp_len_eutra:
       c.init(other.c.get<cp_len_eutra_e>());
@@ -15579,7 +15224,7 @@ otdoa_cell_info_item_c& otdoa_cell_info_item_c::operator=(const otdoa_cell_info_
       c.set(other.c.get<tp_type_eutra_e>());
       break;
     case types::nof_dl_frames_extended_eutra:
-      c.set(other.c.get<uint8_t>());
+      c.set(other.c.get<uint16_t>());
       break;
     case types::crs_cp_len_eutra:
       c.set(other.c.get<cp_len_eutra_e>());
@@ -15679,10 +15324,10 @@ tp_type_eutra_e& otdoa_cell_info_item_c::set_tp_type_eutra()
   set(types::tp_type_eutra);
   return c.get<tp_type_eutra_e>();
 }
-uint8_t& otdoa_cell_info_item_c::set_nof_dl_frames_extended_eutra()
+uint16_t& otdoa_cell_info_item_c::set_nof_dl_frames_extended_eutra()
 {
   set(types::nof_dl_frames_extended_eutra);
-  return c.get<uint8_t>();
+  return c.get<uint16_t>();
 }
 cp_len_eutra_e& otdoa_cell_info_item_c::set_crs_cp_len_eutra()
 {
@@ -15742,7 +15387,8 @@ void otdoa_cell_info_item_c::to_json(json_writer& j) const
       j.write_str("numberOfAntennaPorts-EUTRA", c.get<nof_ant_ports_eutra_e>().to_string());
       break;
     case types::sfn_initisation_time_eutra:
-      j.write_str("sFNInitialisationTime-EUTRA", c.get<fixed_bitstring<64, false, true>>().to_string());
+      j.write_fieldname("sFNInitialisationTime-EUTRA");
+      c.get<fixed_bitstring<64, false, true>>().to_json(j);
       break;
     case types::ng_ran_access_point_position:
       j.write_fieldname("nG-RANAccessPointPosition");
@@ -15762,7 +15408,7 @@ void otdoa_cell_info_item_c::to_json(json_writer& j) const
       j.write_str("tpType-EUTRA", "prs-only-tp");
       break;
     case types::nof_dl_frames_extended_eutra:
-      j.write_int("numberOfDlFrames-Extended-EUTRA", c.get<uint8_t>());
+      j.write_int("numberOfDlFrames-Extended-EUTRA", c.get<uint16_t>());
       break;
     case types::crs_cp_len_eutra:
       j.write_str("crsCPlength-EUTRA", c.get<cp_len_eutra_e>().to_string());
@@ -15788,7 +15434,7 @@ void otdoa_cell_info_item_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE otdoa_cell_info_item_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::pci_eutra:
       HANDLE_CODE(pack_integer(bref, c.get<uint16_t>(), (uint16_t)0u, (uint16_t)503u, true, true));
@@ -15836,7 +15482,7 @@ OCUDUASN_CODE otdoa_cell_info_item_c::pack(bit_ref& bref) const
       HANDLE_CODE(c.get<tp_type_eutra_e>().pack(bref));
       break;
     case types::nof_dl_frames_extended_eutra:
-      HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)1u, (uint8_t)160u, true, true));
+      HANDLE_CODE(pack_integer(bref, c.get<uint16_t>(), (uint16_t)1u, (uint16_t)160u, true, true));
       break;
     case types::crs_cp_len_eutra:
       HANDLE_CODE(c.get<cp_len_eutra_e>().pack(bref));
@@ -15862,7 +15508,7 @@ OCUDUASN_CODE otdoa_cell_info_item_c::pack(bit_ref& bref) const
 OCUDUASN_CODE otdoa_cell_info_item_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::pci_eutra:
@@ -15911,7 +15557,7 @@ OCUDUASN_CODE otdoa_cell_info_item_c::unpack(cbit_ref& bref)
       HANDLE_CODE(c.get<tp_type_eutra_e>().unpack(bref));
       break;
     case types::nof_dl_frames_extended_eutra:
-      HANDLE_CODE(unpack_integer(c.get<uint8_t>(), bref, (uint8_t)1u, (uint8_t)160u, true, true));
+      HANDLE_CODE(unpack_integer(c.get<uint16_t>(), bref, (uint16_t)1u, (uint16_t)160u, true, true));
       break;
     case types::crs_cp_len_eutra:
       HANDLE_CODE(c.get<cp_len_eutra_e>().unpack(bref));
@@ -15963,8 +15609,7 @@ const char* otdoa_cell_info_item_c::types_opts::to_string() const
 
 OCUDUASN_CODE otdoa_cells_item_s_::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_dyn_seq_of(bref, otdoa_cell_info, 1, 63, true));
   if (ie_exts_present) {
@@ -15975,14 +15620,18 @@ OCUDUASN_CODE otdoa_cells_item_s_::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE otdoa_cells_item_s_::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_dyn_seq_of(otdoa_cell_info, bref, 1, 63, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void otdoa_cells_item_s_::to_json(json_writer& j) const
@@ -16003,13 +15652,14 @@ void otdoa_cells_item_s_::to_json(json_writer& j) const
 // OnDemandPRS-Info ::= SEQUENCE
 OCUDUASN_CODE on_demand_prs_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(allowed_res_set_periodicity_values_present, 1));
-  HANDLE_CODE(bref.pack(allowed_prs_bw_values_present, 1));
-  HANDLE_CODE(bref.pack(allowed_res_repeat_factor_values_present, 1));
-  HANDLE_CODE(bref.pack(allowed_res_nof_symbols_values_present, 1));
-  HANDLE_CODE(bref.pack(allowed_comb_size_values_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref,
+                        {false,
+                         allowed_res_set_periodicity_values_present,
+                         allowed_prs_bw_values_present,
+                         allowed_res_repeat_factor_values_present,
+                         allowed_res_nof_symbols_values_present,
+                         allowed_comb_size_values_present,
+                         ie_exts_present}));
 
   HANDLE_CODE(on_demand_prs_request_allowed.pack(bref));
   if (allowed_res_set_periodicity_values_present) {
@@ -16035,13 +15685,15 @@ OCUDUASN_CODE on_demand_prs_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE on_demand_prs_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(allowed_res_set_periodicity_values_present, 1));
-  HANDLE_CODE(bref.unpack(allowed_prs_bw_values_present, 1));
-  HANDLE_CODE(bref.unpack(allowed_res_repeat_factor_values_present, 1));
-  HANDLE_CODE(bref.unpack(allowed_res_nof_symbols_values_present, 1));
-  HANDLE_CODE(bref.unpack(allowed_comb_size_values_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref,
+                          {&ext,
+                           &allowed_res_set_periodicity_values_present,
+                           &allowed_prs_bw_values_present,
+                           &allowed_res_repeat_factor_values_present,
+                           &allowed_res_nof_symbols_values_present,
+                           &allowed_comb_size_values_present,
+                           &ie_exts_present}));
 
   HANDLE_CODE(on_demand_prs_request_allowed.unpack(bref));
   if (allowed_res_set_periodicity_values_present) {
@@ -16063,26 +15715,36 @@ OCUDUASN_CODE on_demand_prs_info_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void on_demand_prs_info_s::to_json(json_writer& j) const
 {
   j.start_obj();
-  j.write_str("onDemandPRSRequestAllowed", on_demand_prs_request_allowed.to_string());
+  j.write_fieldname("onDemandPRSRequestAllowed");
+  on_demand_prs_request_allowed.to_json(j);
   if (allowed_res_set_periodicity_values_present) {
-    j.write_str("allowedResourceSetPeriodicityValues", allowed_res_set_periodicity_values.to_string());
+    j.write_fieldname("allowedResourceSetPeriodicityValues");
+    allowed_res_set_periodicity_values.to_json(j);
   }
   if (allowed_prs_bw_values_present) {
-    j.write_str("allowedPRSBandwidthValues", allowed_prs_bw_values.to_string());
+    j.write_fieldname("allowedPRSBandwidthValues");
+    allowed_prs_bw_values.to_json(j);
   }
   if (allowed_res_repeat_factor_values_present) {
-    j.write_str("allowedResourceRepetitionFactorValues", allowed_res_repeat_factor_values.to_string());
+    j.write_fieldname("allowedResourceRepetitionFactorValues");
+    allowed_res_repeat_factor_values.to_json(j);
   }
   if (allowed_res_nof_symbols_values_present) {
-    j.write_str("allowedResourceNumberOfSymbolsValues", allowed_res_nof_symbols_values.to_string());
+    j.write_fieldname("allowedResourceNumberOfSymbolsValues");
+    allowed_res_nof_symbols_values.to_json(j);
   }
   if (allowed_comb_size_values_present) {
-    j.write_str("allowedCombSizeValues", allowed_comb_size_values.to_string());
+    j.write_fieldname("allowedCombSizeValues");
+    allowed_comb_size_values.to_json(j);
   }
   if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
@@ -16094,8 +15756,7 @@ void on_demand_prs_info_s::to_json(json_writer& j) const
 // ResultGERAN-Item ::= SEQUENCE
 OCUDUASN_CODE result_geran_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, bcch, (uint16_t)0u, (uint16_t)1023u, true, true));
   HANDLE_CODE(pack_integer(bref, pci_geran, (uint8_t)0u, (uint8_t)63u, true, true));
@@ -16108,8 +15769,8 @@ OCUDUASN_CODE result_geran_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE result_geran_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(bcch, bref, (uint16_t)0u, (uint16_t)1023u, true, true));
   HANDLE_CODE(unpack_integer(pci_geran, bref, (uint8_t)0u, (uint8_t)63u, true, true));
@@ -16118,6 +15779,10 @@ OCUDUASN_CODE result_geran_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void result_geran_item_s::to_json(json_writer& j) const
@@ -16136,15 +15801,12 @@ void result_geran_item_s::to_json(json_writer& j) const
 // ResultUTRAN-Item ::= SEQUENCE
 OCUDUASN_CODE result_utran_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(utra_rs_cp_present, 1));
-  HANDLE_CODE(bref.pack(utra_ec_n0_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, utra_rs_cp_present, utra_ec_n0_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, uarfcn, (uint16_t)0u, (uint16_t)16383u, true, true));
   HANDLE_CODE(pci_utran.pack(bref));
   if (utra_rs_cp_present) {
-    HANDLE_CODE(pack_integer(bref, utra_rs_cp, (int8_t)-5, (int8_t)91, true, true));
+    HANDLE_CODE(pack_integer(bref, utra_rs_cp, (int16_t)-5, (int16_t)91, true, true));
   }
   if (utra_ec_n0_present) {
     HANDLE_CODE(pack_integer(bref, utra_ec_n0, (uint8_t)0u, (uint8_t)49u, true, true));
@@ -16157,15 +15819,13 @@ OCUDUASN_CODE result_utran_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE result_utran_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(utra_rs_cp_present, 1));
-  HANDLE_CODE(bref.unpack(utra_ec_n0_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &utra_rs_cp_present, &utra_ec_n0_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(uarfcn, bref, (uint16_t)0u, (uint16_t)16383u, true, true));
   HANDLE_CODE(pci_utran.unpack(bref));
   if (utra_rs_cp_present) {
-    HANDLE_CODE(unpack_integer(utra_rs_cp, bref, (int8_t)-5, (int8_t)91, true, true));
+    HANDLE_CODE(unpack_integer(utra_rs_cp, bref, (int16_t)-5, (int16_t)91, true, true));
   }
   if (utra_ec_n0_present) {
     HANDLE_CODE(unpack_integer(utra_ec_n0, bref, (uint8_t)0u, (uint8_t)49u, true, true));
@@ -16174,6 +15834,10 @@ OCUDUASN_CODE result_utran_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void result_utran_item_s::to_json(json_writer& j) const
@@ -16209,7 +15873,7 @@ result_utran_item_s::pci_utran_c_::pci_utran_c_(const result_utran_item_s::pci_u
       c.init(other.c.get<uint16_t>());
       break;
     case types::phys_cell_i_du_tra_tdd:
-      c.init(other.c.get<uint8_t>());
+      c.init(other.c.get<uint16_t>());
       break;
     case types::nulltype:
       break;
@@ -16229,7 +15893,7 @@ result_utran_item_s::pci_utran_c_::operator=(const result_utran_item_s::pci_utra
       c.set(other.c.get<uint16_t>());
       break;
     case types::phys_cell_i_du_tra_tdd:
-      c.set(other.c.get<uint8_t>());
+      c.set(other.c.get<uint16_t>());
       break;
     case types::nulltype:
       break;
@@ -16244,10 +15908,10 @@ uint16_t& result_utran_item_s::pci_utran_c_::set_phys_cell_i_du_tra_fdd()
   set(types::phys_cell_i_du_tra_fdd);
   return c.get<uint16_t>();
 }
-uint8_t& result_utran_item_s::pci_utran_c_::set_phys_cell_i_du_tra_tdd()
+uint16_t& result_utran_item_s::pci_utran_c_::set_phys_cell_i_du_tra_tdd()
 {
   set(types::phys_cell_i_du_tra_tdd);
-  return c.get<uint8_t>();
+  return c.get<uint16_t>();
 }
 void result_utran_item_s::pci_utran_c_::to_json(json_writer& j) const
 {
@@ -16257,7 +15921,7 @@ void result_utran_item_s::pci_utran_c_::to_json(json_writer& j) const
       j.write_int("physCellIDUTRA-FDD", c.get<uint16_t>());
       break;
     case types::phys_cell_i_du_tra_tdd:
-      j.write_int("physCellIDUTRA-TDD", c.get<uint8_t>());
+      j.write_int("physCellIDUTRA-TDD", c.get<uint16_t>());
       break;
     default:
       log_invalid_choice_id(type_, "result_utran_item_s::pci_utran_c_");
@@ -16266,13 +15930,13 @@ void result_utran_item_s::pci_utran_c_::to_json(json_writer& j) const
 }
 OCUDUASN_CODE result_utran_item_s::pci_utran_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::phys_cell_i_du_tra_fdd:
       HANDLE_CODE(pack_integer(bref, c.get<uint16_t>(), (uint16_t)0u, (uint16_t)511u, true, true));
       break;
     case types::phys_cell_i_du_tra_tdd:
-      HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)0u, (uint8_t)127u, true, true));
+      HANDLE_CODE(pack_integer(bref, c.get<uint16_t>(), (uint16_t)0u, (uint16_t)127u, true, true));
       break;
     default:
       log_invalid_choice_id(type_, "result_utran_item_s::pci_utran_c_");
@@ -16283,14 +15947,14 @@ OCUDUASN_CODE result_utran_item_s::pci_utran_c_::pack(bit_ref& bref) const
 OCUDUASN_CODE result_utran_item_s::pci_utran_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::phys_cell_i_du_tra_fdd:
       HANDLE_CODE(unpack_integer(c.get<uint16_t>(), bref, (uint16_t)0u, (uint16_t)511u, true, true));
       break;
     case types::phys_cell_i_du_tra_tdd:
-      HANDLE_CODE(unpack_integer(c.get<uint8_t>(), bref, (uint8_t)0u, (uint8_t)127u, true, true));
+      HANDLE_CODE(unpack_integer(c.get<uint16_t>(), bref, (uint16_t)0u, (uint16_t)127u, true, true));
       break;
     default:
       log_invalid_choice_id(type_, "result_utran_item_s::pci_utran_c_");
@@ -16308,13 +15972,14 @@ const char* result_utran_item_s::pci_utran_c_::types_opts::to_string() const
 // ResultNR-Item ::= SEQUENCE
 OCUDUASN_CODE result_nr_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(value_ss_rsrp_cell_present, 1));
-  HANDLE_CODE(bref.pack(value_ss_rsrq_cell_present, 1));
-  HANDLE_CODE(bref.pack(ss_rsrp_per_ssb.size() > 0, 1));
-  HANDLE_CODE(bref.pack(ss_rsrq_per_ssb.size() > 0, 1));
-  HANDLE_CODE(bref.pack(cgi_nr_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref,
+                        {false,
+                         value_ss_rsrp_cell_present,
+                         value_ss_rsrq_cell_present,
+                         ss_rsrp_per_ssb.size() > 0,
+                         ss_rsrq_per_ssb.size() > 0,
+                         cgi_nr_present,
+                         ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, nr_pci, (uint16_t)0u, (uint16_t)1007u, false, true));
   HANDLE_CODE(pack_integer(bref, nr_arfcn, (uint32_t)0u, (uint32_t)3279165u, false, true));
@@ -16341,15 +16006,17 @@ OCUDUASN_CODE result_nr_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE result_nr_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(value_ss_rsrp_cell_present, 1));
-  HANDLE_CODE(bref.unpack(value_ss_rsrq_cell_present, 1));
+  bool ext;
   bool ss_rsrp_per_ssb_present;
-  HANDLE_CODE(bref.unpack(ss_rsrp_per_ssb_present, 1));
   bool ss_rsrq_per_ssb_present;
-  HANDLE_CODE(bref.unpack(ss_rsrq_per_ssb_present, 1));
-  HANDLE_CODE(bref.unpack(cgi_nr_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(unpack_bits(bref,
+                          {&ext,
+                           &value_ss_rsrp_cell_present,
+                           &value_ss_rsrq_cell_present,
+                           &ss_rsrp_per_ssb_present,
+                           &ss_rsrq_per_ssb_present,
+                           &cgi_nr_present,
+                           &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(nr_pci, bref, (uint16_t)0u, (uint16_t)1007u, false, true));
   HANDLE_CODE(unpack_integer(nr_arfcn, bref, (uint32_t)0u, (uint32_t)3279165u, false, true));
@@ -16372,6 +16039,10 @@ OCUDUASN_CODE result_nr_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void result_nr_item_s::to_json(json_writer& j) const
@@ -16413,16 +16084,13 @@ void result_nr_item_s::to_json(json_writer& j) const
 // ResultEUTRA-Item ::= SEQUENCE
 OCUDUASN_CODE result_eutra_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(value_rsrp_eutra_present, 1));
-  HANDLE_CODE(bref.pack(value_rsrq_eutra_present, 1));
-  HANDLE_CODE(bref.pack(cgi_eutra_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(
+      pack_bits(bref, {false, value_rsrp_eutra_present, value_rsrq_eutra_present, cgi_eutra_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, pci_eutra, (uint16_t)0u, (uint16_t)503u, true, true));
   HANDLE_CODE(pack_integer(bref, earfcn, (uint32_t)0u, (uint32_t)262143u, true, true));
   if (value_rsrp_eutra_present) {
-    HANDLE_CODE(pack_integer(bref, value_rsrp_eutra, (uint8_t)0u, (uint8_t)97u, true, true));
+    HANDLE_CODE(pack_integer(bref, value_rsrp_eutra, (uint16_t)0u, (uint16_t)97u, true, true));
   }
   if (value_rsrq_eutra_present) {
     HANDLE_CODE(pack_integer(bref, value_rsrq_eutra, (uint8_t)0u, (uint8_t)34u, true, true));
@@ -16438,16 +16106,14 @@ OCUDUASN_CODE result_eutra_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE result_eutra_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(value_rsrp_eutra_present, 1));
-  HANDLE_CODE(bref.unpack(value_rsrq_eutra_present, 1));
-  HANDLE_CODE(bref.unpack(cgi_eutra_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(
+      bref, {&ext, &value_rsrp_eutra_present, &value_rsrq_eutra_present, &cgi_eutra_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(pci_eutra, bref, (uint16_t)0u, (uint16_t)503u, true, true));
   HANDLE_CODE(unpack_integer(earfcn, bref, (uint32_t)0u, (uint32_t)262143u, true, true));
   if (value_rsrp_eutra_present) {
-    HANDLE_CODE(unpack_integer(value_rsrp_eutra, bref, (uint8_t)0u, (uint8_t)97u, true, true));
+    HANDLE_CODE(unpack_integer(value_rsrp_eutra, bref, (uint16_t)0u, (uint16_t)97u, true, true));
   }
   if (value_rsrq_eutra_present) {
     HANDLE_CODE(unpack_integer(value_rsrq_eutra, bref, (uint8_t)0u, (uint8_t)34u, true, true));
@@ -16459,6 +16125,10 @@ OCUDUASN_CODE result_eutra_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void result_eutra_item_s::to_json(json_writer& j) const
@@ -16579,17 +16249,16 @@ const result_eutra_l& other_rat_measured_results_value_ext_ie_o::value_c::result
 }
 void other_rat_measured_results_value_ext_ie_o::value_c::to_json(json_writer& j) const
 {
-  j.start_obj();
   switch (type_) {
     case types::result_nr:
-      j.start_array("ResultNR");
+      j.start_array("");
       for (const auto& e1 : c.get<result_nr_l>()) {
         e1.to_json(j);
       }
       j.end_array();
       break;
     case types::result_eutra:
-      j.start_array("ResultEUTRA");
+      j.start_array("");
       for (const auto& e1 : c.get<result_eutra_l>()) {
         e1.to_json(j);
       }
@@ -16598,7 +16267,6 @@ void other_rat_measured_results_value_ext_ie_o::value_c::to_json(json_writer& j)
     default:
       log_invalid_choice_id(type_, "other_rat_measured_results_value_ext_ie_o::value_c");
   }
-  j.end_obj();
 }
 OCUDUASN_CODE other_rat_measured_results_value_ext_ie_o::value_c::pack(bit_ref& bref) const
 {
@@ -16765,7 +16433,7 @@ void other_rat_measured_results_value_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE other_rat_measured_results_value_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::result_geran:
       HANDLE_CODE(pack_dyn_seq_of(bref, c.get<result_geran_l>(), 1, 8, true));
@@ -16785,7 +16453,7 @@ OCUDUASN_CODE other_rat_measured_results_value_c::pack(bit_ref& bref) const
 OCUDUASN_CODE other_rat_measured_results_value_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::result_geran:
@@ -16820,8 +16488,7 @@ const char* other_rat_meas_quantities_value_opts::to_string() const
 // OtherRATMeasurementQuantities-Item ::= SEQUENCE
 OCUDUASN_CODE other_rat_meas_quantities_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(other_rat_meas_quantities_value.pack(bref));
   if (ie_exts_present) {
@@ -16832,14 +16499,18 @@ OCUDUASN_CODE other_rat_meas_quantities_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE other_rat_meas_quantities_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(other_rat_meas_quantities_value.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void other_rat_meas_quantities_item_s::to_json(json_writer& j) const
@@ -16891,10 +16562,7 @@ presence_e other_rat_meas_quantities_item_ies_o::get_presence(const uint32_t& id
 // Value ::= OPEN TYPE
 void other_rat_meas_quantities_item_ies_o::value_c::to_json(json_writer& j) const
 {
-  j.start_obj();
-  j.write_fieldname("OtherRATMeasurementQuantities-Item");
   c.to_json(j);
-  j.end_obj();
 }
 OCUDUASN_CODE other_rat_meas_quantities_item_ies_o::value_c::pack(bit_ref& bref) const
 {
@@ -16918,12 +16586,11 @@ const char* other_rat_meas_quantities_item_ies_o::value_c::types_opts::to_string
 // PRS-Measurements-Info-List-Item ::= SEQUENCE
 OCUDUASN_CODE prs_meass_info_list_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, point_a, (uint32_t)0u, (uint32_t)3279165u, false, true));
   HANDLE_CODE(meas_prs_periodicity.pack(bref));
-  HANDLE_CODE(pack_integer(bref, meas_prs_offset, (uint8_t)0u, (uint8_t)159u, true, true));
+  HANDLE_CODE(pack_integer(bref, meas_prs_offset, (uint16_t)0u, (uint16_t)159u, true, true));
   HANDLE_CODE(meas_prs_len.pack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.pack(bref));
@@ -16933,17 +16600,21 @@ OCUDUASN_CODE prs_meass_info_list_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE prs_meass_info_list_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(point_a, bref, (uint32_t)0u, (uint32_t)3279165u, false, true));
   HANDLE_CODE(meas_prs_periodicity.unpack(bref));
-  HANDLE_CODE(unpack_integer(meas_prs_offset, bref, (uint8_t)0u, (uint8_t)159u, true, true));
+  HANDLE_CODE(unpack_integer(meas_prs_offset, bref, (uint16_t)0u, (uint16_t)159u, true, true));
   HANDLE_CODE(meas_prs_len.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prs_meass_info_list_item_s::to_json(json_writer& j) const
@@ -16990,8 +16661,7 @@ const char* prs_meass_info_list_item_s::meas_prs_len_opts::to_number_string() co
 // PRSBWAggregationRequestInfo-Item ::= SEQUENCE
 OCUDUASN_CODE prsbw_aggregation_request_info_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_dyn_seq_of(bref, dl_prsbw_aggregation_request_info_list, 2, 3, true));
   if (ie_exts_present) {
@@ -17002,14 +16672,18 @@ OCUDUASN_CODE prsbw_aggregation_request_info_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE prsbw_aggregation_request_info_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_dyn_seq_of(dl_prsbw_aggregation_request_info_list, bref, 2, 3, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prsbw_aggregation_request_info_item_s::to_json(json_writer& j) const
@@ -17037,8 +16711,7 @@ const char* prs_cfg_request_type_opts::to_string() const
 // PRSMutingOption1 ::= SEQUENCE
 OCUDUASN_CODE prs_muting_option1_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(muting_pattern.pack(bref));
   HANDLE_CODE(muting_bit_repeat_factor.pack(bref));
@@ -17050,8 +16723,8 @@ OCUDUASN_CODE prs_muting_option1_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE prs_muting_option1_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(muting_pattern.unpack(bref));
   HANDLE_CODE(muting_bit_repeat_factor.unpack(bref));
@@ -17059,6 +16732,10 @@ OCUDUASN_CODE prs_muting_option1_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prs_muting_option1_s::to_json(json_writer& j) const
@@ -17088,8 +16765,7 @@ uint8_t prs_muting_option1_s::muting_bit_repeat_factor_opts::to_number() const
 // PRSMutingOption2 ::= SEQUENCE
 OCUDUASN_CODE prs_muting_option2_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(muting_pattern.pack(bref));
   if (ie_exts_present) {
@@ -17100,14 +16776,18 @@ OCUDUASN_CODE prs_muting_option2_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE prs_muting_option2_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(muting_pattern.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prs_muting_option2_s::to_json(json_writer& j) const
@@ -17125,10 +16805,7 @@ void prs_muting_option2_s::to_json(json_writer& j) const
 // PRSMuting ::= SEQUENCE
 OCUDUASN_CODE prs_muting_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(prs_muting_option1_present, 1));
-  HANDLE_CODE(bref.pack(prs_muting_option2_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, prs_muting_option1_present, prs_muting_option2_present, ie_exts_present}));
 
   if (prs_muting_option1_present) {
     HANDLE_CODE(prs_muting_option1.pack(bref));
@@ -17144,10 +16821,8 @@ OCUDUASN_CODE prs_muting_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE prs_muting_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(prs_muting_option1_present, 1));
-  HANDLE_CODE(bref.unpack(prs_muting_option2_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &prs_muting_option1_present, &prs_muting_option2_present, &ie_exts_present}));
 
   if (prs_muting_option1_present) {
     HANDLE_CODE(prs_muting_option1.unpack(bref));
@@ -17159,6 +16834,10 @@ OCUDUASN_CODE prs_muting_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prs_muting_s::to_json(json_writer& j) const
@@ -17182,9 +16861,7 @@ void prs_muting_s::to_json(json_writer& j) const
 // PRSResource-QCLSourceSSB ::= SEQUENCE
 OCUDUASN_CODE prs_res_qcl_source_ssb_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ssb_idx_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ssb_idx_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, pci_nr, (uint16_t)0u, (uint16_t)1007u, false, true));
   if (ssb_idx_present) {
@@ -17198,9 +16875,8 @@ OCUDUASN_CODE prs_res_qcl_source_ssb_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE prs_res_qcl_source_ssb_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ssb_idx_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ssb_idx_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(pci_nr, bref, (uint16_t)0u, (uint16_t)1007u, false, true));
   if (ssb_idx_present) {
@@ -17210,6 +16886,10 @@ OCUDUASN_CODE prs_res_qcl_source_ssb_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prs_res_qcl_source_ssb_s::to_json(json_writer& j) const
@@ -17229,9 +16909,7 @@ void prs_res_qcl_source_ssb_s::to_json(json_writer& j) const
 // PRSResource-QCLSourcePRS ::= SEQUENCE
 OCUDUASN_CODE prs_res_qcl_source_prs_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(qcl_source_prs_res_id_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, qcl_source_prs_res_id_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, qcl_source_prs_res_set_id, (uint8_t)0u, (uint8_t)7u, false, true));
   if (qcl_source_prs_res_id_present) {
@@ -17245,9 +16923,8 @@ OCUDUASN_CODE prs_res_qcl_source_prs_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE prs_res_qcl_source_prs_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(qcl_source_prs_res_id_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &qcl_source_prs_res_id_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(qcl_source_prs_res_set_id, bref, (uint8_t)0u, (uint8_t)7u, false, true));
   if (qcl_source_prs_res_id_present) {
@@ -17257,6 +16934,10 @@ OCUDUASN_CODE prs_res_qcl_source_prs_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prs_res_qcl_source_prs_s::to_json(json_writer& j) const
@@ -17391,7 +17072,7 @@ void prs_res_qcl_info_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE prs_res_qcl_info_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::qcl_source_ssb:
       HANDLE_CODE(c.get<prs_res_qcl_source_ssb_s>().pack(bref));
@@ -17411,7 +17092,7 @@ OCUDUASN_CODE prs_res_qcl_info_c::pack(bit_ref& bref) const
 OCUDUASN_CODE prs_res_qcl_info_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::qcl_source_ssb:
@@ -17454,14 +17135,6 @@ crit_e prs_res_item_ext_ies_o::get_crit(const uint32_t& id)
   asn1::log_error("The id={} is not recognized", id);
   return {};
 }
-prs_res_item_ext_ies_o::ext_c prs_res_item_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  if (id != 112) {
-    asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e prs_res_item_ext_ies_o::get_presence(const uint32_t& id)
 {
   if (id == 112) {
@@ -17471,43 +17144,61 @@ presence_e prs_res_item_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void prs_res_item_ext_ies_o::ext_c::to_json(json_writer& j) const
+OCUDUASN_CODE prs_res_item_ext_ies_container::pack(bit_ref& bref) const
 {
-  j.start_obj();
-  j.write_int("INTEGER (0..13,...)", c);
-  j.end_obj();
-}
-OCUDUASN_CODE prs_res_item_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  HANDLE_CODE(pack_integer(bref, c, (uint8_t)0u, (uint8_t)13u, true, true));
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE prs_res_item_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  HANDLE_CODE(unpack_integer(c, bref, (uint8_t)0u, (uint8_t)13u, true, true));
-  return OCUDUASN_SUCCESS;
-}
+  uint32_t nof_ies = 0;
+  nof_ies += extended_res_symbol_offset_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
-const char* prs_res_item_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (0..13,...)"};
-  return convert_enum_idx(names, 1, value, "prs_res_item_ext_ies_o::ext_c::types");
+  if (extended_res_symbol_offset_present) {
+    HANDLE_CODE(pack_ie(bref, 112, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, extended_res_symbol_offset, (uint8_t)0u, (uint8_t)13u, true, true);
+    }));
+  }
+
+  return OCUDUASN_SUCCESS;
 }
-uint8_t prs_res_item_ext_ies_o::ext_c::types_opts::to_number() const
+OCUDUASN_CODE prs_res_item_ext_ies_container::unpack(cbit_ref& bref)
 {
-  static const uint8_t numbers[] = {0};
-  return map_enum_number(numbers, 1, value, "prs_res_item_ext_ies_o::ext_c::types");
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &prs_res_item_ext_ies_o::get_crit));
+
+    if (id == 112) {
+      {
+        extended_res_symbol_offset_present = true;
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(extended_res_symbol_offset, bref, (uint8_t)0u, (uint8_t)13u, true, true);
+        }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void prs_res_item_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (extended_res_symbol_offset_present) {
+    j.start_obj();
+    j.write_int("id", 112);
+    j.write_str("criticality", "ignore");
+    j.write_int("extensionValue", extended_res_symbol_offset);
+    j.end_obj();
+  }
+  j.end_array();
 }
 
 // PRSResource-Item ::= SEQUENCE
 OCUDUASN_CODE prs_res_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(qcl_info_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref, {false, qcl_info_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, prs_res_id, (uint8_t)0u, (uint8_t)63u, false, true));
   HANDLE_CODE(pack_integer(bref, seq_id, (uint16_t)0u, (uint16_t)4095u, false, true));
@@ -17517,18 +17208,16 @@ OCUDUASN_CODE prs_res_item_s::pack(bit_ref& bref) const
   if (qcl_info_present) {
     HANDLE_CODE(qcl_info.pack(bref));
   }
-  if (ie_exts.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_exts, 1, 65535, true));
+  if (ie_exts_present) {
+    HANDLE_CODE(ie_exts.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE prs_res_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(qcl_info_present, 1));
-  bool ie_exts_present;
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &qcl_info_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(prs_res_id, bref, (uint8_t)0u, (uint8_t)63u, false, true));
   HANDLE_CODE(unpack_integer(seq_id, bref, (uint16_t)0u, (uint16_t)4095u, false, true));
@@ -17539,9 +17228,13 @@ OCUDUASN_CODE prs_res_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(qcl_info.unpack(bref));
   }
   if (ie_exts_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_exts, bref, 1, 65535, true));
+    HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prs_res_item_s::to_json(json_writer& j) const
@@ -17556,8 +17249,9 @@ void prs_res_item_s::to_json(json_writer& j) const
     j.write_fieldname("qCLInfo");
     qcl_info.to_json(j);
   }
-  if (ie_exts.size() > 0) {
+  if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
+    ie_exts.to_json(j);
   }
   j.end_obj();
 }
@@ -17565,9 +17259,7 @@ void prs_res_item_s::to_json(json_writer& j) const
 // PRSResourceSet-Item ::= SEQUENCE
 OCUDUASN_CODE prs_res_set_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(prs_muting_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, prs_muting_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, prs_res_set_id, (uint8_t)0u, (uint8_t)7u, false, true));
   HANDLE_CODE(subcarrier_spacing.pack(bref));
@@ -17594,9 +17286,8 @@ OCUDUASN_CODE prs_res_set_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE prs_res_set_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(prs_muting_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &prs_muting_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(prs_res_set_id, bref, (uint8_t)0u, (uint8_t)7u, false, true));
   HANDLE_CODE(subcarrier_spacing.unpack(bref));
@@ -17619,6 +17310,10 @@ OCUDUASN_CODE prs_res_set_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prs_res_set_item_s::to_json(json_writer& j) const
@@ -17746,14 +17441,6 @@ crit_e prs_cfg_ext_ies_o::get_crit(const uint32_t& id)
   asn1::log_error("The id={} is not recognized", id);
   return {};
 }
-prs_cfg_ext_ies_o::ext_c prs_cfg_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  if (id != 132) {
-    asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e prs_cfg_ext_ies_o::get_presence(const uint32_t& id)
 {
   if (id == 132) {
@@ -17763,60 +17450,86 @@ presence_e prs_cfg_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void prs_cfg_ext_ies_o::ext_c::to_json(json_writer& j) const
+OCUDUASN_CODE prs_cfg_ext_ies_container::pack(bit_ref& bref) const
 {
-  j.start_obj();
-  j.start_array("AggregatedPRSResourceSetList");
-  for (const auto& e1 : c) {
-    e1.to_json(j);
+  uint32_t nof_ies = 0;
+  nof_ies += aggr_prs_res_set_list_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
+
+  if (aggr_prs_res_set_list_present) {
+    HANDLE_CODE(pack_ie(bref, 132, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, aggr_prs_res_set_list, 1, 2, true);
+    }));
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+OCUDUASN_CODE prs_cfg_ext_ies_container::unpack(cbit_ref& bref)
+{
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &prs_cfg_ext_ies_o::get_crit));
+
+    if (id == 132) {
+      {
+        aggr_prs_res_set_list_present = true;
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(aggr_prs_res_set_list, bref, 1, 2, true); }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void prs_cfg_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (aggr_prs_res_set_list_present) {
+    j.start_obj();
+    j.write_int("id", 132);
+    j.write_str("criticality", "ignore");
+    j.start_array("extensionValue");
+    for (const auto& e1 : aggr_prs_res_set_list) {
+      e1.to_json(j);
+    }
+    j.end_array();
+    j.end_obj();
   }
   j.end_array();
-  j.end_obj();
-}
-OCUDUASN_CODE prs_cfg_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  HANDLE_CODE(pack_dyn_seq_of(bref, c, 1, 2, true));
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE prs_cfg_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  HANDLE_CODE(unpack_dyn_seq_of(c, bref, 1, 2, true));
-  return OCUDUASN_SUCCESS;
-}
-
-const char* prs_cfg_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {"AggregatedPRSResourceSetList"};
-  return convert_enum_idx(names, 1, value, "prs_cfg_ext_ies_o::ext_c::types");
 }
 
 // PRSConfiguration ::= SEQUENCE
 OCUDUASN_CODE prs_cfg_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_dyn_seq_of(bref, prs_res_set_list, 1, 8, true));
-  if (ie_exts.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_exts, 1, 65535, true));
+  if (ie_exts_present) {
+    HANDLE_CODE(ie_exts.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE prs_cfg_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  bool ie_exts_present;
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_dyn_seq_of(prs_res_set_list, bref, 1, 8, true));
   if (ie_exts_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_exts, bref, 1, 65535, true));
+    HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prs_cfg_s::to_json(json_writer& j) const
@@ -17827,8 +17540,9 @@ void prs_cfg_s::to_json(json_writer& j) const
     e1.to_json(j);
   }
   j.end_array();
-  if (ie_exts.size() > 0) {
+  if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
+    ie_exts.to_json(j);
   }
   j.end_obj();
 }
@@ -17836,9 +17550,7 @@ void prs_cfg_s::to_json(json_writer& j) const
 // RequestedDLPRSResource-Item ::= SEQUENCE
 OCUDUASN_CODE requested_dl_prs_res_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(qcl_info_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, qcl_info_present, ie_exts_present}));
 
   if (qcl_info_present) {
     HANDLE_CODE(qcl_info.pack(bref));
@@ -17851,9 +17563,8 @@ OCUDUASN_CODE requested_dl_prs_res_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE requested_dl_prs_res_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(qcl_info_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &qcl_info_present, &ie_exts_present}));
 
   if (qcl_info_present) {
     HANDLE_CODE(qcl_info.unpack(bref));
@@ -17862,6 +17573,10 @@ OCUDUASN_CODE requested_dl_prs_res_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void requested_dl_prs_res_item_s::to_json(json_writer& j) const
@@ -17881,10 +17596,7 @@ void requested_dl_prs_res_item_s::to_json(json_writer& j) const
 // StartTimeAndDuration ::= SEQUENCE
 OCUDUASN_CODE start_time_and_dur_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(start_time_present, 1));
-  HANDLE_CODE(bref.pack(dur_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, start_time_present, dur_present, ie_exts_present}));
 
   if (start_time_present) {
     HANDLE_CODE(start_time.pack(bref));
@@ -17900,10 +17612,8 @@ OCUDUASN_CODE start_time_and_dur_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE start_time_and_dur_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(start_time_present, 1));
-  HANDLE_CODE(bref.unpack(dur_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &start_time_present, &dur_present, &ie_exts_present}));
 
   if (start_time_present) {
     HANDLE_CODE(start_time.unpack(bref));
@@ -17915,13 +17625,18 @@ OCUDUASN_CODE start_time_and_dur_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void start_time_and_dur_s::to_json(json_writer& j) const
 {
   j.start_obj();
   if (start_time_present) {
-    j.write_str("startTime", start_time.to_string());
+    j.write_fieldname("startTime");
+    start_time.to_json(j);
   }
   if (dur_present) {
     j.write_int("duration", dur);
@@ -17936,15 +17651,16 @@ void start_time_and_dur_s::to_json(json_writer& j) const
 // RequestedDLPRSResourceSet-Item ::= SEQUENCE
 OCUDUASN_CODE requested_dl_prs_res_set_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(pr_sbw_present, 1));
-  HANDLE_CODE(bref.pack(comb_size_present, 1));
-  HANDLE_CODE(bref.pack(res_set_periodicity_present, 1));
-  HANDLE_CODE(bref.pack(res_repeat_factor_present, 1));
-  HANDLE_CODE(bref.pack(res_numof_symbols_present, 1));
-  HANDLE_CODE(bref.pack(requested_dl_prs_res_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(res_set_start_time_and_dur_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref,
+                        {false,
+                         pr_sbw_present,
+                         comb_size_present,
+                         res_set_periodicity_present,
+                         res_repeat_factor_present,
+                         res_numof_symbols_present,
+                         requested_dl_prs_res_list.size() > 0,
+                         res_set_start_time_and_dur_present,
+                         ie_exts_present}));
 
   if (pr_sbw_present) {
     HANDLE_CODE(pack_integer(bref, pr_sbw, (uint8_t)1u, (uint8_t)63u, false, true));
@@ -17975,16 +17691,18 @@ OCUDUASN_CODE requested_dl_prs_res_set_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE requested_dl_prs_res_set_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(pr_sbw_present, 1));
-  HANDLE_CODE(bref.unpack(comb_size_present, 1));
-  HANDLE_CODE(bref.unpack(res_set_periodicity_present, 1));
-  HANDLE_CODE(bref.unpack(res_repeat_factor_present, 1));
-  HANDLE_CODE(bref.unpack(res_numof_symbols_present, 1));
+  bool ext;
   bool requested_dl_prs_res_list_present;
-  HANDLE_CODE(bref.unpack(requested_dl_prs_res_list_present, 1));
-  HANDLE_CODE(bref.unpack(res_set_start_time_and_dur_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(unpack_bits(bref,
+                          {&ext,
+                           &pr_sbw_present,
+                           &comb_size_present,
+                           &res_set_periodicity_present,
+                           &res_repeat_factor_present,
+                           &res_numof_symbols_present,
+                           &requested_dl_prs_res_list_present,
+                           &res_set_start_time_and_dur_present,
+                           &ie_exts_present}));
 
   if (pr_sbw_present) {
     HANDLE_CODE(unpack_integer(pr_sbw, bref, (uint8_t)1u, (uint8_t)63u, false, true));
@@ -18011,6 +17729,10 @@ OCUDUASN_CODE requested_dl_prs_res_set_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void requested_dl_prs_res_set_item_s::to_json(json_writer& j) const
@@ -18114,15 +17836,6 @@ crit_e requested_dl_prs_tx_characteristics_ext_ies_o::get_crit(const uint32_t& i
   asn1::log_error("The id={} is not recognized", id);
   return {};
 }
-requested_dl_prs_tx_characteristics_ext_ies_o::ext_c
-requested_dl_prs_tx_characteristics_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  if (id != 130) {
-    asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e requested_dl_prs_tx_characteristics_ext_ies_o::get_presence(const uint32_t& id)
 {
   if (id == 130) {
@@ -18132,43 +17845,65 @@ presence_e requested_dl_prs_tx_characteristics_ext_ies_o::get_presence(const uin
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void requested_dl_prs_tx_characteristics_ext_ies_o::ext_c::to_json(json_writer& j) const
+OCUDUASN_CODE requested_dl_prs_tx_characteristics_ext_ies_container::pack(bit_ref& bref) const
 {
-  j.start_obj();
-  j.start_array("PRSBWAggregationRequestInfoList");
-  for (const auto& e1 : c) {
-    e1.to_json(j);
+  uint32_t nof_ies = 0;
+  nof_ies += prsbw_aggregation_request_info_list_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
+
+  if (prsbw_aggregation_request_info_list_present) {
+    HANDLE_CODE(pack_ie(bref, 130, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, prsbw_aggregation_request_info_list, 1, 2, true);
+    }));
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+OCUDUASN_CODE requested_dl_prs_tx_characteristics_ext_ies_container::unpack(cbit_ref& bref)
+{
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &requested_dl_prs_tx_characteristics_ext_ies_o::get_crit));
+
+    if (id == 130) {
+      {
+        prsbw_aggregation_request_info_list_present = true;
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_dyn_seq_of(prsbw_aggregation_request_info_list, bref, 1, 2, true);
+        }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void requested_dl_prs_tx_characteristics_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (prsbw_aggregation_request_info_list_present) {
+    j.start_obj();
+    j.write_int("id", 130);
+    j.write_str("criticality", "ignore");
+    j.start_array("extensionValue");
+    for (const auto& e1 : prsbw_aggregation_request_info_list) {
+      e1.to_json(j);
+    }
+    j.end_array();
+    j.end_obj();
   }
   j.end_array();
-  j.end_obj();
-}
-OCUDUASN_CODE requested_dl_prs_tx_characteristics_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  HANDLE_CODE(pack_dyn_seq_of(bref, c, 1, 2, true));
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE requested_dl_prs_tx_characteristics_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  HANDLE_CODE(unpack_dyn_seq_of(c, bref, 1, 2, true));
-  return OCUDUASN_SUCCESS;
-}
-
-const char* requested_dl_prs_tx_characteristics_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {"PRSBWAggregationRequestInfoList"};
-  return convert_enum_idx(names, 1, value, "requested_dl_prs_tx_characteristics_ext_ies_o::ext_c::types");
 }
 
 // RequestedDLPRSTransmissionCharacteristics ::= SEQUENCE
 OCUDUASN_CODE requested_dl_prs_tx_characteristics_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(numof_freq_layers_present, 1));
-  HANDLE_CODE(bref.pack(start_time_and_dur_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref, {false, numof_freq_layers_present, start_time_and_dur_present, ie_exts_present}));
 
   HANDLE_CODE(pack_dyn_seq_of(bref, requested_dl_prs_res_set_list, 1, 8, true));
   if (numof_freq_layers_present) {
@@ -18177,19 +17912,16 @@ OCUDUASN_CODE requested_dl_prs_tx_characteristics_s::pack(bit_ref& bref) const
   if (start_time_and_dur_present) {
     HANDLE_CODE(start_time_and_dur.pack(bref));
   }
-  if (ie_exts.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_exts, 1, 65535, true));
+  if (ie_exts_present) {
+    HANDLE_CODE(ie_exts.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE requested_dl_prs_tx_characteristics_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(numof_freq_layers_present, 1));
-  HANDLE_CODE(bref.unpack(start_time_and_dur_present, 1));
-  bool ie_exts_present;
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &numof_freq_layers_present, &start_time_and_dur_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_dyn_seq_of(requested_dl_prs_res_set_list, bref, 1, 8, true));
   if (numof_freq_layers_present) {
@@ -18199,9 +17931,13 @@ OCUDUASN_CODE requested_dl_prs_tx_characteristics_s::unpack(cbit_ref& bref)
     HANDLE_CODE(start_time_and_dur.unpack(bref));
   }
   if (ie_exts_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_exts, bref, 1, 65535, true));
+    HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void requested_dl_prs_tx_characteristics_s::to_json(json_writer& j) const
@@ -18219,8 +17955,9 @@ void requested_dl_prs_tx_characteristics_s::to_json(json_writer& j) const
     j.write_fieldname("startTimeAndDuration");
     start_time_and_dur.to_json(j);
   }
-  if (ie_exts.size() > 0) {
+  if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
+    ie_exts.to_json(j);
   }
   j.end_obj();
 }
@@ -18228,8 +17965,7 @@ void requested_dl_prs_tx_characteristics_s::to_json(json_writer& j) const
 // PRSTransmissionOffPerResourceSet-Item ::= SEQUENCE
 OCUDUASN_CODE prs_tx_off_per_res_set_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, prs_res_set_id, (uint8_t)0u, (uint8_t)7u, false, true));
   if (ie_exts_present) {
@@ -18240,14 +17976,18 @@ OCUDUASN_CODE prs_tx_off_per_res_set_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE prs_tx_off_per_res_set_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(prs_res_set_id, bref, (uint8_t)0u, (uint8_t)7u, false, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prs_tx_off_per_res_set_item_s::to_json(json_writer& j) const
@@ -18264,8 +18004,7 @@ void prs_tx_off_per_res_set_item_s::to_json(json_writer& j) const
 // PRSTransmissionOffIndicationPerResource-Item ::= SEQUENCE
 OCUDUASN_CODE prs_tx_off_ind_per_res_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, prs_res_id, (uint8_t)0u, (uint8_t)63u, false, true));
   if (ie_exts_present) {
@@ -18276,14 +18015,18 @@ OCUDUASN_CODE prs_tx_off_ind_per_res_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE prs_tx_off_ind_per_res_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(prs_res_id, bref, (uint8_t)0u, (uint8_t)63u, false, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prs_tx_off_ind_per_res_item_s::to_json(json_writer& j) const
@@ -18300,8 +18043,7 @@ void prs_tx_off_ind_per_res_item_s::to_json(json_writer& j) const
 // PRSTransmissionOffPerResource-Item ::= SEQUENCE
 OCUDUASN_CODE prs_tx_off_per_res_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, prs_res_set_id, (uint8_t)0u, (uint8_t)7u, false, true));
   HANDLE_CODE(pack_dyn_seq_of(bref, prs_tx_off_ind_per_res_list, 1, 64, true));
@@ -18313,8 +18055,8 @@ OCUDUASN_CODE prs_tx_off_per_res_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE prs_tx_off_per_res_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(prs_res_set_id, bref, (uint8_t)0u, (uint8_t)7u, false, true));
   HANDLE_CODE(unpack_dyn_seq_of(prs_tx_off_ind_per_res_list, bref, 1, 64, true));
@@ -18322,6 +18064,10 @@ OCUDUASN_CODE prs_tx_off_per_res_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prs_tx_off_per_res_item_s::to_json(json_writer& j) const
@@ -18450,6 +18196,7 @@ void prs_tx_off_ind_c::to_json(json_writer& j) const
   j.start_obj();
   switch (type_) {
     case types::prs_tx_off_per_trp:
+      j.write_null("pRSTransmissionOffPerTRP");
       break;
     case types::prs_tx_off_per_res_set:
       j.start_array("pRSTransmissionOffPerResourceSet");
@@ -18476,7 +18223,7 @@ void prs_tx_off_ind_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE prs_tx_off_ind_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::prs_tx_off_per_trp:
       break;
@@ -18498,7 +18245,7 @@ OCUDUASN_CODE prs_tx_off_ind_c::pack(bit_ref& bref) const
 OCUDUASN_CODE prs_tx_off_ind_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::prs_tx_off_per_trp:
@@ -18531,8 +18278,7 @@ const char* prs_tx_off_ind_c::types_opts::to_string() const
 // PRSTransmissionOffInformation ::= SEQUENCE
 OCUDUASN_CODE prs_tx_off_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(prs_tx_off_ind.pack(bref));
   if (ie_exts_present) {
@@ -18543,14 +18289,18 @@ OCUDUASN_CODE prs_tx_off_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE prs_tx_off_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(prs_tx_off_ind.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prs_tx_off_info_s::to_json(json_writer& j) const
@@ -18568,10 +18318,8 @@ void prs_tx_off_info_s::to_json(json_writer& j) const
 // PRSTRPItem ::= SEQUENCE
 OCUDUASN_CODE prstrp_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(requested_dl_prs_tx_characteristics_present, 1));
-  HANDLE_CODE(bref.pack(prs_tx_off_info_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(
+      pack_bits(bref, {false, requested_dl_prs_tx_characteristics_present, prs_tx_off_info_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, trp_id, (uint32_t)1u, (uint32_t)65535u, true, true));
   if (requested_dl_prs_tx_characteristics_present) {
@@ -18588,10 +18336,9 @@ OCUDUASN_CODE prstrp_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE prstrp_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(requested_dl_prs_tx_characteristics_present, 1));
-  HANDLE_CODE(bref.unpack(prs_tx_off_info_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(
+      bref, {&ext, &requested_dl_prs_tx_characteristics_present, &prs_tx_off_info_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(trp_id, bref, (uint32_t)1u, (uint32_t)65535u, true, true));
   if (requested_dl_prs_tx_characteristics_present) {
@@ -18604,6 +18351,10 @@ OCUDUASN_CODE prstrp_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prstrp_item_s::to_json(json_writer& j) const
@@ -18628,8 +18379,7 @@ void prstrp_item_s::to_json(json_writer& j) const
 // PRSTransmissionTRPItem ::= SEQUENCE
 OCUDUASN_CODE prs_tx_trp_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, trp_id, (uint32_t)1u, (uint32_t)65535u, true, true));
   HANDLE_CODE(prs_cfg.pack(bref));
@@ -18641,8 +18391,8 @@ OCUDUASN_CODE prs_tx_trp_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE prs_tx_trp_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(trp_id, bref, (uint32_t)1u, (uint32_t)65535u, true, true));
   HANDLE_CODE(prs_cfg.unpack(bref));
@@ -18650,6 +18400,10 @@ OCUDUASN_CODE prs_tx_trp_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void prs_tx_trp_item_s::to_json(json_writer& j) const
@@ -18783,7 +18537,7 @@ void pathloss_ref_sig_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE pathloss_ref_sig_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::ssb_ref:
       HANDLE_CODE(c.get<ssb_s>().pack(bref));
@@ -18803,7 +18557,7 @@ OCUDUASN_CODE pathloss_ref_sig_c::pack(bit_ref& bref) const
 OCUDUASN_CODE pathloss_ref_sig_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::ssb_ref:
@@ -18831,8 +18585,7 @@ const char* pathloss_ref_sig_c::types_opts::to_string() const
 // PathlossReferenceInformation ::= SEQUENCE
 OCUDUASN_CODE pathloss_ref_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pathloss_ref_sig.pack(bref));
   if (ie_exts_present) {
@@ -18843,14 +18596,18 @@ OCUDUASN_CODE pathloss_ref_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE pathloss_ref_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(pathloss_ref_sig.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void pathloss_ref_info_s::to_json(json_writer& j) const
@@ -18892,16 +18649,23 @@ const char* periodicity_item_opts::to_number_string() const
 // PosSRSInfo ::= SEQUENCE
 OCUDUASN_CODE pos_srs_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
+  HANDLE_CODE(bref.pack(false, 1));
+
   HANDLE_CODE(pack_integer(bref, pos_srs_res_id, (uint8_t)0u, (uint8_t)63u, false, true));
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE pos_srs_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
+  bool ext;
+  HANDLE_CODE(bref.unpack(ext, 1));
+
   HANDLE_CODE(unpack_integer(pos_srs_res_id, bref, (uint8_t)0u, (uint8_t)63u, false, true));
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void pos_srs_info_s::to_json(json_writer& j) const
@@ -18914,9 +18678,7 @@ void pos_srs_info_s::to_json(json_writer& j) const
 // PosValidityAreaCell-Item ::= SEQUENCE
 OCUDUASN_CODE pos_validity_area_cell_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(nr_pci_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, nr_pci_present, ie_exts_present}));
 
   HANDLE_CODE(nr_cgi.pack(bref));
   if (nr_pci_present) {
@@ -18930,9 +18692,8 @@ OCUDUASN_CODE pos_validity_area_cell_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE pos_validity_area_cell_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(nr_pci_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &nr_pci_present, &ie_exts_present}));
 
   HANDLE_CODE(nr_cgi.unpack(bref));
   if (nr_pci_present) {
@@ -18942,6 +18703,10 @@ OCUDUASN_CODE pos_validity_area_cell_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void pos_validity_area_cell_item_s::to_json(json_writer& j) const
@@ -19125,7 +18890,7 @@ void ref_sig_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE ref_sig_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::nzp_csi_rs:
       HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)0u, (uint8_t)191u, false, true));
@@ -19154,7 +18919,7 @@ OCUDUASN_CODE ref_sig_c::pack(bit_ref& bref) const
 OCUDUASN_CODE ref_sig_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::nzp_csi_rs:
@@ -19236,8 +19001,7 @@ const char* request_type_opts::to_string() const
 // SpatialRelationforResourceIDItem ::= SEQUENCE
 OCUDUASN_CODE spatial_relationfor_res_id_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(ref_sig.pack(bref));
   if (ie_exts_present) {
@@ -19248,14 +19012,18 @@ OCUDUASN_CODE spatial_relationfor_res_id_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE spatial_relationfor_res_id_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(ref_sig.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void spatial_relationfor_res_id_item_s::to_json(json_writer& j) const
@@ -19273,8 +19041,7 @@ void spatial_relationfor_res_id_item_s::to_json(json_writer& j) const
 // SpatialRelationInfo ::= SEQUENCE
 OCUDUASN_CODE spatial_relation_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_dyn_seq_of(bref, spatial_relationfor_res_id, 1, 64, true));
   if (ie_exts_present) {
@@ -19285,14 +19052,18 @@ OCUDUASN_CODE spatial_relation_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE spatial_relation_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_dyn_seq_of(spatial_relationfor_res_id, bref, 1, 64, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void spatial_relation_info_s::to_json(json_writer& j) const
@@ -19313,8 +19084,7 @@ void spatial_relation_info_s::to_json(json_writer& j) const
 // SpatialRelationPerSRSResourceItem ::= SEQUENCE
 OCUDUASN_CODE spatial_relation_per_srs_res_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(ref_sig.pack(bref));
   if (ie_exts_present) {
@@ -19325,14 +19095,18 @@ OCUDUASN_CODE spatial_relation_per_srs_res_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE spatial_relation_per_srs_res_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(ref_sig.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void spatial_relation_per_srs_res_item_s::to_json(json_writer& j) const
@@ -19350,8 +19124,7 @@ void spatial_relation_per_srs_res_item_s::to_json(json_writer& j) const
 // SpatialRelationPerSRSResource ::= SEQUENCE
 OCUDUASN_CODE spatial_relation_per_srs_res_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_dyn_seq_of(bref, spatial_relation_per_srs_res_list, 1, 16, true));
   if (ie_exts_present) {
@@ -19362,14 +19135,18 @@ OCUDUASN_CODE spatial_relation_per_srs_res_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE spatial_relation_per_srs_res_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_dyn_seq_of(spatial_relation_per_srs_res_list, bref, 1, 16, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void spatial_relation_per_srs_res_s::to_json(json_writer& j) const
@@ -19405,14 +19182,6 @@ crit_e srs_res_set_item_ext_ies_o::get_crit(const uint32_t& id)
   asn1::log_error("The id={} is not recognized", id);
   return {};
 }
-srs_res_set_item_ext_ies_o::ext_c srs_res_set_item_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  if (id != 63) {
-    asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e srs_res_set_item_ext_ies_o::get_presence(const uint32_t& id)
 {
   if (id == 63) {
@@ -19422,42 +19191,65 @@ presence_e srs_res_set_item_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void srs_res_set_item_ext_ies_o::ext_c::to_json(json_writer& j) const
+OCUDUASN_CODE srs_res_set_item_ext_ies_container::pack(bit_ref& bref) const
 {
-  j.start_obj();
-  j.write_fieldname("SpatialRelationPerSRSResource");
-  c.to_json(j);
-  j.end_obj();
-}
-OCUDUASN_CODE srs_res_set_item_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.pack(bref));
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE srs_res_set_item_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.unpack(bref));
-  return OCUDUASN_SUCCESS;
-}
+  uint32_t nof_ies = 0;
+  nof_ies += srs_spatial_relation_per_srs_res_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
-const char* srs_res_set_item_ext_ies_o::ext_c::types_opts::to_string() const
+  if (srs_spatial_relation_per_srs_res_present) {
+    HANDLE_CODE(pack_ie(
+        bref, 63, crit_e{crit_e::ignore}, [this, &bref]() { return srs_spatial_relation_per_srs_res.pack(bref); }));
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+OCUDUASN_CODE srs_res_set_item_ext_ies_container::unpack(cbit_ref& bref)
 {
-  static const char* names[] = {"SpatialRelationPerSRSResource"};
-  return convert_enum_idx(names, 1, value, "srs_res_set_item_ext_ies_o::ext_c::types");
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &srs_res_set_item_ext_ies_o::get_crit));
+
+    if (id == 63) {
+      {
+        srs_spatial_relation_per_srs_res_present = true;
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return srs_spatial_relation_per_srs_res.unpack(bref); }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void srs_res_set_item_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (srs_spatial_relation_per_srs_res_present) {
+    j.start_obj();
+    j.write_int("id", 63);
+    j.write_str("criticality", "ignore");
+    j.write_fieldname("extensionValue");
+    srs_spatial_relation_per_srs_res.to_json(j);
+    j.end_obj();
+  }
+  j.end_array();
 }
 
 // SRSResourceSet-Item ::= SEQUENCE
 OCUDUASN_CODE srs_res_set_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(nof_srs_res_per_set_present, 1));
-  HANDLE_CODE(bref.pack(periodicity_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(spatial_relation_info_present, 1));
-  HANDLE_CODE(bref.pack(pathloss_ref_info_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref,
+                        {false,
+                         nof_srs_res_per_set_present,
+                         periodicity_list.size() > 0,
+                         spatial_relation_info_present,
+                         pathloss_ref_info_present,
+                         ie_exts_present}));
 
   if (nof_srs_res_per_set_present) {
     HANDLE_CODE(pack_integer(bref, nof_srs_res_per_set, (uint8_t)1u, (uint8_t)16u, true, true));
@@ -19471,22 +19263,23 @@ OCUDUASN_CODE srs_res_set_item_s::pack(bit_ref& bref) const
   if (pathloss_ref_info_present) {
     HANDLE_CODE(pathloss_ref_info.pack(bref));
   }
-  if (ie_exts.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_exts, 1, 65535, true));
+  if (ie_exts_present) {
+    HANDLE_CODE(ie_exts.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE srs_res_set_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(nof_srs_res_per_set_present, 1));
+  bool ext;
   bool periodicity_list_present;
-  HANDLE_CODE(bref.unpack(periodicity_list_present, 1));
-  HANDLE_CODE(bref.unpack(spatial_relation_info_present, 1));
-  HANDLE_CODE(bref.unpack(pathloss_ref_info_present, 1));
-  bool ie_exts_present;
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(unpack_bits(bref,
+                          {&ext,
+                           &nof_srs_res_per_set_present,
+                           &periodicity_list_present,
+                           &spatial_relation_info_present,
+                           &pathloss_ref_info_present,
+                           &ie_exts_present}));
 
   if (nof_srs_res_per_set_present) {
     HANDLE_CODE(unpack_integer(nof_srs_res_per_set, bref, (uint8_t)1u, (uint8_t)16u, true, true));
@@ -19501,9 +19294,13 @@ OCUDUASN_CODE srs_res_set_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(pathloss_ref_info.unpack(bref));
   }
   if (ie_exts_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_exts, bref, 1, 65535, true));
+    HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void srs_res_set_item_s::to_json(json_writer& j) const
@@ -19527,8 +19324,9 @@ void srs_res_set_item_s::to_json(json_writer& j) const
     j.write_fieldname("pathlossReferenceInformation");
     pathloss_ref_info.to_json(j);
   }
-  if (ie_exts.size() > 0) {
+  if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
+    ie_exts.to_json(j);
   }
   j.end_obj();
 }
@@ -19650,13 +19448,16 @@ void ssb_burst_position_c::to_json(json_writer& j) const
   j.start_obj();
   switch (type_) {
     case types::short_bitmap:
-      j.write_str("shortBitmap", c.get<fixed_bitstring<4, false, true>>().to_string());
+      j.write_fieldname("shortBitmap");
+      c.get<fixed_bitstring<4, false, true>>().to_json(j);
       break;
     case types::medium_bitmap:
-      j.write_str("mediumBitmap", c.get<fixed_bitstring<8, false, true>>().to_string());
+      j.write_fieldname("mediumBitmap");
+      c.get<fixed_bitstring<8, false, true>>().to_json(j);
       break;
     case types::long_bitmap:
-      j.write_str("longBitmap", c.get<fixed_bitstring<64, false, true>>().to_string());
+      j.write_fieldname("longBitmap");
+      c.get<fixed_bitstring<64, false, true>>().to_json(j);
       break;
     case types::choice_ext:
       j.write_fieldname("choice-extension");
@@ -19669,7 +19470,7 @@ void ssb_burst_position_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE ssb_burst_position_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::short_bitmap:
       HANDLE_CODE((c.get<fixed_bitstring<4, false, true>>().pack(bref)));
@@ -19692,7 +19493,7 @@ OCUDUASN_CODE ssb_burst_position_c::pack(bit_ref& bref) const
 OCUDUASN_CODE ssb_burst_position_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::short_bitmap:
@@ -19723,10 +19524,7 @@ const char* ssb_burst_position_c::types_opts::to_string() const
 // TF-Configuration ::= SEQUENCE
 OCUDUASN_CODE tf_cfg_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ssb_burst_position_present, 1));
-  HANDLE_CODE(bref.pack(sfn_initisation_time_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ssb_burst_position_present, sfn_initisation_time_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, ssb_freq, (uint32_t)0u, (uint32_t)3279165u, false, true));
   HANDLE_CODE(ssb_subcarrier_spacing.pack(bref));
@@ -19748,10 +19546,8 @@ OCUDUASN_CODE tf_cfg_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE tf_cfg_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ssb_burst_position_present, 1));
-  HANDLE_CODE(bref.unpack(sfn_initisation_time_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ssb_burst_position_present, &sfn_initisation_time_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(ssb_freq, bref, (uint32_t)0u, (uint32_t)3279165u, false, true));
   HANDLE_CODE(ssb_subcarrier_spacing.unpack(bref));
@@ -19769,6 +19565,10 @@ OCUDUASN_CODE tf_cfg_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void tf_cfg_s::to_json(json_writer& j) const
@@ -19785,7 +19585,8 @@ void tf_cfg_s::to_json(json_writer& j) const
     ssb_burst_position.to_json(j);
   }
   if (sfn_initisation_time_present) {
-    j.write_str("sFN-initialisation-time", sfn_initisation_time.to_string());
+    j.write_fieldname("sFN-initialisation-time");
+    sfn_initisation_time.to_json(j);
   }
   if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
@@ -19819,8 +19620,7 @@ uint8_t tf_cfg_s::ssb_periodicity_opts::to_number() const
 // SSBInfoItem ::= SEQUENCE
 OCUDUASN_CODE ssb_info_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(ssb_cfg.pack(bref));
   HANDLE_CODE(pack_integer(bref, pci_nr, (uint16_t)0u, (uint16_t)1007u, false, true));
@@ -19832,8 +19632,8 @@ OCUDUASN_CODE ssb_info_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE ssb_info_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(ssb_cfg.unpack(bref));
   HANDLE_CODE(unpack_integer(pci_nr, bref, (uint16_t)0u, (uint16_t)1007u, false, true));
@@ -19841,6 +19641,10 @@ OCUDUASN_CODE ssb_info_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void ssb_info_item_s::to_json(json_writer& j) const
@@ -19859,8 +19663,7 @@ void ssb_info_item_s::to_json(json_writer& j) const
 // SSBInfo ::= SEQUENCE
 OCUDUASN_CODE ssb_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_dyn_seq_of(bref, list_of_ssb_info, 1, 255, true));
   if (ie_exts_present) {
@@ -19871,14 +19674,18 @@ OCUDUASN_CODE ssb_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE ssb_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_dyn_seq_of(list_of_ssb_info, bref, 1, 255, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void ssb_info_s::to_json(json_writer& j) const
@@ -19899,8 +19706,7 @@ void ssb_info_s::to_json(json_writer& j) const
 // ResourceMapping ::= SEQUENCE
 OCUDUASN_CODE res_map_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, start_position, (uint8_t)0u, (uint8_t)13u, false, true));
   HANDLE_CODE(nrof_sumbols.pack(bref));
@@ -19912,8 +19718,8 @@ OCUDUASN_CODE res_map_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE res_map_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(start_position, bref, (uint8_t)0u, (uint8_t)13u, false, true));
   HANDLE_CODE(nrof_sumbols.unpack(bref));
@@ -19921,6 +19727,10 @@ OCUDUASN_CODE res_map_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void res_map_s::to_json(json_writer& j) const
@@ -19949,14 +19759,15 @@ uint8_t res_map_s::nrof_sumbols_opts::to_number() const
 // ValidityAreaSpecificSRSInformation ::= SEQUENCE
 OCUDUASN_CODE validity_area_specific_srs_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(tx_comb_pos_present, 1));
-  HANDLE_CODE(bref.pack(res_map_present, 1));
-  HANDLE_CODE(bref.pack(freq_domain_shift_present, 1));
-  HANDLE_CODE(bref.pack(c_srs_present, 1));
-  HANDLE_CODE(bref.pack(res_type_pos_present, 1));
-  HANDLE_CODE(bref.pack(seq_id_pos_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref,
+                        {false,
+                         tx_comb_pos_present,
+                         res_map_present,
+                         freq_domain_shift_present,
+                         c_srs_present,
+                         res_type_pos_present,
+                         seq_id_pos_present,
+                         ie_exts_present}));
 
   if (tx_comb_pos_present) {
     HANDLE_CODE(tx_comb_pos.pack(bref));
@@ -19984,14 +19795,16 @@ OCUDUASN_CODE validity_area_specific_srs_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE validity_area_specific_srs_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(tx_comb_pos_present, 1));
-  HANDLE_CODE(bref.unpack(res_map_present, 1));
-  HANDLE_CODE(bref.unpack(freq_domain_shift_present, 1));
-  HANDLE_CODE(bref.unpack(c_srs_present, 1));
-  HANDLE_CODE(bref.unpack(res_type_pos_present, 1));
-  HANDLE_CODE(bref.unpack(seq_id_pos_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref,
+                          {&ext,
+                           &tx_comb_pos_present,
+                           &res_map_present,
+                           &freq_domain_shift_present,
+                           &c_srs_present,
+                           &res_type_pos_present,
+                           &seq_id_pos_present,
+                           &ie_exts_present}));
 
   if (tx_comb_pos_present) {
     HANDLE_CODE(tx_comb_pos.unpack(bref));
@@ -20015,6 +19828,10 @@ OCUDUASN_CODE validity_area_specific_srs_info_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void validity_area_specific_srs_info_s::to_json(json_writer& j) const
@@ -20051,10 +19868,7 @@ void validity_area_specific_srs_info_s::to_json(json_writer& j) const
 // ValidityAreaSpecificSRSInformationExtended ::= SEQUENCE
 OCUDUASN_CODE validity_area_specific_srs_info_extended_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(pos_srs_res_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(pos_srs_res_set_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, pos_srs_res_list.size() > 0, pos_srs_res_set_list.size() > 0, ie_exts_present}));
 
   if (pos_srs_res_list.size() > 0) {
     HANDLE_CODE(pack_dyn_seq_of(bref, pos_srs_res_list, 1, 64, true));
@@ -20070,12 +19884,10 @@ OCUDUASN_CODE validity_area_specific_srs_info_extended_s::pack(bit_ref& bref) co
 }
 OCUDUASN_CODE validity_area_specific_srs_info_extended_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
+  bool ext;
   bool pos_srs_res_list_present;
-  HANDLE_CODE(bref.unpack(pos_srs_res_list_present, 1));
   bool pos_srs_res_set_list_present;
-  HANDLE_CODE(bref.unpack(pos_srs_res_set_list_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(unpack_bits(bref, {&ext, &pos_srs_res_list_present, &pos_srs_res_set_list_present, &ie_exts_present}));
 
   if (pos_srs_res_list_present) {
     HANDLE_CODE(unpack_dyn_seq_of(pos_srs_res_list, bref, 1, 64, true));
@@ -20087,6 +19899,10 @@ OCUDUASN_CODE validity_area_specific_srs_info_extended_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void validity_area_specific_srs_info_extended_s::to_json(json_writer& j) const
@@ -20147,31 +19963,6 @@ crit_e requested_srs_tx_characteristics_ext_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-requested_srs_tx_characteristics_ext_ies_o::ext_c
-requested_srs_tx_characteristics_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  switch (id) {
-    case 61:
-      ret.set(ext_c::types::srs_freq);
-      break;
-    case 121:
-      ret.set(ext_c::types::bw_aggregation_request_ind);
-      break;
-    case 128:
-      ret.set(ext_c::types::pos_validity_area_cell_list);
-      break;
-    case 135:
-      ret.set(ext_c::types::validity_area_specific_srs_info);
-      break;
-    case 166:
-      ret.set(ext_c::types::validity_area_specific_srs_info_extended);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e requested_srs_tx_characteristics_ext_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -20191,185 +19982,6 @@ presence_e requested_srs_tx_characteristics_ext_ies_o::get_presence(const uint32
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void requested_srs_tx_characteristics_ext_ies_o::ext_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::srs_freq:
-      c = uint32_t{};
-      break;
-    case types::bw_aggregation_request_ind:
-      c = bw_aggregation_request_ind_e{};
-      break;
-    case types::pos_validity_area_cell_list:
-      c = pos_validity_area_cell_list_l{};
-      break;
-    case types::validity_area_specific_srs_info:
-      c = validity_area_specific_srs_info_s{};
-      break;
-    case types::validity_area_specific_srs_info_extended:
-      c = validity_area_specific_srs_info_extended_s{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "requested_srs_tx_characteristics_ext_ies_o::ext_c");
-  }
-}
-uint32_t& requested_srs_tx_characteristics_ext_ies_o::ext_c::srs_freq()
-{
-  assert_choice_type(types::srs_freq, type_, "Extension");
-  return c.get<uint32_t>();
-}
-bw_aggregation_request_ind_e& requested_srs_tx_characteristics_ext_ies_o::ext_c::bw_aggregation_request_ind()
-{
-  assert_choice_type(types::bw_aggregation_request_ind, type_, "Extension");
-  return c.get<bw_aggregation_request_ind_e>();
-}
-pos_validity_area_cell_list_l& requested_srs_tx_characteristics_ext_ies_o::ext_c::pos_validity_area_cell_list()
-{
-  assert_choice_type(types::pos_validity_area_cell_list, type_, "Extension");
-  return c.get<pos_validity_area_cell_list_l>();
-}
-validity_area_specific_srs_info_s& requested_srs_tx_characteristics_ext_ies_o::ext_c::validity_area_specific_srs_info()
-{
-  assert_choice_type(types::validity_area_specific_srs_info, type_, "Extension");
-  return c.get<validity_area_specific_srs_info_s>();
-}
-validity_area_specific_srs_info_extended_s&
-requested_srs_tx_characteristics_ext_ies_o::ext_c::validity_area_specific_srs_info_extended()
-{
-  assert_choice_type(types::validity_area_specific_srs_info_extended, type_, "Extension");
-  return c.get<validity_area_specific_srs_info_extended_s>();
-}
-const uint32_t& requested_srs_tx_characteristics_ext_ies_o::ext_c::srs_freq() const
-{
-  assert_choice_type(types::srs_freq, type_, "Extension");
-  return c.get<uint32_t>();
-}
-const bw_aggregation_request_ind_e&
-requested_srs_tx_characteristics_ext_ies_o::ext_c::bw_aggregation_request_ind() const
-{
-  assert_choice_type(types::bw_aggregation_request_ind, type_, "Extension");
-  return c.get<bw_aggregation_request_ind_e>();
-}
-const pos_validity_area_cell_list_l&
-requested_srs_tx_characteristics_ext_ies_o::ext_c::pos_validity_area_cell_list() const
-{
-  assert_choice_type(types::pos_validity_area_cell_list, type_, "Extension");
-  return c.get<pos_validity_area_cell_list_l>();
-}
-const validity_area_specific_srs_info_s&
-requested_srs_tx_characteristics_ext_ies_o::ext_c::validity_area_specific_srs_info() const
-{
-  assert_choice_type(types::validity_area_specific_srs_info, type_, "Extension");
-  return c.get<validity_area_specific_srs_info_s>();
-}
-const validity_area_specific_srs_info_extended_s&
-requested_srs_tx_characteristics_ext_ies_o::ext_c::validity_area_specific_srs_info_extended() const
-{
-  assert_choice_type(types::validity_area_specific_srs_info_extended, type_, "Extension");
-  return c.get<validity_area_specific_srs_info_extended_s>();
-}
-void requested_srs_tx_characteristics_ext_ies_o::ext_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::srs_freq:
-      j.write_int("INTEGER (0..3279165)", c.get<uint32_t>());
-      break;
-    case types::bw_aggregation_request_ind:
-      j.write_str("Bandwidth-Aggregation-Request-Indication", "true");
-      break;
-    case types::pos_validity_area_cell_list:
-      j.start_array("PosValidityAreaCellList");
-      for (const auto& e1 : c.get<pos_validity_area_cell_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::validity_area_specific_srs_info:
-      j.write_fieldname("ValidityAreaSpecificSRSInformation");
-      c.get<validity_area_specific_srs_info_s>().to_json(j);
-      break;
-    case types::validity_area_specific_srs_info_extended:
-      j.write_fieldname("ValidityAreaSpecificSRSInformationExtended");
-      c.get<validity_area_specific_srs_info_extended_s>().to_json(j);
-      break;
-    default:
-      log_invalid_choice_id(type_, "requested_srs_tx_characteristics_ext_ies_o::ext_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE requested_srs_tx_characteristics_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::srs_freq:
-      HANDLE_CODE(pack_integer(bref, c.get<uint32_t>(), (uint32_t)0u, (uint32_t)3279165u, false, true));
-      break;
-    case types::bw_aggregation_request_ind:
-      HANDLE_CODE(c.get<bw_aggregation_request_ind_e>().pack(bref));
-      break;
-    case types::pos_validity_area_cell_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<pos_validity_area_cell_list_l>(), 1, 32, true));
-      break;
-    case types::validity_area_specific_srs_info:
-      HANDLE_CODE(c.get<validity_area_specific_srs_info_s>().pack(bref));
-      break;
-    case types::validity_area_specific_srs_info_extended:
-      HANDLE_CODE(c.get<validity_area_specific_srs_info_extended_s>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "requested_srs_tx_characteristics_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE requested_srs_tx_characteristics_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::srs_freq:
-      HANDLE_CODE(unpack_integer(c.get<uint32_t>(), bref, (uint32_t)0u, (uint32_t)3279165u, false, true));
-      break;
-    case types::bw_aggregation_request_ind:
-      HANDLE_CODE(c.get<bw_aggregation_request_ind_e>().unpack(bref));
-      break;
-    case types::pos_validity_area_cell_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<pos_validity_area_cell_list_l>(), bref, 1, 32, true));
-      break;
-    case types::validity_area_specific_srs_info:
-      HANDLE_CODE(c.get<validity_area_specific_srs_info_s>().unpack(bref));
-      break;
-    case types::validity_area_specific_srs_info_extended:
-      HANDLE_CODE(c.get<validity_area_specific_srs_info_extended_s>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "requested_srs_tx_characteristics_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* requested_srs_tx_characteristics_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (0..3279165)",
-                                "Bandwidth-Aggregation-Request-Indication",
-                                "PosValidityAreaCellList",
-                                "ValidityAreaSpecificSRSInformation",
-                                "ValidityAreaSpecificSRSInformationExtended"};
-  return convert_enum_idx(names, 5, value, "requested_srs_tx_characteristics_ext_ies_o::ext_c::types");
-}
-uint8_t requested_srs_tx_characteristics_ext_ies_o::ext_c::types_opts::to_number() const
-{
-  static const uint8_t numbers[] = {0};
-  return map_enum_number(numbers, 1, value, "requested_srs_tx_characteristics_ext_ies_o::ext_c::types");
-}
-
-template struct asn1::protocol_ext_field_s<requested_srs_tx_characteristics_ext_ies_o>;
-
 OCUDUASN_CODE requested_srs_tx_characteristics_ext_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 0;
@@ -20378,37 +19990,30 @@ OCUDUASN_CODE requested_srs_tx_characteristics_ext_ies_container::pack(bit_ref& 
   nof_ies += pos_validity_area_cell_list_present ? 1 : 0;
   nof_ies += validity_area_specific_srs_info_present ? 1 : 0;
   nof_ies += validity_area_specific_srs_info_extended_present ? 1 : 0;
-  pack_length(bref, nof_ies, 1u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
   if (srs_freq_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)61, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, srs_freq, (uint32_t)0u, (uint32_t)3279165u, false, true));
+    HANDLE_CODE(pack_ie(bref, 61, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, srs_freq, (uint32_t)0u, (uint32_t)3279165u, false, true);
+    }));
   }
   if (bw_aggregation_request_ind_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)121, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(bw_aggregation_request_ind.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 121, crit_e{crit_e::ignore}, [this, &bref]() { return bw_aggregation_request_ind.pack(bref); }));
   }
   if (pos_validity_area_cell_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)128, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, pos_validity_area_cell_list, 1, 32, true));
+    HANDLE_CODE(pack_ie(bref, 128, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, pos_validity_area_cell_list, 1, 32, true);
+    }));
   }
   if (validity_area_specific_srs_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)135, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(validity_area_specific_srs_info.pack(bref));
+    HANDLE_CODE(pack_ie(
+        bref, 135, crit_e{crit_e::ignore}, [this, &bref]() { return validity_area_specific_srs_info.pack(bref); }));
   }
   if (validity_area_specific_srs_info_extended_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)166, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(validity_area_specific_srs_info_extended.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 166, crit_e{crit_e::ignore}, [this, &bref]() {
+      return validity_area_specific_srs_info_extended.pack(bref);
+    }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -20416,48 +20021,46 @@ OCUDUASN_CODE requested_srs_tx_characteristics_ext_ies_container::pack(bit_ref& 
 OCUDUASN_CODE requested_srs_tx_characteristics_ext_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 1u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &requested_srs_tx_characteristics_ext_ies_o::get_crit));
 
     switch (id) {
       case 61: {
         srs_freq_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(srs_freq, bref, (uint32_t)0u, (uint32_t)3279165u, false, true));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(srs_freq, bref, (uint32_t)0u, (uint32_t)3279165u, false, true);
+        }));
         break;
       }
       case 121: {
         bw_aggregation_request_ind_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(bw_aggregation_request_ind.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return bw_aggregation_request_ind.unpack(bref); }));
         break;
       }
       case 128: {
         pos_validity_area_cell_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(pos_validity_area_cell_list, bref, 1, 32, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(pos_validity_area_cell_list, bref, 1, 32, true); }));
         break;
       }
       case 135: {
         validity_area_specific_srs_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(validity_area_specific_srs_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return validity_area_specific_srs_info.unpack(bref); }));
         break;
       }
       case 166: {
         validity_area_specific_srs_info_extended_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(validity_area_specific_srs_info_extended.unpack(bref));
+        HANDLE_CODE(
+            unpack_ie_value(bref, [this, &bref]() { return validity_area_specific_srs_info_extended.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
 
@@ -20465,47 +20068,56 @@ OCUDUASN_CODE requested_srs_tx_characteristics_ext_ies_container::unpack(cbit_re
 }
 void requested_srs_tx_characteristics_ext_ies_container::to_json(json_writer& j) const
 {
-  j.start_obj();
+  j.start_array();
   if (srs_freq_present) {
+    j.start_obj();
     j.write_int("id", 61);
     j.write_str("criticality", "ignore");
-    j.write_int("Extension", srs_freq);
+    j.write_int("extensionValue", srs_freq);
+    j.end_obj();
   }
   if (bw_aggregation_request_ind_present) {
+    j.start_obj();
     j.write_int("id", 121);
     j.write_str("criticality", "ignore");
-    j.write_str("Extension", "true");
+    j.write_str("extensionValue", "true");
+    j.end_obj();
   }
   if (pos_validity_area_cell_list_present) {
+    j.start_obj();
     j.write_int("id", 128);
     j.write_str("criticality", "ignore");
-    j.start_array("Extension");
+    j.start_array("extensionValue");
     for (const auto& e1 : pos_validity_area_cell_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (validity_area_specific_srs_info_present) {
+    j.start_obj();
     j.write_int("id", 135);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("extensionValue");
     validity_area_specific_srs_info.to_json(j);
+    j.end_obj();
   }
   if (validity_area_specific_srs_info_extended_present) {
+    j.start_obj();
     j.write_int("id", 166);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("extensionValue");
     validity_area_specific_srs_info_extended.to_json(j);
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // RequestedSRSTransmissionCharacteristics ::= SEQUENCE
 OCUDUASN_CODE requested_srs_tx_characteristics_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(nof_txs_present, 1));
-  HANDLE_CODE(bref.pack(list_of_srs_res_set.size() > 0, 1));
-  HANDLE_CODE(bref.pack(ssb_info_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(
+      pack_bits(bref, {false, nof_txs_present, list_of_srs_res_set.size() > 0, ssb_info_present, ie_exts_present}));
 
   if (nof_txs_present) {
     HANDLE_CODE(pack_integer(bref, nof_txs, (uint16_t)0u, (uint16_t)500u, true, true));
@@ -20526,12 +20138,10 @@ OCUDUASN_CODE requested_srs_tx_characteristics_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE requested_srs_tx_characteristics_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(nof_txs_present, 1));
+  bool ext;
   bool list_of_srs_res_set_present;
-  HANDLE_CODE(bref.unpack(list_of_srs_res_set_present, 1));
-  HANDLE_CODE(bref.unpack(ssb_info_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(
+      unpack_bits(bref, {&ext, &nof_txs_present, &list_of_srs_res_set_present, &ssb_info_present, &ie_exts_present}));
 
   if (nof_txs_present) {
     HANDLE_CODE(unpack_integer(nof_txs, bref, (uint16_t)0u, (uint16_t)500u, true, true));
@@ -20548,6 +20158,10 @@ OCUDUASN_CODE requested_srs_tx_characteristics_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void requested_srs_tx_characteristics_s::to_json(json_writer& j) const
@@ -20586,8 +20200,7 @@ const char* requested_srs_tx_characteristics_s::res_type_opts::to_string() const
 // RequestedSRSPreconfigurationCharacteristics-Item ::= SEQUENCE
 OCUDUASN_CODE requested_srs_precfg_characteristics_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(requested_srs_tx_characteristics.pack(bref));
   if (ie_exts_present) {
@@ -20598,14 +20211,18 @@ OCUDUASN_CODE requested_srs_precfg_characteristics_item_s::pack(bit_ref& bref) c
 }
 OCUDUASN_CODE requested_srs_precfg_characteristics_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(requested_srs_tx_characteristics.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void requested_srs_precfg_characteristics_item_s::to_json(json_writer& j) const
@@ -20623,10 +20240,9 @@ void requested_srs_precfg_characteristics_item_s::to_json(json_writer& j) const
 // ResponseTime ::= SEQUENCE
 OCUDUASN_CODE resp_time_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
-  HANDLE_CODE(pack_integer(bref, time, (uint8_t)1u, (uint8_t)128u, true, true));
+  HANDLE_CODE(pack_integer(bref, time, (uint16_t)1u, (uint16_t)128u, true, true));
   HANDLE_CODE(time_unit.pack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.pack(bref));
@@ -20636,15 +20252,19 @@ OCUDUASN_CODE resp_time_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE resp_time_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
-  HANDLE_CODE(unpack_integer(time, bref, (uint8_t)1u, (uint8_t)128u, true, true));
+  HANDLE_CODE(unpack_integer(time, bref, (uint16_t)1u, (uint16_t)128u, true, true));
   HANDLE_CODE(time_unit.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void resp_time_s::to_json(json_writer& j) const
@@ -20668,9 +20288,7 @@ const char* resp_time_s::time_unit_opts::to_string() const
 // SRSCarrier-List-Item ::= SEQUENCE
 OCUDUASN_CODE srs_carrier_list_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(pci_nr_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, pci_nr_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, point_a, (uint32_t)0u, (uint32_t)3279165u, false, true));
   HANDLE_CODE(pack_dyn_seq_of(bref, ul_ch_bw_per_scs_list, 1, 5, true));
@@ -20686,9 +20304,8 @@ OCUDUASN_CODE srs_carrier_list_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE srs_carrier_list_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(pci_nr_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &pci_nr_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(point_a, bref, (uint32_t)0u, (uint32_t)3279165u, false, true));
   HANDLE_CODE(unpack_dyn_seq_of(ul_ch_bw_per_scs_list, bref, 1, 5, true));
@@ -20700,6 +20317,10 @@ OCUDUASN_CODE srs_carrier_list_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void srs_carrier_list_item_s::to_json(json_writer& j) const
@@ -20723,30 +20344,113 @@ void srs_carrier_list_item_s::to_json(json_writer& j) const
   j.end_obj();
 }
 
+// SRSConfiguration-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
+uint32_t srs_configuration_ext_ies_o::idx_to_id(uint32_t idx)
+{
+  static const uint32_t names[] = {122};
+  return map_enum_number(names, 1, idx, "id");
+}
+bool srs_configuration_ext_ies_o::is_id_valid(const uint32_t& id)
+{
+  return 122 == id;
+}
+crit_e srs_configuration_ext_ies_o::get_crit(const uint32_t& id)
+{
+  if (id == 122) {
+    return crit_e::ignore;
+  }
+  asn1::log_error("The id={} is not recognized", id);
+  return {};
+}
+presence_e srs_configuration_ext_ies_o::get_presence(const uint32_t& id)
+{
+  if (id == 122) {
+    return presence_e::optional;
+  }
+  asn1::log_error("The id={} is not recognized", id);
+  return {};
+}
+
+OCUDUASN_CODE srs_configuration_ext_ies_container::pack(bit_ref& bref) const
+{
+  uint32_t nof_ies = 0;
+  nof_ies += pos_srs_res_set_aggregation_list_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
+
+  if (pos_srs_res_set_aggregation_list_present) {
+    HANDLE_CODE(pack_ie(bref, 122, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, pos_srs_res_set_aggregation_list, 1, 32, true);
+    }));
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+OCUDUASN_CODE srs_configuration_ext_ies_container::unpack(cbit_ref& bref)
+{
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &srs_configuration_ext_ies_o::get_crit));
+
+    if (id == 122) {
+      {
+        pos_srs_res_set_aggregation_list_present = true;
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(pos_srs_res_set_aggregation_list, bref, 1, 32, true); }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void srs_configuration_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (pos_srs_res_set_aggregation_list_present) {
+    j.start_obj();
+    j.write_int("id", 122);
+    j.write_str("criticality", "ignore");
+    j.start_array("extensionValue");
+    for (const auto& e1 : pos_srs_res_set_aggregation_list) {
+      e1.to_json(j);
+    }
+    j.end_array();
+    j.end_obj();
+  }
+  j.end_array();
+}
+
 // SRSConfiguration ::= SEQUENCE
 OCUDUASN_CODE srs_configuration_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_dyn_seq_of(bref, srs_carrier_list, 1, 32, true));
-  if (ie_exts.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_exts, 1, 65535, true));
+  if (ie_exts_present) {
+    HANDLE_CODE(ie_exts.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE srs_configuration_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  bool ie_exts_present;
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_dyn_seq_of(srs_carrier_list, bref, 1, 32, true));
   if (ie_exts_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_exts, bref, 1, 65535, true));
+    HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void srs_configuration_s::to_json(json_writer& j) const
@@ -20757,8 +20461,9 @@ void srs_configuration_s::to_json(json_writer& j) const
     e1.to_json(j);
   }
   j.end_array();
-  if (ie_exts.size() > 0) {
+  if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
+    ie_exts.to_json(j);
   }
   j.end_obj();
 }
@@ -20766,16 +20471,23 @@ void srs_configuration_s::to_json(json_writer& j) const
 // SRSInfo ::= SEQUENCE
 OCUDUASN_CODE srs_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
+  HANDLE_CODE(bref.pack(false, 1));
+
   HANDLE_CODE(pack_integer(bref, srs_res, (uint8_t)0u, (uint8_t)63u, false, true));
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE srs_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
+  bool ext;
+  HANDLE_CODE(bref.unpack(ext, 1));
+
   HANDLE_CODE(unpack_integer(srs_res, bref, (uint8_t)0u, (uint8_t)63u, false, true));
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void srs_info_s::to_json(json_writer& j) const
@@ -20800,10 +20512,9 @@ uint16_t srs_port_idx_opts::to_number() const
 // SRSPreconfiguration-Item ::= SEQUENCE
 OCUDUASN_CODE srs_precfg_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
-  HANDLE_CODE(srs_configuration.pack(bref));
+  HANDLE_CODE(srs_cfg.pack(bref));
   HANDLE_CODE(pack_dyn_seq_of(bref, pos_validity_area_cell_list, 1, 32, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.pack(bref));
@@ -20813,22 +20524,26 @@ OCUDUASN_CODE srs_precfg_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE srs_precfg_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
-  HANDLE_CODE(srs_configuration.unpack(bref));
+  HANDLE_CODE(srs_cfg.unpack(bref));
   HANDLE_CODE(unpack_dyn_seq_of(pos_validity_area_cell_list, bref, 1, 32, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void srs_precfg_item_s::to_json(json_writer& j) const
 {
   j.start_obj();
   j.write_fieldname("sRSConfiguration");
-  srs_configuration.to_json(j);
+  srs_cfg.to_json(j);
   j.start_array("posValidityAreaCellList");
   for (const auto& e1 : pos_validity_area_cell_list) {
     e1.to_json(j);
@@ -20851,8 +20566,7 @@ const char* srs_reserv_type_opts::to_string() const
 // SRSResourceID-Item ::= SEQUENCE
 OCUDUASN_CODE srs_res_id_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, srs_res_id, (uint8_t)0u, (uint8_t)63u, false, true));
   if (ie_exts_present) {
@@ -20863,14 +20577,18 @@ OCUDUASN_CODE srs_res_id_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE srs_res_id_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(srs_res_id, bref, (uint8_t)0u, (uint8_t)63u, false, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void srs_res_id_item_s::to_json(json_writer& j) const
@@ -20887,10 +20605,10 @@ void srs_res_id_item_s::to_json(json_writer& j) const
 // SRSResourceTrigger ::= SEQUENCE
 OCUDUASN_CODE srs_res_trigger_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
-  HANDLE_CODE(pack_dyn_seq_of(bref, aperiodic_srs_res_trigger_list, 1, 3, integer_packer<uint8_t>(1, 3, false, true)));
+  HANDLE_CODE(
+      pack_dyn_seq_of(bref, aperiodic_srs_res_trigger_list, 1, 3, integer_packer<uint8_t>(1, 3, false, true), true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.pack(bref));
   }
@@ -20899,15 +20617,19 @@ OCUDUASN_CODE srs_res_trigger_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE srs_res_trigger_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(
-      unpack_dyn_seq_of(aperiodic_srs_res_trigger_list, bref, 1, 3, integer_packer<uint8_t>(1, 3, false, true)));
+      unpack_dyn_seq_of(aperiodic_srs_res_trigger_list, bref, 1, 3, integer_packer<uint8_t>(1, 3, false, true), true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void srs_res_trigger_s::to_json(json_writer& j) const
@@ -21022,7 +20744,7 @@ void srs_res_type_choice_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE srs_res_type_choice_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::srs_res_info:
       HANDLE_CODE(c.get<srs_info_s>().pack(bref));
@@ -21039,7 +20761,7 @@ OCUDUASN_CODE srs_res_type_choice_c::pack(bit_ref& bref) const
 OCUDUASN_CODE srs_res_type_choice_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::srs_res_info:
@@ -21079,14 +20801,6 @@ crit_e srs_restype_ext_ies_o::get_crit(const uint32_t& id)
   asn1::log_error("The id={} is not recognized", id);
   return {};
 }
-srs_restype_ext_ies_o::ext_c srs_restype_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  if (id != 100) {
-    asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e srs_restype_ext_ies_o::get_presence(const uint32_t& id)
 {
   if (id == 100) {
@@ -21096,56 +20810,79 @@ presence_e srs_restype_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void srs_restype_ext_ies_o::ext_c::to_json(json_writer& j) const
+OCUDUASN_CODE srs_restype_ext_ies_container::pack(bit_ref& bref) const
 {
-  j.start_obj();
-  j.write_str("SRSPortIndex", c.to_string());
-  j.end_obj();
-}
-OCUDUASN_CODE srs_restype_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.pack(bref));
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE srs_restype_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.unpack(bref));
-  return OCUDUASN_SUCCESS;
-}
+  uint32_t nof_ies = 0;
+  nof_ies += srs_port_idx_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
-const char* srs_restype_ext_ies_o::ext_c::types_opts::to_string() const
+  if (srs_port_idx_present) {
+    HANDLE_CODE(pack_ie(bref, 100, crit_e{crit_e::ignore}, [this, &bref]() { return srs_port_idx.pack(bref); }));
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+OCUDUASN_CODE srs_restype_ext_ies_container::unpack(cbit_ref& bref)
 {
-  static const char* names[] = {"SRSPortIndex"};
-  return convert_enum_idx(names, 1, value, "srs_restype_ext_ies_o::ext_c::types");
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &srs_restype_ext_ies_o::get_crit));
+
+    if (id == 100) {
+      {
+        srs_port_idx_present = true;
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return srs_port_idx.unpack(bref); }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void srs_restype_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (srs_port_idx_present) {
+    j.start_obj();
+    j.write_int("id", 100);
+    j.write_str("criticality", "ignore");
+    j.write_str("extensionValue", srs_port_idx.to_string());
+    j.end_obj();
+  }
+  j.end_array();
 }
 
 // SRSResourcetype ::= SEQUENCE
 OCUDUASN_CODE srs_restype_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(srs_res_type_choice.pack(bref));
-  if (ie_exts.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_exts, 1, 65535, true));
+  if (ie_exts_present) {
+    HANDLE_CODE(ie_exts.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE srs_restype_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  bool ie_exts_present;
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(srs_res_type_choice.unpack(bref));
   if (ie_exts_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_exts, bref, 1, 65535, true));
+    HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void srs_restype_s::to_json(json_writer& j) const
@@ -21153,8 +20890,9 @@ void srs_restype_s::to_json(json_writer& j) const
   j.start_obj();
   j.write_fieldname("sRSResourceTypeChoice");
   srs_res_type_choice.to_json(j);
-  if (ie_exts.size() > 0) {
+  if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
+    ie_exts.to_json(j);
   }
   j.end_obj();
 }
@@ -21169,11 +20907,10 @@ const char* srs_tx_status_opts::to_string() const
 // Search-window-information ::= SEQUENCE
 OCUDUASN_CODE search_win_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, expected_propagation_delay, (int16_t)-3841, (int16_t)3841, true, true));
-  HANDLE_CODE(pack_integer(bref, delay_uncertainty, (uint8_t)1u, (uint8_t)246u, true, true));
+  HANDLE_CODE(pack_integer(bref, delay_uncertainty, (uint16_t)1u, (uint16_t)246u, true, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.pack(bref));
   }
@@ -21182,15 +20919,19 @@ OCUDUASN_CODE search_win_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE search_win_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(expected_propagation_delay, bref, (int16_t)-3841, (int16_t)3841, true, true));
-  HANDLE_CODE(unpack_integer(delay_uncertainty, bref, (uint8_t)1u, (uint8_t)246u, true, true));
+  HANDLE_CODE(unpack_integer(delay_uncertainty, bref, (uint16_t)1u, (uint16_t)246u, true, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void search_win_info_s::to_json(json_writer& j) const
@@ -21208,8 +20949,7 @@ void search_win_info_s::to_json(json_writer& j) const
 // SpatialDirectionInformation ::= SEQUENCE
 OCUDUASN_CODE spatial_direction_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(nr_prs_beam_info.pack(bref));
   if (ie_exts_present) {
@@ -21220,14 +20960,18 @@ OCUDUASN_CODE spatial_direction_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE spatial_direction_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(nr_prs_beam_info.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void spatial_direction_info_s::to_json(json_writer& j) const
@@ -21274,27 +21018,6 @@ crit_e trp_meas_request_item_ext_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-trp_meas_request_item_ext_ies_o::ext_c trp_meas_request_item_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  switch (id) {
-    case 60:
-      ret.set(ext_c::types::cell_id);
-      break;
-    case 69:
-      ret.set(ext_c::types::ao_a_search_win);
-      break;
-    case 82:
-      ret.set(ext_c::types::nof_trp_rx_teg);
-      break;
-    case 83:
-      ret.set(ext_c::types::nof_trp_rx_tx_teg);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e trp_meas_request_item_ext_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -21312,145 +21035,6 @@ presence_e trp_meas_request_item_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void trp_meas_request_item_ext_ies_o::ext_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::cell_id:
-      c = cgi_nr_s{};
-      break;
-    case types::ao_a_search_win:
-      c = ao_a_assist_info_s{};
-      break;
-    case types::nof_trp_rx_teg:
-      c = nof_trp_rx_teg_e{};
-      break;
-    case types::nof_trp_rx_tx_teg:
-      c = nof_trp_rx_tx_teg_e{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "trp_meas_request_item_ext_ies_o::ext_c");
-  }
-}
-cgi_nr_s& trp_meas_request_item_ext_ies_o::ext_c::cell_id()
-{
-  assert_choice_type(types::cell_id, type_, "Extension");
-  return c.get<cgi_nr_s>();
-}
-ao_a_assist_info_s& trp_meas_request_item_ext_ies_o::ext_c::ao_a_search_win()
-{
-  assert_choice_type(types::ao_a_search_win, type_, "Extension");
-  return c.get<ao_a_assist_info_s>();
-}
-nof_trp_rx_teg_e& trp_meas_request_item_ext_ies_o::ext_c::nof_trp_rx_teg()
-{
-  assert_choice_type(types::nof_trp_rx_teg, type_, "Extension");
-  return c.get<nof_trp_rx_teg_e>();
-}
-nof_trp_rx_tx_teg_e& trp_meas_request_item_ext_ies_o::ext_c::nof_trp_rx_tx_teg()
-{
-  assert_choice_type(types::nof_trp_rx_tx_teg, type_, "Extension");
-  return c.get<nof_trp_rx_tx_teg_e>();
-}
-const cgi_nr_s& trp_meas_request_item_ext_ies_o::ext_c::cell_id() const
-{
-  assert_choice_type(types::cell_id, type_, "Extension");
-  return c.get<cgi_nr_s>();
-}
-const ao_a_assist_info_s& trp_meas_request_item_ext_ies_o::ext_c::ao_a_search_win() const
-{
-  assert_choice_type(types::ao_a_search_win, type_, "Extension");
-  return c.get<ao_a_assist_info_s>();
-}
-const nof_trp_rx_teg_e& trp_meas_request_item_ext_ies_o::ext_c::nof_trp_rx_teg() const
-{
-  assert_choice_type(types::nof_trp_rx_teg, type_, "Extension");
-  return c.get<nof_trp_rx_teg_e>();
-}
-const nof_trp_rx_tx_teg_e& trp_meas_request_item_ext_ies_o::ext_c::nof_trp_rx_tx_teg() const
-{
-  assert_choice_type(types::nof_trp_rx_tx_teg, type_, "Extension");
-  return c.get<nof_trp_rx_tx_teg_e>();
-}
-void trp_meas_request_item_ext_ies_o::ext_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::cell_id:
-      j.write_fieldname("CGI-NR");
-      c.get<cgi_nr_s>().to_json(j);
-      break;
-    case types::ao_a_search_win:
-      j.write_fieldname("AoA-AssistanceInfo");
-      c.get<ao_a_assist_info_s>().to_json(j);
-      break;
-    case types::nof_trp_rx_teg:
-      j.write_str("NumberOfTRPRxTEG", c.get<nof_trp_rx_teg_e>().to_string());
-      break;
-    case types::nof_trp_rx_tx_teg:
-      j.write_str("NumberOfTRPRxTxTEG", c.get<nof_trp_rx_tx_teg_e>().to_string());
-      break;
-    default:
-      log_invalid_choice_id(type_, "trp_meas_request_item_ext_ies_o::ext_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE trp_meas_request_item_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::cell_id:
-      HANDLE_CODE(c.get<cgi_nr_s>().pack(bref));
-      break;
-    case types::ao_a_search_win:
-      HANDLE_CODE(c.get<ao_a_assist_info_s>().pack(bref));
-      break;
-    case types::nof_trp_rx_teg:
-      HANDLE_CODE(c.get<nof_trp_rx_teg_e>().pack(bref));
-      break;
-    case types::nof_trp_rx_tx_teg:
-      HANDLE_CODE(c.get<nof_trp_rx_tx_teg_e>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "trp_meas_request_item_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE trp_meas_request_item_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::cell_id:
-      HANDLE_CODE(c.get<cgi_nr_s>().unpack(bref));
-      break;
-    case types::ao_a_search_win:
-      HANDLE_CODE(c.get<ao_a_assist_info_s>().unpack(bref));
-      break;
-    case types::nof_trp_rx_teg:
-      HANDLE_CODE(c.get<nof_trp_rx_teg_e>().unpack(bref));
-      break;
-    case types::nof_trp_rx_tx_teg:
-      HANDLE_CODE(c.get<nof_trp_rx_tx_teg_e>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "trp_meas_request_item_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* trp_meas_request_item_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {"CGI-NR", "AoA-AssistanceInfo", "NumberOfTRPRxTEG", "NumberOfTRPRxTxTEG"};
-  return convert_enum_idx(names, 4, value, "trp_meas_request_item_ext_ies_o::ext_c::types");
-}
-
-template struct asn1::protocol_ext_field_s<trp_meas_request_item_ext_ies_o>;
-
 OCUDUASN_CODE trp_meas_request_item_ext_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 0;
@@ -21458,31 +21042,19 @@ OCUDUASN_CODE trp_meas_request_item_ext_ies_container::pack(bit_ref& bref) const
   nof_ies += ao_a_search_win_present ? 1 : 0;
   nof_ies += nof_trp_rx_teg_present ? 1 : 0;
   nof_ies += nof_trp_rx_tx_teg_present ? 1 : 0;
-  pack_length(bref, nof_ies, 1u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
   if (cell_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)60, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(cell_id.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 60, crit_e{crit_e::ignore}, [this, &bref]() { return cell_id.pack(bref); }));
   }
   if (ao_a_search_win_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)69, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(ao_a_search_win.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 69, crit_e{crit_e::ignore}, [this, &bref]() { return ao_a_search_win.pack(bref); }));
   }
   if (nof_trp_rx_teg_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)82, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(nof_trp_rx_teg.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 82, crit_e{crit_e::ignore}, [this, &bref]() { return nof_trp_rx_teg.pack(bref); }));
   }
   if (nof_trp_rx_tx_teg_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)83, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(nof_trp_rx_tx_teg.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 83, crit_e{crit_e::ignore}, [this, &bref]() { return nof_trp_rx_tx_teg.pack(bref); }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -21490,42 +21062,37 @@ OCUDUASN_CODE trp_meas_request_item_ext_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE trp_meas_request_item_ext_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 1u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &trp_meas_request_item_ext_ies_o::get_crit));
 
     switch (id) {
       case 60: {
         cell_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(cell_id.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return cell_id.unpack(bref); }));
         break;
       }
       case 69: {
         ao_a_search_win_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(ao_a_search_win.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return ao_a_search_win.unpack(bref); }));
         break;
       }
       case 82: {
         nof_trp_rx_teg_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(nof_trp_rx_teg.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return nof_trp_rx_teg.unpack(bref); }));
         break;
       }
       case 83: {
         nof_trp_rx_tx_teg_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(nof_trp_rx_tx_teg.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return nof_trp_rx_tx_teg.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
 
@@ -21533,36 +21100,44 @@ OCUDUASN_CODE trp_meas_request_item_ext_ies_container::unpack(cbit_ref& bref)
 }
 void trp_meas_request_item_ext_ies_container::to_json(json_writer& j) const
 {
-  j.start_obj();
+  j.start_array();
   if (cell_id_present) {
+    j.start_obj();
     j.write_int("id", 60);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("extensionValue");
     cell_id.to_json(j);
+    j.end_obj();
   }
   if (ao_a_search_win_present) {
+    j.start_obj();
     j.write_int("id", 69);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("extensionValue");
     ao_a_search_win.to_json(j);
+    j.end_obj();
   }
   if (nof_trp_rx_teg_present) {
+    j.start_obj();
     j.write_int("id", 82);
     j.write_str("criticality", "ignore");
-    j.write_str("Extension", nof_trp_rx_teg.to_string());
+    j.write_str("extensionValue", nof_trp_rx_teg.to_string());
+    j.end_obj();
   }
   if (nof_trp_rx_tx_teg_present) {
+    j.start_obj();
     j.write_int("id", 83);
     j.write_str("criticality", "ignore");
-    j.write_str("Extension", nof_trp_rx_tx_teg.to_string());
+    j.write_str("extensionValue", nof_trp_rx_tx_teg.to_string());
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // TRP-MeasurementRequestItem ::= SEQUENCE
 OCUDUASN_CODE trp_meas_request_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(search_win_info_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, search_win_info_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, trp_id, (uint32_t)1u, (uint32_t)65535u, true, true));
   if (search_win_info_present) {
@@ -21576,9 +21151,8 @@ OCUDUASN_CODE trp_meas_request_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_meas_request_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(search_win_info_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &search_win_info_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(trp_id, bref, (uint32_t)1u, (uint32_t)65535u, true, true));
   if (search_win_info_present) {
@@ -21588,6 +21162,10 @@ OCUDUASN_CODE trp_meas_request_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_meas_request_item_s::to_json(json_writer& j) const
@@ -21780,30 +21358,28 @@ const uint32_t& ul_rtoa_meas_ext_ies_o::value_c::report_granularitykminus6() con
 }
 void ul_rtoa_meas_ext_ies_o::value_c::to_json(json_writer& j) const
 {
-  j.start_obj();
   switch (type_) {
     case types::report_granularitykminus1:
-      j.write_int("INTEGER (0..3940097)", c.get<uint32_t>());
+      j.write_int(c.get<uint32_t>());
       break;
     case types::report_granularitykminus2:
-      j.write_int("INTEGER (0..7880193)", c.get<uint32_t>());
+      j.write_int(c.get<uint32_t>());
       break;
     case types::report_granularitykminus3:
-      j.write_int("INTEGER (0..15760385)", c.get<uint32_t>());
+      j.write_int(c.get<uint32_t>());
       break;
     case types::report_granularitykminus4:
-      j.write_int("INTEGER (0..31520769)", c.get<uint32_t>());
+      j.write_int(c.get<uint32_t>());
       break;
     case types::report_granularitykminus5:
-      j.write_int("INTEGER (0..63041537)", c.get<uint32_t>());
+      j.write_int(c.get<uint32_t>());
       break;
     case types::report_granularitykminus6:
-      j.write_int("INTEGER (0..126083073)", c.get<uint32_t>());
+      j.write_int(c.get<uint32_t>());
       break;
     default:
       log_invalid_choice_id(type_, "ul_rtoa_meas_ext_ies_o::value_c");
   }
-  j.end_obj();
 }
 OCUDUASN_CODE ul_rtoa_meas_ext_ies_o::value_c::pack(bit_ref& bref) const
 {
@@ -22045,7 +21621,7 @@ void ul_rtoa_meas_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE ul_rtoa_meas_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::k0:
       HANDLE_CODE(pack_integer(bref, c.get<uint32_t>(), (uint32_t)0u, (uint32_t)1970049u, false, true));
@@ -22077,7 +21653,7 @@ OCUDUASN_CODE ul_rtoa_meas_c::pack(bit_ref& bref) const
 OCUDUASN_CODE ul_rtoa_meas_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::k0:
@@ -22147,21 +21723,6 @@ crit_e ul_rtoa_measurement_ext_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-ul_rtoa_measurement_ext_ies_o::ext_c ul_rtoa_measurement_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  switch (id) {
-    case 77:
-      ret.set(ext_c::types::extended_add_path_list);
-      break;
-    case 86:
-      ret.set(ext_c::types::trp_rx_teg_info);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e ul_rtoa_measurement_ext_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -22175,122 +21736,20 @@ presence_e ul_rtoa_measurement_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void ul_rtoa_measurement_ext_ies_o::ext_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::extended_add_path_list:
-      c = extended_add_path_list_l{};
-      break;
-    case types::trp_rx_teg_info:
-      c = trp_rx_teg_info_s{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "ul_rtoa_measurement_ext_ies_o::ext_c");
-  }
-}
-extended_add_path_list_l& ul_rtoa_measurement_ext_ies_o::ext_c::extended_add_path_list()
-{
-  assert_choice_type(types::extended_add_path_list, type_, "Extension");
-  return c.get<extended_add_path_list_l>();
-}
-trp_rx_teg_info_s& ul_rtoa_measurement_ext_ies_o::ext_c::trp_rx_teg_info()
-{
-  assert_choice_type(types::trp_rx_teg_info, type_, "Extension");
-  return c.get<trp_rx_teg_info_s>();
-}
-const extended_add_path_list_l& ul_rtoa_measurement_ext_ies_o::ext_c::extended_add_path_list() const
-{
-  assert_choice_type(types::extended_add_path_list, type_, "Extension");
-  return c.get<extended_add_path_list_l>();
-}
-const trp_rx_teg_info_s& ul_rtoa_measurement_ext_ies_o::ext_c::trp_rx_teg_info() const
-{
-  assert_choice_type(types::trp_rx_teg_info, type_, "Extension");
-  return c.get<trp_rx_teg_info_s>();
-}
-void ul_rtoa_measurement_ext_ies_o::ext_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::extended_add_path_list:
-      j.start_array("ExtendedAdditionalPathList");
-      for (const auto& e1 : c.get<extended_add_path_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::trp_rx_teg_info:
-      j.write_fieldname("TRP-Rx-TEGInformation");
-      c.get<trp_rx_teg_info_s>().to_json(j);
-      break;
-    default:
-      log_invalid_choice_id(type_, "ul_rtoa_measurement_ext_ies_o::ext_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE ul_rtoa_measurement_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::extended_add_path_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<extended_add_path_list_l>(), 1, 8, true));
-      break;
-    case types::trp_rx_teg_info:
-      HANDLE_CODE(c.get<trp_rx_teg_info_s>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ul_rtoa_measurement_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE ul_rtoa_measurement_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::extended_add_path_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<extended_add_path_list_l>(), bref, 1, 8, true));
-      break;
-    case types::trp_rx_teg_info:
-      HANDLE_CODE(c.get<trp_rx_teg_info_s>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "ul_rtoa_measurement_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* ul_rtoa_measurement_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {"ExtendedAdditionalPathList", "TRP-Rx-TEGInformation"};
-  return convert_enum_idx(names, 2, value, "ul_rtoa_measurement_ext_ies_o::ext_c::types");
-}
-
-template struct asn1::protocol_ext_field_s<ul_rtoa_measurement_ext_ies_o>;
-
 OCUDUASN_CODE ul_rtoa_measurement_ext_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 0;
   nof_ies += extended_add_path_list_present ? 1 : 0;
   nof_ies += trp_rx_teg_info_present ? 1 : 0;
-  pack_length(bref, nof_ies, 1u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
   if (extended_add_path_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)77, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, extended_add_path_list, 1, 8, true));
+    HANDLE_CODE(pack_ie(bref, 77, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, extended_add_path_list, 1, 8, true);
+    }));
   }
   if (trp_rx_teg_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)86, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(trp_rx_teg_info.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 86, crit_e{crit_e::ignore}, [this, &bref]() { return trp_rx_teg_info.pack(bref); }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -22298,30 +21757,28 @@ OCUDUASN_CODE ul_rtoa_measurement_ext_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE ul_rtoa_measurement_ext_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 1u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &ul_rtoa_measurement_ext_ies_o::get_crit));
 
     switch (id) {
       case 77: {
         extended_add_path_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(extended_add_path_list, bref, 1, 8, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(extended_add_path_list, bref, 1, 8, true); }));
         break;
       }
       case 86: {
         trp_rx_teg_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(trp_rx_teg_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return trp_rx_teg_info.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
 
@@ -22329,30 +21786,33 @@ OCUDUASN_CODE ul_rtoa_measurement_ext_ies_container::unpack(cbit_ref& bref)
 }
 void ul_rtoa_measurement_ext_ies_container::to_json(json_writer& j) const
 {
-  j.start_obj();
+  j.start_array();
   if (extended_add_path_list_present) {
+    j.start_obj();
     j.write_int("id", 77);
     j.write_str("criticality", "ignore");
-    j.start_array("Extension");
+    j.start_array("extensionValue");
     for (const auto& e1 : extended_add_path_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (trp_rx_teg_info_present) {
+    j.start_obj();
     j.write_int("id", 86);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("extensionValue");
     trp_rx_teg_info.to_json(j);
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // UL-RTOAMeasurement ::= SEQUENCE
 OCUDUASN_CODE ul_rtoa_measurement_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(add_path_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, add_path_list.size() > 0, ie_exts_present}));
 
   HANDLE_CODE(ul_rto_ameas.pack(bref));
   if (add_path_list.size() > 0) {
@@ -22366,10 +21826,9 @@ OCUDUASN_CODE ul_rtoa_measurement_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE ul_rtoa_measurement_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
+  bool ext;
   bool add_path_list_present;
-  HANDLE_CODE(bref.unpack(add_path_list_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(unpack_bits(bref, {&ext, &add_path_list_present, &ie_exts_present}));
 
   HANDLE_CODE(ul_rto_ameas.unpack(bref));
   if (add_path_list_present) {
@@ -22379,6 +21838,10 @@ OCUDUASN_CODE ul_rtoa_measurement_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void ul_rtoa_measurement_s::to_json(json_writer& j) const
@@ -22403,8 +21866,7 @@ void ul_rtoa_measurement_s::to_json(json_writer& j) const
 // UL-RSCPMeas ::= SEQUENCE
 OCUDUASN_CODE ul_rs_cp_meas_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, ul_rs_cp, (uint16_t)0u, (uint16_t)3599u, false, true));
   if (ie_exts_present) {
@@ -22415,14 +21877,18 @@ OCUDUASN_CODE ul_rs_cp_meas_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE ul_rs_cp_meas_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(ul_rs_cp, bref, (uint16_t)0u, (uint16_t)3599u, false, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void ul_rs_cp_meas_s::to_json(json_writer& j) const
@@ -22571,28 +22037,22 @@ const ul_rs_cp_meas_s& trp_measured_results_value_ext_ies_o::value_c::ul_rs_cp_m
 }
 void trp_measured_results_value_ext_ies_o::value_c::to_json(json_writer& j) const
 {
-  j.start_obj();
   switch (type_) {
     case types::zo_a:
-      j.write_fieldname("ZoA");
       c.get<zo_a_s>().to_json(j);
       break;
     case types::multiple_ul_ao_a:
-      j.write_fieldname("MultipleULAoA");
       c.get<multiple_ul_ao_a_s>().to_json(j);
       break;
     case types::ul_srs_rsrp_p:
-      j.write_fieldname("UL-SRS-RSRPP");
       c.get<ul_srs_rsrp_p_s>().to_json(j);
       break;
     case types::ul_rs_cp_meas:
-      j.write_fieldname("UL-RSCPMeas");
       c.get<ul_rs_cp_meas_s>().to_json(j);
       break;
     default:
       log_invalid_choice_id(type_, "trp_measured_results_value_ext_ies_o::value_c");
   }
-  j.end_obj();
 }
 OCUDUASN_CODE trp_measured_results_value_ext_ies_o::value_c::pack(bit_ref& bref) const
 {
@@ -22800,7 +22260,7 @@ void trp_measured_results_value_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE trp_measured_results_value_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::ul_angle_of_arrival:
       HANDLE_CODE(c.get<ul_ao_a_s>().pack(bref));
@@ -22826,7 +22286,7 @@ OCUDUASN_CODE trp_measured_results_value_c::pack(bit_ref& bref) const
 OCUDUASN_CODE trp_measured_results_value_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::ul_angle_of_arrival:
@@ -22895,36 +22355,6 @@ crit_e trp_meas_result_item_ext_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-trp_meas_result_item_ext_ies_o::ext_c trp_meas_result_item_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  switch (id) {
-    case 76:
-      ret.set(ext_c::types::srs_restype);
-      break;
-    case 79:
-      ret.set(ext_c::types::arp_id);
-      break;
-    case 80:
-      ret.set(ext_c::types::lo_s_n_lo_si_nformation);
-      break;
-    case 114:
-      ret.set(ext_c::types::mobile_trp_location_info);
-      break;
-    case 140:
-      ret.set(ext_c::types::measured_freq_hops);
-      break;
-    case 131:
-      ret.set(ext_c::types::aggr_pos_srs_res_id_list);
-      break;
-    case 157:
-      ret.set(ext_c::types::meas_based_on_aggr_res);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e trp_meas_result_item_ext_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -22948,230 +22378,6 @@ presence_e trp_meas_result_item_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void trp_meas_result_item_ext_ies_o::ext_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::srs_restype:
-      c = srs_restype_s{};
-      break;
-    case types::arp_id:
-      c = uint8_t{};
-      break;
-    case types::lo_s_n_lo_si_nformation:
-      c = lo_s_n_lo_si_nformation_c{};
-      break;
-    case types::mobile_trp_location_info:
-      c = mobile_trp_location_info_s{};
-      break;
-    case types::measured_freq_hops:
-      c = measured_freq_hops_e{};
-      break;
-    case types::aggr_pos_srs_res_id_list:
-      c = aggr_pos_srs_res_id_list_l{};
-      break;
-    case types::meas_based_on_aggr_res:
-      c = meas_based_on_aggr_res_e{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "trp_meas_result_item_ext_ies_o::ext_c");
-  }
-}
-srs_restype_s& trp_meas_result_item_ext_ies_o::ext_c::srs_restype()
-{
-  assert_choice_type(types::srs_restype, type_, "Extension");
-  return c.get<srs_restype_s>();
-}
-uint8_t& trp_meas_result_item_ext_ies_o::ext_c::arp_id()
-{
-  assert_choice_type(types::arp_id, type_, "Extension");
-  return c.get<uint8_t>();
-}
-lo_s_n_lo_si_nformation_c& trp_meas_result_item_ext_ies_o::ext_c::lo_s_n_lo_si_nformation()
-{
-  assert_choice_type(types::lo_s_n_lo_si_nformation, type_, "Extension");
-  return c.get<lo_s_n_lo_si_nformation_c>();
-}
-mobile_trp_location_info_s& trp_meas_result_item_ext_ies_o::ext_c::mobile_trp_location_info()
-{
-  assert_choice_type(types::mobile_trp_location_info, type_, "Extension");
-  return c.get<mobile_trp_location_info_s>();
-}
-measured_freq_hops_e& trp_meas_result_item_ext_ies_o::ext_c::measured_freq_hops()
-{
-  assert_choice_type(types::measured_freq_hops, type_, "Extension");
-  return c.get<measured_freq_hops_e>();
-}
-aggr_pos_srs_res_id_list_l& trp_meas_result_item_ext_ies_o::ext_c::aggr_pos_srs_res_id_list()
-{
-  assert_choice_type(types::aggr_pos_srs_res_id_list, type_, "Extension");
-  return c.get<aggr_pos_srs_res_id_list_l>();
-}
-meas_based_on_aggr_res_e& trp_meas_result_item_ext_ies_o::ext_c::meas_based_on_aggr_res()
-{
-  assert_choice_type(types::meas_based_on_aggr_res, type_, "Extension");
-  return c.get<meas_based_on_aggr_res_e>();
-}
-const srs_restype_s& trp_meas_result_item_ext_ies_o::ext_c::srs_restype() const
-{
-  assert_choice_type(types::srs_restype, type_, "Extension");
-  return c.get<srs_restype_s>();
-}
-const uint8_t& trp_meas_result_item_ext_ies_o::ext_c::arp_id() const
-{
-  assert_choice_type(types::arp_id, type_, "Extension");
-  return c.get<uint8_t>();
-}
-const lo_s_n_lo_si_nformation_c& trp_meas_result_item_ext_ies_o::ext_c::lo_s_n_lo_si_nformation() const
-{
-  assert_choice_type(types::lo_s_n_lo_si_nformation, type_, "Extension");
-  return c.get<lo_s_n_lo_si_nformation_c>();
-}
-const mobile_trp_location_info_s& trp_meas_result_item_ext_ies_o::ext_c::mobile_trp_location_info() const
-{
-  assert_choice_type(types::mobile_trp_location_info, type_, "Extension");
-  return c.get<mobile_trp_location_info_s>();
-}
-const measured_freq_hops_e& trp_meas_result_item_ext_ies_o::ext_c::measured_freq_hops() const
-{
-  assert_choice_type(types::measured_freq_hops, type_, "Extension");
-  return c.get<measured_freq_hops_e>();
-}
-const aggr_pos_srs_res_id_list_l& trp_meas_result_item_ext_ies_o::ext_c::aggr_pos_srs_res_id_list() const
-{
-  assert_choice_type(types::aggr_pos_srs_res_id_list, type_, "Extension");
-  return c.get<aggr_pos_srs_res_id_list_l>();
-}
-const meas_based_on_aggr_res_e& trp_meas_result_item_ext_ies_o::ext_c::meas_based_on_aggr_res() const
-{
-  assert_choice_type(types::meas_based_on_aggr_res, type_, "Extension");
-  return c.get<meas_based_on_aggr_res_e>();
-}
-void trp_meas_result_item_ext_ies_o::ext_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::srs_restype:
-      j.write_fieldname("SRSResourcetype");
-      c.get<srs_restype_s>().to_json(j);
-      break;
-    case types::arp_id:
-      j.write_int("INTEGER (1..16,...)", c.get<uint8_t>());
-      break;
-    case types::lo_s_n_lo_si_nformation:
-      j.write_fieldname("LoS-NLoSInformation");
-      c.get<lo_s_n_lo_si_nformation_c>().to_json(j);
-      break;
-    case types::mobile_trp_location_info:
-      j.write_fieldname("Mobile-TRP-LocationInformation");
-      c.get<mobile_trp_location_info_s>().to_json(j);
-      break;
-    case types::measured_freq_hops:
-      j.write_str("MeasuredFrequencyHops", c.get<measured_freq_hops_e>().to_string());
-      break;
-    case types::aggr_pos_srs_res_id_list:
-      j.start_array("AggregatedPosSRSResourceID-List");
-      for (const auto& e1 : c.get<aggr_pos_srs_res_id_list_l>()) {
-        e1.to_json(j);
-      }
-      j.end_array();
-      break;
-    case types::meas_based_on_aggr_res:
-      j.write_str("MeasBasedOnAggregatedResources", "true");
-      break;
-    default:
-      log_invalid_choice_id(type_, "trp_meas_result_item_ext_ies_o::ext_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE trp_meas_result_item_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::srs_restype:
-      HANDLE_CODE(c.get<srs_restype_s>().pack(bref));
-      break;
-    case types::arp_id:
-      HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)1u, (uint8_t)16u, true, true));
-      break;
-    case types::lo_s_n_lo_si_nformation:
-      HANDLE_CODE(c.get<lo_s_n_lo_si_nformation_c>().pack(bref));
-      break;
-    case types::mobile_trp_location_info:
-      HANDLE_CODE(c.get<mobile_trp_location_info_s>().pack(bref));
-      break;
-    case types::measured_freq_hops:
-      HANDLE_CODE(c.get<measured_freq_hops_e>().pack(bref));
-      break;
-    case types::aggr_pos_srs_res_id_list:
-      HANDLE_CODE(pack_dyn_seq_of(bref, c.get<aggr_pos_srs_res_id_list_l>(), 2, 3, true));
-      break;
-    case types::meas_based_on_aggr_res:
-      HANDLE_CODE(c.get<meas_based_on_aggr_res_e>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "trp_meas_result_item_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE trp_meas_result_item_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::srs_restype:
-      HANDLE_CODE(c.get<srs_restype_s>().unpack(bref));
-      break;
-    case types::arp_id:
-      HANDLE_CODE(unpack_integer(c.get<uint8_t>(), bref, (uint8_t)1u, (uint8_t)16u, true, true));
-      break;
-    case types::lo_s_n_lo_si_nformation:
-      HANDLE_CODE(c.get<lo_s_n_lo_si_nformation_c>().unpack(bref));
-      break;
-    case types::mobile_trp_location_info:
-      HANDLE_CODE(c.get<mobile_trp_location_info_s>().unpack(bref));
-      break;
-    case types::measured_freq_hops:
-      HANDLE_CODE(c.get<measured_freq_hops_e>().unpack(bref));
-      break;
-    case types::aggr_pos_srs_res_id_list:
-      HANDLE_CODE(unpack_dyn_seq_of(c.get<aggr_pos_srs_res_id_list_l>(), bref, 2, 3, true));
-      break;
-    case types::meas_based_on_aggr_res:
-      HANDLE_CODE(c.get<meas_based_on_aggr_res_e>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "trp_meas_result_item_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* trp_meas_result_item_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {"SRSResourcetype",
-                                "INTEGER (1..16,...)",
-                                "LoS-NLoSInformation",
-                                "Mobile-TRP-LocationInformation",
-                                "MeasuredFrequencyHops",
-                                "AggregatedPosSRSResourceID-List",
-                                "MeasBasedOnAggregatedResources"};
-  return convert_enum_idx(names, 7, value, "trp_meas_result_item_ext_ies_o::ext_c::types");
-}
-uint8_t trp_meas_result_item_ext_ies_o::ext_c::types_opts::to_number() const
-{
-  if (value == arp_id) {
-    return 1;
-  }
-  invalid_enum_number(value, "trp_meas_result_item_ext_ies_o::ext_c::types");
-  return 0;
-}
-
-template struct asn1::protocol_ext_field_s<trp_meas_result_item_ext_ies_o>;
-
 OCUDUASN_CODE trp_meas_result_item_ext_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 0;
@@ -23182,49 +22388,35 @@ OCUDUASN_CODE trp_meas_result_item_ext_ies_container::pack(bit_ref& bref) const
   nof_ies += measured_freq_hops_present ? 1 : 0;
   nof_ies += aggr_pos_srs_res_id_list_present ? 1 : 0;
   nof_ies += meas_based_on_aggr_res_present ? 1 : 0;
-  pack_length(bref, nof_ies, 1u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
   if (srs_restype_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)76, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(srs_restype.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 76, crit_e{crit_e::ignore}, [this, &bref]() { return srs_restype.pack(bref); }));
   }
   if (arp_id_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)79, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_integer(bref, arp_id, (uint8_t)1u, (uint8_t)16u, true, true));
+    HANDLE_CODE(pack_ie(bref, 79, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, arp_id, (uint8_t)1u, (uint8_t)16u, true, true);
+    }));
   }
   if (lo_s_n_lo_si_nformation_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)80, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(lo_s_n_lo_si_nformation.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 80, crit_e{crit_e::ignore}, [this, &bref]() { return lo_s_n_lo_si_nformation.pack(bref); }));
   }
   if (mobile_trp_location_info_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)114, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(mobile_trp_location_info.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 114, crit_e{crit_e::ignore}, [this, &bref]() { return mobile_trp_location_info.pack(bref); }));
   }
   if (measured_freq_hops_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)140, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(measured_freq_hops.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 140, crit_e{crit_e::ignore}, [this, &bref]() { return measured_freq_hops.pack(bref); }));
   }
   if (aggr_pos_srs_res_id_list_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)131, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(pack_dyn_seq_of(bref, aggr_pos_srs_res_id_list, 2, 3, true));
+    HANDLE_CODE(pack_ie(bref, 131, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_dyn_seq_of(bref, aggr_pos_srs_res_id_list, 2, 3, true);
+    }));
   }
   if (meas_based_on_aggr_res_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)157, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(meas_based_on_aggr_res.pack(bref));
+    HANDLE_CODE(
+        pack_ie(bref, 157, crit_e{crit_e::ignore}, [this, &bref]() { return meas_based_on_aggr_res.pack(bref); }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -23232,60 +22424,54 @@ OCUDUASN_CODE trp_meas_result_item_ext_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE trp_meas_result_item_ext_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 1u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &trp_meas_result_item_ext_ies_o::get_crit));
 
     switch (id) {
       case 76: {
         srs_restype_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(srs_restype.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return srs_restype.unpack(bref); }));
         break;
       }
       case 79: {
         arp_id_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_integer(arp_id, bref, (uint8_t)1u, (uint8_t)16u, true, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_integer(arp_id, bref, (uint8_t)1u, (uint8_t)16u, true, true); }));
         break;
       }
       case 80: {
         lo_s_n_lo_si_nformation_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(lo_s_n_lo_si_nformation.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return lo_s_n_lo_si_nformation.unpack(bref); }));
         break;
       }
       case 114: {
         mobile_trp_location_info_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(mobile_trp_location_info.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return mobile_trp_location_info.unpack(bref); }));
         break;
       }
       case 140: {
         measured_freq_hops_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(measured_freq_hops.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return measured_freq_hops.unpack(bref); }));
         break;
       }
       case 131: {
         aggr_pos_srs_res_id_list_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(unpack_dyn_seq_of(aggr_pos_srs_res_id_list, bref, 2, 3, true));
+        HANDLE_CODE(unpack_ie_value(
+            bref, [this, &bref]() { return unpack_dyn_seq_of(aggr_pos_srs_res_id_list, bref, 2, 3, true); }));
         break;
       }
       case 157: {
         meas_based_on_aggr_res_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(meas_based_on_aggr_res.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return meas_based_on_aggr_res.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
 
@@ -23293,56 +22479,70 @@ OCUDUASN_CODE trp_meas_result_item_ext_ies_container::unpack(cbit_ref& bref)
 }
 void trp_meas_result_item_ext_ies_container::to_json(json_writer& j) const
 {
-  j.start_obj();
+  j.start_array();
   if (srs_restype_present) {
+    j.start_obj();
     j.write_int("id", 76);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("extensionValue");
     srs_restype.to_json(j);
+    j.end_obj();
   }
   if (arp_id_present) {
+    j.start_obj();
     j.write_int("id", 79);
     j.write_str("criticality", "ignore");
-    j.write_int("Extension", arp_id);
+    j.write_int("extensionValue", arp_id);
+    j.end_obj();
   }
   if (lo_s_n_lo_si_nformation_present) {
+    j.start_obj();
     j.write_int("id", 80);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("extensionValue");
     lo_s_n_lo_si_nformation.to_json(j);
+    j.end_obj();
   }
   if (mobile_trp_location_info_present) {
+    j.start_obj();
     j.write_int("id", 114);
     j.write_str("criticality", "ignore");
+    j.write_fieldname("extensionValue");
     mobile_trp_location_info.to_json(j);
+    j.end_obj();
   }
   if (measured_freq_hops_present) {
+    j.start_obj();
     j.write_int("id", 140);
     j.write_str("criticality", "ignore");
-    j.write_str("Extension", measured_freq_hops.to_string());
+    j.write_str("extensionValue", measured_freq_hops.to_string());
+    j.end_obj();
   }
   if (aggr_pos_srs_res_id_list_present) {
+    j.start_obj();
     j.write_int("id", 131);
     j.write_str("criticality", "ignore");
-    j.start_array("Extension");
+    j.start_array("extensionValue");
     for (const auto& e1 : aggr_pos_srs_res_id_list) {
       e1.to_json(j);
     }
     j.end_array();
+    j.end_obj();
   }
   if (meas_based_on_aggr_res_present) {
+    j.start_obj();
     j.write_int("id", 157);
     j.write_str("criticality", "ignore");
-    j.write_str("Extension", "true");
+    j.write_str("extensionValue", "true");
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // TrpMeasurementResultItem ::= SEQUENCE
 OCUDUASN_CODE trp_meas_result_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(meas_quality_present, 1));
-  HANDLE_CODE(bref.pack(meas_beam_info_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, meas_quality_present, meas_beam_info_present, ie_exts_present}));
 
   HANDLE_CODE(measured_results_value.pack(bref));
   HANDLE_CODE(time_stamp.pack(bref));
@@ -23360,10 +22560,8 @@ OCUDUASN_CODE trp_meas_result_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_meas_result_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(meas_quality_present, 1));
-  HANDLE_CODE(bref.unpack(meas_beam_info_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &meas_quality_present, &meas_beam_info_present, &ie_exts_present}));
 
   HANDLE_CODE(measured_results_value.unpack(bref));
   HANDLE_CODE(time_stamp.unpack(bref));
@@ -23377,6 +22575,10 @@ OCUDUASN_CODE trp_meas_result_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_meas_result_item_s::to_json(json_writer& j) const
@@ -23419,14 +22621,6 @@ crit_e trp_meas_resp_item_ext_ies_o::get_crit(const uint32_t& id)
   asn1::log_error("The id={} is not recognized", id);
   return {};
 }
-trp_meas_resp_item_ext_ies_o::ext_c trp_meas_resp_item_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  if (id != 60) {
-    asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e trp_meas_resp_item_ext_ies_o::get_presence(const uint32_t& id)
 {
   if (id == 60) {
@@ -23436,59 +22630,82 @@ presence_e trp_meas_resp_item_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void trp_meas_resp_item_ext_ies_o::ext_c::to_json(json_writer& j) const
+OCUDUASN_CODE trp_meas_resp_item_ext_ies_container::pack(bit_ref& bref) const
 {
-  j.start_obj();
-  j.write_fieldname("CGI-NR");
-  c.to_json(j);
-  j.end_obj();
-}
-OCUDUASN_CODE trp_meas_resp_item_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.pack(bref));
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE trp_meas_resp_item_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.unpack(bref));
-  return OCUDUASN_SUCCESS;
-}
+  uint32_t nof_ies = 0;
+  nof_ies += cell_id_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
-const char* trp_meas_resp_item_ext_ies_o::ext_c::types_opts::to_string() const
+  if (cell_id_present) {
+    HANDLE_CODE(pack_ie(bref, 60, crit_e{crit_e::ignore}, [this, &bref]() { return cell_id.pack(bref); }));
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+OCUDUASN_CODE trp_meas_resp_item_ext_ies_container::unpack(cbit_ref& bref)
 {
-  static const char* names[] = {"CGI-NR"};
-  return convert_enum_idx(names, 1, value, "trp_meas_resp_item_ext_ies_o::ext_c::types");
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &trp_meas_resp_item_ext_ies_o::get_crit));
+
+    if (id == 60) {
+      {
+        cell_id_present = true;
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return cell_id.unpack(bref); }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void trp_meas_resp_item_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (cell_id_present) {
+    j.start_obj();
+    j.write_int("id", 60);
+    j.write_str("criticality", "ignore");
+    j.write_fieldname("extensionValue");
+    cell_id.to_json(j);
+    j.end_obj();
+  }
+  j.end_array();
 }
 
 // TRP-MeasurementResponseItem ::= SEQUENCE
 OCUDUASN_CODE trp_meas_resp_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, trp_id, (uint32_t)1u, (uint32_t)65535u, true, true));
   HANDLE_CODE(pack_dyn_seq_of(bref, meas_result, 1, 16384, true));
-  if (ie_exts.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_exts, 1, 65535, true));
+  if (ie_exts_present) {
+    HANDLE_CODE(ie_exts.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE trp_meas_resp_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  bool ie_exts_present;
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(trp_id, bref, (uint32_t)1u, (uint32_t)65535u, true, true));
   HANDLE_CODE(unpack_dyn_seq_of(meas_result, bref, 1, 16384, true));
   if (ie_exts_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_exts, bref, 1, 65535, true));
+    HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_meas_resp_item_s::to_json(json_writer& j) const
@@ -23500,8 +22717,9 @@ void trp_meas_resp_item_s::to_json(json_writer& j) const
     e1.to_json(j);
   }
   j.end_array();
-  if (ie_exts.size() > 0) {
+  if (ie_exts_present) {
     j.write_fieldname("iE-extensions");
+    ie_exts.to_json(j);
   }
   j.end_obj();
 }
@@ -23534,21 +22752,6 @@ crit_e trp_meas_upd_item_ext_ies_o::get_crit(const uint32_t& id)
   }
   return {};
 }
-trp_meas_upd_item_ext_ies_o::ext_c trp_meas_upd_item_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  switch (id) {
-    case 82:
-      ret.set(ext_c::types::nof_trp_rx_teg);
-      break;
-    case 83:
-      ret.set(ext_c::types::nof_trp_rx_tx_teg);
-      break;
-    default:
-      asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e trp_meas_upd_item_ext_ies_o::get_presence(const uint32_t& id)
 {
   switch (id) {
@@ -23562,117 +22765,18 @@ presence_e trp_meas_upd_item_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void trp_meas_upd_item_ext_ies_o::ext_c::set(types::options e)
-{
-  type_ = e;
-  switch (type_) {
-    case types::nof_trp_rx_teg:
-      c = nof_trp_rx_teg_e{};
-      break;
-    case types::nof_trp_rx_tx_teg:
-      c = nof_trp_rx_tx_teg_e{};
-      break;
-    case types::nulltype:
-      break;
-    default:
-      log_invalid_choice_id(type_, "trp_meas_upd_item_ext_ies_o::ext_c");
-  }
-}
-nof_trp_rx_teg_e& trp_meas_upd_item_ext_ies_o::ext_c::nof_trp_rx_teg()
-{
-  assert_choice_type(types::nof_trp_rx_teg, type_, "Extension");
-  return c.get<nof_trp_rx_teg_e>();
-}
-nof_trp_rx_tx_teg_e& trp_meas_upd_item_ext_ies_o::ext_c::nof_trp_rx_tx_teg()
-{
-  assert_choice_type(types::nof_trp_rx_tx_teg, type_, "Extension");
-  return c.get<nof_trp_rx_tx_teg_e>();
-}
-const nof_trp_rx_teg_e& trp_meas_upd_item_ext_ies_o::ext_c::nof_trp_rx_teg() const
-{
-  assert_choice_type(types::nof_trp_rx_teg, type_, "Extension");
-  return c.get<nof_trp_rx_teg_e>();
-}
-const nof_trp_rx_tx_teg_e& trp_meas_upd_item_ext_ies_o::ext_c::nof_trp_rx_tx_teg() const
-{
-  assert_choice_type(types::nof_trp_rx_tx_teg, type_, "Extension");
-  return c.get<nof_trp_rx_tx_teg_e>();
-}
-void trp_meas_upd_item_ext_ies_o::ext_c::to_json(json_writer& j) const
-{
-  j.start_obj();
-  switch (type_) {
-    case types::nof_trp_rx_teg:
-      j.write_str("NumberOfTRPRxTEG", c.get<nof_trp_rx_teg_e>().to_string());
-      break;
-    case types::nof_trp_rx_tx_teg:
-      j.write_str("NumberOfTRPRxTxTEG", c.get<nof_trp_rx_tx_teg_e>().to_string());
-      break;
-    default:
-      log_invalid_choice_id(type_, "trp_meas_upd_item_ext_ies_o::ext_c");
-  }
-  j.end_obj();
-}
-OCUDUASN_CODE trp_meas_upd_item_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::nof_trp_rx_teg:
-      HANDLE_CODE(c.get<nof_trp_rx_teg_e>().pack(bref));
-      break;
-    case types::nof_trp_rx_tx_teg:
-      HANDLE_CODE(c.get<nof_trp_rx_tx_teg_e>().pack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "trp_meas_upd_item_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_ENCODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE trp_meas_upd_item_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  switch (type_) {
-    case types::nof_trp_rx_teg:
-      HANDLE_CODE(c.get<nof_trp_rx_teg_e>().unpack(bref));
-      break;
-    case types::nof_trp_rx_tx_teg:
-      HANDLE_CODE(c.get<nof_trp_rx_tx_teg_e>().unpack(bref));
-      break;
-    default:
-      log_invalid_choice_id(type_, "trp_meas_upd_item_ext_ies_o::ext_c");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-  }
-  return OCUDUASN_SUCCESS;
-}
-
-const char* trp_meas_upd_item_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {"NumberOfTRPRxTEG", "NumberOfTRPRxTxTEG"};
-  return convert_enum_idx(names, 2, value, "trp_meas_upd_item_ext_ies_o::ext_c::types");
-}
-
-template struct asn1::protocol_ext_field_s<trp_meas_upd_item_ext_ies_o>;
-
 OCUDUASN_CODE trp_meas_upd_item_ext_ies_container::pack(bit_ref& bref) const
 {
   uint32_t nof_ies = 0;
   nof_ies += nof_trp_rx_teg_present ? 1 : 0;
   nof_ies += nof_trp_rx_tx_teg_present ? 1 : 0;
-  pack_length(bref, nof_ies, 1u, 65535u, true);
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
   if (nof_trp_rx_teg_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)82, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(nof_trp_rx_teg.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 82, crit_e{crit_e::ignore}, [this, &bref]() { return nof_trp_rx_teg.pack(bref); }));
   }
   if (nof_trp_rx_tx_teg_present) {
-    HANDLE_CODE(pack_integer(bref, (uint32_t)83, (uint32_t)0u, (uint32_t)65535u, false, true));
-    HANDLE_CODE(crit_e{crit_e::ignore}.pack(bref));
-    varlength_field_pack_guard varlen_scope(bref, true);
-    HANDLE_CODE(nof_trp_rx_tx_teg.pack(bref));
+    HANDLE_CODE(pack_ie(bref, 83, crit_e{crit_e::ignore}, [this, &bref]() { return nof_trp_rx_tx_teg.pack(bref); }));
   }
 
   return OCUDUASN_SUCCESS;
@@ -23680,30 +22784,27 @@ OCUDUASN_CODE trp_meas_upd_item_ext_ies_container::pack(bit_ref& bref) const
 OCUDUASN_CODE trp_meas_upd_item_ext_ies_container::unpack(cbit_ref& bref)
 {
   uint32_t nof_ies = 0;
-  unpack_length(nof_ies, bref, 1u, 65535u, true);
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
 
   for (; nof_ies > 0; --nof_ies) {
     uint32_t id;
-    HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
-    crit_e crit;
-    HANDLE_CODE(crit.unpack(bref));
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &trp_meas_upd_item_ext_ies_o::get_crit));
 
     switch (id) {
       case 82: {
         nof_trp_rx_teg_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(nof_trp_rx_teg.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return nof_trp_rx_teg.unpack(bref); }));
         break;
       }
       case 83: {
         nof_trp_rx_tx_teg_present = true;
-        varlength_field_unpack_guard varlen_scope(bref, true);
-        HANDLE_CODE(nof_trp_rx_tx_teg.unpack(bref));
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return nof_trp_rx_tx_teg.unpack(bref); }));
         break;
       }
       default:
-        asn1::log_error("Unpacked object ID={} is not recognized\n", id);
-        return OCUDUASN_ERROR_DECODE_FAIL;
+        HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+        break;
     }
   }
 
@@ -23711,26 +22812,28 @@ OCUDUASN_CODE trp_meas_upd_item_ext_ies_container::unpack(cbit_ref& bref)
 }
 void trp_meas_upd_item_ext_ies_container::to_json(json_writer& j) const
 {
-  j.start_obj();
+  j.start_array();
   if (nof_trp_rx_teg_present) {
+    j.start_obj();
     j.write_int("id", 82);
     j.write_str("criticality", "ignore");
-    j.write_str("Extension", nof_trp_rx_teg.to_string());
+    j.write_str("extensionValue", nof_trp_rx_teg.to_string());
+    j.end_obj();
   }
   if (nof_trp_rx_tx_teg_present) {
+    j.start_obj();
     j.write_int("id", 83);
     j.write_str("criticality", "ignore");
-    j.write_str("Extension", nof_trp_rx_tx_teg.to_string());
+    j.write_str("extensionValue", nof_trp_rx_tx_teg.to_string());
+    j.end_obj();
   }
-  j.end_obj();
+  j.end_array();
 }
 
 // TRP-MeasurementUpdateItem ::= SEQUENCE
 OCUDUASN_CODE trp_meas_upd_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ao_a_win_info_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ao_a_win_info_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, trp_id, (uint32_t)1u, (uint32_t)65535u, true, true));
   if (ao_a_win_info_present) {
@@ -23744,9 +22847,8 @@ OCUDUASN_CODE trp_meas_upd_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_meas_upd_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ao_a_win_info_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ao_a_win_info_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(trp_id, bref, (uint32_t)1u, (uint32_t)65535u, true, true));
   if (ao_a_win_info_present) {
@@ -23756,6 +22858,10 @@ OCUDUASN_CODE trp_meas_upd_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_meas_upd_item_s::to_json(json_writer& j) const
@@ -23776,9 +22882,7 @@ void trp_meas_upd_item_s::to_json(json_writer& j) const
 // TRP-PRS-Information-List-Item ::= SEQUENCE
 OCUDUASN_CODE trp_prs_info_list_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(cgi_nr_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, cgi_nr_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, trp_id, (uint32_t)1u, (uint32_t)65535u, true, true));
   HANDLE_CODE(pack_integer(bref, nr_pci, (uint16_t)0u, (uint16_t)1007u, false, true));
@@ -23794,9 +22898,8 @@ OCUDUASN_CODE trp_prs_info_list_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_prs_info_list_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(cgi_nr_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &cgi_nr_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(trp_id, bref, (uint32_t)1u, (uint32_t)65535u, true, true));
   HANDLE_CODE(unpack_integer(nr_pci, bref, (uint16_t)0u, (uint16_t)1007u, false, true));
@@ -23808,6 +22911,10 @@ OCUDUASN_CODE trp_prs_info_list_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_prs_info_list_item_s::to_json(json_writer& j) const
@@ -23831,8 +22938,7 @@ void trp_prs_info_list_item_s::to_json(json_writer& j) const
 // TRPBeamAntennaInformation ::= SEQUENCE
 OCUDUASN_CODE trp_beam_ant_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(choice_trp_beam_ant_info_item.pack(bref));
   if (ie_exts_present) {
@@ -23843,14 +22949,18 @@ OCUDUASN_CODE trp_beam_ant_info_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_beam_ant_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(choice_trp_beam_ant_info_item.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_beam_ant_info_s::to_json(json_writer& j) const
@@ -23875,9 +22985,7 @@ const char* trp_type_opts::to_string() const
 // TRPTEGItem ::= SEQUENCE
 OCUDUASN_CODE trpteg_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(dl_prs_res_id_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, dl_prs_res_id_list.size() > 0, ie_exts_present}));
 
   HANDLE_CODE(trp_tx_teg_info.pack(bref));
   HANDLE_CODE(pack_integer(bref, dl_prs_res_set_id, (uint8_t)0u, (uint8_t)7u, false, true));
@@ -23892,10 +23000,9 @@ OCUDUASN_CODE trpteg_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trpteg_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
+  bool ext;
   bool dl_prs_res_id_list_present;
-  HANDLE_CODE(bref.unpack(dl_prs_res_id_list_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(unpack_bits(bref, {&ext, &dl_prs_res_id_list_present, &ie_exts_present}));
 
   HANDLE_CODE(trp_tx_teg_info.unpack(bref));
   HANDLE_CODE(unpack_integer(dl_prs_res_set_id, bref, (uint8_t)0u, (uint8_t)7u, false, true));
@@ -23906,6 +23013,10 @@ OCUDUASN_CODE trpteg_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trpteg_item_s::to_json(json_writer& j) const
@@ -24103,38 +23214,32 @@ const common_ta_params_s& trp_info_type_resp_item_ext_ies_o::value_c::common_ta_
 }
 void trp_info_type_resp_item_ext_ies_o::value_c::to_json(json_writer& j) const
 {
-  j.start_obj();
   switch (type_) {
     case types::trp_type:
-      j.write_str("TRPType", c.get<trp_type_e>().to_string());
+      j.write_str(c.get<trp_type_e>().to_string());
       break;
     case types::on_demand_prs:
-      j.write_fieldname("OnDemandPRS-Info");
       c.get<on_demand_prs_info_s>().to_json(j);
       break;
     case types::trp_tx_teg_assoc:
-      j.start_array("TRPTxTEGAssociation");
+      j.start_array("");
       for (const auto& e1 : c.get<trp_tx_teg_assoc_l>()) {
         e1.to_json(j);
       }
       j.end_array();
       break;
     case types::trp_beam_ant_info:
-      j.write_fieldname("TRPBeamAntennaInformation");
       c.get<trp_beam_ant_info_s>().to_json(j);
       break;
     case types::mobile_trp_location_info:
-      j.write_fieldname("Mobile-TRP-LocationInformation");
       c.get<mobile_trp_location_info_s>().to_json(j);
       break;
     case types::common_ta_params:
-      j.write_fieldname("CommonTAParameters");
       c.get<common_ta_params_s>().to_json(j);
       break;
     default:
       log_invalid_choice_id(type_, "trp_info_type_resp_item_ext_ies_o::value_c");
   }
-  j.end_obj();
 }
 OCUDUASN_CODE trp_info_type_resp_item_ext_ies_o::value_c::pack(bit_ref& bref) const
 {
@@ -24416,7 +23521,8 @@ void trp_info_type_resp_item_c::to_json(json_writer& j) const
       c.get<ssb_info_s>().to_json(j);
       break;
     case types::sfn_initisation_time:
-      j.write_str("sFNInitialisationTime", c.get<fixed_bitstring<64, false, true>>().to_string());
+      j.write_fieldname("sFNInitialisationTime");
+      c.get<fixed_bitstring<64, false, true>>().to_json(j);
       break;
     case types::spatial_direction_info:
       j.write_fieldname("spatialDirectionInformation");
@@ -24437,7 +23543,7 @@ void trp_info_type_resp_item_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE trp_info_type_resp_item_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::pci_nr:
       HANDLE_CODE(pack_integer(bref, c.get<uint16_t>(), (uint16_t)0u, (uint16_t)1007u, false, true));
@@ -24475,7 +23581,7 @@ OCUDUASN_CODE trp_info_type_resp_item_c::pack(bit_ref& bref) const
 OCUDUASN_CODE trp_info_type_resp_item_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::pci_nr:
@@ -24544,14 +23650,6 @@ crit_e trp_info_ext_ies_o::get_crit(const uint32_t& id)
   asn1::log_error("The id={} is not recognized", id);
   return {};
 }
-trp_info_ext_ies_o::ext_c trp_info_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  if (id != 115) {
-    asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e trp_info_ext_ies_o::get_presence(const uint32_t& id)
 {
   if (id == 115) {
@@ -24561,58 +23659,81 @@ presence_e trp_info_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void trp_info_ext_ies_o::ext_c::to_json(json_writer& j) const
+OCUDUASN_CODE trp_info_ext_ies_container::pack(bit_ref& bref) const
 {
-  j.start_obj();
-  j.write_str("OCTET STRING", c.to_string());
-  j.end_obj();
-}
-OCUDUASN_CODE trp_info_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.pack(bref));
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE trp_info_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.unpack(bref));
-  return OCUDUASN_SUCCESS;
-}
+  uint32_t nof_ies = 0;
+  nof_ies += mobile_iab_mt_ue_id_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
-const char* trp_info_ext_ies_o::ext_c::types_opts::to_string() const
+  if (mobile_iab_mt_ue_id_present) {
+    HANDLE_CODE(pack_ie(bref, 115, crit_e{crit_e::reject}, [this, &bref]() { return mobile_iab_mt_ue_id.pack(bref); }));
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+OCUDUASN_CODE trp_info_ext_ies_container::unpack(cbit_ref& bref)
 {
-  static const char* names[] = {"OCTET STRING"};
-  return convert_enum_idx(names, 1, value, "trp_info_ext_ies_o::ext_c::types");
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &trp_info_ext_ies_o::get_crit));
+
+    if (id == 115) {
+      {
+        mobile_iab_mt_ue_id_present = true;
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return mobile_iab_mt_ue_id.unpack(bref); }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void trp_info_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (mobile_iab_mt_ue_id_present) {
+    j.start_obj();
+    j.write_int("id", 115);
+    j.write_str("criticality", "reject");
+    j.write_str("extensionValue", mobile_iab_mt_ue_id.to_string());
+    j.end_obj();
+  }
+  j.end_array();
 }
 
 // TRPInformation ::= SEQUENCE
 OCUDUASN_CODE trp_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, trp_id, (uint32_t)1u, (uint32_t)65535u, true, true));
   HANDLE_CODE(pack_dyn_seq_of(bref, trp_info_type_resp_list, 1, 64, true));
-  if (ie_exts.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_exts, 1, 65535, true));
+  if (ie_exts_present) {
+    HANDLE_CODE(ie_exts.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE trp_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  bool ie_exts_present;
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(trp_id, bref, (uint32_t)1u, (uint32_t)65535u, true, true));
   HANDLE_CODE(unpack_dyn_seq_of(trp_info_type_resp_list, bref, 1, 64, true));
   if (ie_exts_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_exts, bref, 1, 65535, true));
+    HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_info_s::to_json(json_writer& j) const
@@ -24624,16 +23745,16 @@ void trp_info_s::to_json(json_writer& j) const
     e1.to_json(j);
   }
   j.end_array();
-  if (ie_exts.size() > 0) {
+  if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
+    ie_exts.to_json(j);
   }
   j.end_obj();
 }
 
 OCUDUASN_CODE trp_info_list_trp_resp_item_s_::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(trp_info.pack(bref));
   if (ie_exts_present) {
@@ -24644,14 +23765,18 @@ OCUDUASN_CODE trp_info_list_trp_resp_item_s_::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_info_list_trp_resp_item_s_::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(trp_info.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_info_list_trp_resp_item_s_::to_json(json_writer& j) const
@@ -24724,9 +23849,7 @@ presence_e trp_info_type_item_trp_req_o::get_presence(const uint32_t& id)
 // Value ::= OPEN TYPE
 void trp_info_type_item_trp_req_o::value_c::to_json(json_writer& j) const
 {
-  j.start_obj();
-  j.write_str("TRPInformationTypeItem", c.to_string());
-  j.end_obj();
+  j.write_str(c.to_string());
 }
 OCUDUASN_CODE trp_info_type_item_trp_req_o::value_c::pack(bit_ref& bref) const
 {
@@ -24750,8 +23873,7 @@ const char* trp_info_type_item_trp_req_o::value_c::types_opts::to_string() const
 // TRPItem ::= SEQUENCE
 OCUDUASN_CODE trp_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, trp_id, (uint32_t)1u, (uint32_t)65535u, true, true));
   if (ie_exts_present) {
@@ -24762,14 +23884,18 @@ OCUDUASN_CODE trp_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE trp_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(trp_id, bref, (uint32_t)1u, (uint32_t)65535u, true, true));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_item_s::to_json(json_writer& j) const
@@ -24809,14 +23935,6 @@ crit_e trp_meas_quantities_list_item_ext_ies_o::get_crit(const uint32_t& id)
   asn1::log_error("The id={} is not recognized", id);
   return {};
 }
-trp_meas_quantities_list_item_ext_ies_o::ext_c trp_meas_quantities_list_item_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  if (id != 123) {
-    asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e trp_meas_quantities_list_item_ext_ies_o::get_presence(const uint32_t& id)
 {
   if (id == 123) {
@@ -24826,69 +23944,89 @@ presence_e trp_meas_quantities_list_item_ext_ies_o::get_presence(const uint32_t&
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void trp_meas_quantities_list_item_ext_ies_o::ext_c::to_json(json_writer& j) const
+OCUDUASN_CODE trp_meas_quantities_list_item_ext_ies_container::pack(bit_ref& bref) const
 {
-  j.start_obj();
-  j.write_int("INTEGER (-6..-1,...)", c);
-  j.end_obj();
-}
-OCUDUASN_CODE trp_meas_quantities_list_item_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  HANDLE_CODE(pack_integer(bref, c, (int8_t)-6, (int8_t)-1, true, true));
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE trp_meas_quantities_list_item_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  HANDLE_CODE(unpack_integer(c, bref, (int8_t)-6, (int8_t)-1, true, true));
-  return OCUDUASN_SUCCESS;
-}
+  uint32_t nof_ies = 0;
+  nof_ies += timing_report_granularity_factor_extended_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
-const char* trp_meas_quantities_list_item_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (-6..-1,...)"};
-  return convert_enum_idx(names, 1, value, "trp_meas_quantities_list_item_ext_ies_o::ext_c::types");
+  if (timing_report_granularity_factor_extended_present) {
+    HANDLE_CODE(pack_ie(bref, 123, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, timing_report_granularity_factor_extended, (int8_t)-6, (int8_t)-1, true, true);
+    }));
+  }
+
+  return OCUDUASN_SUCCESS;
 }
-int8_t trp_meas_quantities_list_item_ext_ies_o::ext_c::types_opts::to_number() const
+OCUDUASN_CODE trp_meas_quantities_list_item_ext_ies_container::unpack(cbit_ref& bref)
 {
-  static const int8_t numbers[] = {-6};
-  return map_enum_number(numbers, 1, value, "trp_meas_quantities_list_item_ext_ies_o::ext_c::types");
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &trp_meas_quantities_list_item_ext_ies_o::get_crit));
+
+    if (id == 123) {
+      {
+        timing_report_granularity_factor_extended_present = true;
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(timing_report_granularity_factor_extended, bref, (int8_t)-6, (int8_t)-1, true, true);
+        }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void trp_meas_quantities_list_item_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (timing_report_granularity_factor_extended_present) {
+    j.start_obj();
+    j.write_int("id", 123);
+    j.write_str("criticality", "ignore");
+    j.write_int("extensionValue", timing_report_granularity_factor_extended);
+    j.end_obj();
+  }
+  j.end_array();
 }
 
 // TRPMeasurementQuantitiesList-Item ::= SEQUENCE
 OCUDUASN_CODE trp_meas_quantities_list_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(timing_report_granularity_factor_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref, {false, timing_report_granularity_factor_present, ie_exts_present}));
 
   HANDLE_CODE(trp_meas_quantities_item.pack(bref));
   if (timing_report_granularity_factor_present) {
     HANDLE_CODE(pack_integer(bref, timing_report_granularity_factor, (uint8_t)0u, (uint8_t)5u, false, true));
   }
-  if (ie_exts.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_exts, 1, 65535, true));
+  if (ie_exts_present) {
+    HANDLE_CODE(ie_exts.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE trp_meas_quantities_list_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(timing_report_granularity_factor_present, 1));
-  bool ie_exts_present;
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &timing_report_granularity_factor_present, &ie_exts_present}));
 
   HANDLE_CODE(trp_meas_quantities_item.unpack(bref));
   if (timing_report_granularity_factor_present) {
     HANDLE_CODE(unpack_integer(timing_report_granularity_factor, bref, (uint8_t)0u, (uint8_t)5u, false, true));
   }
   if (ie_exts_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_exts, bref, 1, 65535, true));
+    HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void trp_meas_quantities_list_item_s::to_json(json_writer& j) const
@@ -24898,8 +24036,9 @@ void trp_meas_quantities_list_item_s::to_json(json_writer& j) const
   if (timing_report_granularity_factor_present) {
     j.write_int("timingReportingGranularityFactor", timing_report_granularity_factor);
   }
-  if (ie_exts.size() > 0) {
+  if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
+    ie_exts.to_json(j);
   }
   j.end_obj();
 }
@@ -24996,7 +24135,7 @@ void time_win_dur_meas_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE time_win_dur_meas_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::dur_slots:
       HANDLE_CODE(c.get<dur_slots_e_>().pack(bref));
@@ -25013,7 +24152,7 @@ OCUDUASN_CODE time_win_dur_meas_c::pack(bit_ref& bref) const
 OCUDUASN_CODE time_win_dur_meas_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::dur_slots:
@@ -25154,7 +24293,7 @@ void time_win_dur_srs_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE time_win_dur_srs_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::dur_symbols:
       HANDLE_CODE(c.get<dur_symbols_e_>().pack(bref));
@@ -25174,7 +24313,7 @@ OCUDUASN_CODE time_win_dur_srs_c::pack(bit_ref& bref) const
 OCUDUASN_CODE time_win_dur_srs_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::dur_symbols:
@@ -25250,8 +24389,7 @@ uint32_t time_win_periodicity_meas_opts::to_number() const
 // TimeWindowStart ::= SEQUENCE
 OCUDUASN_CODE time_win_start_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_ext_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_ext_present}));
 
   HANDLE_CODE(pack_integer(bref, sys_frame_num, (uint16_t)0u, (uint16_t)1023u, false, true));
   HANDLE_CODE(pack_integer(bref, slot_num, (uint8_t)0u, (uint8_t)79u, false, true));
@@ -25264,8 +24402,8 @@ OCUDUASN_CODE time_win_start_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE time_win_start_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_ext_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_ext_present}));
 
   HANDLE_CODE(unpack_integer(sys_frame_num, bref, (uint16_t)0u, (uint16_t)1023u, false, true));
   HANDLE_CODE(unpack_integer(slot_num, bref, (uint8_t)0u, (uint8_t)79u, false, true));
@@ -25274,6 +24412,10 @@ OCUDUASN_CODE time_win_start_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_ext.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void time_win_start_s::to_json(json_writer& j) const
@@ -25292,9 +24434,7 @@ void time_win_start_s::to_json(json_writer& j) const
 // TimeWindowInformation-Measurement-Item ::= SEQUENCE
 OCUDUASN_CODE time_win_info_meas_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(time_win_periodicity_meas_present, 1));
-  HANDLE_CODE(bref.pack(ie_ext_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, time_win_periodicity_meas_present, ie_ext_present}));
 
   HANDLE_CODE(time_win_dur_meas.pack(bref));
   HANDLE_CODE(time_win_type.pack(bref));
@@ -25310,9 +24450,8 @@ OCUDUASN_CODE time_win_info_meas_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE time_win_info_meas_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(time_win_periodicity_meas_present, 1));
-  HANDLE_CODE(bref.unpack(ie_ext_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &time_win_periodicity_meas_present, &ie_ext_present}));
 
   HANDLE_CODE(time_win_dur_meas.unpack(bref));
   HANDLE_CODE(time_win_type.unpack(bref));
@@ -25324,6 +24463,10 @@ OCUDUASN_CODE time_win_info_meas_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_ext.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void time_win_info_meas_item_s::to_json(json_writer& j) const
@@ -25353,8 +24496,7 @@ const char* time_win_info_meas_item_s::time_win_type_opts::to_string() const
 // TimeWindowStartSRS ::= SEQUENCE
 OCUDUASN_CODE time_win_start_srs_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_ext_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_ext_present}));
 
   HANDLE_CODE(pack_integer(bref, sys_frame_num, (uint16_t)0u, (uint16_t)1023u, false, true));
   HANDLE_CODE(pack_integer(bref, slot_num, (uint8_t)0u, (uint8_t)79u, false, true));
@@ -25367,8 +24509,8 @@ OCUDUASN_CODE time_win_start_srs_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE time_win_start_srs_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_ext_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_ext_present}));
 
   HANDLE_CODE(unpack_integer(sys_frame_num, bref, (uint16_t)0u, (uint16_t)1023u, false, true));
   HANDLE_CODE(unpack_integer(slot_num, bref, (uint8_t)0u, (uint8_t)79u, false, true));
@@ -25377,6 +24519,10 @@ OCUDUASN_CODE time_win_start_srs_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_ext.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void time_win_start_srs_s::to_json(json_writer& j) const
@@ -25419,9 +24565,7 @@ const char* time_win_periodicity_srs_opts::to_number_string() const
 // TimeWindowInformation-SRS-Item ::= SEQUENCE
 OCUDUASN_CODE time_win_info_srs_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(time_win_periodicity_srs_present, 1));
-  HANDLE_CODE(bref.pack(ie_ext_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, time_win_periodicity_srs_present, ie_ext_present}));
 
   HANDLE_CODE(time_win_start_srs.pack(bref));
   HANDLE_CODE(time_win_dur_srs.pack(bref));
@@ -25437,9 +24581,8 @@ OCUDUASN_CODE time_win_info_srs_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE time_win_info_srs_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(time_win_periodicity_srs_present, 1));
-  HANDLE_CODE(bref.unpack(ie_ext_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &time_win_periodicity_srs_present, &ie_ext_present}));
 
   HANDLE_CODE(time_win_start_srs.unpack(bref));
   HANDLE_CODE(time_win_dur_srs.unpack(bref));
@@ -25451,6 +24594,10 @@ OCUDUASN_CODE time_win_info_srs_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_ext.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void time_win_info_srs_item_s::to_json(json_writer& j) const
@@ -25514,14 +24661,6 @@ crit_e ue_report_info_ext_ies_o::get_crit(const uint32_t& id)
   asn1::log_error("The id={} is not recognized", id);
   return {};
 }
-ue_report_info_ext_ies_o::ext_c ue_report_info_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  if (id != 158) {
-    asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e ue_report_info_ext_ies_o::get_presence(const uint32_t& id)
 {
   if (id == 158) {
@@ -25531,63 +24670,85 @@ presence_e ue_report_info_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void ue_report_info_ext_ies_o::ext_c::to_json(json_writer& j) const
+OCUDUASN_CODE ue_report_info_ext_ies_container::pack(bit_ref& bref) const
 {
-  j.start_obj();
-  j.write_int("INTEGER (1..999)", c);
-  j.end_obj();
-}
-OCUDUASN_CODE ue_report_info_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  HANDLE_CODE(pack_integer(bref, c, (uint16_t)1u, (uint16_t)999u, false, true));
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE ue_report_info_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  HANDLE_CODE(unpack_integer(c, bref, (uint16_t)1u, (uint16_t)999u, false, true));
-  return OCUDUASN_SUCCESS;
-}
+  uint32_t nof_ies = 0;
+  nof_ies += ue_report_interv_milliseconds_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
-const char* ue_report_info_ext_ies_o::ext_c::types_opts::to_string() const
-{
-  static const char* names[] = {"INTEGER (1..999)"};
-  return convert_enum_idx(names, 1, value, "ue_report_info_ext_ies_o::ext_c::types");
+  if (ue_report_interv_milliseconds_present) {
+    HANDLE_CODE(pack_ie(bref, 158, crit_e{crit_e::ignore}, [this, &bref]() {
+      return pack_integer(bref, ue_report_interv_milliseconds, (uint16_t)1u, (uint16_t)999u, false, true);
+    }));
+  }
+
+  return OCUDUASN_SUCCESS;
 }
-uint8_t ue_report_info_ext_ies_o::ext_c::types_opts::to_number() const
+OCUDUASN_CODE ue_report_info_ext_ies_container::unpack(cbit_ref& bref)
 {
-  static const uint8_t numbers[] = {1};
-  return map_enum_number(numbers, 1, value, "ue_report_info_ext_ies_o::ext_c::types");
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &ue_report_info_ext_ies_o::get_crit));
+
+    if (id == 158) {
+      {
+        ue_report_interv_milliseconds_present = true;
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() {
+          return unpack_integer(ue_report_interv_milliseconds, bref, (uint16_t)1u, (uint16_t)999u, false, true);
+        }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void ue_report_info_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (ue_report_interv_milliseconds_present) {
+    j.start_obj();
+    j.write_int("id", 158);
+    j.write_str("criticality", "ignore");
+    j.write_int("extensionValue", ue_report_interv_milliseconds);
+    j.end_obj();
+  }
+  j.end_array();
 }
 
 // UEReportingInformation ::= SEQUENCE
 OCUDUASN_CODE ue_report_info_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(report_amount.pack(bref));
   HANDLE_CODE(report_interv.pack(bref));
-  if (ie_exts.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_exts, 1, 65535, true));
+  if (ie_exts_present) {
+    HANDLE_CODE(ie_exts.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE ue_report_info_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  bool ie_exts_present;
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(report_amount.unpack(bref));
   HANDLE_CODE(report_interv.unpack(bref));
   if (ie_exts_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_exts, bref, 1, 65535, true));
+    HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void ue_report_info_s::to_json(json_writer& j) const
@@ -25595,8 +24756,9 @@ void ue_report_info_s::to_json(json_writer& j) const
   j.start_obj();
   j.write_str("reportingAmount", report_amount.to_string());
   j.write_str("reportingInterval", report_interv.to_string());
-  if (ie_exts.size() > 0) {
+  if (ie_exts_present) {
     j.write_fieldname("iE-extensions");
+    ie_exts.to_json(j);
   }
   j.end_obj();
 }
@@ -25637,14 +24799,6 @@ crit_e ue_tx_teg_assoc_item_ext_ies_o::get_crit(const uint32_t& id)
   asn1::log_error("The id={} is not recognized", id);
   return {};
 }
-ue_tx_teg_assoc_item_ext_ies_o::ext_c ue_tx_teg_assoc_item_ext_ies_o::get_ext(const uint32_t& id)
-{
-  ext_c ret{};
-  if (id != 104) {
-    asn1::log_error("The id={} is not recognized", id);
-  }
-  return ret;
-}
 presence_e ue_tx_teg_assoc_item_ext_ies_o::get_presence(const uint32_t& id)
 {
   if (id == 104) {
@@ -25654,68 +24808,90 @@ presence_e ue_tx_teg_assoc_item_ext_ies_o::get_presence(const uint32_t& id)
   return {};
 }
 
-// Extension ::= OPEN TYPE
-void ue_tx_teg_assoc_item_ext_ies_o::ext_c::to_json(json_writer& j) const
+OCUDUASN_CODE ue_tx_teg_assoc_item_ext_ies_container::pack(bit_ref& bref) const
 {
-  j.start_obj();
-  j.write_str("TimingErrorMargin", c.to_string());
-  j.end_obj();
-}
-OCUDUASN_CODE ue_tx_teg_assoc_item_ext_ies_o::ext_c::pack(bit_ref& bref) const
-{
-  varlength_field_pack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.pack(bref));
-  return OCUDUASN_SUCCESS;
-}
-OCUDUASN_CODE ue_tx_teg_assoc_item_ext_ies_o::ext_c::unpack(cbit_ref& bref)
-{
-  varlength_field_unpack_guard varlen_scope(bref, true);
-  HANDLE_CODE(c.unpack(bref));
-  return OCUDUASN_SUCCESS;
-}
+  uint32_t nof_ies = 0;
+  nof_ies += ue_tx_timing_error_margin_present ? 1 : 0;
+  HANDLE_CODE(pack_length(bref, nof_ies, 1u, 65535u, true));
 
-const char* ue_tx_teg_assoc_item_ext_ies_o::ext_c::types_opts::to_string() const
+  if (ue_tx_timing_error_margin_present) {
+    HANDLE_CODE(
+        pack_ie(bref, 104, crit_e{crit_e::ignore}, [this, &bref]() { return ue_tx_timing_error_margin.pack(bref); }));
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+OCUDUASN_CODE ue_tx_teg_assoc_item_ext_ies_container::unpack(cbit_ref& bref)
 {
-  static const char* names[] = {"TimingErrorMargin"};
-  return convert_enum_idx(names, 1, value, "ue_tx_teg_assoc_item_ext_ies_o::ext_c::types");
+  uint32_t nof_ies = 0;
+  HANDLE_CODE(unpack_length(nof_ies, bref, 1u, 65535u, true));
+
+  for (; nof_ies > 0; --nof_ies) {
+    uint32_t id;
+    crit_e   crit;
+    HANDLE_CODE(unpack_ie_header(bref, id, crit, &ue_tx_teg_assoc_item_ext_ies_o::get_crit));
+
+    if (id == 104) {
+      {
+        ue_tx_timing_error_margin_present = true;
+        HANDLE_CODE(unpack_ie_value(bref, [this, &bref]() { return ue_tx_timing_error_margin.unpack(bref); }));
+      }
+    } else {
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
+    }
+  }
+
+  return OCUDUASN_SUCCESS;
+}
+void ue_tx_teg_assoc_item_ext_ies_container::to_json(json_writer& j) const
+{
+  j.start_array();
+  if (ue_tx_timing_error_margin_present) {
+    j.start_obj();
+    j.write_int("id", 104);
+    j.write_str("criticality", "ignore");
+    j.write_str("extensionValue", ue_tx_timing_error_margin.to_string());
+    j.end_obj();
+  }
+  j.end_array();
 }
 
 // UETxTEGAssociationItem ::= SEQUENCE
 OCUDUASN_CODE ue_tx_teg_assoc_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(carrier_freq_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref, {false, carrier_freq_present, ie_exts_present}));
 
   HANDLE_CODE(pack_integer(bref, ue_tx_teg_id, (uint8_t)0u, (uint8_t)7u, false, true));
-  HANDLE_CODE(pack_dyn_seq_of(bref, pos_srs_res_id_list, 1, 64, integer_packer<uint8_t>(0, 63, false, true)));
+  HANDLE_CODE(pack_dyn_seq_of(bref, pos_srs_res_id_list, 1, 64, integer_packer<uint8_t>(0, 63, false, true), true));
   HANDLE_CODE(time_stamp.pack(bref));
   if (carrier_freq_present) {
     HANDLE_CODE(carrier_freq.pack(bref));
   }
-  if (ie_exts.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, ie_exts, 1, 65535, true));
+  if (ie_exts_present) {
+    HANDLE_CODE(ie_exts.pack(bref));
   }
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE ue_tx_teg_assoc_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(carrier_freq_present, 1));
-  bool ie_exts_present;
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &carrier_freq_present, &ie_exts_present}));
 
   HANDLE_CODE(unpack_integer(ue_tx_teg_id, bref, (uint8_t)0u, (uint8_t)7u, false, true));
-  HANDLE_CODE(unpack_dyn_seq_of(pos_srs_res_id_list, bref, 1, 64, integer_packer<uint8_t>(0, 63, false, true)));
+  HANDLE_CODE(unpack_dyn_seq_of(pos_srs_res_id_list, bref, 1, 64, integer_packer<uint8_t>(0, 63, false, true), true));
   HANDLE_CODE(time_stamp.unpack(bref));
   if (carrier_freq_present) {
     HANDLE_CODE(carrier_freq.unpack(bref));
   }
   if (ie_exts_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(ie_exts, bref, 1, 65535, true));
+    HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void ue_tx_teg_assoc_item_s::to_json(json_writer& j) const
@@ -25733,8 +24909,9 @@ void ue_tx_teg_assoc_item_s::to_json(json_writer& j) const
     j.write_fieldname("carrierFreq");
     carrier_freq.to_json(j);
   }
-  if (ie_exts.size() > 0) {
+  if (ie_exts_present) {
     j.write_fieldname("iE-Extensions");
+    ie_exts.to_json(j);
   }
   j.end_obj();
 }
@@ -25773,8 +24950,7 @@ const char* wlan_meas_quantities_value_opts::to_string() const
 // WLANMeasurementQuantities-Item ::= SEQUENCE
 OCUDUASN_CODE wlan_meas_quantities_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref, {false, ie_exts_present}));
 
   HANDLE_CODE(wlan_meas_quantities_value.pack(bref));
   if (ie_exts_present) {
@@ -25785,14 +24961,18 @@ OCUDUASN_CODE wlan_meas_quantities_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE wlan_meas_quantities_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ie_exts_present}));
 
   HANDLE_CODE(wlan_meas_quantities_value.unpack(bref));
   if (ie_exts_present) {
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void wlan_meas_quantities_item_s::to_json(json_writer& j) const
@@ -25844,10 +25024,7 @@ presence_e wlan_meas_quantities_item_ies_o::get_presence(const uint32_t& id)
 // Value ::= OPEN TYPE
 void wlan_meas_quantities_item_ies_o::value_c::to_json(json_writer& j) const
 {
-  j.start_obj();
-  j.write_fieldname("WLANMeasurementQuantities-Item");
   c.to_json(j);
-  j.end_obj();
 }
 OCUDUASN_CODE wlan_meas_quantities_item_ies_o::value_c::pack(bit_ref& bref) const
 {
@@ -25871,17 +25048,18 @@ const char* wlan_meas_quantities_item_ies_o::value_c::types_opts::to_string() co
 // WLANMeasurementResult-Item ::= SEQUENCE
 OCUDUASN_CODE wlan_meas_result_item_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ssi_d.size() > 0, 1));
-  HANDLE_CODE(bref.pack(bs_si_d_present, 1));
-  HANDLE_CODE(bref.pack(hes_si_d_present, 1));
-  HANDLE_CODE(bref.pack(operating_class_present, 1));
-  HANDLE_CODE(bref.pack(country_code_present, 1));
-  HANDLE_CODE(bref.pack(wlan_ch_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(wlan_band_present, 1));
-  HANDLE_CODE(bref.pack(ie_exts_present, 1));
+  HANDLE_CODE(pack_bits(bref,
+                        {false,
+                         ssi_d.size() > 0,
+                         bs_si_d_present,
+                         hes_si_d_present,
+                         operating_class_present,
+                         country_code_present,
+                         wlan_ch_list.size() > 0,
+                         wlan_band_present,
+                         ie_exts_present}));
 
-  HANDLE_CODE(pack_integer(bref, wlan_rssi, (uint8_t)0u, (uint8_t)141u, true, true));
+  HANDLE_CODE(pack_integer(bref, wlan_rssi, (uint16_t)0u, (uint16_t)141u, true, true));
   if (ssi_d.size() > 0) {
     HANDLE_CODE(ssi_d.pack(bref));
   }
@@ -25898,7 +25076,7 @@ OCUDUASN_CODE wlan_meas_result_item_s::pack(bit_ref& bref) const
     HANDLE_CODE(country_code.pack(bref));
   }
   if (wlan_ch_list.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, wlan_ch_list, 1, 16, integer_packer<uint16_t>(0, 255, false, true)));
+    HANDLE_CODE(pack_dyn_seq_of(bref, wlan_ch_list, 1, 16, integer_packer<uint16_t>(0, 255, false, true), true));
   }
   if (wlan_band_present) {
     HANDLE_CODE(wlan_band.pack(bref));
@@ -25911,19 +25089,21 @@ OCUDUASN_CODE wlan_meas_result_item_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE wlan_meas_result_item_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
+  bool ext;
   bool ssi_d_present;
-  HANDLE_CODE(bref.unpack(ssi_d_present, 1));
-  HANDLE_CODE(bref.unpack(bs_si_d_present, 1));
-  HANDLE_CODE(bref.unpack(hes_si_d_present, 1));
-  HANDLE_CODE(bref.unpack(operating_class_present, 1));
-  HANDLE_CODE(bref.unpack(country_code_present, 1));
   bool wlan_ch_list_present;
-  HANDLE_CODE(bref.unpack(wlan_ch_list_present, 1));
-  HANDLE_CODE(bref.unpack(wlan_band_present, 1));
-  HANDLE_CODE(bref.unpack(ie_exts_present, 1));
+  HANDLE_CODE(unpack_bits(bref,
+                          {&ext,
+                           &ssi_d_present,
+                           &bs_si_d_present,
+                           &hes_si_d_present,
+                           &operating_class_present,
+                           &country_code_present,
+                           &wlan_ch_list_present,
+                           &wlan_band_present,
+                           &ie_exts_present}));
 
-  HANDLE_CODE(unpack_integer(wlan_rssi, bref, (uint8_t)0u, (uint8_t)141u, true, true));
+  HANDLE_CODE(unpack_integer(wlan_rssi, bref, (uint16_t)0u, (uint16_t)141u, true, true));
   if (ssi_d_present) {
     HANDLE_CODE(ssi_d.unpack(bref));
   }
@@ -25940,7 +25120,7 @@ OCUDUASN_CODE wlan_meas_result_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(country_code.unpack(bref));
   }
   if (wlan_ch_list_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(wlan_ch_list, bref, 1, 16, integer_packer<uint16_t>(0, 255, false, true)));
+    HANDLE_CODE(unpack_dyn_seq_of(wlan_ch_list, bref, 1, 16, integer_packer<uint16_t>(0, 255, false, true), true));
   }
   if (wlan_band_present) {
     HANDLE_CODE(wlan_band.unpack(bref));
@@ -25949,6 +25129,10 @@ OCUDUASN_CODE wlan_meas_result_item_s::unpack(cbit_ref& bref)
     HANDLE_CODE(ie_exts.unpack(bref));
   }
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref, true);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void wlan_meas_result_item_s::to_json(json_writer& j) const

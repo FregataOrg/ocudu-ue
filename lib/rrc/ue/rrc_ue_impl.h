@@ -93,6 +93,7 @@ public:
   byte_buffer get_packed_meas_config(span<const pci_t> candidate_pcis = {}) override;
   void        update_meas_config(const rrc_meas_cfg& cfg) override;
   std::optional<rrc_meas_cfg>           get_meas_config() override { return context.meas_cfg; }
+  std::optional<byte_buffer>            get_packed_location_meas_info() const override;
   std::optional<uint8_t>                get_serving_cell_mo() override;
   byte_buffer                           get_rrc_handover_command(const rrc_reconfiguration_procedure_request& request,
                                                                  unsigned                                     transaction_id) override;
@@ -166,6 +167,7 @@ private:
   void on_new_dl_dcch(srb_id_t srb_id, const asn1::rrc_nr::dl_dcch_msg_s& dl_dcch_msg) override;
   void on_new_as_security_context(bool security_mode_active) override;
   void on_as_security_activated() override;
+  void on_ul_nas_pdu(byte_buffer nas_pdu) override;
 
   // helpers
   void handle_illegal_pdu_integrity(const char* msg, bool integrity_verified);

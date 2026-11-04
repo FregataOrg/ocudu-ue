@@ -20,12 +20,43 @@ static validator_result validate_cg_cfg(const uplink_config& ul_cfg, const cell_
   VERIFY(bwp_ul_ded_cfg.cg_cfg.has_value(), "Configured Grant configuration not set");
   const auto& cg_cfg = bwp_ul_ded_cfg.cg_cfg.value();
 
+  VERIFY(cell_cfg.params.init_bwp.cg_cfg.has_value(),
+         "UE is configured with a Configured Grant, but the cell has no Configured Grant configured");
+  const auto& cell_cg_cfg = cell_cfg.params.init_bwp.cg_cfg.value();
+
+  // Every UE of a cell must use the cell's CG period: the CG scheduler's slot wheel is sized to that period and derives
+  // every UE's grant positions from it alone. The per-UE periodicity exists because it has to be signalled to the UE
+  // over RRC, not because it may differ from the cell's.
+  VERIFY(cg_cfg.periodicity == cell_cg_cfg.periodicity,
+         "Configured Grant period of the UE ({} slots) differs from the period of the cell ({} slots)",
+         static_cast<unsigned>(cg_cfg.periodicity),
+         static_cast<unsigned>(cell_cg_cfg.periodicity));
+
   // NOTE: the actual HARQ timeout (in slots) is the configured_grant_timer multiplied by the CG period in slot.
   VERIFY(cg_configuration::configured_grant_timer <= cg_cfg.nof_harq_processes,
          "configured_grant_timer ({}) must be <= nof_harq_processes ({}) so the CG HARQ timeout expires before the "
          "next CG occasion for the same HARQ ID",
          cg_configuration::configured_grant_timer,
          cg_cfg.nof_harq_processes);
+
+  // As per TS 38.214, Section 6.1.3, the CG PUSCH waveform is set by transformPrecoder in configuredGrantConfig, or by
+  // msg3-transformPrecoder when absent. The dedicated pusch-Config transformPrecoder does not apply to it.
+  const bool cg_tp_enabled = cg_cfg.trans_precoder.value_or(cell_cfg.use_msg3_transform_precoder());
+  // The CG path assumes a CP-OFDM waveform (i.e., no transform precoding) throughout.
+  VERIFY(not cg_tp_enabled, "Configured Grant is not supported with PUSCH transform precoding enabled");
+
+  const bool type2 = cell_cg_cfg.is_type2();
+  if (type2) {
+    // The DCI format 0_1 size, including the Antenna ports field, follows the dedicated pusch-Config transformPrecoder
+    // (or msg3-transformPrecoder when not set), while build_dci_f0_1_cg_activation() picks the antenna-port row from
+    // the CP-OFDM table. As TS 38.212, Section 7.3.1.1.2 does not state which table the UE applies to an activation
+    // DCI when the two waveforms differ, the dedicated PUSCH must be CP-OFDM too.
+    const bool ded_tp_enabled =
+        use_pusch_transform_precoding(bwp_ul_ded_cfg.pusch_cfg.has_value() ? &*bwp_ul_ded_cfg.pusch_cfg : nullptr,
+                                      cell_cfg.use_msg3_transform_precoder());
+    VERIFY(not ded_tp_enabled,
+           "Configured Grant Type 2 is not supported with transform precoding enabled for the dynamic PUSCH");
+  }
 
   // The CG scheduler requires all UL HARQ processes to operate in mode A, i.e. \c ul_harq_mode must keep its default
   // value (all-ones mask).
@@ -44,7 +75,6 @@ static validator_result validate_cg_cfg(const uplink_config& ul_cfg, const cell_
            "TDD configuration is not compatible with CG period");
   }
 
-  const bool type2 = cell_cfg.params.init_bwp.cg_cfg.has_value() and cell_cfg.params.init_bwp.cg_cfg->is_type2();
   VERIFY(cg_cfg.rrc_configured_ul_grant_cfg.has_value() != type2,
          "Configured Grant type {} requires rrc_configured_ul_grant to be {}",
          type2 ? 2 : 1,
@@ -72,6 +102,11 @@ static validator_result validate_cg_cfg(const uplink_config& ul_cfg, const cell_
       cg_ul_grant.time_domain_allocation,
       pusch_td_list.size());
 
+  VERIFY(cg_ul_grant.time_domain_offset < static_cast<uint16_t>(cg_cfg.periodicity),
+         "Configured Grant Type 1 time domain offset ({}) exceeds CG periodicity ({} slots)",
+         cg_ul_grant.time_domain_offset,
+         fmt::underlying(cg_cfg.periodicity));
+
   return {};
 }
 
@@ -88,6 +123,12 @@ validator_result validate_bwp_ded_cfg(const serving_cell_config& ue_cell_cfg, co
       return make_unexpected("Inconsistent PDCCH config");
     }
   }
+  // [Implementation-defined] Resource allocation type 0 and interleaved VRB-to-PRB mapping are not used in the same
+  // cell.
+  VERIFY(not ue_bwp_ded.pdsch_cfg.has_value() or
+             ue_bwp_ded.pdsch_cfg->res_alloc == pdsch_config::resource_allocation::resource_allocation_type_1 or
+             cell_cfg.expert_cfg.ue.pdsch_interleaving_bundle_size == vrb_to_prb::mapping_type::non_interleaved,
+         "PDSCH resource allocation type 0 is not supported with interleaved VRB-to-PRB mapping");
   return {};
 }
 
@@ -98,8 +139,19 @@ ocudu::config_validators::validate_sched_ue_creation_request_message(const sched
   // Verify the list of ServingCellConfig contains spCellConfig.
   VERIFY(msg.cfg.cells.has_value() and not msg.cfg.cells->empty(), "Empty list of ServingCellConfig");
 
-  for (const ue_cell_config& cell : *msg.cfg.cells) {
-    const auto& serv_cell_cfg = cell.serv_cell_cfg;
+  for (const sched_ue_cell_config& cell : *msg.cfg.cells) {
+    if (not cell.ded.has_value()) {
+      // The UE uses only the common configuration of its PCell, e.g. a UE that gets an RRC Reject.
+      VERIFY(msg.cfg.cells->size() == 1,
+             "cell={}: A UE without dedicated configuration cannot have SCells",
+             cell.cell_index);
+      continue;
+    }
+    const auto& serv_cell_cfg = cell.ded->serv_cell_cfg;
+    VERIFY(serv_cell_cfg.cell_index == cell.cell_index,
+           "cell={}: The ServingCellConfig is for cell={}",
+           cell.cell_index,
+           serv_cell_cfg.cell_index);
     HANDLE_ERROR(validate_pdcch_cfg(serv_cell_cfg, cell_cfg.params.dl_cfg_common));
     HANDLE_ERROR(validate_bwp_ded_cfg(serv_cell_cfg, cell_cfg));
 

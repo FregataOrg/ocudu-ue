@@ -8,6 +8,7 @@
 #include "ngap_ue_logger.h"
 #include "ngap_ue_transaction_manager.h"
 #include "ocudu/ngap/ngap.h"
+#include "ocudu/ngap/ngap_ran_ue_id_allocator.h"
 #include "ocudu/ngap/ngap_types.h"
 #include "ocudu/support/timers.h"
 #include <unordered_map>
@@ -21,9 +22,21 @@ struct ngap_ue_ids {
 };
 
 struct ngap_ue_context {
-  ngap_ue_ids                                                ue_ids;
-  ngap_cu_cp_ue_notifier*                                    ue = nullptr;
-  guami_t                                                    serving_guami;
+  ngap_ue_ids             ue_ids;
+  ngap_cu_cp_ue_notifier* ue = nullptr;
+
+  /// GUAMI of the AMF that serves the UE (TS 38.413 section 9.3.3.3).
+  std::optional<guami_t> serving_guami;
+  /// True while a new AMF can take over the UE association (TS 38.413 sections 8.6.2.2 and 8.3.1.2): this NGAP sent
+  /// the INITIAL UE MESSAGE of the UE, and the UE got no INITIAL CONTEXT SETUP REQUEST yet.
+  bool take_over_allowed = false;
+  /// Allowed NSSAI of the UE (TS 38.413 section 9.3.1.31).
+  std::vector<s_nssai_t> allowed_nssai;
+  /// Maximum number of buffered UL NAS messages that wait for the AMF UE NGAP ID (implementation-defined).
+  static constexpr size_t max_nof_pending_ul_nas_msgs = 8;
+  /// UL NAS messages that the UE sent before the AMF sent the AMF UE NGAP ID (TS 38.413 sections 8.6.2.2 and 8.6.3.1).
+  std::vector<cu_cp_ul_nas_transport> pending_ul_nas_msgs;
+
   unique_timer                                               request_pdu_session_timer;
   bool                                                       release_requested                     = false;
   bool                                                       release_scheduled                     = false;
@@ -51,7 +64,18 @@ struct ngap_ue_context {
 class ngap_ue_context_list
 {
 public:
-  ngap_ue_context_list(timer_factory timers_, ocudulog::basic_logger& logger_) : timers(timers_), logger(logger_) {}
+  ngap_ue_context_list(timer_factory timers_, ngap_ran_ue_id_allocator& ran_ue_ids_, ocudulog::basic_logger& logger_) :
+    timers(timers_), ran_ue_ids(ran_ue_ids_), logger(logger_)
+  {
+  }
+
+  ~ngap_ue_context_list()
+  {
+    // Free the RAN UE NGAP IDs of the remaining UEs for the other NGAP instances.
+    for (const auto& ue : ues) {
+      ran_ue_ids.remove(ue.first);
+    }
+  }
 
   /// \brief Checks whether a UE with the given RAN UE ID exists.
   /// \param[in] ran_ue_id The RAN UE ID used to find the UE.
@@ -157,6 +181,7 @@ public:
                 std::forward_as_tuple(ran_ue_id),
                 std::forward_as_tuple(ue_index, ran_ue_id, ue_notifier, timers));
     ue_index_to_ran_ue_id.emplace(ue_index, ran_ue_id);
+    ran_ue_ids.add(ran_ue_id);
     return ues.at(ran_ue_id);
   }
 
@@ -243,65 +268,42 @@ public:
       amf_ue_id_to_ran_ue_id.erase(ues.at(ran_ue_id).ue_ids.amf_ue_id);
     }
     ues.erase(ran_ue_id);
+    ran_ue_ids.remove(ran_ue_id);
+  }
+
+  /// A UE context that is removed from the lookups, but not destroyed.
+  using detached_ue_context = std::unordered_map<ran_ue_id_t, ngap_ue_context>::node_type;
+
+  /// \brief Removes the UE context from the lookups without destroying it.
+  ///
+  /// Procedures of the UE can still refer to the UE context. The caller destroys the returned node after them.
+  /// \return The node that holds the UE context, or an empty node if no UE context has the RAN UE NGAP ID.
+  detached_ue_context detach_ue_context(ran_ue_id_t ran_ue_id)
+  {
+    auto it = ues.find(ran_ue_id);
+    if (it == ues.end()) {
+      return {};
+    }
+
+    it->second.logger.log_debug("Detaching NGAP UE context");
+    it->second.request_pdu_session_timer.stop();
+    ue_index_to_ran_ue_id.erase(it->second.ue_ids.ue_index);
+    if (it->second.ue_ids.amf_ue_id != amf_ue_id_t::invalid) {
+      amf_ue_id_to_ran_ue_id.erase(it->second.ue_ids.amf_ue_id);
+    }
+    ran_ue_ids.remove(ran_ue_id);
+    return ues.extract(it);
   }
 
   size_t size() const { return ues.size(); }
 
-  /// \brief Get the next available RAN-UE-ID.
-  ran_ue_id_t allocate_ran_ue_id()
-  {
-    // Return invalid when no RAN-UE-ID is available.
-    if (ue_index_to_ran_ue_id.size() == MAX_NOF_RAN_UES) {
-      return ran_ue_id_t::invalid;
-    }
-
-    // Check if the next_ran_ue_id is available.
-    if (ues.find(next_ran_ue_id) == ues.end()) {
-      ran_ue_id_t ret = next_ran_ue_id;
-      // Increase the next RAN-UE-ID.
-      increase_next_ran_ue_id();
-      return ret;
-    }
-
-    // Iterate over all ids starting with the next_ran_ue_id to find the available id.
-    while (true) {
-      // Iterate over ue_index_to_ran_ue_id.
-      auto it = std::find_if(ue_index_to_ran_ue_id.begin(), ue_index_to_ran_ue_id.end(), [this](auto& u) {
-        return u.second == next_ran_ue_id;
-      });
-
-      // Return the ID if it is not already used.
-      if (it == ue_index_to_ran_ue_id.end()) {
-        ran_ue_id_t ret = next_ran_ue_id;
-        // Increase the next RAN-UE-ID.
-        increase_next_ran_ue_id();
-        return ret;
-      }
-
-      // Increase the next RAN-UE-ID and try again.
-      increase_next_ran_ue_id();
-    }
-
-    return ran_ue_id_t::invalid;
-  }
-
-protected:
-  ran_ue_id_t next_ran_ue_id = ran_ue_id_t::min;
+  /// Returns the next RAN-UE-ID that no NGAP instance of the CU-CP uses.
+  ran_ue_id_t allocate_ran_ue_id() { return ran_ue_ids.allocate(); }
 
 private:
-  timer_factory           timers;
-  ocudulog::basic_logger& logger;
-
-  void increase_next_ran_ue_id()
-  {
-    if (next_ran_ue_id == ran_ue_id_t::max) {
-      // Reset RAN-UE-ID counter.
-      next_ran_ue_id = ran_ue_id_t::min;
-    } else {
-      // Increase RAN-UE-ID counter.
-      next_ran_ue_id = uint_to_ran_ue_id(to_underlying(next_ran_ue_id) + 1);
-    }
-  }
+  timer_factory             timers;
+  ngap_ran_ue_id_allocator& ran_ue_ids;
+  ocudulog::basic_logger&   logger;
 
   // Note: Given that UEs will self-remove from the map, we don't want to destructor to clear the lookups beforehand.
   std::unordered_map<cu_cp_ue_index_t, ran_ue_id_t> ue_index_to_ran_ue_id;  // indexed by ue_index

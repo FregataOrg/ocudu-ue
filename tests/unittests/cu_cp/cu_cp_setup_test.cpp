@@ -9,6 +9,7 @@
 #include "tests/test_doubles/f1ap/f1ap_test_message_validators.h"
 #include "tests/test_doubles/f1ap/f1ap_test_messages.h"
 #include "tests/test_doubles/ngap/ngap_test_message_validators.h"
+#include "tests/test_doubles/rrc/rrc_test_messages.h"
 #include "ocudu/adt/byte_buffer.h"
 #include "ocudu/adt/format.h"
 #include "ocudu/asn1/f1ap/f1ap_pdu_contents_ue.h"
@@ -435,6 +436,13 @@ TEST_F(cu_cp_setup_test, when_ue_selects_unsupported_plmn_during_rrc_setup_then_
   // TEST: UE context removed from CU-CP.
   report = this->get_cu_cp().get_metrics_handler().request_metrics_report();
   ASSERT_TRUE(report.ues.empty());
+
+  // The CU-CP releases the UE with an RRCRelease and sends no RRCReject, so the failure cause is "other".
+  ASSERT_EQ(report.dus[0].rrc_metrics.failed_rrc_connection_establishments.get_count(establishment_fail_cause_t::other),
+            1U);
+  ASSERT_EQ(report.dus[0].rrc_metrics.failed_rrc_connection_establishments.get_count(
+                establishment_fail_cause_t::network_reject),
+            0U);
 }
 
 TEST_F(cu_cp_setup_test, when_rrc_setup_completes_then_initial_message_sent_to_amf)
@@ -460,6 +468,27 @@ TEST_F(cu_cp_setup_test, when_rrc_setup_completes_then_initial_message_sent_to_a
   ASSERT_EQ(report.dus[0].rrc_metrics.max_nof_rrc_connections, 1);
   ASSERT_TRUE(report.dus[0].rrc_metrics.mean_rrc_connection_setup_time.has_value());
   ASSERT_TRUE(report.dus[0].rrc_metrics.max_rrc_connection_setup_time.has_value());
+}
+
+TEST_F(cu_cp_setup_test, when_rrc_setup_complete_contains_registered_amf_then_initial_ue_message_has_no_amf_set_id)
+{
+  // Create UE by sending Initial UL RRC Message and await DL RRC Message Transfer.
+  ASSERT_TRUE(send_initial_ul_rrc_message_and_await_dl_rrc_message_transfer());
+
+  // Inject RRC Setup Complete with the registered AMF (AMF Region ID 2, AMF Set ID 1, AMF Pointer 0).
+  asn1::rrc_nr::ul_dcch_msg_s rrc_setup_complete = test_helpers::create_rrc_setup_complete();
+  auto&                       ies = rrc_setup_complete.msg.c1().rrc_setup_complete().crit_exts.rrc_setup_complete();
+  ies.registered_amf_present      = true;
+  ies.registered_amf.amf_id.from_number(0x020040);
+  get_du(du_idx).push_rrc_ul_dcch_message(
+      du_ue_f1ap_id, srb_id_t::srb1, test_helpers::pack_ul_dcch_msg(rrc_setup_complete));
+
+  // Verify AMF is notified of UE attach.
+  ASSERT_TRUE(this->wait_for_ngap_tx_pdu(ngap_pdu));
+  ASSERT_TRUE(test_helpers::is_valid_init_ue_message(ngap_pdu));
+
+  // TS 38.413 section 8.6.1.2: The AMF Set ID IE marks a rerouted Initial UE Message.
+  ASSERT_FALSE(ngap_pdu.pdu.init_msg().value.init_ue_msg()->amf_set_id_present);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -490,7 +519,7 @@ TEST_F(cu_cp_setup_admission_limit_test, when_initial_ul_rrc_message_is_rejected
 
   // Evaluate that metrics were updated correctly.
   ASSERT_FALSE(report.dus.empty());
-  ASSERT_EQ(report.dus[0].rrc_metrics.attempted_rrc_connection_establishments.get_count(establishment_cause_t::unknown),
+  ASSERT_EQ(report.dus[0].rrc_metrics.attempted_rrc_connection_establishments.get_count(establishment_cause_t::mo_sig),
             1u);
   ASSERT_EQ(report.dus[0].rrc_metrics.failed_rrc_connection_establishments.get_count(
                 establishment_fail_cause_t::network_reject),
@@ -522,17 +551,14 @@ TEST_F(cu_cp_setup_admission_limit_test,
 }
 
 TEST_F(cu_cp_setup_admission_limit_test,
-       when_rrc_reject_wait_time_is_not_configured_then_rrc_reject_has_no_wait_time_ie)
+       when_rrc_reject_wait_time_is_not_configured_then_rrc_reject_carries_the_default_wait_time)
 {
   OCUDU_TEST_REQUIREMENTS("MVP-FUNC-SVCS-16-1");
 
-  // rrc_reject_wait_time is optional and left unset in the default configuration.
-  ASSERT_FALSE(get_cu_cp_cfg().rrc.rrc_reject_wait_time.has_value());
-
   ASSERT_TRUE(send_initial_ul_rrc_message_and_await_ue_context_release_command());
 
-  // The RRC Reject does not carry the waitTime IE.
-  ASSERT_FALSE(get_wait_time_from_last_rrc_reject().has_value());
+  // The RRC Reject always includes the waitTime field (TS 38.331 section 6.2.2, RRCReject-IEs field descriptions).
+  ASSERT_EQ(get_wait_time_from_last_rrc_reject(), 1);
 
   // Injects F1AP UE Context Release Complete.
   auto rel_complete = test_helpers::generate_ue_context_release_complete(cu_ue_id.value(), du_ue_f1ap_id);

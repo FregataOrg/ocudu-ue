@@ -13,10 +13,10 @@
 #include "ocudu/ran/prach/prach_helper.h"
 #include "ocudu/ran/prach/prach_time_mapping.h"
 #include "ocudu/ran/sib/sib_helper.h"
+#include "ocudu/ran/slot_pdu_capacity_constants.h"
 #include "ocudu/ran/ssb/ssb_helper.h"
 #include "ocudu/ran/ssb/ssb_mapping.h"
 #include "ocudu/ran/tdd/tdd_ul_dl_config.h"
-#include "ocudu/scheduler/config/pucch_default_resource.h"
 #include "ocudu/scheduler/config/pucch_guardbands.h"
 #include "ocudu/scheduler/config/pucch_resource_generator.h"
 #include "ocudu/scheduler/config/serving_cell_config_factory.h"
@@ -366,7 +366,8 @@ static unsigned compute_default_msg1_frequency_start(const ran_cell_config& cfg)
   const auto&    ul_bwp           = cfg.ul_cfg_common.init_ul_bwp;
   const unsigned bwp_size         = ul_bwp.generic_params.crbs.length();
   const unsigned pucch_res_common = ul_bwp.pucch_cfg_common->pucch_resource_common;
-  const unsigned ded_rb_start     = get_pucch_default_nof_edge_prbs(pucch_res_common, bwp_size);
+  const unsigned ded_rb_start =
+      config_helpers::get_dedicated_pucch_rb_start(cfg.init_bwp.pucch.resources, pucch_res_common, bwp_size);
 
   // If the dedicated PUCCH resources do not fit in the BWP, only account for the common ones.
   std::vector<pucch_resource> ded_res;
@@ -626,8 +627,10 @@ std::vector<crb_interval> config_helpers::compute_cg_type2_freq_resources(const 
   if (nof_cg_rbs_per_ue == 0) {
     return {};
   }
-  const unsigned nof_cg_res =
-      std::min(cell_cfg.init_bwp.cg_cfg->max_nof_cell_cg_rbs, nof_non_pucch_crbs) / nof_cg_rbs_per_ue;
+  // Cap this the maximum number of CG resources per slot to MAX_CG_PUSCH_PDUS_PER_SLOT.
+  const unsigned nof_cg_res = std::min<unsigned>(
+      std::min(cell_cfg.init_bwp.cg_cfg->max_nof_cell_cg_rbs, nof_non_pucch_crbs) / nof_cg_rbs_per_ue,
+      MAX_CG_PUSCH_PDUS_PER_SLOT);
 
   // Only considers the lower part of the spectrum, as we allocate CG resources on that side.
   std::vector<crb_interval> cg_crbs;
@@ -644,8 +647,7 @@ std::vector<crb_interval> config_helpers::compute_cg_type2_freq_resources(const 
 
 std::vector<unsigned> config_helpers::compute_cg_usable_slot_offsets(const ran_cell_config& cell_cfg)
 {
-  ocudu_assert(cell_cfg.init_bwp.cg_cfg.has_value() and cell_cfg.init_bwp.cg_cfg.value().periodicity.has_value(),
-               "Configured Grant must be configured and with a period set");
+  ocudu_assert(cell_cfg.init_bwp.cg_cfg.has_value(), "Configured Grant must be configured");
 
   // Computes the PRACH periodicity, in slots.
   const auto                                ul_scs = cell_cfg.ul_cfg_common.init_ul_bwp.generic_params.scs;
@@ -658,7 +660,7 @@ std::vector<unsigned> config_helpers::compute_cg_usable_slot_offsets(const ran_c
       get_nof_slots_per_subframe(ul_scs) * static_cast<unsigned>(NOF_SUBFRAMES_PER_FRAME) * td_mapper.sfn_period();
   ocudu_assert(prach_period_sl > 0, "PRACH opportunities period must be positive");
 
-  const auto cg_period_sl = static_cast<unsigned>(cell_cfg.init_bwp.cg_cfg.value().periodicity.value());
+  const auto cg_period_sl = static_cast<unsigned>(cell_cfg.init_bwp.cg_cfg.value().periodicity);
 
   // A CG offset recurs every CG period, and each of its occurrences falls at a different point of the TDD and PRACH
   // patterns. Both patterns realign with the CG period after the LCM of the three, so the occurrences within that

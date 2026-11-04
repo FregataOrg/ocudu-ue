@@ -21,7 +21,7 @@
 #include "ocudu/pcap/rlc_pcap.h"
 #include "ocudu/ran/gnb_du_id.h"
 #include "ocudu/rlc/rlc_metrics.h"
-#include "ocudu/rlc/rlc_window_seg_pools.h"
+#include "ocudu/rlc/rlc_resource_defaults.h"
 #include "ocudu/scheduler/config/scheduler_expert_config.h"
 #include "ocudu/scheduler/scheduler_metrics.h"
 #include <map>
@@ -63,6 +63,7 @@ struct du_high_configuration {
     std::size_t srb_rx_window_seg_pool_size = rlc_srb_rx_window_seg_pool_size;
     std::size_t srb_tx_window_seg_size      = rlc_srb_tx_window_seg_size;
     std::size_t srb_tx_window_seg_pool_size = rlc_srb_tx_window_seg_pool_size;
+    std::size_t pdu_recycler_size           = rlc_pdu_recycler_size;
   };
 
   struct f1ap_config {
@@ -70,6 +71,8 @@ struct du_high_configuration {
     /// CU-CP to be reachable when it is started. When disabled, the DU makes a single attempt and closes the
     /// application if it fails. The reconnection that follows a lost F1-C connection is retried either way.
     bool retry_tnl_connection = false;
+    /// Time to wait for the CU-CP response to an F1 Setup Request.
+    std::chrono::milliseconds f1_setup_response_timeout{3000};
   };
 
   struct metrics_config {

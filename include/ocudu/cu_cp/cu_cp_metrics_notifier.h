@@ -24,6 +24,7 @@ struct cu_cp_metrics_report {
     /// RRC connection state of the UE.
     ocucp::rrc_state rrc_connection_state;
   };
+
   struct cell_info {
     nr_cell_global_id_t cgi;
     pci_t               pci;
@@ -115,10 +116,12 @@ inline std::string format_rrc_metrics(const std::vector<cu_cp_metrics_report::du
     fmt::format_to(
         std::back_inserter(buffer),
         " attempted_rrc_connection_reestablishments={} successful_rrc_connection_reestablishments_with_ue_context={} "
-        "successful_rrc_connection_reestablishments_without_ue_context={}",
+        "successful_rrc_connection_reestablishments_without_ue_context={} "
+        "attempted_rrc_connection_reestablishments_followed_by_rrc_setup={}",
         du_info.rrc_metrics.attempted_rrc_connection_reestablishments,
         du_info.rrc_metrics.successful_rrc_connection_reestablishments_with_ue_context,
-        du_info.rrc_metrics.successful_rrc_connection_reestablishments_without_ue_context);
+        du_info.rrc_metrics.successful_rrc_connection_reestablishments_without_ue_context,
+        du_info.rrc_metrics.attempted_rrc_connection_reestablishments_followed_by_rrc_setup);
 
     fmt::format_to(std::back_inserter(buffer), " attempted_rrc_connection_resumes=[");
     cause_index = 0;
@@ -160,6 +163,17 @@ inline std::string format_rrc_metrics(const std::vector<cu_cp_metrics_report::du
       fmt::format_to(std::back_inserter(buffer),
                      " {}={}",
                      du_info.rrc_metrics.rrc_connection_resumes_followed_by_network_release.get_cause(cause_index),
+                     cause_count);
+      ++cause_index;
+    }
+    fmt::format_to(std::back_inserter(buffer), " ]");
+
+    fmt::format_to(std::back_inserter(buffer), " rrc_connection_resumes_followed_by_suspension=[");
+    cause_index = 0;
+    for (const auto& cause_count : du_info.rrc_metrics.rrc_connection_resumes_followed_by_suspension) {
+      fmt::format_to(std::back_inserter(buffer),
+                     " {}={}",
+                     du_info.rrc_metrics.rrc_connection_resumes_followed_by_suspension.get_cause(cause_index),
                      cause_count);
       ++cause_index;
     }

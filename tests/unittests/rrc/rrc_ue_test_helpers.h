@@ -68,7 +68,7 @@ class rrc_ue_test_helper
 protected:
   rrc_ue_test_helper() :
     cu_cp_cfg([]() {
-      cu_cp_configuration cucfg             = config_helpers::make_default_cu_cp_config();
+      cu_cp_configuration cucfg;
       cucfg.rrc.rrc_procedure_guard_time_ms = std::chrono::milliseconds{10000};
       return cucfg;
     }()),
@@ -91,7 +91,8 @@ protected:
   {
   }
 
-  void init(const rrc_ue_test_cell_params& cell_params = {})
+  void init(const rrc_ue_test_cell_params&         cell_params      = {},
+            std::optional<rrc_ue_transfer_context> transfer_context = std::nullopt)
   {
     // Add UE to UE manager.
     allocated_ue_index = ue_mng.add_ue(cu_cp_du_index_t::min);
@@ -144,7 +145,7 @@ protected:
                                            rrc_ue_create_msg.cell,
                                            rrc_ue_cfg,
                                            std::move(rrc_ue_create_msg.du_to_cu_container),
-                                           std::optional<rrc_ue_transfer_context>{});
+                                           std::move(transfer_context));
 
     ASSERT_NE(rrc_ue, nullptr);
     // Wire PDCP UL delivery path to RRC (no-op release callback for tests).
@@ -585,8 +586,8 @@ protected:
   // DL-DCCH with RRC reconfiguration.
   std::array<uint8_t, 54> rrc_reconfig_pdu = {
       0x00, 0x00, 0x02, 0xa8, 0xa0, 0x49, 0x40, 0xbc, 0x3e, 0x00, 0x61, 0x4a, 0xa0, 0x00, 0x3c, 0xa0, 0x09, 0x92,
-      0x2a, 0x08, 0x06, 0x18, 0x91, 0x80, 0x00, 0x81, 0x42, 0x68, 0x00, 0x00, 0x64, 0xfd, 0xf1, 0xc0, 0x00, 0x00,
-      0x09, 0x0d, 0x0d, 0x40, 0x09, 0xbd, 0x5b, 0x7d, 0xde, 0x00, 0x3a, 0xab, 0xbc, 0xc0, 0x00, 0x00, 0x00, 0x00};
+      0x2a, 0x08, 0x06, 0x18, 0x91, 0x80, 0x04, 0x80, 0x14, 0x26, 0x80, 0x00, 0x06, 0x4f, 0xdf, 0x1c, 0x00, 0x00,
+      0x00, 0x90, 0xd0, 0xd4, 0x00, 0x9b, 0xd5, 0xb7, 0xdd, 0xe0, 0x03, 0xaa, 0xbb, 0xcc, 0x00, 0x00, 0x00, 0x00};
 
   // UL-DCCH with RRC reconfiguration complete.
   std::array<uint8_t, 8> rrc_reconfig_complete_pdu = {0x0, 0x1, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x00};

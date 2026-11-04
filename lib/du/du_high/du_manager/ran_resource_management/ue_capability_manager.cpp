@@ -136,14 +136,14 @@ static expected<ue_capability_summary, std::string> decode_advanced_ue_nr_caps(u
     // Parse SRS capabilities.
     if (feature_set_ul.supported_srs_res_features_present) {
       switch (feature_set_ul.supported_srs_res_features.max_num_srs_ports_per_res) {
-        case asn1::rrc_nr::srs_res_features_s::max_num_srs_ports_per_res_opts::n1:
-        case asn1::rrc_nr::srs_res_features_s::max_num_srs_ports_per_res_opts::nulltype:
+        case asn1::rrc_nr::srs_resources_s::max_num_srs_ports_per_res_opts::n1:
+        case asn1::rrc_nr::srs_resources_s::max_num_srs_ports_per_res_opts::nulltype:
           band_cap.nof_srs_tx_ports = std::max(band_cap.nof_srs_tx_ports, static_cast<uint8_t>(1U));
           break;
-        case asn1::rrc_nr::srs_res_features_s::max_num_srs_ports_per_res_opts::n2:
+        case asn1::rrc_nr::srs_resources_s::max_num_srs_ports_per_res_opts::n2:
           band_cap.nof_srs_tx_ports = std::max(band_cap.nof_srs_tx_ports, static_cast<uint8_t>(2U));
           break;
-        case asn1::rrc_nr::srs_res_features_s::max_num_srs_ports_per_res_opts::n4:
+        case asn1::rrc_nr::srs_resources_s::max_num_srs_ports_per_res_opts::n4:
           band_cap.nof_srs_tx_ports = std::max(band_cap.nof_srs_tx_ports, static_cast<uint8_t>(4U));
           break;
       }
@@ -237,8 +237,8 @@ static void decode_advanced_ue_nr_ntn_caps(ue_capability_summary&           ue_c
     // UE indicating support of this feature shall also indicate support of uplinkPreCompensation-r17 for this band.
     band_cap.ul_ta_reporting_supported = band.ul_ta_report_r17_present && band_cap.ul_pre_compensation_supported;
 
-    // UE indicating support of this feature shall also indicate support of uplinkPreCompensation-r17 and
-    // uplink-TA-Reporting-r17 for this band.
+    // A UE indicating this feature also indicates uplinkPreCompensation-r17 and uplink-TA-Reporting-r17 for the band,
+    // as per TS 38.306, Section 4.2.7.1.
     band_cap.ue_specific_k_offset_supported =
         band.ue_specific_k_offset_r17_present && band_cap.ul_ta_reporting_supported;
   }
@@ -267,6 +267,8 @@ expected<ue_capability_summary, std::string> odu::decode_ue_nr_cap_container(con
   if (ue_cap.phy_params.phy_params_common_present) {
     ue_caps.pdsch_interleaving_vrb_to_prb_supported =
         ue_cap.phy_params.phy_params_common.interleaving_vrb_to_prb_pdsch_present;
+    ue_caps.pdsch_dyn_switch_ra_type0_1_supported =
+        ue_cap.phy_params.phy_params_common.dyn_switch_ra_type0_1_pdsch_present;
     if (ue_cap.phy_params.phy_params_common.pusch_repeat_type_a_r16.is_present()) {
       ue_caps.pusch_rep_type_a_supported =
           ue_cap.phy_params.phy_params_common.pusch_repeat_type_a_r16->non_shared_spec_ch_access_r16_present;

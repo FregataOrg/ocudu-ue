@@ -77,7 +77,7 @@ public:
                  pdcp_rx_config                  cfg_,
                  pdcp_rx_upper_data_notifier&    upper_dn_,
                  pdcp_rx_upper_control_notifier& upper_cn_,
-                 timer_factory                   ue_ul_timer_factory_,
+                 timer_factory                   ue_ctrl_timer_factory_,
                  task_executor&                  ue_ul_executor_,
                  task_executor&                  crypto_executor_,
                  uint32_t                        max_nof_crypto_workers_,
@@ -109,6 +109,9 @@ public:
   /// The PDCP entity is assumed to be buffering when this is called.
   /// \returns Returns false if already active or other failure. True otherwise.
   bool resume() override;
+
+  /// Get the TX SN size.
+  pdcp_sn_size get_sn_size() const override { return cfg.sn_size; }
 
   /// \brief Get the RX count for status transfer
   pdcp_count_info get_count() const override
@@ -267,7 +270,7 @@ private:
   pdcp_rx_upper_data_notifier&    upper_dn;
   pdcp_rx_upper_control_notifier& upper_cn;
 
-  timer_factory ue_ul_timer_factory;
+  timer_factory ue_ctrl_timer_factory;
 
   task_executor& ue_ul_executor;
   task_executor& crypto_executor;

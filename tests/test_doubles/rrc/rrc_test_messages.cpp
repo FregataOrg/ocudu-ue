@@ -57,6 +57,21 @@ ul_ccch_msg_s ocudu::test_helpers::create_rrc_resume_request(uint64_t           
   return msg;
 }
 
+ul_ccch1_msg_s ocudu::test_helpers::create_rrc_resume_request1(uint64_t           resume_id,
+                                                               const std::string& resume_mac_i,
+                                                               resume_cause_e     resume_cause)
+{
+  ul_ccch1_msg_s msg;
+
+  rrc_resume_request1_s& req = msg.msg.set_c1().set_rrc_resume_request1();
+
+  req.rrc_resume_request1.resume_id.from_number(resume_id);
+  req.rrc_resume_request1.resume_mac_i.from_string(resume_mac_i);
+  req.rrc_resume_request1.resume_cause = resume_cause;
+
+  return msg;
+}
+
 ul_dcch_msg_s ocudu::test_helpers::create_rrc_resume_complete(uint8_t transaction_id, uint8_t sel_plmn_id)
 {
   ul_dcch_msg_s msg;
@@ -315,30 +330,30 @@ ul_dcch_msg_s ocudu::test_helpers::create_ue_capability_info(uint8_t transaction
   nr_cap.feature_sets.feature_sets_ul[0].feature_set_list_per_ul_cc.push_back(1);
   nr_cap.feature_sets.feature_sets_ul[0].supported_srs_res_features_present = true;
   nr_cap.feature_sets.feature_sets_ul[0].supported_srs_res_features.max_num_aperiodic_srs_per_bwp =
-      srs_res_features_s::max_num_aperiodic_srs_per_bwp_opts::options::n16;
+      srs_resources_s::max_num_aperiodic_srs_per_bwp_opts::options::n16;
   nr_cap.feature_sets.feature_sets_ul[0].supported_srs_res_features.max_num_aperiodic_srs_per_bwp_per_slot = 6;
   nr_cap.feature_sets.feature_sets_ul[0].supported_srs_res_features.max_num_periodic_srs_per_bwp =
-      srs_res_features_s::max_num_periodic_srs_per_bwp_opts::options::n16;
+      srs_resources_s::max_num_periodic_srs_per_bwp_opts::options::n16;
   nr_cap.feature_sets.feature_sets_ul[0].supported_srs_res_features.max_num_periodic_srs_per_bwp_per_slot = 6;
   nr_cap.feature_sets.feature_sets_ul[0].supported_srs_res_features.max_num_semi_persistent_srs_per_bwp =
-      srs_res_features_s::max_num_semi_persistent_srs_per_bwp_opts::options::n16;
+      srs_resources_s::max_num_semi_persistent_srs_per_bwp_opts::options::n16;
   nr_cap.feature_sets.feature_sets_ul[0].supported_srs_res_features.max_num_semi_persistent_srs_per_bwp_per_slot = 6;
   nr_cap.feature_sets.feature_sets_ul[0].supported_srs_res_features.max_num_srs_ports_per_res =
-      srs_res_features_s::max_num_srs_ports_per_res_opts::options::n1;
+      srs_resources_s::max_num_srs_ports_per_res_opts::options::n1;
   nr_cap.feature_sets.feature_sets_ul[1].feature_set_list_per_ul_cc.push_back(1);
   nr_cap.feature_sets.feature_sets_ul[1].feature_set_list_per_ul_cc.push_back(1);
   nr_cap.feature_sets.feature_sets_ul[1].supported_srs_res_features_present = true;
   nr_cap.feature_sets.feature_sets_ul[1].supported_srs_res_features.max_num_aperiodic_srs_per_bwp =
-      srs_res_features_s::max_num_aperiodic_srs_per_bwp_opts::options::n16;
+      srs_resources_s::max_num_aperiodic_srs_per_bwp_opts::options::n16;
   nr_cap.feature_sets.feature_sets_ul[1].supported_srs_res_features.max_num_aperiodic_srs_per_bwp_per_slot = 6;
   nr_cap.feature_sets.feature_sets_ul[1].supported_srs_res_features.max_num_periodic_srs_per_bwp =
-      srs_res_features_s::max_num_periodic_srs_per_bwp_opts::options::n16;
+      srs_resources_s::max_num_periodic_srs_per_bwp_opts::options::n16;
   nr_cap.feature_sets.feature_sets_ul[1].supported_srs_res_features.max_num_periodic_srs_per_bwp_per_slot = 6;
   nr_cap.feature_sets.feature_sets_ul[1].supported_srs_res_features.max_num_semi_persistent_srs_per_bwp =
-      srs_res_features_s::max_num_semi_persistent_srs_per_bwp_opts::options::n16;
+      srs_resources_s::max_num_semi_persistent_srs_per_bwp_opts::options::n16;
   nr_cap.feature_sets.feature_sets_ul[1].supported_srs_res_features.max_num_semi_persistent_srs_per_bwp_per_slot = 6;
   nr_cap.feature_sets.feature_sets_ul[1].supported_srs_res_features.max_num_srs_ports_per_res =
-      srs_res_features_s::max_num_srs_ports_per_res_opts::options::n1;
+      srs_resources_s::max_num_srs_ports_per_res_opts::options::n1;
   nr_cap.feature_sets.feature_sets_ul_per_cc.resize(1);
   nr_cap.feature_sets.feature_sets_ul_per_cc[0].supported_subcarrier_spacing_ul = subcarrier_spacing_opts::khz30;
   nr_cap.feature_sets.feature_sets_ul_per_cc[0].supported_bw_ul.set_fr1() = supported_bw_c::fr1_opts::options::mhz20;
@@ -427,7 +442,43 @@ asn1::rrc_nr::ul_dcch_msg_s ocudu::test_helpers::create_rrc_reconfiguration_comp
   return msg;
 }
 
+location_meas_info_c ocudu::test_helpers::create_nr_prs_location_meas_info()
+{
+  nr_prs_meas_info_r16_s prs_info;
+  prs_info.dl_prs_point_a_r16                               = 643296;
+  prs_info.nr_meas_prs_repeat_and_offset_r16.set_ms40_r16() = 7;
+  prs_info.nr_meas_prs_len_r16.value                        = nr_prs_meas_info_r16_s::nr_meas_prs_len_r16_opts::ms6;
+
+  location_meas_info_c info;
+  info.set_nr_prs_meas_r16().push_back(prs_info);
+  return info;
+}
+
+ul_dcch_msg_s ocudu::test_helpers::create_location_meas_ind(const std::optional<location_meas_info_c>& info)
+{
+  ul_dcch_msg_s msg;
+
+  location_meas_ind_ies_s& ies = msg.msg.set_c1().set_location_meas_ind().crit_exts.set_location_meas_ind();
+  if (info.has_value()) {
+    ies.meas_ind.set_setup() = info.value();
+  } else {
+    ies.meas_ind.set_release();
+  }
+
+  return msg;
+}
+
 byte_buffer ocudu::test_helpers::pack_ul_ccch_msg(const ul_ccch_msg_s& msg)
+{
+  byte_buffer   pdu;
+  asn1::bit_ref bref{pdu};
+  if (msg.pack(bref) == asn1::OCUDUASN_SUCCESS) {
+    return pdu;
+  }
+  return byte_buffer{};
+}
+
+byte_buffer ocudu::test_helpers::pack_ul_ccch1_msg(const ul_ccch1_msg_s& msg)
 {
   byte_buffer   pdu;
   asn1::bit_ref bref{pdu};
@@ -471,7 +522,6 @@ asn1::rrc_nr::sib1_s ocudu::test_helpers::create_sib1(const plmn_identity& plmn,
     plmn_info.tac.from_number(7);
   } else {
     // TS 38.331: trackingAreaList replaces trackingAreaCode; it sits in an extension group.
-    plmn_info.ext = true;
     plmn_info.tracking_area_list_r17.set_present();
     for (tac_t tac : tac_list) {
       asn1::fixed_bitstring<24> asn1_tac;

@@ -11,7 +11,7 @@
 
 #pragma once
 
-#include "serving_cell.h"
+#include "ocudu/asn1/rrc_nr/serving_cell.h"
 
 namespace asn1 {
 namespace rrc_nr {
@@ -32,7 +32,6 @@ struct plmn_id_info_s {
   using tracking_area_list_r17_l_ = bounded_array<fixed_bitstring<24>, 12>;
 
   // member variables
-  bool                      ext           = false;
   bool                      tac_present   = false;
   bool                      ranac_present = false;
   plmn_id_list_l_           plmn_id_list;
@@ -148,7 +147,6 @@ struct npn_id_info_r16_s {
   using cell_reserved_for_oper_r16_e_ = enumerated<cell_reserved_for_oper_r16_opts>;
 
   // member variables
-  bool                          ext                     = false;
   bool                          ranac_r16_present       = false;
   bool                          iab_support_r16_present = false;
   npn_id_list_r16_l_            npn_id_list_r16;
@@ -683,7 +681,6 @@ struct sib2_s {
     };
 
     // member variables
-    bool                      ext                                        = false;
     bool                      nrof_ss_blocks_to_average_present          = false;
     bool                      abs_thresh_ss_blocks_consolidation_present = false;
     bool                      range_to_best_cell_present                 = false;
@@ -696,7 +693,6 @@ struct sib2_s {
     // ...
   };
   struct cell_resel_serving_freq_info_s_ {
-    bool                  ext                          = false;
     bool                  s_non_intra_search_p_present = false;
     bool                  s_non_intra_search_q_present = false;
     bool                  thresh_serving_low_q_present = false;
@@ -710,7 +706,6 @@ struct sib2_s {
     // ...
   };
   struct intra_freq_cell_resel_info_s_ {
-    bool                          ext                      = false;
     bool                          q_rx_lev_min_sul_present = false;
     bool                          q_qual_min_present       = false;
     bool                          s_intra_search_q_present = false;
@@ -864,7 +859,6 @@ struct sib2_s {
   };
 
   // member variables
-  bool                            ext = false;
   cell_resel_info_common_s_       cell_resel_info_common;
   cell_resel_serving_freq_info_s_ cell_resel_serving_freq_info;
   intra_freq_cell_resel_info_s_   intra_freq_cell_resel_info;
@@ -884,7 +878,6 @@ struct sib2_s {
 
 // IntraFreqNeighCellInfo ::= SEQUENCE
 struct intra_freq_neigh_cell_info_s {
-  bool             ext                                  = false;
   bool             q_rx_lev_min_offset_cell_present     = false;
   bool             q_rx_lev_min_offset_cell_sul_present = false;
   bool             q_qual_min_offset_cell_present       = false;
@@ -1000,7 +993,6 @@ struct sib3_s {
   using intra_freq_cag_cell_list_r16_l_ = dyn_array<intra_freq_cag_cell_list_per_plmn_r16_s>;
 
   // member variables
-  bool                            ext = false;
   intra_freq_neigh_cell_list_l    intra_freq_neigh_cell_list;
   intra_freq_excluded_cell_list_l intra_freq_excluded_cell_list;
   dyn_octstring                   late_non_crit_ext;
@@ -1023,7 +1015,6 @@ struct sib3_s {
 
 // InterFreqNeighCellInfo ::= SEQUENCE
 struct inter_freq_neigh_cell_info_s {
-  bool             ext                                  = false;
   bool             q_rx_lev_min_offset_cell_present     = false;
   bool             q_rx_lev_min_offset_cell_sul_present = false;
   bool             q_qual_min_offset_cell_present       = false;
@@ -1054,7 +1045,6 @@ struct inter_freq_carrier_freq_info_s {
   };
 
   // member variables
-  bool                            ext                                        = false;
   bool                            nrof_ss_blocks_to_average_present          = false;
   bool                            abs_thresh_ss_blocks_consolidation_present = false;
   bool                            smtc_present                               = false;
@@ -1258,7 +1248,6 @@ using inter_freq_carrier_freq_list_v1800_l = dyn_array<inter_freq_carrier_freq_i
 
 // SIB4 ::= SEQUENCE
 struct sib4_s {
-  bool                           ext = false;
   inter_freq_carrier_freq_list_l inter_freq_carrier_freq_list;
   dyn_octstring                  late_non_crit_ext;
   // ...
@@ -1522,7 +1511,6 @@ using carrier_freq_list_eutra_v1800_l = dyn_array<carrier_freq_eutra_v1800_s>;
 
 // SIB5 ::= SEQUENCE
 struct sib5_s {
-  bool                        ext                      = false;
   bool                        t_resel_eutra_sf_present = false;
   carrier_freq_list_eutra_l   carrier_freq_list_eutra;
   uint8_t                     t_resel_eutra = 0;
@@ -1545,7 +1533,6 @@ struct sib5_s {
 
 // SIB6 ::= SEQUENCE
 struct sib6_s {
-  bool                ext = false;
   fixed_bitstring<16> msg_id;
   fixed_bitstring<16> serial_num;
   fixed_octstring<2>  warning_type;
@@ -1568,7 +1555,6 @@ struct sib7_s {
   using warning_msg_segment_type_e_ = enumerated<warning_msg_segment_type_opts>;
 
   // member variables
-  bool                        ext                        = false;
   bool                        data_coding_scheme_present = false;
   fixed_bitstring<16>         msg_id;
   fixed_bitstring<16>         serial_num;
@@ -1595,7 +1581,6 @@ struct sib8_s {
   using warning_msg_segment_type_e_ = enumerated<warning_msg_segment_type_opts>;
 
   // member variables
-  bool                        ext                        = false;
   bool                        data_coding_scheme_present = false;
   fixed_bitstring<16>         msg_id;
   fixed_bitstring<16>         serial_num;
@@ -1654,7 +1639,6 @@ struct sib9_s {
   };
 
   // member variables
-  bool          ext               = false;
   bool          time_info_present = false;
   time_info_s_  time_info;
   dyn_octstring late_non_crit_ext;
@@ -1686,7 +1670,6 @@ using hrnn_list_r16_l = dyn_array<hrnn_r16_s>;
 
 // SIB10-r16 ::= SEQUENCE
 struct sib10_r16_s {
-  bool            ext = false;
   hrnn_list_r16_l hrnn_list_r16;
   dyn_octstring   late_non_crit_ext;
   // ...
@@ -1749,7 +1732,6 @@ struct meas_idle_carrier_nr_r16_s {
   };
 
   // member variables
-  bool                        ext                            = false;
   bool                        quality_thres_r16_present      = false;
   bool                        ssb_meas_cfg_r16_present       = false;
   bool                        beam_meas_cfg_idle_r16_present = false;
@@ -1788,7 +1770,6 @@ struct meas_idle_carrier_eutra_r16_s {
   };
 
   // member variables
-  bool                           ext                             = false;
   bool                           quality_thres_eutra_r16_present = false;
   uint32_t                       carrier_freq_eutra_r16          = 0;
   eutra_allowed_meas_bw_e        allowed_meas_bw_r16;
@@ -1805,7 +1786,6 @@ struct meas_idle_carrier_eutra_r16_s {
 
 // MeasReselectionCarrierNR-r18 ::= SEQUENCE
 struct meas_resel_carrier_nr_r18_s {
-  bool     ext              = false;
   uint32_t carrier_freq_r18 = 0;
   // ...
 
@@ -1834,7 +1814,6 @@ struct meas_idle_cfg_sib_r16_s {
   using meas_resel_carrier_list_nr_less_than5_m_hz_r18_l_ = dyn_array<meas_resel_carrier_nr_r18_s>;
 
   // member variables
-  bool                                ext = false;
   meas_idle_carrier_list_nr_r16_l_    meas_idle_carrier_list_nr_r16;
   meas_idle_carrier_list_eutra_r16_l_ meas_idle_carrier_list_eutra_r16;
   // ...
@@ -1855,7 +1834,6 @@ struct meas_idle_cfg_sib_r16_s {
 
 // SIB11-r16 ::= SEQUENCE
 struct sib11_r16_s {
-  bool                    ext                           = false;
   bool                    meas_idle_cfg_sib_r16_present = false;
   meas_idle_cfg_sib_r16_s meas_idle_cfg_sib_r16;
   dyn_octstring           late_non_crit_ext;
@@ -1889,7 +1867,6 @@ struct sib12_r16_s {
 
 // SIB13-r16 ::= SEQUENCE
 struct sib13_r16_s {
-  bool          ext = false;
   dyn_octstring sl_v2x_cfg_common_r16;
   dyn_octstring dummy;
   dyn_octstring tdd_cfg_r16;
@@ -1904,7 +1881,6 @@ struct sib13_r16_s {
 
 // SIB14-r16 ::= SEQUENCE
 struct sib14_r16_s {
-  bool          ext = false;
   dyn_octstring sl_v2x_cfg_common_ext_r16;
   dyn_octstring late_non_crit_ext;
   // ...
@@ -1921,7 +1897,6 @@ struct sib15_r17_s {
   using applicable_disaster_info_list_r17_l_        = dyn_array<applicable_disaster_info_r17_c>;
 
   // member variables
-  bool                                        ext = false;
   common_plmns_with_disaster_condition_r17_l_ common_plmns_with_disaster_condition_r17;
   applicable_disaster_info_list_r17_l_        applicable_disaster_info_list_r17;
   dyn_octstring                               late_non_crit_ext;
@@ -2033,7 +2008,6 @@ using freq_prio_list_slicing_r17_l = dyn_array<freq_prio_slicing_r17_s>;
 
 // SIB16-r17 ::= SEQUENCE
 struct sib16_r17_s {
-  bool                         ext = false;
   freq_prio_list_slicing_r17_l freq_prio_list_slicing_r17;
   dyn_octstring                late_non_crit_ext;
   // ...
@@ -2095,7 +2069,6 @@ struct sib18_r17_s {
   using gins_per_sn_pn_list_r17_l_ = dyn_array<gi_ns_per_sn_pn_r17_s>;
 
   // member variables
-  bool                       ext = false;
   gin_elem_list_r17_l_       gin_elem_list_r17;
   gins_per_sn_pn_list_r17_l_ gins_per_sn_pn_list_r17;
   dyn_octstring              late_non_crit_ext;
@@ -2236,7 +2209,6 @@ struct ntn_cfg_r17_s {
   using ntn_polarization_ul_r17_e_ = enumerated<ntn_polarization_ul_r17_opts>;
 
   // member variables
-  bool                            ext                                  = false;
   bool                            epoch_time_r17_present               = false;
   bool                            ntn_ul_sync_validity_dur_r17_present = false;
   bool                            cell_specific_koffset_r17_present    = false;
@@ -2308,7 +2280,6 @@ struct sat_switch_with_re_sync_r18_s {
 
 // SIB19-r17 ::= SEQUENCE
 struct sib19_r17_s {
-  bool                          ext                         = false;
   bool                          ntn_cfg_r17_present         = false;
   bool                          t_service_r17_present       = false;
   bool                          distance_thresh_r17_present = false;
@@ -2639,7 +2610,6 @@ struct cfr_cfg_mcch_mtch_r17_s {
 
 // SIB20-r17 ::= SEQUENCE
 struct sib20_r17_s {
-  bool                    ext                           = false;
   bool                    cfr_cfg_mcch_mtch_r17_present = false;
   mcch_cfg_r17_s          mcch_cfg_r17;
   cfr_cfg_mcch_mtch_r17_s cfr_cfg_mcch_mtch_r17;
@@ -2674,7 +2644,6 @@ using mbs_fsai_inter_freq_list_r17_l = dyn_array<mbs_fsai_inter_freq_r17_s>;
 
 // SIB21-r17 ::= SEQUENCE
 struct sib21_r17_s {
-  bool                           ext = false;
   mbs_fsai_list_r17_l            mbs_fsai_intra_freq_r17;
   mbs_fsai_inter_freq_list_r17_l mbs_fsai_inter_freq_list_r17;
   dyn_octstring                  late_non_crit_ext;
@@ -2688,7 +2657,6 @@ struct sib21_r17_s {
 
 // SIB22-r18 ::= SEQUENCE
 struct sib22_r18_s {
-  bool                          ext                               = false;
   bool                          atg_cfg_r18_present               = false;
   bool                          hs_atg_cell_resel_set_r18_present = false;
   atg_cfg_r18_s                 atg_cfg_r18;
@@ -2724,7 +2692,6 @@ struct sib23_r18_s {
 
 // SIB24-r18 ::= SEQUENCE
 struct sib24_r18_s {
-  bool                    ext                            = false;
   bool                    multicast_mcch_cfg_r18_present = false;
   bool                    cfr_cfg_mcch_mtch_r18_present  = false;
   mcch_cfg_r17_s          multicast_mcch_cfg_r18;
@@ -2755,7 +2722,6 @@ using coverage_area_info_list_r18_l = dyn_array<coverage_area_info_r18_s>;
 
 // SIB25-r18 ::= SEQUENCE
 struct sib25_r18_s {
-  bool                          ext = false;
   coverage_area_info_list_r18_l coverage_area_info_list_r18;
   dyn_octstring                 late_non_crit_ext;
   // ...
@@ -2788,7 +2754,7 @@ struct sib17bis_r18_s {
 
 // SystemInformation-IEs ::= SEQUENCE
 struct sys_info_ies_s {
-  struct item_c_ {
+  struct sib_type_and_info_l_item_c_ {
     struct types_opts {
       enum options {
         sib2,
@@ -2825,10 +2791,10 @@ struct sys_info_ies_s {
     using types = enumerated<types_opts, true, 17>;
 
     // choice methods
-    item_c_() = default;
-    item_c_(const item_c_& other);
-    item_c_& operator=(const item_c_& other);
-    ~item_c_() { destroy_(); }
+    sib_type_and_info_l_item_c_() = default;
+    sib_type_and_info_l_item_c_(const sib_type_and_info_l_item_c_& other);
+    sib_type_and_info_l_item_c_& operator=(const sib_type_and_info_l_item_c_& other);
+    ~sib_type_and_info_l_item_c_() { destroy_(); }
     void          set(types::options e = types::nulltype);
     types         type() const { return type_; }
     OCUDUASN_CODE pack(bit_ref& bref) const;
@@ -2837,252 +2803,252 @@ struct sys_info_ies_s {
     // getters
     sib2_s& sib2()
     {
-      assert_choice_type(types::sib2, type_, "item");
+      assert_choice_type(types::sib2, type_, "sib_type_and_info_l_item");
       return c.get<sib2_s>();
     }
     sib3_s& sib3()
     {
-      assert_choice_type(types::sib3, type_, "item");
+      assert_choice_type(types::sib3, type_, "sib_type_and_info_l_item");
       return c.get<sib3_s>();
     }
     sib4_s& sib4()
     {
-      assert_choice_type(types::sib4, type_, "item");
+      assert_choice_type(types::sib4, type_, "sib_type_and_info_l_item");
       return c.get<sib4_s>();
     }
     sib5_s& sib5()
     {
-      assert_choice_type(types::sib5, type_, "item");
+      assert_choice_type(types::sib5, type_, "sib_type_and_info_l_item");
       return c.get<sib5_s>();
     }
     sib6_s& sib6()
     {
-      assert_choice_type(types::sib6, type_, "item");
+      assert_choice_type(types::sib6, type_, "sib_type_and_info_l_item");
       return c.get<sib6_s>();
     }
     sib7_s& sib7()
     {
-      assert_choice_type(types::sib7, type_, "item");
+      assert_choice_type(types::sib7, type_, "sib_type_and_info_l_item");
       return c.get<sib7_s>();
     }
     sib8_s& sib8()
     {
-      assert_choice_type(types::sib8, type_, "item");
+      assert_choice_type(types::sib8, type_, "sib_type_and_info_l_item");
       return c.get<sib8_s>();
     }
     sib9_s& sib9()
     {
-      assert_choice_type(types::sib9, type_, "item");
+      assert_choice_type(types::sib9, type_, "sib_type_and_info_l_item");
       return c.get<sib9_s>();
     }
     sib10_r16_s& sib10_v1610()
     {
-      assert_choice_type(types::sib10_v1610, type_, "item");
+      assert_choice_type(types::sib10_v1610, type_, "sib_type_and_info_l_item");
       return c.get<sib10_r16_s>();
     }
     sib11_r16_s& sib11_v1610()
     {
-      assert_choice_type(types::sib11_v1610, type_, "item");
+      assert_choice_type(types::sib11_v1610, type_, "sib_type_and_info_l_item");
       return c.get<sib11_r16_s>();
     }
     sib12_r16_s& sib12_v1610()
     {
-      assert_choice_type(types::sib12_v1610, type_, "item");
+      assert_choice_type(types::sib12_v1610, type_, "sib_type_and_info_l_item");
       return c.get<sib12_r16_s>();
     }
     sib13_r16_s& sib13_v1610()
     {
-      assert_choice_type(types::sib13_v1610, type_, "item");
+      assert_choice_type(types::sib13_v1610, type_, "sib_type_and_info_l_item");
       return c.get<sib13_r16_s>();
     }
     sib14_r16_s& sib14_v1610()
     {
-      assert_choice_type(types::sib14_v1610, type_, "item");
+      assert_choice_type(types::sib14_v1610, type_, "sib_type_and_info_l_item");
       return c.get<sib14_r16_s>();
     }
     sib15_r17_s& sib15_v1700()
     {
-      assert_choice_type(types::sib15_v1700, type_, "item");
+      assert_choice_type(types::sib15_v1700, type_, "sib_type_and_info_l_item");
       return c.get<sib15_r17_s>();
     }
     sib16_r17_s& sib16_v1700()
     {
-      assert_choice_type(types::sib16_v1700, type_, "item");
+      assert_choice_type(types::sib16_v1700, type_, "sib_type_and_info_l_item");
       return c.get<sib16_r17_s>();
     }
     sib17_r17_s& sib17_v1700()
     {
-      assert_choice_type(types::sib17_v1700, type_, "item");
+      assert_choice_type(types::sib17_v1700, type_, "sib_type_and_info_l_item");
       return c.get<sib17_r17_s>();
     }
     sib18_r17_s& sib18_v1700()
     {
-      assert_choice_type(types::sib18_v1700, type_, "item");
+      assert_choice_type(types::sib18_v1700, type_, "sib_type_and_info_l_item");
       return c.get<sib18_r17_s>();
     }
     sib19_r17_s& sib19_v1700()
     {
-      assert_choice_type(types::sib19_v1700, type_, "item");
+      assert_choice_type(types::sib19_v1700, type_, "sib_type_and_info_l_item");
       return c.get<sib19_r17_s>();
     }
     sib20_r17_s& sib20_v1700()
     {
-      assert_choice_type(types::sib20_v1700, type_, "item");
+      assert_choice_type(types::sib20_v1700, type_, "sib_type_and_info_l_item");
       return c.get<sib20_r17_s>();
     }
     sib21_r17_s& sib21_v1700()
     {
-      assert_choice_type(types::sib21_v1700, type_, "item");
+      assert_choice_type(types::sib21_v1700, type_, "sib_type_and_info_l_item");
       return c.get<sib21_r17_s>();
     }
     sib22_r18_s& sib22_v1800()
     {
-      assert_choice_type(types::sib22_v1800, type_, "item");
+      assert_choice_type(types::sib22_v1800, type_, "sib_type_and_info_l_item");
       return c.get<sib22_r18_s>();
     }
     sib23_r18_s& sib23_v1800()
     {
-      assert_choice_type(types::sib23_v1800, type_, "item");
+      assert_choice_type(types::sib23_v1800, type_, "sib_type_and_info_l_item");
       return c.get<sib23_r18_s>();
     }
     sib24_r18_s& sib24_v1800()
     {
-      assert_choice_type(types::sib24_v1800, type_, "item");
+      assert_choice_type(types::sib24_v1800, type_, "sib_type_and_info_l_item");
       return c.get<sib24_r18_s>();
     }
     sib25_r18_s& sib25_v1800()
     {
-      assert_choice_type(types::sib25_v1800, type_, "item");
+      assert_choice_type(types::sib25_v1800, type_, "sib_type_and_info_l_item");
       return c.get<sib25_r18_s>();
     }
     sib17bis_r18_s& sib17bis_v1820()
     {
-      assert_choice_type(types::sib17bis_v1820, type_, "item");
+      assert_choice_type(types::sib17bis_v1820, type_, "sib_type_and_info_l_item");
       return c.get<sib17bis_r18_s>();
     }
     const sib2_s& sib2() const
     {
-      assert_choice_type(types::sib2, type_, "item");
+      assert_choice_type(types::sib2, type_, "sib_type_and_info_l_item");
       return c.get<sib2_s>();
     }
     const sib3_s& sib3() const
     {
-      assert_choice_type(types::sib3, type_, "item");
+      assert_choice_type(types::sib3, type_, "sib_type_and_info_l_item");
       return c.get<sib3_s>();
     }
     const sib4_s& sib4() const
     {
-      assert_choice_type(types::sib4, type_, "item");
+      assert_choice_type(types::sib4, type_, "sib_type_and_info_l_item");
       return c.get<sib4_s>();
     }
     const sib5_s& sib5() const
     {
-      assert_choice_type(types::sib5, type_, "item");
+      assert_choice_type(types::sib5, type_, "sib_type_and_info_l_item");
       return c.get<sib5_s>();
     }
     const sib6_s& sib6() const
     {
-      assert_choice_type(types::sib6, type_, "item");
+      assert_choice_type(types::sib6, type_, "sib_type_and_info_l_item");
       return c.get<sib6_s>();
     }
     const sib7_s& sib7() const
     {
-      assert_choice_type(types::sib7, type_, "item");
+      assert_choice_type(types::sib7, type_, "sib_type_and_info_l_item");
       return c.get<sib7_s>();
     }
     const sib8_s& sib8() const
     {
-      assert_choice_type(types::sib8, type_, "item");
+      assert_choice_type(types::sib8, type_, "sib_type_and_info_l_item");
       return c.get<sib8_s>();
     }
     const sib9_s& sib9() const
     {
-      assert_choice_type(types::sib9, type_, "item");
+      assert_choice_type(types::sib9, type_, "sib_type_and_info_l_item");
       return c.get<sib9_s>();
     }
     const sib10_r16_s& sib10_v1610() const
     {
-      assert_choice_type(types::sib10_v1610, type_, "item");
+      assert_choice_type(types::sib10_v1610, type_, "sib_type_and_info_l_item");
       return c.get<sib10_r16_s>();
     }
     const sib11_r16_s& sib11_v1610() const
     {
-      assert_choice_type(types::sib11_v1610, type_, "item");
+      assert_choice_type(types::sib11_v1610, type_, "sib_type_and_info_l_item");
       return c.get<sib11_r16_s>();
     }
     const sib12_r16_s& sib12_v1610() const
     {
-      assert_choice_type(types::sib12_v1610, type_, "item");
+      assert_choice_type(types::sib12_v1610, type_, "sib_type_and_info_l_item");
       return c.get<sib12_r16_s>();
     }
     const sib13_r16_s& sib13_v1610() const
     {
-      assert_choice_type(types::sib13_v1610, type_, "item");
+      assert_choice_type(types::sib13_v1610, type_, "sib_type_and_info_l_item");
       return c.get<sib13_r16_s>();
     }
     const sib14_r16_s& sib14_v1610() const
     {
-      assert_choice_type(types::sib14_v1610, type_, "item");
+      assert_choice_type(types::sib14_v1610, type_, "sib_type_and_info_l_item");
       return c.get<sib14_r16_s>();
     }
     const sib15_r17_s& sib15_v1700() const
     {
-      assert_choice_type(types::sib15_v1700, type_, "item");
+      assert_choice_type(types::sib15_v1700, type_, "sib_type_and_info_l_item");
       return c.get<sib15_r17_s>();
     }
     const sib16_r17_s& sib16_v1700() const
     {
-      assert_choice_type(types::sib16_v1700, type_, "item");
+      assert_choice_type(types::sib16_v1700, type_, "sib_type_and_info_l_item");
       return c.get<sib16_r17_s>();
     }
     const sib17_r17_s& sib17_v1700() const
     {
-      assert_choice_type(types::sib17_v1700, type_, "item");
+      assert_choice_type(types::sib17_v1700, type_, "sib_type_and_info_l_item");
       return c.get<sib17_r17_s>();
     }
     const sib18_r17_s& sib18_v1700() const
     {
-      assert_choice_type(types::sib18_v1700, type_, "item");
+      assert_choice_type(types::sib18_v1700, type_, "sib_type_and_info_l_item");
       return c.get<sib18_r17_s>();
     }
     const sib19_r17_s& sib19_v1700() const
     {
-      assert_choice_type(types::sib19_v1700, type_, "item");
+      assert_choice_type(types::sib19_v1700, type_, "sib_type_and_info_l_item");
       return c.get<sib19_r17_s>();
     }
     const sib20_r17_s& sib20_v1700() const
     {
-      assert_choice_type(types::sib20_v1700, type_, "item");
+      assert_choice_type(types::sib20_v1700, type_, "sib_type_and_info_l_item");
       return c.get<sib20_r17_s>();
     }
     const sib21_r17_s& sib21_v1700() const
     {
-      assert_choice_type(types::sib21_v1700, type_, "item");
+      assert_choice_type(types::sib21_v1700, type_, "sib_type_and_info_l_item");
       return c.get<sib21_r17_s>();
     }
     const sib22_r18_s& sib22_v1800() const
     {
-      assert_choice_type(types::sib22_v1800, type_, "item");
+      assert_choice_type(types::sib22_v1800, type_, "sib_type_and_info_l_item");
       return c.get<sib22_r18_s>();
     }
     const sib23_r18_s& sib23_v1800() const
     {
-      assert_choice_type(types::sib23_v1800, type_, "item");
+      assert_choice_type(types::sib23_v1800, type_, "sib_type_and_info_l_item");
       return c.get<sib23_r18_s>();
     }
     const sib24_r18_s& sib24_v1800() const
     {
-      assert_choice_type(types::sib24_v1800, type_, "item");
+      assert_choice_type(types::sib24_v1800, type_, "sib_type_and_info_l_item");
       return c.get<sib24_r18_s>();
     }
     const sib25_r18_s& sib25_v1800() const
     {
-      assert_choice_type(types::sib25_v1800, type_, "item");
+      assert_choice_type(types::sib25_v1800, type_, "sib_type_and_info_l_item");
       return c.get<sib25_r18_s>();
     }
     const sib17bis_r18_s& sib17bis_v1820() const
     {
-      assert_choice_type(types::sib17bis_v1820, type_, "item");
+      assert_choice_type(types::sib17bis_v1820, type_, "sib_type_and_info_l_item");
       return c.get<sib17bis_r18_s>();
     }
     sib2_s&         set_sib2();
@@ -3142,7 +3108,7 @@ struct sys_info_ies_s {
 
     void destroy_();
   };
-  using sib_type_and_info_l_ = dyn_array<item_c_>;
+  using sib_type_and_info_l_ = dyn_array<sib_type_and_info_l_item_c_>;
 
   // member variables
   bool                 non_crit_ext_present = false;
@@ -3157,7 +3123,6 @@ struct sys_info_ies_s {
 
 // SIBpos-r16 ::= SEQUENCE
 struct sib_pos_r16_s {
-  bool          ext = false;
   dyn_octstring assist_data_sib_elem_r16;
   dyn_octstring late_non_crit_ext;
   // ...
@@ -3170,7 +3135,7 @@ struct sib_pos_r16_s {
 
 // PosSystemInformation-r16-IEs ::= SEQUENCE
 struct pos_sys_info_r16_ies_s {
-  struct item_c_ {
+  struct pos_sib_type_and_info_r16_l_item_c_ {
     struct types_opts {
       enum options {
         pos_sib1_1_r16,
@@ -3238,10 +3203,10 @@ struct pos_sys_info_r16_ies_s {
     using types = enumerated<types_opts, true, 19>;
 
     // choice methods
-    item_c_() = default;
-    item_c_(const item_c_& other);
-    item_c_& operator=(const item_c_& other);
-    ~item_c_() { destroy_(); }
+    pos_sib_type_and_info_r16_l_item_c_() = default;
+    pos_sib_type_and_info_r16_l_item_c_(const pos_sib_type_and_info_r16_l_item_c_& other);
+    pos_sib_type_and_info_r16_l_item_c_& operator=(const pos_sib_type_and_info_r16_l_item_c_& other);
+    ~pos_sib_type_and_info_r16_l_item_c_() { destroy_(); }
     void          set(types::options e = types::nulltype);
     types         type() const { return type_; }
     OCUDUASN_CODE pack(bit_ref& bref) const;
@@ -3250,562 +3215,562 @@ struct pos_sys_info_r16_ies_s {
     // getters
     sib_pos_r16_s& pos_sib1_1_r16()
     {
-      assert_choice_type(types::pos_sib1_1_r16, type_, "item");
+      assert_choice_type(types::pos_sib1_1_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib1_2_r16()
     {
-      assert_choice_type(types::pos_sib1_2_r16, type_, "item");
+      assert_choice_type(types::pos_sib1_2_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib1_3_r16()
     {
-      assert_choice_type(types::pos_sib1_3_r16, type_, "item");
+      assert_choice_type(types::pos_sib1_3_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib1_4_r16()
     {
-      assert_choice_type(types::pos_sib1_4_r16, type_, "item");
+      assert_choice_type(types::pos_sib1_4_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib1_5_r16()
     {
-      assert_choice_type(types::pos_sib1_5_r16, type_, "item");
+      assert_choice_type(types::pos_sib1_5_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib1_6_r16()
     {
-      assert_choice_type(types::pos_sib1_6_r16, type_, "item");
+      assert_choice_type(types::pos_sib1_6_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib1_7_r16()
     {
-      assert_choice_type(types::pos_sib1_7_r16, type_, "item");
+      assert_choice_type(types::pos_sib1_7_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib1_8_r16()
     {
-      assert_choice_type(types::pos_sib1_8_r16, type_, "item");
+      assert_choice_type(types::pos_sib1_8_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_1_r16()
     {
-      assert_choice_type(types::pos_sib2_1_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_1_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_2_r16()
     {
-      assert_choice_type(types::pos_sib2_2_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_2_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_3_r16()
     {
-      assert_choice_type(types::pos_sib2_3_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_3_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_4_r16()
     {
-      assert_choice_type(types::pos_sib2_4_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_4_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_5_r16()
     {
-      assert_choice_type(types::pos_sib2_5_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_5_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_6_r16()
     {
-      assert_choice_type(types::pos_sib2_6_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_6_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_7_r16()
     {
-      assert_choice_type(types::pos_sib2_7_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_7_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_8_r16()
     {
-      assert_choice_type(types::pos_sib2_8_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_8_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_9_r16()
     {
-      assert_choice_type(types::pos_sib2_9_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_9_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_10_r16()
     {
-      assert_choice_type(types::pos_sib2_10_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_10_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_11_r16()
     {
-      assert_choice_type(types::pos_sib2_11_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_11_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_12_r16()
     {
-      assert_choice_type(types::pos_sib2_12_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_12_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_13_r16()
     {
-      assert_choice_type(types::pos_sib2_13_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_13_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_14_r16()
     {
-      assert_choice_type(types::pos_sib2_14_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_14_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_15_r16()
     {
-      assert_choice_type(types::pos_sib2_15_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_15_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_16_r16()
     {
-      assert_choice_type(types::pos_sib2_16_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_16_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_17_r16()
     {
-      assert_choice_type(types::pos_sib2_17_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_17_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_18_r16()
     {
-      assert_choice_type(types::pos_sib2_18_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_18_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_19_r16()
     {
-      assert_choice_type(types::pos_sib2_19_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_19_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_20_r16()
     {
-      assert_choice_type(types::pos_sib2_20_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_20_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_21_r16()
     {
-      assert_choice_type(types::pos_sib2_21_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_21_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_22_r16()
     {
-      assert_choice_type(types::pos_sib2_22_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_22_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_23_r16()
     {
-      assert_choice_type(types::pos_sib2_23_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_23_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib3_1_r16()
     {
-      assert_choice_type(types::pos_sib3_1_r16, type_, "item");
+      assert_choice_type(types::pos_sib3_1_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib4_1_r16()
     {
-      assert_choice_type(types::pos_sib4_1_r16, type_, "item");
+      assert_choice_type(types::pos_sib4_1_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib5_1_r16()
     {
-      assert_choice_type(types::pos_sib5_1_r16, type_, "item");
+      assert_choice_type(types::pos_sib5_1_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib6_1_r16()
     {
-      assert_choice_type(types::pos_sib6_1_r16, type_, "item");
+      assert_choice_type(types::pos_sib6_1_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib6_2_r16()
     {
-      assert_choice_type(types::pos_sib6_2_r16, type_, "item");
+      assert_choice_type(types::pos_sib6_2_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib6_3_r16()
     {
-      assert_choice_type(types::pos_sib6_3_r16, type_, "item");
+      assert_choice_type(types::pos_sib6_3_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib1_9_v1700()
     {
-      assert_choice_type(types::pos_sib1_9_v1700, type_, "item");
+      assert_choice_type(types::pos_sib1_9_v1700, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib1_10_v1700()
     {
-      assert_choice_type(types::pos_sib1_10_v1700, type_, "item");
+      assert_choice_type(types::pos_sib1_10_v1700, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_24_v1700()
     {
-      assert_choice_type(types::pos_sib2_24_v1700, type_, "item");
+      assert_choice_type(types::pos_sib2_24_v1700, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_25_v1700()
     {
-      assert_choice_type(types::pos_sib2_25_v1700, type_, "item");
+      assert_choice_type(types::pos_sib2_25_v1700, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib6_4_v1700()
     {
-      assert_choice_type(types::pos_sib6_4_v1700, type_, "item");
+      assert_choice_type(types::pos_sib6_4_v1700, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib6_5_v1700()
     {
-      assert_choice_type(types::pos_sib6_5_v1700, type_, "item");
+      assert_choice_type(types::pos_sib6_5_v1700, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib6_6_v1700()
     {
-      assert_choice_type(types::pos_sib6_6_v1700, type_, "item");
+      assert_choice_type(types::pos_sib6_6_v1700, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_17a_v1770()
     {
-      assert_choice_type(types::pos_sib2_17a_v1770, type_, "item");
+      assert_choice_type(types::pos_sib2_17a_v1770, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_18a_v1770()
     {
-      assert_choice_type(types::pos_sib2_18a_v1770, type_, "item");
+      assert_choice_type(types::pos_sib2_18a_v1770, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_20a_v1770()
     {
-      assert_choice_type(types::pos_sib2_20a_v1770, type_, "item");
+      assert_choice_type(types::pos_sib2_20a_v1770, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib1_11_v1800()
     {
-      assert_choice_type(types::pos_sib1_11_v1800, type_, "item");
+      assert_choice_type(types::pos_sib1_11_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib1_12_v1800()
     {
-      assert_choice_type(types::pos_sib1_12_v1800, type_, "item");
+      assert_choice_type(types::pos_sib1_12_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_26_v1800()
     {
-      assert_choice_type(types::pos_sib2_26_v1800, type_, "item");
+      assert_choice_type(types::pos_sib2_26_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib2_27_v1800()
     {
-      assert_choice_type(types::pos_sib2_27_v1800, type_, "item");
+      assert_choice_type(types::pos_sib2_27_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib6_7_v1800()
     {
-      assert_choice_type(types::pos_sib6_7_v1800, type_, "item");
+      assert_choice_type(types::pos_sib6_7_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib7_1_v1800()
     {
-      assert_choice_type(types::pos_sib7_1_v1800, type_, "item");
+      assert_choice_type(types::pos_sib7_1_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib7_2_v1800()
     {
-      assert_choice_type(types::pos_sib7_2_v1800, type_, "item");
+      assert_choice_type(types::pos_sib7_2_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib7_3_v1800()
     {
-      assert_choice_type(types::pos_sib7_3_v1800, type_, "item");
+      assert_choice_type(types::pos_sib7_3_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& pos_sib7_4_v1800()
     {
-      assert_choice_type(types::pos_sib7_4_v1800, type_, "item");
+      assert_choice_type(types::pos_sib7_4_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib1_1_r16() const
     {
-      assert_choice_type(types::pos_sib1_1_r16, type_, "item");
+      assert_choice_type(types::pos_sib1_1_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib1_2_r16() const
     {
-      assert_choice_type(types::pos_sib1_2_r16, type_, "item");
+      assert_choice_type(types::pos_sib1_2_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib1_3_r16() const
     {
-      assert_choice_type(types::pos_sib1_3_r16, type_, "item");
+      assert_choice_type(types::pos_sib1_3_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib1_4_r16() const
     {
-      assert_choice_type(types::pos_sib1_4_r16, type_, "item");
+      assert_choice_type(types::pos_sib1_4_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib1_5_r16() const
     {
-      assert_choice_type(types::pos_sib1_5_r16, type_, "item");
+      assert_choice_type(types::pos_sib1_5_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib1_6_r16() const
     {
-      assert_choice_type(types::pos_sib1_6_r16, type_, "item");
+      assert_choice_type(types::pos_sib1_6_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib1_7_r16() const
     {
-      assert_choice_type(types::pos_sib1_7_r16, type_, "item");
+      assert_choice_type(types::pos_sib1_7_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib1_8_r16() const
     {
-      assert_choice_type(types::pos_sib1_8_r16, type_, "item");
+      assert_choice_type(types::pos_sib1_8_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_1_r16() const
     {
-      assert_choice_type(types::pos_sib2_1_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_1_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_2_r16() const
     {
-      assert_choice_type(types::pos_sib2_2_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_2_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_3_r16() const
     {
-      assert_choice_type(types::pos_sib2_3_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_3_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_4_r16() const
     {
-      assert_choice_type(types::pos_sib2_4_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_4_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_5_r16() const
     {
-      assert_choice_type(types::pos_sib2_5_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_5_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_6_r16() const
     {
-      assert_choice_type(types::pos_sib2_6_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_6_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_7_r16() const
     {
-      assert_choice_type(types::pos_sib2_7_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_7_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_8_r16() const
     {
-      assert_choice_type(types::pos_sib2_8_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_8_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_9_r16() const
     {
-      assert_choice_type(types::pos_sib2_9_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_9_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_10_r16() const
     {
-      assert_choice_type(types::pos_sib2_10_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_10_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_11_r16() const
     {
-      assert_choice_type(types::pos_sib2_11_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_11_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_12_r16() const
     {
-      assert_choice_type(types::pos_sib2_12_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_12_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_13_r16() const
     {
-      assert_choice_type(types::pos_sib2_13_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_13_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_14_r16() const
     {
-      assert_choice_type(types::pos_sib2_14_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_14_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_15_r16() const
     {
-      assert_choice_type(types::pos_sib2_15_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_15_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_16_r16() const
     {
-      assert_choice_type(types::pos_sib2_16_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_16_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_17_r16() const
     {
-      assert_choice_type(types::pos_sib2_17_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_17_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_18_r16() const
     {
-      assert_choice_type(types::pos_sib2_18_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_18_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_19_r16() const
     {
-      assert_choice_type(types::pos_sib2_19_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_19_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_20_r16() const
     {
-      assert_choice_type(types::pos_sib2_20_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_20_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_21_r16() const
     {
-      assert_choice_type(types::pos_sib2_21_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_21_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_22_r16() const
     {
-      assert_choice_type(types::pos_sib2_22_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_22_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_23_r16() const
     {
-      assert_choice_type(types::pos_sib2_23_r16, type_, "item");
+      assert_choice_type(types::pos_sib2_23_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib3_1_r16() const
     {
-      assert_choice_type(types::pos_sib3_1_r16, type_, "item");
+      assert_choice_type(types::pos_sib3_1_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib4_1_r16() const
     {
-      assert_choice_type(types::pos_sib4_1_r16, type_, "item");
+      assert_choice_type(types::pos_sib4_1_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib5_1_r16() const
     {
-      assert_choice_type(types::pos_sib5_1_r16, type_, "item");
+      assert_choice_type(types::pos_sib5_1_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib6_1_r16() const
     {
-      assert_choice_type(types::pos_sib6_1_r16, type_, "item");
+      assert_choice_type(types::pos_sib6_1_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib6_2_r16() const
     {
-      assert_choice_type(types::pos_sib6_2_r16, type_, "item");
+      assert_choice_type(types::pos_sib6_2_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib6_3_r16() const
     {
-      assert_choice_type(types::pos_sib6_3_r16, type_, "item");
+      assert_choice_type(types::pos_sib6_3_r16, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib1_9_v1700() const
     {
-      assert_choice_type(types::pos_sib1_9_v1700, type_, "item");
+      assert_choice_type(types::pos_sib1_9_v1700, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib1_10_v1700() const
     {
-      assert_choice_type(types::pos_sib1_10_v1700, type_, "item");
+      assert_choice_type(types::pos_sib1_10_v1700, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_24_v1700() const
     {
-      assert_choice_type(types::pos_sib2_24_v1700, type_, "item");
+      assert_choice_type(types::pos_sib2_24_v1700, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_25_v1700() const
     {
-      assert_choice_type(types::pos_sib2_25_v1700, type_, "item");
+      assert_choice_type(types::pos_sib2_25_v1700, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib6_4_v1700() const
     {
-      assert_choice_type(types::pos_sib6_4_v1700, type_, "item");
+      assert_choice_type(types::pos_sib6_4_v1700, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib6_5_v1700() const
     {
-      assert_choice_type(types::pos_sib6_5_v1700, type_, "item");
+      assert_choice_type(types::pos_sib6_5_v1700, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib6_6_v1700() const
     {
-      assert_choice_type(types::pos_sib6_6_v1700, type_, "item");
+      assert_choice_type(types::pos_sib6_6_v1700, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_17a_v1770() const
     {
-      assert_choice_type(types::pos_sib2_17a_v1770, type_, "item");
+      assert_choice_type(types::pos_sib2_17a_v1770, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_18a_v1770() const
     {
-      assert_choice_type(types::pos_sib2_18a_v1770, type_, "item");
+      assert_choice_type(types::pos_sib2_18a_v1770, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_20a_v1770() const
     {
-      assert_choice_type(types::pos_sib2_20a_v1770, type_, "item");
+      assert_choice_type(types::pos_sib2_20a_v1770, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib1_11_v1800() const
     {
-      assert_choice_type(types::pos_sib1_11_v1800, type_, "item");
+      assert_choice_type(types::pos_sib1_11_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib1_12_v1800() const
     {
-      assert_choice_type(types::pos_sib1_12_v1800, type_, "item");
+      assert_choice_type(types::pos_sib1_12_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_26_v1800() const
     {
-      assert_choice_type(types::pos_sib2_26_v1800, type_, "item");
+      assert_choice_type(types::pos_sib2_26_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib2_27_v1800() const
     {
-      assert_choice_type(types::pos_sib2_27_v1800, type_, "item");
+      assert_choice_type(types::pos_sib2_27_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib6_7_v1800() const
     {
-      assert_choice_type(types::pos_sib6_7_v1800, type_, "item");
+      assert_choice_type(types::pos_sib6_7_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib7_1_v1800() const
     {
-      assert_choice_type(types::pos_sib7_1_v1800, type_, "item");
+      assert_choice_type(types::pos_sib7_1_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib7_2_v1800() const
     {
-      assert_choice_type(types::pos_sib7_2_v1800, type_, "item");
+      assert_choice_type(types::pos_sib7_2_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib7_3_v1800() const
     {
-      assert_choice_type(types::pos_sib7_3_v1800, type_, "item");
+      assert_choice_type(types::pos_sib7_3_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     const sib_pos_r16_s& pos_sib7_4_v1800() const
     {
-      assert_choice_type(types::pos_sib7_4_v1800, type_, "item");
+      assert_choice_type(types::pos_sib7_4_v1800, type_, "pos_sib_type_and_info_r16_l_item");
       return c.get<sib_pos_r16_s>();
     }
     sib_pos_r16_s& set_pos_sib1_1_r16();
@@ -3871,7 +3836,7 @@ struct pos_sys_info_r16_ies_s {
 
     void destroy_();
   };
-  using pos_sib_type_and_info_r16_l_ = dyn_array<item_c_>;
+  using pos_sib_type_and_info_r16_l_ = dyn_array<pos_sib_type_and_info_r16_l_item_c_>;
 
   // member variables
   bool                         non_crit_ext_present = false;
@@ -3995,7 +3960,6 @@ struct cell_access_related_info_s {
   using snpn_access_info_list_r17_l_ = dyn_array<sn_pn_access_info_r17_s>;
 
   // member variables
-  bool                ext                                 = false;
   bool                cell_reserved_for_other_use_present = false;
   plmn_id_info_list_l plmn_id_info_list;
   // ...
@@ -4180,7 +4144,6 @@ struct si_sched_info_s {
   using si_win_len_e_ = enumerated<si_win_len_opts>;
 
   // member variables
-  bool                ext                        = false;
   bool                si_request_cfg_present     = false;
   bool                si_request_cfg_sul_present = false;
   bool                sys_info_area_id_present   = false;
@@ -4257,7 +4220,6 @@ struct ue_timers_and_consts_s {
   using t319_e_ = enumerated<t319_opts>;
 
   // member variables
-  bool    ext = false;
   t300_e_ t300;
   t301_e_ t301;
   t310_e_ t310;
@@ -4405,7 +4367,6 @@ struct gnss_id_r16_s {
   using gnss_id_r16_e_ = enumerated<gnss_id_r16_opts, true, 1>;
 
   // member variables
-  bool           ext = false;
   gnss_id_r16_e_ gnss_id_r16;
   // ...
 
@@ -4425,7 +4386,6 @@ struct sbas_id_r16_s {
   using sbas_id_r16_e_ = enumerated<sbas_id_r16_opts, true>;
 
   // member variables
-  bool           ext = false;
   sbas_id_r16_e_ sbas_id_r16;
   // ...
 
@@ -4520,7 +4480,6 @@ struct pos_sched_info_r16_s {
   using pos_si_broadcast_status_r16_e_ = enumerated<pos_si_broadcast_status_r16_opts>;
 
   // member variables
-  bool                           ext                           = false;
   bool                           offset_to_si_used_r16_present = false;
   pos_si_periodicity_r16_e_      pos_si_periodicity_r16;
   pos_si_broadcast_status_r16_e_ pos_si_broadcast_status_r16;
@@ -4565,7 +4524,6 @@ struct si_request_cfg_repeat_r18_s {
   using si_request_res_repeat_num8_r18_l_ = dyn_array<si_request_res_repeat_r18_s>;
 
   // member variables
-  bool                              ext                           = false;
   bool                              rach_occasions_si_r18_present = false;
   rach_occasions_si_r18_s_          rach_occasions_si_r18;
   si_request_res_repeat_num2_r18_l_ si_request_res_repeat_num2_r18;
@@ -4584,7 +4542,6 @@ struct pos_si_sched_info_r16_s {
   using pos_sched_info_list_r16_l_ = dyn_array<pos_sched_info_r16_s>;
 
   // member variables
-  bool                       ext                                = false;
   bool                       pos_si_request_cfg_r16_present     = false;
   bool                       pos_si_request_cfg_sul_r16_present = false;
   pos_sched_info_list_r16_l_ pos_sched_info_list_r16;
@@ -4736,7 +4693,6 @@ struct red_cap_cfg_common_sib_r17_s {
   };
 
   // member variables
-  bool                       ext                                     = false;
   bool                       half_duplex_red_cap_allowed_r17_present = false;
   bool                       cell_barred_red_cap_r17_present         = false;
   cell_barred_red_cap_r17_s_ cell_barred_red_cap_r17;
@@ -5323,3 +5279,119 @@ struct sib1_s {
 
 } // namespace rrc_nr
 } // namespace asn1
+
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::plmn_id_info_s::plmn_id_list_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::rrc_nr::plmn_id_info_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::npn_id_r16_c::pni_npn_r16_s_::cag_id_list_r16_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::npn_id_info_r16_s::npn_id_list_r16_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::npn_id_info_list_r16_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::atg_neigh_cell_cfg_list_r18_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::rrc_nr::ssb_mtc4_list_r17_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::intra_freq_neigh_cell_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::intra_freq_excluded_cell_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::intra_freq_neigh_cell_list_v1610_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::sib3_s::intra_freq_cag_cell_list_r16_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::intra_freq_neigh_cell_list_v1710_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::inter_freq_neigh_cell_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::inter_freq_carrier_freq_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::inter_freq_neigh_cell_list_v1610_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::inter_freq_carrier_freq_info_v1610_s::inter_freq_cag_cell_list_r16_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::inter_freq_carrier_freq_list_v1610_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::inter_freq_neigh_cell_list_v1710_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::inter_freq_carrier_freq_list_v1700_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::inter_freq_carrier_freq_list_v1720_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::inter_freq_carrier_freq_list_v1730_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::inter_freq_carrier_freq_list_v1760_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::inter_freq_carrier_freq_list_v1800_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::rrc_nr::eutra_ns_pmax_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::eutra_multi_band_info_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::eutra_freq_neigh_cell_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::eutra_freq_excluded_cell_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::carrier_freq_list_eutra_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::carrier_freq_list_eutra_v1610_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::carrier_freq_list_eutra_v1700_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::eutra_multi_band_info_list_aerial_r18_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::carrier_freq_list_eutra_v1800_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::rrc_nr::hrnn_list_r16_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::meas_idle_cfg_sib_r16_s::meas_idle_carrier_list_nr_r16_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::meas_idle_cfg_sib_r16_s::meas_idle_carrier_list_eutra_r16_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::meas_idle_cfg_sib_r16_s::meas_resel_carrier_list_nr_r18_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::sib15_r17_s::applicable_disaster_info_list_r17_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::rrc_nr::slice_info_list_r17_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::freq_prio_list_slicing_r17_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::sib18_r17_s::gin_elem_list_r17_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::sib18_r17_s::gins_per_sn_pn_list_r17_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::ntn_neigh_cell_cfg_list_r17_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::pdsch_cfg_broadcast_r17_s::pdsch_cfg_list_r17_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::pdsch_cfg_broadcast_r17_s::rate_match_pattern_to_add_mod_list_r17_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::mbs_fsai_inter_freq_list_r17_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::coverage_area_info_list_r18_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::sys_info_ies_s::sib_type_and_info_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::pos_sys_info_r16_ies_s::pos_sib_type_and_info_r16_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::cell_access_related_info_s::snpn_access_info_list_r17_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::rrc_nr::sib_map_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::si_sched_info_s::sched_info_list_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::si_request_cfg_s::si_request_res_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::uac_barr_per_cat_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::uac_barr_per_plmn_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::uac_barr_info_set_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::pos_sib_map_info_r16_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::pos_si_sched_info_r16_s::pos_sched_info_list_r16_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::si_request_cfg_repeat_r18_s::si_request_res_repeat_num2_r18_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::uac_barr_info_set_list_v1700_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::rrc_nr::sib_map_v1700_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::si_sched_info_v1700_s::sched_info_list2_r17_l_::value_type>::ops;

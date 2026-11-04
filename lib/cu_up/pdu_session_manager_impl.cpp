@@ -7,6 +7,7 @@
 #include "ocudu/e1ap/common/e1ap_types.h"
 #include "ocudu/e1ap/cu_up/e1ap_config_converters.h"
 #include "ocudu/f1u/cu_up/f1u_bearer_factory.h"
+#include "ocudu/gtpu/gtpu_tunnel_pdcp_factory.h"
 #include "ocudu/gtpu/gtpu_tunnel_psup_factory.h"
 #include "ocudu/pdcp/pdcp_factory.h"
 #include "ocudu/rohc/rohc_support.h"
@@ -36,7 +37,6 @@ pdu_session_manager_impl::pdu_session_manager_impl(cu_up_ue_index_t             
   logger(dependencies.logger),
   ue_inactivity_timer(dependencies.ue_inactivity_timer),
   ue_dl_timer_factory(dependencies.ue_dl_timer_factory),
-  ue_ul_timer_factory(dependencies.ue_ul_timer_factory),
   ue_ctrl_timer_factory(dependencies.ue_ctrl_timer_factory),
   ngu_teid_allocator(dependencies.ngu_teid_allocator),
   xnu_teid_allocator(dependencies.xnu_teid_allocator),
@@ -48,6 +48,7 @@ pdu_session_manager_impl::pdu_session_manager_impl(cu_up_ue_index_t             
   ue_ctrl_exec(dependencies.ue_ctrl_exec),
   crypto_exec(dependencies.crypto_exec),
   gtpu_pcap(dependencies.gtpu_pcap),
+  xnu_gtpu_pcap(create_null_dlt_pcap()),
   e1ap(dependencies.e1ap),
   f1u_gw(dependencies.f1u_gw),
   ngu_session_mngr(dependencies.ngu_session_mngr),
@@ -74,6 +75,17 @@ pdu_session_setup_result pdu_session_manager_impl::setup_pdu_session(const e1ap_
   if (pdu_sessions.size() >= MAX_NUM_PDU_SESSIONS_PER_UE) {
     logger.log_error("PDU Session for {} cannot be created. Max number of PDU sessions reached",
                      session.pdu_session_id);
+    return pdu_session_result;
+  }
+
+  // Select the NG-U (N3) gateway of the PDU session from its S-NSSAI.
+  gtpu_tnl_pdu_session* ngu_gw = ngu_session_mngr.get_next_ngu_gateway(session.snssai);
+  if (ngu_gw == nullptr) {
+    logger.log_warning("Failed to create PDU session. Cause: no NG-U socket serves the slice. {} sst={} sd={:#x}",
+                       session.pdu_session_id,
+                       session.snssai.sst.value(),
+                       session.snssai.sd.value());
+    pdu_session_result.cause = e1ap_cause_radio_network_t::res_not_available_for_the_slice;
     return pdu_session_result;
   }
 
@@ -119,10 +131,8 @@ pdu_session_setup_result pdu_session_manager_impl::setup_pdu_session(const e1ap_
                    ul_tunnel_info.tp_address);
 
   // Advertise either local or external IP address of NG-U (N3) interface
-  // TODO select correct GW based on slice or UE info.
-  std::string           ngu_addr;
-  gtpu_tnl_pdu_session& ngu_gw = ngu_session_mngr.get_next_ngu_gateway();
-  if (not ngu_gw.get_bind_address(ngu_addr)) {
+  std::string ngu_addr;
+  if (not ngu_gw->get_bind_address(ngu_addr)) {
     report_error("Could not get NG-U bind address to report to core.");
   }
   pdu_session_result.gtp_tunnel =
@@ -156,7 +166,7 @@ pdu_session_setup_result pdu_session_manager_impl::setup_pdu_session(const e1ap_
   // Connect adapters
   new_session->sdap_to_gtpu_adapter.connect_gtpu(*new_session->gtpu->get_tx_lower_layer_interface());
   new_session->gtpu_to_sdap_adapter.connect_sdap(new_session->sdap->get_sdap_tx_sdu_handler());
-  new_session->gtpu_to_udp_adapter.connect_network_gateway(ngu_gw);
+  new_session->gtpu_to_udp_adapter.connect_network_gateway(*ngu_gw);
 
   // Register tunnel at demux
   expected<std::unique_ptr<gtpu_demux_dispatch_queue>> expected_dispatch_queue =
@@ -340,8 +350,6 @@ drb_setup_result pdu_session_manager_impl::handle_drb_to_setup_item(pdu_session&
   pdcp_msg.tx_upper_cn                         = &new_drb->pdcp_tx_to_cu_up_mngr_adapter;
   pdcp_msg.rx_upper_dn                         = &new_drb->pdcp_to_sdap_adapter;
   pdcp_msg.rx_upper_cn                         = &new_drb->pdcp_rx_to_cu_up_mngr_adapter;
-  pdcp_msg.ue_dl_timer_factory                 = ue_dl_timer_factory;
-  pdcp_msg.ue_ul_timer_factory                 = ue_ul_timer_factory;
   pdcp_msg.ue_ctrl_timer_factory               = ue_ctrl_timer_factory;
   pdcp_msg.ue_dl_executor                      = &ue_dl_exec;
   pdcp_msg.ue_ul_executor                      = &ue_ul_exec;
@@ -514,15 +522,6 @@ pdu_session_manager_impl::modify_pdu_session(const e1ap_pdu_session_res_to_modif
 
     std::unique_ptr<drb_context>& drb = drb_iter->second;
 
-    // Store the peer endpoint of the DRB level DL data forwarding tunnel (TS 37.483 section 9.3.2.6).
-    if (drb_to_mod.drb_data_forwarding_info.has_value() and
-        drb_to_mod.drb_data_forwarding_info->dl_data_forwarding.has_value()) {
-      drb->egress_dl_data_forwarding_tnl_info = drb_to_mod.drb_data_forwarding_info->dl_data_forwarding;
-      logger.log_info("Received DL data forwarding tunnel for {}. tnl_info={}",
-                      drb_to_mod.drb_id,
-                      drb->egress_dl_data_forwarding_tnl_info.value());
-    }
-
     if (new_ul_tnl_info_required) {
       // Allocate new UL TEID for DRB
       expected<gtpu_teid_t> ret = f1u_teid_allocator.request_teid();
@@ -609,7 +608,7 @@ pdu_session_manager_impl::modify_pdu_session(const e1ap_pdu_session_res_to_modif
       drb_iter->second->pdcp_to_f1u_adapter.connect_f1u(drb_iter->second->f1u->get_tx_sdu_handler());
     }
 
-    // Extract PDCP status and add it to the response
+    // Extract PDCP status and add it to the response.
     if (drb_to_mod.pdcp_sn_status_request.has_value() && drb_to_mod.pdcp_sn_status_request.value()) {
       drb_result.pdcp_sn_status.emplace();
 
@@ -620,7 +619,7 @@ pdu_session_manager_impl::modify_pdu_session(const e1ap_pdu_session_res_to_modif
       drb_result.pdcp_sn_status->dl_count = pdcp_tx_ctrl.get_count();
     }
 
-    // Apply PDCP status
+    // Apply PDCP status.
     if (drb_to_mod.pdcp_sn_status_info.has_value()) {
       auto&           pdcp_rx_ctrl = drb->pdcp->get_rx_upper_control_interface();
       pdcp_count_info rx_count;
@@ -633,6 +632,44 @@ pdu_session_manager_impl::modify_pdu_session(const e1ap_pdu_session_res_to_modif
       tx_count.sn  = drb_to_mod.pdcp_sn_status_info.value().pdcp_status_transfer_dl.pdcp_sn;
       tx_count.hfn = drb_to_mod.pdcp_sn_status_info.value().pdcp_status_transfer_dl.hfn;
       pdcp_tx_ctrl.set_count(tx_count);
+    }
+
+    // Start DL data forwarding from source UP to target.
+    // This is done after extracting the PDCP count info, so that the count info is accurate.
+    if (drb_to_mod.drb_data_forwarding_info.has_value() and
+        drb_to_mod.drb_data_forwarding_info->dl_data_forwarding.has_value()) {
+      if (xnu_session_mngr) {
+        drb->egress_dl_data_forwarding_tnl_info = drb_to_mod.drb_data_forwarding_info->dl_data_forwarding;
+
+        // Create forwarding GTP-U tunnel.
+        // TODO create GTP-U UL forwarding.
+        gtpu_tunnel_pdcp_config fwd_cfg = {
+            .rx = {.lif         = gtpu_logical_interface::xnu,
+                   .local_teid  = {},
+                   .pdcp_sn_len = drb->pdcp->get_rx_upper_control_interface().get_sn_size()},
+            .tx = {.lif         = gtpu_logical_interface::xnu,
+                   .peer_teid   = drb_to_mod.drb_data_forwarding_info->dl_data_forwarding->gtp_teid,
+                   .peer_addr   = drb_to_mod.drb_data_forwarding_info->dl_data_forwarding->tp_address.to_string(),
+                   .peer_port   = GTPU_PORT,
+                   .pdcp_sn_len = drb->pdcp->get_tx_upper_control_interface().get_sn_size()}};
+        auto gtpu_fwd_cfg = gtpu_tunnel_pdcp_creation_message{.ue_index  = ue_index,
+                                                              .cfg       = fwd_cfg,
+                                                              .gtpu_pcap = xnu_gtpu_pcap.get(),
+                                                              .rx_lower  = nullptr,
+                                                              .tx_upper  = &drb->xnu_gtpu_to_udp_adapter};
+        drb->gtpu_fwd     = create_gtpu_tunnel_pdcp(gtpu_fwd_cfg);
+
+        // Connect PDCP to GTP-U TX.
+        drb->pdcp_to_gtpu_forwarding_adapter.connect_gtpu_forward(*drb->gtpu_fwd->get_tx_lower_layer_interface());
+
+        // Connect GTP-U TX to Xn-U network gateway.
+        gtpu_tnl_pdu_session& xnu_gw = xnu_session_mngr->get_next_xnu_gateway();
+        drb->xnu_gtpu_to_udp_adapter.connect_network_gateway(xnu_gw);
+        logger.log_info("Received DL data forwarding tunnel for {}. tnl_info={}",
+                        drb_to_mod.drb_id,
+                        drb->egress_dl_data_forwarding_tnl_info.value());
+        drb->pdcp->get_tx_upper_control_interface().start_dl_forwarding(&drb->pdcp_to_gtpu_forwarding_adapter);
+      }
     }
 
     // Apply re-establishment at PDCP

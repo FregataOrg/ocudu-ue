@@ -22,6 +22,7 @@
 #include "ocudu/ran/resource_allocation/resource_allocation_frequency.h"
 #include "ocudu/scheduler/config/cg_builder_params.h"
 #include "ocudu/scheduler/resource_grid_util.h"
+#include <chrono>
 #include <gtest/gtest.h>
 
 using namespace ocudu;
@@ -37,6 +38,8 @@ struct cg_test_params {
   bool cell_cg_enabled = true;
   /// Selecting Type 2 CG requires DCI activation before any CG PUSCH is scheduled.
   cg_builder_params::cg_type type = cg_builder_params::cg_type::type1;
+  /// When true, the cell's HARQ-ACK PUCCH resources are configured with repetitions, which the UE always uses.
+  bool pucch_rep_enabled = false;
 };
 
 /// Default CG VRB allocation set by the config factory (see make_default_cg_config() in
@@ -84,9 +87,11 @@ protected:
   sched_cell_configuration_request_message cell_req;
   unsigned                                 default_cg_offset_;
 
-  explicit configured_grant_scheduler_test(const cg_test_params&             params_        = {},
-                                           const cell_config_builder_params& builder_params = {},
-                                           unsigned                          default_offset = 0) :
+  explicit configured_grant_scheduler_test(const cg_test_params&             params_         = {},
+                                           const cell_config_builder_params& builder_params  = {},
+                                           unsigned                          default_offset  = 0,
+                                           std::chrono::milliseconds         ntn_cs_koffset_ = {},
+                                           std::chrono::milliseconds         ntn_k_mac_      = {}) :
     scheduler_test_simulator(/*tx_rx_delay=*/4, builder_params.scs_common),
     cg_params(params_),
     default_cg_offset_(default_offset)
@@ -99,6 +104,21 @@ protected:
           .mcs                = cg_params.mcs,
           .nof_harq_processes = cg_params.nof_harq_procs,
       };
+    }
+    if (cg_params.pucch_rep_enabled) {
+      // SINR thresholds that no SINR estimate reaches, so that n4 repetitions are always recommended.
+      auto& pucch_res = cell_req.ran.init_bwp.pucch.resources;
+      pucch_res.harq_ack_rep =
+          pucch_harq_ack_rep_params{.sinr_thresholds = {1000.0F, 1000.0F},
+                                    .factors_per_res = std::vector<pucch_repetition_factor>(
+                                        pucch_res.res_set_size.value(), pucch_repetition_factor::n4)};
+    }
+    if (ntn_cs_koffset_.count() != 0 or ntn_k_mac_.count() != 0) {
+      cell_req.ran.ntn_params.emplace();
+      cell_req.ran.ntn_params->ntn_cfg.cell_specific_koffset = ntn_cs_koffset_;
+      if (ntn_k_mac_.count() != 0) {
+        cell_req.ran.ntn_params->ntn_cfg.k_mac = ntn_k_mac_;
+      }
     }
     add_cell(cell_req);
   }
@@ -116,9 +136,14 @@ protected:
     ue_req.ue_index = ue_idx;
     ue_req.crnti    = crnti;
     ASSERT_TRUE(ue_req.cfg.cells.has_value() and not ue_req.cfg.cells->empty());
-    auto& ue_cell = ue_req.cfg.cells->front();
+    auto& ue_cell = *ue_req.cfg.cells->front().ded;
     ASSERT_TRUE(ue_cell.serv_cell_cfg.ul_config.has_value());
     ASSERT_TRUE(ue_cell.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.has_value());
+    if (cg_params.pucch_rep_enabled) {
+      // Same as the UE reporting full support for dynamic PUCCH repetition in its capabilities.
+      ue_cell.init_bwp().ul.pucch.rep_f1_3_4_enabled = true;
+      ue_cell.init_bwp().ul.pucch.rep_f0_2_enabled   = true;
+    }
     ue_cell.serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg->rrc_configured_ul_grant_cfg->time_domain_offset =
         cg_slot_offset.value_or(default_cg_offset_);
     if (cg_start_vrb.has_value()) {
@@ -131,7 +156,7 @@ protected:
     // is deferred to the reconfiguration below. Wait for the creation event to be processed before
     // issuing the reconfiguration, since handle_ue_reconfiguration_request requires the UE to exist.
     auto ue_req_no_cg = ue_req;
-    ue_req_no_cg.cfg.cells->front().serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.reset();
+    ue_req_no_cg.cfg.cells->front().ded->serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.reset();
     add_ue(ue_req_no_cg, /*wait_notification=*/true);
 
     // Step 2: Reconfigure to install the CG config, which triggers add_reconf_ue() in the scheduler.
@@ -153,7 +178,7 @@ protected:
     if (max_slots == 0) {
       // The CG PUSCH is booked max_ul_slot_alloc_delay slots ahead, so the first grant appears in last_sched_result()
       // max_ul_slot_alloc_delay + (period - 1) steps after UE creation. Add extra margin for safety.
-      constexpr unsigned ul_delay = get_max_slot_ul_alloc_delay(/*ntn_cs_koffset=*/0);
+      constexpr unsigned ul_delay = get_max_slot_ul_alloc_delay(/*ntn_ul_alloc_delay_slots=*/0);
       max_slots                   = ul_delay + cg_params.period_slots + 20;
     }
     for (unsigned i = 0; i != max_slots; ++i) {
@@ -166,19 +191,16 @@ protected:
     return nullptr;
   }
 
-  /// Sends a UE reconfiguration with modified CG parameters.
-  void reconf_cg(std::optional<cg_configuration::periodicity_t> new_periodicity = std::nullopt,
-                 std::optional<unsigned>                        new_offset      = std::nullopt,
-                 std::optional<unsigned>                        new_mcs         = std::nullopt)
+  /// \brief Sends a UE reconfiguration with modified CG parameters.
+  ///
+  /// The CG period is deliberately not reconfigurable here: every UE of a cell uses the cell's CG period.
+  void reconf_cg(std::optional<unsigned> new_offset = std::nullopt, std::optional<unsigned> new_mcs = std::nullopt)
   {
     auto ue_req     = sched_config_helper::create_default_sched_ue_creation_request(cell_req.ran);
     ue_req.ue_index = to_du_ue_index(0);
     ue_req.crnti    = ue_crnti;
-    auto& cg_cfg    = ue_req.cfg.cells->front().serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.value();
+    auto& cg_cfg    = ue_req.cfg.cells->front().ded->serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.value();
 
-    if (new_periodicity.has_value()) {
-      cg_cfg.periodicity = new_periodicity.value();
-    }
     if (new_mcs.has_value()) {
       cg_cfg.rrc_configured_ul_grant_cfg->mcs = new_mcs.value();
     }
@@ -201,7 +223,7 @@ protected:
     auto ue_req     = sched_config_helper::create_default_sched_ue_creation_request(cell_req.ran);
     ue_req.ue_index = to_du_ue_index(0);
     ue_req.crnti    = ue_crnti;
-    ue_req.cfg.cells->front().serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.reset();
+    ue_req.cfg.cells->front().ded->serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.reset();
 
     sched_ue_reconfiguration_message reconf;
     reconf.ue_index = to_du_ue_index(0);
@@ -347,38 +369,6 @@ TEST_P(cg_duplex_test, after_ue_removal_no_more_cg_grants)
   }
 }
 
-/// Test: after changing the CG period from 40 to 20, the gap between consecutive grants halves.
-TEST_P(cg_duplex_test, cg_reconfig_period_change)
-{
-  OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-16-3");
-
-  auto_crc = true;
-  add_cg_ue();
-
-  // Find 2 consecutive grants and verify the gap equals the old period (40).
-  const ul_sched_info* g1 = run_until_next_cg_pusch();
-  ASSERT_NE(g1, nullptr) << "No first CG PUSCH found";
-  const slot_point s1 = last_result_slot();
-
-  const ul_sched_info* g2 = run_until_next_cg_pusch();
-  ASSERT_NE(g2, nullptr) << "No second CG PUSCH found";
-  const slot_point s2 = last_result_slot();
-  EXPECT_EQ(s2 - s1, 40) << "Gap before reconfig should be 40 slots";
-
-  // Reconfigure: change period to 20.
-  reconf_cg(cg_configuration::periodicity_t::sl20);
-
-  // Find 2 consecutive grants and verify the gap equals the new period (20).
-  const ul_sched_info* g3 = run_until_next_cg_pusch();
-  ASSERT_NE(g3, nullptr) << "No CG PUSCH found after reconfig";
-  const slot_point s3 = last_result_slot();
-
-  const ul_sched_info* g4 = run_until_next_cg_pusch();
-  ASSERT_NE(g4, nullptr) << "No second CG PUSCH found after reconfig";
-  const slot_point s4 = last_result_slot();
-  EXPECT_EQ(s4 - s3, 20) << "Gap after reconfig should be 20 slots";
-}
-
 /// Test: after changing the CG time-domain offset, grants shift to a new slot position while maintaining the same
 /// period.
 TEST_P(cg_duplex_test, cg_reconfig_offset_change)
@@ -394,7 +384,7 @@ TEST_P(cg_duplex_test, cg_reconfig_offset_change)
   const slot_point sl_old = last_result_slot();
 
   // Reconfigure: change offset from 5 to 9.
-  reconf_cg(std::nullopt, 9);
+  reconf_cg(9);
 
   // Find 2 consecutive grants and verify period is preserved (40).
   const ul_sched_info* g2 = run_until_next_cg_pusch();
@@ -419,7 +409,7 @@ TEST_P(cg_duplex_test, ue_with_no_cg_config_produces_no_cg_grants)
   auto ue_req     = sched_config_helper::create_default_sched_ue_creation_request(cell_req.ran);
   ue_req.ue_index = to_du_ue_index(0);
   ue_req.crnti    = ue_crnti;
-  ue_req.cfg.cells->front().serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.reset();
+  ue_req.cfg.cells->front().ded->serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.reset();
   add_ue(ue_req);
 
   // Run for 2 periods and verify no PUSCH with cs_rnti = 0xe0ef appears.
@@ -445,8 +435,8 @@ TEST_P(cg_duplex_test, cg_pusch_absorbs_pucch_harq_ack)
     push_dl_buffer_state(dl_buffer_state_indication_message{to_du_ue_index(0), LCID_SRB1, 10000});
     run_slot();
 
-    const sched_result&  res      = *last_sched_result();
-    const ul_sched_info* cg_pusch = find_ue_pusch_with_harq_ack(cs_rnti, res);
+    const sched_result_copy& res      = *last_sched_result();
+    const ul_sched_info*     cg_pusch = find_ue_pusch_with_harq_ack(cs_rnti, res);
     if (cg_pusch == nullptr) {
       continue;
     }
@@ -623,7 +613,7 @@ TEST_P(cg_duplex_test, cg_reconfig_mcs_change_updates_tbs)
 
   // Reconfigure: raise the MCS (5 -> 20), which increases the TBS for the same VRB/symbol allocation.
   constexpr unsigned new_mcs = 20;
-  reconf_cg(std::nullopt, std::nullopt, new_mcs);
+  reconf_cg(std::nullopt, new_mcs);
 
   const ul_sched_info* g2 = run_until_next_cg_pusch();
   ASSERT_NE(g2, nullptr) << "No CG PUSCH found after MCS reconfig";
@@ -672,6 +662,189 @@ INSTANTIATE_TEST_SUITE_P(
                                             5}),
     [](const auto& p) { return p.param.name; });
 
+/// Fixture for the NTN k_mac regression. A Type 1 CG occasion is timed by the UE against timeReferenceSFN, so with a
+/// non-zero k_mac it reaches the gNB k_mac slots after the configured offset. k_mac is deliberately not a multiple of
+/// the number of slots per frame, so an unshifted registration cannot pass by coincidence.
+class configured_grant_scheduler_ntn_kmac_test : public configured_grant_scheduler_test
+{
+protected:
+  static constexpr std::chrono::milliseconds K_MAC{19};
+  static constexpr unsigned                  CG_OFFSET = 7;
+
+  configured_grant_scheduler_ntn_kmac_test() :
+    configured_grant_scheduler_test(cg_test_params{},
+                                    cell_config_builder_profiles::create(duplex_mode::FDD),
+                                    /*default_offset=*/CG_OFFSET,
+                                    /*ntn_cs_koffset=*/{},
+                                    K_MAC)
+  {
+  }
+};
+
+/// Test: with a non-zero k_mac the CG PUSCH is reserved at (time_domain_offset + k_mac) modulo the CG periodicity.
+TEST_F(configured_grant_scheduler_ntn_kmac_test, cg_pusch_is_placed_at_offset_shifted_by_k_mac)
+{
+  const unsigned k_mac_slots = cell_cfg(to_du_cell_index(0)).ntn_k_mac_slots;
+  ASSERT_GT(k_mac_slots, 0U);
+  const unsigned expected_offset = (CG_OFFSET + k_mac_slots) % cg_params.period_slots;
+  ASSERT_NE(expected_offset, CG_OFFSET % cg_params.period_slots)
+      << "k_mac must shift the occasion, or the test cannot tell the two apart";
+
+  add_cg_ue();
+
+  const ul_sched_info* grant = run_until_next_cg_pusch();
+  ASSERT_NE(grant, nullptr) << "No CG PUSCH found in an NTN cell with k_mac=" << K_MAC.count();
+  EXPECT_EQ(last_result_slot().count() % cg_params.period_slots, expected_offset)
+      << "CG PUSCH was not shifted to the gNB DL clock";
+
+  // The next occasion must keep the same shifted position one period later.
+  const ul_sched_info* next_grant = run_until_next_cg_pusch();
+  ASSERT_NE(next_grant, nullptr) << "No second CG PUSCH found";
+  EXPECT_EQ(last_result_slot().count() % cg_params.period_slots, expected_offset);
+}
+
+/// Test: removal clears the shifted wheel entry, so no CG PUSCH survives it.
+TEST_F(configured_grant_scheduler_ntn_kmac_test, ue_removal_clears_the_shifted_wheel_entry)
+{
+  add_cg_ue();
+  ASSERT_NE(run_until_next_cg_pusch(), nullptr);
+
+  rem_ue(to_du_ue_index(0));
+
+  for (unsigned i = 0; i != 2 * cg_params.period_slots + 10; ++i) {
+    run_slot();
+    EXPECT_EQ(find_ue_pusch(cs_rnti, *last_sched_result()), nullptr)
+        << fmt::format("Unexpected CG PUSCH after UE removal at slot {}", last_result_slot());
+  }
+}
+
+/// \brief Fixture for the HARQ process the UE derives for its CG occasions, as per TS 38.321, Section 5.4.1.
+///
+/// The configured offset sits at the end of the CG period, so the k_mac shift carries the occasion into the next
+/// period on the gNB clock: the process derived from the uplink slot of the UE and the one the grid slot would give
+/// are then different, which is what tells the two clocks apart.
+class configured_grant_scheduler_ntn_kmac_harq_test : public configured_grant_scheduler_test
+{
+protected:
+  static constexpr std::chrono::milliseconds K_MAC{19};
+  static constexpr unsigned                  CG_OFFSET = 39;
+
+  configured_grant_scheduler_ntn_kmac_harq_test() :
+    configured_grant_scheduler_test(cg_test_params{},
+                                    cell_config_builder_profiles::create(duplex_mode::FDD),
+                                    /*default_offset=*/CG_OFFSET,
+                                    /*ntn_cs_koffset=*/{},
+                                    K_MAC)
+  {
+  }
+
+  /// HARQ process of a CG occasion whose first symbol is \c symbol of slot \c sl, as per TS 38.321, Section 5.4.1.
+  unsigned harq_id_of_occasion(slot_point sl, unsigned symbol) const
+  {
+    const unsigned current_symbol = static_cast<unsigned>(sl.system_slot()) * NOF_OFDM_SYM_PER_SLOT_NORMAL_CP + symbol;
+    const unsigned period_symbols = cg_params.period_slots * NOF_OFDM_SYM_PER_SLOT_NORMAL_CP;
+    return (current_symbol / period_symbols) % cg_params.nof_harq_procs;
+  }
+};
+
+/// Test: the CG PUSCH carries the HARQ process the UE derives from its own uplink slot, not the one the grid slot the
+/// gNB receives it in would give.
+TEST_F(configured_grant_scheduler_ntn_kmac_harq_test, cg_harq_process_follows_the_uplink_slot_of_the_ue)
+{
+  const cell_configuration& cell_configuration_ref = cell_cfg(to_du_cell_index(0));
+  ASSERT_GT(cell_configuration_ref.ntn_k_mac_slots, 0U);
+
+  add_cg_ue();
+
+  const ul_sched_info* grant = run_until_next_cg_pusch();
+  ASSERT_NE(grant, nullptr) << "No CG PUSCH found in an NTN cell with k_mac=" << K_MAC.count();
+
+  const slot_point grid_slot  = last_result_slot();
+  const slot_point ue_ul_slot = cell_configuration_ref.dl_to_ue_ul_slot(grid_slot);
+  const unsigned   symbol     = grant->pusch_cfg.symbols.start();
+  ASSERT_NE(harq_id_of_occasion(ue_ul_slot, symbol), harq_id_of_occasion(grid_slot, symbol))
+      << "the occasion does not straddle a CG period, so the test cannot tell the two clocks apart";
+  ASSERT_EQ(static_cast<unsigned>(grant->pusch_cfg.harq_id), harq_id_of_occasion(ue_ul_slot, symbol));
+}
+
+/// Fixture for the NTN cell-specific K-offset. A Type 1 CG occasion is self-timed by the UE against timeReferenceSFN
+/// as per TS 38.321, Section 5.8.2, so the K-offset the UE applies to granted transmissions leaves it where it is.
+/// The K-offset is deliberately not a multiple of the CG periodicity, so a wrongly shifted occasion cannot pass by
+/// coincidence.
+class configured_grant_scheduler_ntn_koffset_test : public configured_grant_scheduler_test
+{
+protected:
+  static constexpr std::chrono::milliseconds KOFFSET{5};
+  static constexpr unsigned                  CG_OFFSET = 7;
+
+  configured_grant_scheduler_ntn_koffset_test() :
+    configured_grant_scheduler_test(cg_test_params{},
+                                    cell_config_builder_profiles::create(duplex_mode::FDD),
+                                    /*default_offset=*/CG_OFFSET,
+                                    KOFFSET)
+  {
+  }
+};
+
+/// Test: with a cell-specific K-offset and no k_mac the CG PUSCH stays at its configured time domain offset.
+TEST_F(configured_grant_scheduler_ntn_koffset_test, cg_pusch_is_not_shifted_by_the_cell_specific_koffset)
+{
+  const auto& cfg = cell_cfg(to_du_cell_index(0));
+  ASSERT_GT(cfg.ntn_cs_koffset, 0U);
+  ASSERT_EQ(cfg.ntn_k_mac_slots, 0U);
+  ASSERT_NE(cfg.ntn_cs_koffset % cg_params.period_slots, 0U)
+      << "the K-offset must be able to move the occasion, or the test cannot tell the two apart";
+
+  add_cg_ue();
+
+  const ul_sched_info* grant = run_until_next_cg_pusch();
+  ASSERT_NE(grant, nullptr) << "No CG PUSCH found in an NTN cell with cell_specific_koffset=" << KOFFSET.count();
+  EXPECT_EQ(last_result_slot().count() % cg_params.period_slots, CG_OFFSET % cg_params.period_slots)
+      << "CG PUSCH was moved by the cell-specific K-offset";
+
+  // The next occasion must keep the same position one period later.
+  const ul_sched_info* next_grant = run_until_next_cg_pusch();
+  ASSERT_NE(next_grant, nullptr) << "No second CG PUSCH found";
+  EXPECT_EQ(last_result_slot().count() % cg_params.period_slots, CG_OFFSET % cg_params.period_slots);
+}
+
+/// Fixture for an NTN cell carrying both a cell-specific K-offset and a k_mac.
+class configured_grant_scheduler_ntn_koffset_and_kmac_test : public configured_grant_scheduler_test
+{
+protected:
+  static constexpr std::chrono::milliseconds KOFFSET{5};
+  static constexpr std::chrono::milliseconds K_MAC{19};
+  static constexpr unsigned                  CG_OFFSET = 7;
+
+  configured_grant_scheduler_ntn_koffset_and_kmac_test() :
+    configured_grant_scheduler_test(cg_test_params{},
+                                    cell_config_builder_profiles::create(duplex_mode::FDD),
+                                    /*default_offset=*/CG_OFFSET,
+                                    KOFFSET,
+                                    K_MAC)
+  {
+  }
+};
+
+/// Test: with both offsets configured the CG PUSCH moves by k_mac alone.
+TEST_F(configured_grant_scheduler_ntn_koffset_and_kmac_test, cg_pusch_is_shifted_by_k_mac_only)
+{
+  const auto& cfg = cell_cfg(to_du_cell_index(0));
+  ASSERT_GT(cfg.ntn_cs_koffset, 0U);
+  ASSERT_GT(cfg.ntn_k_mac_slots, 0U);
+  const unsigned expected_offset = (CG_OFFSET + cfg.ntn_k_mac_slots) % cg_params.period_slots;
+  ASSERT_NE(expected_offset, (CG_OFFSET + cfg.ntn_ul_alloc_delay_slots()) % cg_params.period_slots)
+      << "k_mac and the total uplink delay must differ, or the test cannot tell the two apart";
+
+  add_cg_ue();
+
+  const ul_sched_info* grant = run_until_next_cg_pusch();
+  ASSERT_NE(grant, nullptr) << "No CG PUSCH found in an NTN cell with k_mac=" << K_MAC.count()
+                            << " and cell_specific_koffset=" << KOFFSET.count();
+  EXPECT_EQ(last_result_slot().count() % cg_params.period_slots, expected_offset)
+      << "CG PUSCH was not shifted by k_mac alone";
+}
+
 /// Fixture for multi-UE CG tests. Provides constants for a second CG UE.
 class cg_multi_ue_test : public configured_grant_scheduler_test
 {
@@ -706,12 +879,14 @@ TEST_F(cg_multi_ue_test, two_ues_with_different_offsets)
   constexpr unsigned   safety_margin = 10U;
   const ul_sched_info* g2_ue1        = run_until_next_cg_pusch(cg_params.period_slots + safety_margin, cs_rnti);
   ASSERT_NE(g2_ue1, nullptr) << "No second CG PUSCH for UE1";
+  // The search for UE2 below overwrites the stored result, so save UE1's RNTI while the grant is still reachable.
+  const rnti_t g2_ue1_rnti = g2_ue1->pusch_cfg.rnti;
 
   const ul_sched_info* g2_ue2 = run_until_next_cg_pusch(cg_params.period_slots + safety_margin, cs_rnti_2);
   ASSERT_NE(g2_ue2, nullptr) << "No second CG PUSCH for UE2";
 
   // Verify correct RNTI assignment.
-  EXPECT_EQ(g2_ue1->pusch_cfg.rnti, cs_rnti);
+  EXPECT_EQ(g2_ue1_rnti, cs_rnti);
   EXPECT_EQ(g2_ue2->pusch_cfg.rnti, cs_rnti_2);
 }
 
@@ -1009,8 +1184,8 @@ TEST_F(cg_csi_mux_test, cg_pusch_absorbs_pucch_csi)
     push_dl_buffer_state(dl_buffer_state_indication_message{to_du_ue_index(0), LCID_SRB1, 10000});
     run_slot();
 
-    const sched_result&  res      = *last_sched_result();
-    const ul_sched_info* cg_pusch = find_ue_pusch(cs_rnti, res);
+    const sched_result_copy& res      = *last_sched_result();
+    const ul_sched_info*     cg_pusch = find_ue_pusch(cs_rnti, res);
     if (cg_pusch == nullptr or not cg_pusch->uci.has_value()) {
       continue;
     }
@@ -1021,7 +1196,7 @@ TEST_F(cg_csi_mux_test, cg_pusch_absorbs_pucch_csi)
     // The PUSCH UCI should carry at least one CSI Part 1 bit.
     EXPECT_GT(cg_pusch->uci->csi->csi_part1_nof_bits, 0U);
     // The PUCCH carrying CSI for this UE must have been removed after the mux.
-    EXPECT_EQ(find_ue_pucch_with_csi(ue_crnti, res.ul.pucchs.unsorted()), nullptr)
+    EXPECT_EQ(find_ue_pucch_with_csi(ue_crnti, res.ul.pucchs), nullptr)
         << "PUCCH CSI should be absent after UCI mux onto CG PUSCH";
     break;
   }
@@ -1063,8 +1238,8 @@ TEST_F(cg_multi_harq_ack_mux_test, cg_pusch_absorbs_multiple_harq_ack_bits)
     push_dl_buffer_state(dl_buffer_state_indication_message{to_du_ue_index(0), LCID_SRB1, 10000});
     run_slot();
 
-    const sched_result&  res      = *last_sched_result();
-    const ul_sched_info* cg_pusch = find_ue_pusch_with_harq_ack(cs_rnti, res);
+    const sched_result_copy& res      = *last_sched_result();
+    const ul_sched_info*     cg_pusch = find_ue_pusch_with_harq_ack(cs_rnti, res);
     if (cg_pusch == nullptr or cg_pusch->uci->harq->harq_ack_nof_bits < 2) {
       continue;
     }
@@ -1075,6 +1250,58 @@ TEST_F(cg_multi_harq_ack_mux_test, cg_pusch_absorbs_multiple_harq_ack_bits)
     break;
   }
   EXPECT_TRUE(found) << "No CG PUSCH carrying >=2 HARQ-ACK bits was observed within 400 slots";
+}
+
+/// Fixture for CG with PUCCH HARQ-ACK repetitions. The UE sends every HARQ-ACK over a multi-slot PUCCH burst.
+class cg_pucch_rep_test : public configured_grant_scheduler_test
+{
+protected:
+  /// CG offset away from the UE's SR and CSI slots, which a PUCCH repetition burst cannot include.
+  static constexpr unsigned cg_offset = 2;
+
+  cg_pucch_rep_test() : configured_grant_scheduler_test(cg_test_params{.pucch_rep_enabled = true}, {}, cg_offset) {}
+};
+
+/// Test: a CG occasion that falls in a slot of a PUCCH repetition burst of the UE is skipped, as the UE would transmit
+/// the PUCCH and drop the PUSCH (TS 38.213, Section 9.2.6). Once the bursts stop, the CG occasions are scheduled again.
+TEST_F(cg_pucch_rep_test, cg_occasion_skipped_in_pucch_repetition_slots)
+{
+  OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-16-3");
+
+  auto_uci = true;
+  auto_crc = true;
+  add_cg_ue();
+
+  // Find the first CG grant, before any DL traffic, to anchor the CG occasion pattern.
+  ASSERT_NE(run_until_next_cg_pusch(), nullptr) << "Pre-condition: expected at least one CG grant";
+  const slot_point first_cg_slot = last_result_slot();
+
+  // Keep the DL buffer non-empty, so that the UE sends its HARQ-ACKs in back-to-back PUCCH repetition bursts.
+  unsigned           nof_skipped_occasions = 0;
+  constexpr unsigned nof_periods_to_test   = 10U;
+  for (unsigned i = 0; i != nof_periods_to_test * cg_params.period_slots; ++i) {
+    push_dl_buffer_state(dl_buffer_state_indication_message{to_du_ue_index(0), LCID_SRB1, 10000});
+    run_slot();
+
+    const sched_result_copy& res           = *last_sched_result();
+    span<const pucch_info>   pucchs        = res.ul.pucchs;
+    const bool               has_pucch_rep = std::any_of(pucchs.begin(), pucchs.end(), [](const pucch_info& pucch) {
+      return pucch.crnti == ue_crnti and pucch.repetition.has_value();
+    });
+    ASSERT_FALSE(has_pucch_rep and find_ue_pusch(cs_rnti, res) != nullptr)
+        << "Slot " << fmt::format("{}", last_result_slot())
+        << ": CG PUSCH allocated in a slot of a PUCCH repetition burst of the UE";
+
+    const bool is_cg_occasion = (last_result_slot() - first_cg_slot) % cg_params.period_slots == 0;
+    if (is_cg_occasion and has_pucch_rep) {
+      ++nof_skipped_occasions;
+    }
+  }
+  ASSERT_GT(nof_skipped_occasions, 0U) << "No CG occasion fell in a PUCCH repetition burst; the test is not effective";
+
+  // Stop the DL traffic. Once the last bursts are over, the CG occasions must be scheduled again.
+  push_dl_buffer_state(dl_buffer_state_indication_message{to_du_ue_index(0), LCID_SRB1, 0});
+  EXPECT_NE(run_until_next_cg_pusch(), nullptr) << "CG grants should resume once the PUCCH repetition bursts stop";
 }
 
 /// Fixture for a cell without CG configured at cell level. In this case, the CG scheduler is not instantiated
@@ -1095,7 +1322,7 @@ TEST_F(cg_disabled_cell_test, cell_without_cg_config_runs_and_produces_no_cg_gra
   auto ue_req     = sched_config_helper::create_default_sched_ue_creation_request(cell_req.ran);
   ue_req.ue_index = to_du_ue_index(0);
   ue_req.crnti    = ue_crnti;
-  ASSERT_FALSE(ue_req.cfg.cells->front().serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.has_value())
+  ASSERT_FALSE(ue_req.cfg.cells->front().ded->serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.has_value())
       << "Pre-condition: UE config should have no CG when the cell has no CG";
   add_ue(ue_req, /*wait_notification=*/true);
 
@@ -1139,7 +1366,7 @@ protected:
     ue_req.starts_in_fallback = true;
     ASSERT_EQ(sched_config_helper::to_ue_creation_mode(ue_req), ue_creation_mode::high_layers);
     // Create the UE without CG: the CG config is installed via reconfiguration (see add_cg_ue()).
-    ue_req.cfg.cells->front().serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.reset();
+    ue_req.cfg.cells->front().ded->serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.reset();
 
     sched->handle_ue_creation_request(ue_req);
     notif.last_ue_index_cfg.reset();
@@ -1156,7 +1383,7 @@ protected:
     ue_req.ue_index = ue_idx;
     ue_req.crnti    = ue_crnti;
     ue_req.cfg.cells->front()
-        .serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg->rrc_configured_ul_grant_cfg->time_domain_offset =
+        .ded->serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg->rrc_configured_ul_grant_cfg->time_domain_offset =
         default_cg_offset_;
 
     sched_ue_reconfiguration_message reconf;

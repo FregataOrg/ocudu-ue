@@ -9,11 +9,14 @@
 #include "f1ap_du_connection_handler.h"
 #include "f1ap_du_context.h"
 #include "f1ap_du_metrics_collector_impl.h"
+#include "f1ap_du_positioning_procedure_launcher.h"
 #include "procedures/f1ap_du_ref_time_info_report_procedure.h"
 #include "ocudu/asn1/f1ap/f1ap.h"
 #include "ocudu/f1ap/du/f1ap_du.h"
 #include "ocudu/support/async/async_task.h"
+#include "ocudu/support/async/eager_async_task.h"
 #include <memory>
+#include <vector>
 
 namespace ocudu {
 namespace odu {
@@ -22,7 +25,7 @@ class f1ap_ue_executor_mapper;
 class f1c_connection_client;
 class f1ap_event_manager;
 
-class f1ap_du_impl final : public f1ap_du
+class f1ap_du_impl final : public f1ap_du, public f1ap_du_positioning_procedure_launcher
 {
 public:
   f1ap_du_impl(f1c_connection_client&   f1c_client_handler_,
@@ -33,6 +36,9 @@ public:
                f1ap_du_pws_notifier&    pws_notifier_,
                timer_manager&           timers_);
   ~f1ap_du_impl() override;
+
+  /// Returns a task that starts the given positioning measurement procedure when a task loop runs it.
+  async_task<void> start_positioning_measurement_procedure_task(async_task<void> proc) override;
 
   bool             connect_to_cu_cp() override;
   async_task<void> disconnect_from_cu_cp() override;
@@ -138,11 +144,23 @@ private:
   /// Sends an E-CID MEASUREMENT INITIATION FAILURE without a UE context.
   void send_e_cid_measurement_initiation_failure(const asn1::f1ap::e_c_id_meas_initiation_request_s& msg) const;
 
+  /// \brief Handle E-CID MEASUREMENT TERMINATION COMMAND as per TS 38.473, Section 8.13.15.
+  void handle_e_cid_measurement_termination_command(const asn1::f1ap::e_c_id_meas_termination_cmd_s& msg);
+
   /// \brief Handle REFERENCE TIME INFORMATION REPORTING CONTROL as per TS 38.473, Section 8.12.1.
   void handle_ref_time_info_report_ctrl(const asn1::f1ap::ref_time_info_report_ctrl_s& msg);
 
   /// \brief Log F1AP PDU.
   void log_pdu(bool is_rx, const f1ap_message& pdu);
+
+  /// Starts a positioning measurement procedure that runs concurrently with the other procedures.
+  void launch_positioning_measurement_procedure(async_task<void> proc);
+
+  /// \brief Stops the procedures tied to the CU-CP association, before the association is replaced or removed.
+  ///
+  /// These procedures hold a reference to the Tx PDU notifier of the association. The running and the queued
+  /// positioning measurement procedures are dropped.
+  void stop_cu_cp_association_procedures();
 
   ocudulog::basic_logger&  logger;
   task_executor&           ctrl_exec;
@@ -162,6 +180,11 @@ private:
   std::unique_ptr<f1ap_message_notifier> tx_pdu_notifier;
 
   std::unique_ptr<f1ap_du_ref_time_info_report_procedure> ref_time_proc;
+
+  /// Positioning measurement procedures that wait for SRS measurements outside the task loops.
+  std::vector<eager_async_task<void>> pos_meas_procs;
+  /// Number of times the procedures tied to the CU-CP association were stopped.
+  unsigned pos_meas_assoc_gen = 0;
 
   f1ap_metrics_collector_impl metrics;
 };

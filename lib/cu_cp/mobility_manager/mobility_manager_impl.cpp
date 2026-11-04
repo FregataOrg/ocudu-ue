@@ -427,7 +427,7 @@ void mobility_manager::handle_inter_cu_handover(cu_cp_ue_index_t source_ue_index
 
   cu_cp_ue_context& ue_ctxt = ue_context->get_ue_context();
 
-  auto* ngap = ngap_db.find_ngap(ue_ctxt.plmn);
+  auto* ngap = ngap_db.find_ngap(ue_ctxt.amf_index);
 
   if (!ngap) {
     logger.error("ue={}: Couldn't find NGAP", source_ue_index);
@@ -482,13 +482,7 @@ void mobility_manager::handle_xnap_handover(ngap_interface&  ngap,
 {
   const ngap_context_t& ngap_ctxt = ngap.get_ngap_context();
 
-  std::optional<guami_t> served_guami;
-  for (const auto& guami : ngap_ctxt.served_guami_list) {
-    if (guami.plmn == plmn) {
-      served_guami = guami;
-    }
-  }
-
+  std::optional<guami_t> served_guami = get_ue_guami(ngap, ue.get_ue_index(), plmn);
   if (!served_guami.has_value()) {
     logger.error("ue={}: Couldn't find GUAMI for {}", ue.get_ue_index(), plmn);
     return;

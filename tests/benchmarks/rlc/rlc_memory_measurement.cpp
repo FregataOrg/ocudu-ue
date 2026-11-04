@@ -11,6 +11,8 @@
 #include "lib/rlc/rlc_tx_am_entity.h"
 #include "lib/rlc/rlc_tx_tm_entity.h"
 #include "lib/rlc/rlc_tx_um_entity.h"
+#include "ocudu/adt/byte_buffer_recycler.h"
+#include "ocudu/rlc/rlc_resource_defaults.h"
 #include "ocudu/rlc/rlc_window_seg_pools.h"
 #include "ocudu/support/executors/manual_task_worker.h"
 #include <cstdio>
@@ -437,6 +439,8 @@ void rlc_instances(const bench_params& params)
     }
   }
 
+  byte_buffer_recycler tx_am_recycler{ue_worker, rlc_pdu_recycler_size, ocudulog::fetch_basic_logger("RLC", false)};
+
   auto tx_am_12_tester = std::make_unique<rlc_tx_am_test_frame>(tx_am_12_cfg.sn_field_length, ue_worker);
   std::vector<std::unique_ptr<rlc_tx_am_entity>> tx_am_12_instances;
   if (params.nof_rlc_tx_am_12 > 0) {
@@ -454,7 +458,8 @@ void rlc_instances(const bench_params& params)
                                                          pcell_worker,
                                                          ue_worker,
                                                          timers,
-                                                         drb_tx_pool.get_pool_of_type<rlc_tx_am_sdu_info>());
+                                                         drb_tx_pool.get_pool_of_type<rlc_tx_am_sdu_info>(),
+                                                         tx_am_recycler);
       tx_am_12->set_status_provider(tx_am_12_tester.get());
       tx_am_12_instances.push_back(std::move(tx_am_12));
     }
@@ -476,11 +481,14 @@ void rlc_instances(const bench_params& params)
                                                          pcell_worker,
                                                          ue_worker,
                                                          timers,
-                                                         drb_tx_pool.get_pool_of_type<rlc_tx_am_sdu_info>());
+                                                         drb_tx_pool.get_pool_of_type<rlc_tx_am_sdu_info>(),
+                                                         tx_am_recycler);
       tx_am_18->set_status_provider(tx_am_18_tester.get());
       tx_am_18_instances.push_back(std::move(tx_am_18));
     }
   }
+
+  byte_buffer_recycler tx_tm_um_recycler{ue_worker, rlc_pdu_recycler_size, ocudulog::fetch_basic_logger("RLC", false)};
 
   auto                                           tx_tm_tester = std::make_unique<rlc_tx_tm_um_test_frame>(ue_worker);
   std::vector<std::unique_ptr<rlc_tx_tm_entity>> tx_tm_instances;
@@ -497,7 +505,8 @@ void rlc_instances(const bench_params& params)
                                                       pcap,
                                                       pcell_worker,
                                                       ue_worker,
-                                                      timers);
+                                                      timers,
+                                                      tx_tm_um_recycler);
       tx_tm_instances.push_back(std::move(tx_tm));
     }
   }
@@ -517,7 +526,8 @@ void rlc_instances(const bench_params& params)
                                                         pcap,
                                                         pcell_worker,
                                                         ue_worker,
-                                                        timers);
+                                                        timers,
+                                                        tx_tm_um_recycler);
       tx_um_6_instances.push_back(std::move(tx_um_6));
     }
   }
@@ -537,7 +547,8 @@ void rlc_instances(const bench_params& params)
                                                          pcap,
                                                          pcell_worker,
                                                          ue_worker,
-                                                         timers);
+                                                         timers,
+                                                         tx_tm_um_recycler);
       tx_um_12_instances.push_back(std::move(tx_um_12));
     }
   }

@@ -28,7 +28,7 @@
 #include "ocudu/rlc/rlc_srb_config_factory.h"
 #include "ocudu/scheduler/config/cell_config_builder_params.h"
 #include "ocudu/scheduler/config/csi_helper.h"
-#include "ocudu/scheduler/config/pucch_default_resource.h"
+#include "ocudu/scheduler/config/pucch_resource_generator.h"
 #include "ocudu/scheduler/config/sched_cell_config_helpers.h"
 #include "ocudu/scheduler/config/scheduler_expert_config_factory.h"
 #include "ocudu/scheduler/config/scheduler_expert_config_validator.h"
@@ -524,6 +524,10 @@ static ntn_cell_params make_ntn_cell_params(const du_high_unit_ntn_serving_cell_
         cfg.ta_report_sr_enabled};
   }
 
+  if (cfg.ue_specific_koffset_enabled) {
+    ntn.ue_koffset_cfg = ue_koffset_config{cfg.ue_specific_koffset_margin};
+  }
+
   // Derived from PUSCH config.
   ntn.ul_harq_mode_b = ul_harq_mode_b;
 
@@ -728,8 +732,11 @@ std::vector<odu::du_cell_config> ocudu::generate_du_cell_config(const du_high_un
 
     // Overwrite the parameters that the cell config builder set as default.
     // > MIB
-    out_cell.cell_barred            = base_cell.cell_barred;
-    out_cell.intra_freq_reselection = base_cell.intra_freq_reselection;
+    out_cell.cell_barred                   = base_cell.cell_barred;
+    out_cell.intra_freq_reselection        = base_cell.intra_freq_reselection;
+    out_cell.redcap.enabled                = base_cell.redcap_cfg.enabled;
+    out_cell.redcap.intra_freq_reselection = base_cell.redcap_cfg.intra_freq_reselection;
+    out_cell.redcap.cell_barred            = base_cell.redcap_cfg.cell_barred;
 
     // > PLMN/TAC/NCI.
     out_cell.nr_cgi.plmn_id = plmn_identity::parse(base_cell.plmn).value();
@@ -885,13 +892,17 @@ std::vector<odu::du_cell_config> ocudu::generate_du_cell_config(const du_high_un
     }
     out_cell.ran.ul_cfg_common.init_ul_bwp.pucch_cfg_common.value().p0_nominal = base_cell.pucch_cfg.p0_nominal;
     // If not provided, set a default common resource set index depending on the format used for Resource Set 0.
-    // The indices are chosen to maximize the number of symbols and minimize the number of cyclic shifts.
+    // The indices are chosen to maximize the number of symbols and minimize the number of cyclic shifts. For narrow
+    // BWPs, more cyclic shifts are used to reduce the PRBs at the BWP edges reserved for the common PUCCH resources,
+    // leaving room for the dedicated PUCCH resources and the PRACH.
+    static constexpr unsigned max_nof_crbs_narrow_bwp = 50;
+    const bool                is_narrow_bwp           = nof_crbs < max_nof_crbs_narrow_bwp;
     if (pucch_f0f1_format(base_cell.pucch_cfg.formats) == pucch_format::FORMAT_0) {
       out_cell.ran.ul_cfg_common.init_ul_bwp.pucch_cfg_common.value().pucch_resource_common =
-          base_cell.pucch_cfg.pucch_resource_common.value_or(0);
+          base_cell.pucch_cfg.pucch_resource_common.value_or(is_narrow_bwp ? 1 : 0);
     } else {
       out_cell.ran.ul_cfg_common.init_ul_bwp.pucch_cfg_common.value().pucch_resource_common =
-          base_cell.pucch_cfg.pucch_resource_common.value_or(11);
+          base_cell.pucch_cfg.pucch_resource_common.value_or(is_narrow_bwp ? 12 : 11);
     }
 
     // Common PDCCH config.
@@ -908,6 +919,8 @@ std::vector<odu::du_cell_config> ocudu::generate_du_cell_config(const du_high_un
     out_cell.ran.init_bwp.pdsch.additional_positions =
         uint_to_dmrs_additional_positions(base_cell.pdsch_cfg.dmrs_add_pos);
     out_cell.ran.init_bwp.pdsch.interleaving_bundle_size = base_cell.pdsch_cfg.interleaving_bundle_size;
+    out_cell.ran.init_bwp.pdsch.res_alloc                = base_cell.pdsch_cfg.res_alloc;
+    out_cell.ran.init_bwp.pdsch.rbg_sz                   = base_cell.pdsch_cfg.rbg_sz;
     // > PUSCH
     out_cell.ran.init_bwp.pusch.min_k2                      = base_cell.pusch_cfg.min_k2;
     out_cell.ran.init_bwp.pusch.transform_precoding_enabled = base_cell.pusch_cfg.enable_transform_precoding;
@@ -1046,14 +1059,15 @@ std::vector<odu::du_cell_config> ocudu::generate_du_cell_config(const du_high_un
     const du_high_unit_pucch_config& user_pucch_cfg_pre_processing = base_cell.pucch_cfg;
     du_high_unit_pucch_config        user_pucch_cfg                = user_pucch_cfg_pre_processing;
     // For 5MHz BW or for 10MHz TDD, the default PUCCH configuration would use too many PRBs, we need to reduce them not
-    // to waste the useful UL BW.
+    // to waste the useful UL BW. The resource set 1 and CSI resources are sized to fit a single PRB of PUCCH F2, so
+    // that the short PRACH and its guardbands fit in between the PUCCH resources.
     if ((param.dl_carrier.carrier_bw < bs_channel_bandwidth::MHz10 or
          (is_tdd and param.dl_carrier.carrier_bw <= bs_channel_bandwidth::MHz10)) and
         user_pucch_cfg_pre_processing == du_high_unit_pucch_config{}) {
-      constexpr unsigned res_set_size_5mhz             = 7;
+      constexpr unsigned res_set_size_5mhz             = 4;
       constexpr unsigned nof_cell_res_set_configs_5mhz = 1;
       constexpr unsigned nof_cell_sr_res_5mhz          = 7;
-      constexpr unsigned nof_cell_csi_res_5mhz         = 7;
+      constexpr unsigned nof_cell_csi_res_5mhz         = 3;
       user_pucch_cfg.nof_cell_res_set_configs          = nof_cell_res_set_configs_5mhz;
       user_pucch_cfg.res_set_size = std::min(res_set_size_5mhz, user_pucch_cfg_pre_processing.res_set_size);
       user_pucch_cfg.nof_cell_sr_resources =
@@ -1065,6 +1079,7 @@ std::vector<odu::du_cell_config> ocudu::generate_du_cell_config(const du_high_un
     du_pucch_cfg.nof_cell_res_set_configs = user_pucch_cfg.nof_cell_res_set_configs;
     du_pucch_cfg.nof_cell_sr_resources    = user_pucch_cfg.nof_cell_sr_resources;
     du_pucch_cfg.nof_cell_csi_resources   = param.csi_rs_enabled ? user_pucch_cfg.nof_cell_csi_resources : 0U;
+    du_pucch_cfg.nof_edge_prbs            = user_pucch_cfg.nof_edge_prbs;
 
     if (pucch_f0f1_format(user_pucch_cfg.formats) == pucch_format::FORMAT_0) {
       auto& f0_params = du_pucch_cfg.f0_or_f1_params.emplace<pucch_f0_params>();
@@ -1169,7 +1184,8 @@ std::vector<odu::du_cell_config> ocudu::generate_du_cell_config(const du_high_un
     if (user_cg_cfg.periodicity_slots.has_value()) {
       cg_builder_params du_cg_params{};
       du_cg_params.periodicity = static_cast<cg_configuration::periodicity_t>(user_cg_cfg.periodicity_slots.value());
-      du_cg_params.mcs         = user_cg_cfg.mcs;
+      du_cg_params.type = user_cg_cfg.type2 ? cg_builder_params::cg_type::type2 : cg_builder_params::cg_type::type1;
+      du_cg_params.mcs  = user_cg_cfg.mcs;
       du_cg_params.nof_harq_processes  = user_cg_cfg.nof_harq_processes;
       du_cg_params.max_nof_cell_cg_rbs = user_cg_cfg.max_nof_cell_cg_rbs;
       // The requested bitrate, when set, takes precedence over the grant size.
@@ -1218,8 +1234,8 @@ std::vector<odu::du_cell_config> ocudu::generate_du_cell_config(const du_high_un
 
     if (update_msg1_frequency_start) {
       const unsigned bwp_size                 = out_cell.ran.ul_cfg_common.init_ul_bwp.generic_params.crbs.length();
-      const unsigned dedicated_pucch_rb_start = get_pucch_default_nof_edge_prbs(
-          out_cell.ran.ul_cfg_common.init_ul_bwp.pucch_cfg_common->pucch_resource_common, bwp_size);
+      const unsigned dedicated_pucch_rb_start = config_helpers::get_dedicated_pucch_rb_start(
+          du_pucch_cfg, out_cell.ran.ul_cfg_common.init_ul_bwp.pucch_cfg_common->pucch_resource_common, bwp_size);
       rach_cfg.rach_cfg_generic.msg1_frequency_start = config_helpers::compute_prach_frequency_start(
           du_pucch_cfg, bwp_size, dedicated_pucch_rb_start, is_long_prach);
     }
@@ -1272,6 +1288,14 @@ static std::optional<ul_harq_mode> generate_allowed_harq_mode(const std::optiona
     return std::nullopt;
   }
   return *allowed_harq_mode == "mode_a" ? ul_harq_mode::mode_a : ul_harq_mode::mode_b;
+}
+
+static std::optional<dl_harq_feedback> generate_dl_harq_feedback(const std::optional<std::string>& dl_harq_feedback_)
+{
+  if (not dl_harq_feedback_.has_value()) {
+    return std::nullopt;
+  }
+  return *dl_harq_feedback_ == "enabled" ? dl_harq_feedback::enabled : dl_harq_feedback::disabled;
 }
 
 static std::map<five_qi_t, odu::du_qos_config> generate_du_qos_config(const du_high_unit_config& config)
@@ -1338,7 +1362,8 @@ static std::map<five_qi_t, odu::du_qos_config> generate_du_qos_config(const du_h
       out_trig.grant_size = qos.mac.triggered_ul_grant->grant_size;
     }
 
-    out_cfg[qos.five_qi].allowed_harq_mode = generate_allowed_harq_mode(qos.mac.allowed_harq_mode);
+    out_cfg[qos.five_qi].allowed_harq_mode        = generate_allowed_harq_mode(qos.mac.allowed_harq_mode);
+    out_cfg[qos.five_qi].allowed_dl_harq_feedback = generate_dl_harq_feedback(qos.mac.dl_harq_feedback);
   }
   return out_cfg;
 }
@@ -1612,6 +1637,7 @@ void ocudu::generate_du_high_config(odu::du_high_configuration& du_hi_cfg, const
   du_hi_cfg.rlc.srb_rx_window_seg_pool_size = du_high_unit_cfg.rlc_cfg.srb_rx_window_seg_pool_size;
   du_hi_cfg.rlc.srb_tx_window_seg_size      = du_high_unit_cfg.rlc_cfg.srb_tx_window_seg_size;
   du_hi_cfg.rlc.srb_tx_window_seg_pool_size = du_high_unit_cfg.rlc_cfg.srb_tx_window_seg_pool_size;
+  du_hi_cfg.rlc.pdu_recycler_size           = du_high_unit_cfg.rlc_cfg.pdu_recycler_size;
 
   // Configure test mode
   du_hi_cfg.test_cfg = generate_test_mode_config(du_high_unit_cfg);

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
+#include "ocudu/asn1/asn1_ap_utils.h"
 #include "ocudu/asn1/asn1_utils.h"
 #include "ocudu/support/test_utils.h"
 #include <cmath>
@@ -29,6 +30,22 @@ TEST(asn1_bit_ref_test, unpack_empty_buffer)
   // Make sure the log backend has already processed the generated log entries.
   ocudulog::flush();
   ASSERT_TRUE(test_spy->get_error_counter() == 1 and test_spy->get_warning_counter() == 0);
+  test_spy->reset_counters();
+}
+
+TEST(asn1_bit_ref_test, unpack_rejects_width_larger_than_destination)
+{
+  byte_buffer pdu = byte_buffer::create({0xff, 0xff, 0xff, 0xff, 0xff}).value();
+  cbit_ref    bref(pdu);
+  uint8_t     narrow = 0;
+  uint16_t    medium = 0;
+  uint32_t    wide   = 0;
+
+  EXPECT_EQ(bref.unpack(narrow, 9), OCUDUASN_ERROR_DECODE_FAIL);
+  EXPECT_EQ(bref.unpack(medium, 17), OCUDUASN_ERROR_DECODE_FAIL);
+  EXPECT_EQ(bref.unpack(wide, 33), OCUDUASN_ERROR_DECODE_FAIL);
+  EXPECT_EQ(bref.distance(), 0);
+  ocudulog::flush();
   test_spy->reset_counters();
 }
 
@@ -458,6 +475,141 @@ TEST(asn1_bit_string_test, pack_unpack_operators)
   ASSERT_TRUE(bstr3.to_string() == "0000000000000111");
 }
 
+/// Checks that a value packs to the expected hex string and unpacks back to the same encoding.
+template <typename T>
+static void expect_encoding(const T& value, const std::string& expected_hex)
+{
+  byte_buffer buf;
+  bit_ref     bref(buf);
+  ASSERT_EQ(value.pack(bref), OCUDUASN_SUCCESS);
+  ASSERT_EQ(buf, ocudu::make_byte_buffer(expected_hex).value());
+
+  T        unpacked;
+  cbit_ref cbref(buf);
+  ASSERT_EQ(unpacked.unpack(cbref), OCUDUASN_SUCCESS);
+  byte_buffer repacked;
+  bit_ref     bref2(repacked);
+  ASSERT_EQ(unpacked.pack(bref2), OCUDUASN_SUCCESS);
+  ASSERT_EQ(repacked, buf);
+}
+
+/// Bit string of the given length with its first and last bits set.
+template <typename T>
+static T make_bitstring(uint32_t len)
+{
+  T v;
+  v.resize(len);
+  v.set(0, true);
+  v.set(len - 1, true);
+  return v;
+}
+
+TEST(asn1_bit_string_test, length_encoding_matches_x691)
+{
+  // Aligned length with a range above 255 is a two octet constrained whole number.
+  expect_encoding(make_bitstring<bounded_bitstring<6, 17600, false, true>>(100), "005e80000000000000000000000010");
+  // Upper bound of 64K or more uses an unconstrained length.
+  expect_encoding(make_bitstring<bounded_bitstring<1, 131072, false, true>>(100), "6480000000000000000000000010");
+  expect_encoding(make_bitstring<bounded_bitstring<1, 65536>>(100), "6480000000000000000000000010");
+  // Range sizes that are a power of two plus one.
+  expect_encoding(make_bitstring<bounded_bitstring<1, 2>>(1), "40");
+  expect_encoding(make_bitstring<bounded_bitstring<1, 2>>(2), "e0");
+  expect_encoding(make_bitstring<bounded_bitstring<3, 5>>(4), "64");
+  expect_encoding(make_bitstring<bounded_bitstring<22, 32, false, true>>(25), "3080000080");
+}
+
+TEST(asn1_bit_string_test, length_outside_extensible_root_is_encoded_as_unbounded)
+{
+  expect_encoding(make_bitstring<bounded_bitstring<1, 160, true, true>>(100), "318080000000000000000000000010");
+  expect_encoding(make_bitstring<bounded_bitstring<1, 160, true, true>>(200),
+                  "8080c880000000000000000000000000000000000000000000000001");
+  expect_encoding(make_bitstring<fixed_bitstring<13, true, true>>(13), "4004");
+  expect_encoding(make_bitstring<bounded_bitstring<13, 13, true, true>>(14), "800e8004");
+}
+
+TEST(asn1_bit_string_test, unpack_rejects_length_below_lower_bound)
+{
+  // Unconstrained length determinant of zero for SIZE(1..131072).
+  byte_buffer                               buf = ocudu::make_byte_buffer("00").value();
+  cbit_ref                                  cbref(buf);
+  bounded_bitstring<1, 131072, false, true> v;
+  ASSERT_EQ(v.unpack(cbref), OCUDUASN_ERROR_DECODE_FAIL);
+
+  // Make sure the log backend has already processed the generated log entries.
+  ocudulog::flush();
+  test_spy->reset_counters();
+}
+
+/// String of the given length filled with "a".
+template <typename T>
+static T make_string(uint32_t len)
+{
+  T v;
+  v.from_string(std::string(len, 'a'));
+  return v;
+}
+
+/// Hex encoding of a string of the given length filled with "a".
+static std::string a_chars_hex(uint32_t len)
+{
+  std::string s;
+  for (uint32_t i = 0; i != len; ++i) {
+    s += "61";
+  }
+  return s;
+}
+
+TEST(asn1_string_test, size_outside_extensible_root_is_encoded_as_unbounded)
+{
+  expect_encoding(make_string<printable_string<1, 150, true, true>>(10), "0480" + a_chars_hex(10));
+  expect_encoding(make_string<printable_string<1, 150, true, true>>(200), "8080c8" + a_chars_hex(200));
+  expect_encoding(make_string<printable_string<0, 8, true, true>>(2), "10" + a_chars_hex(2));
+  expect_encoding(make_string<printable_string<0, 8, true, true>>(9), "8009" + a_chars_hex(9));
+  expect_encoding(make_string<visible_string<1, 150, true, true>>(200), "8080c8" + a_chars_hex(200));
+}
+
+TEST(asn1_ap_container_test, empty_ie_container_holds_zero_ies)
+{
+  expect_encoding(protocol_ie_container_empty_l{}, "0000");
+
+  byte_buffer buf;
+  bit_ref     bref(buf);
+  ASSERT_EQ(protocol_ext_container_empty_l{}.pack(bref), OCUDUASN_ERROR_ENCODE_FAIL);
+
+  // Make sure the log backend has already processed the generated log entries.
+  ocudulog::flush();
+  test_spy->reset_counters();
+}
+
+TEST(asn1_ap_container_test, unknown_ie_in_empty_container_is_skipped_if_ignorable)
+{
+  // One extension IE with id 5, the given criticality and a single octet value.
+  for (const auto& [hex, result] : {std::pair<const char*, OCUDUASN_CODE>{"0000000540"
+                                                                          "0100",
+                                                                          OCUDUASN_SUCCESS},
+                                    std::pair<const char*, OCUDUASN_CODE>{"0000000500"
+                                                                          "0100",
+                                                                          OCUDUASN_ERROR_DECODE_FAIL}}) {
+    byte_buffer                    buf = ocudu::make_byte_buffer(hex).value();
+    cbit_ref                       cbref(buf);
+    protocol_ext_container_empty_l exts;
+    ASSERT_EQ(exts.unpack(cbref), result) << hex;
+    if (result == OCUDUASN_SUCCESS) {
+      ASSERT_EQ(cbref.distance_bytes(), (int)buf.length());
+    }
+  }
+
+  // Make sure the log backend has already processed the generated log entries.
+  ocudulog::flush();
+  test_spy->reset_counters();
+}
+
+TEST(asn1_string_test, utf8_string_size_constraint_is_not_per_visible)
+{
+  expect_encoding(make_string<utf8_string<true>>(10), "0a" + a_chars_hex(10));
+  expect_encoding(make_string<utf8_string<true>>(200), "80c8" + a_chars_hex(200));
+}
+
 TEST(asn1_seq_of_test, pack_unpack_and_operators)
 {
   uint32_t                 fixed_list_size = 33;
@@ -669,6 +821,52 @@ TEST(asn1_enumerated, pack_unpack)
   test_spy->reset_counters();
 }
 
+TEST(asn1_enumerated, bit_width_is_ceil_log2_of_nof_root_values)
+{
+  // {number of root values, bits of the value}.
+  const std::vector<std::pair<uint32_t, int>> cases = {
+      {1, 0}, {2, 1}, {3, 2}, {4, 2}, {5, 3}, {8, 3}, {9, 4}, {256, 8}, {257, 9}};
+  for (const auto& [nof_values, nof_bits] : cases) {
+    for (bool has_ext : {false, true}) {
+      uint32_t           nof_exts  = has_ext ? 2 : 0;
+      uint32_t           nof_types = nof_values + nof_exts;
+      ocudu::byte_buffer buffer;
+      bit_ref            bref(buffer);
+      ASSERT_EQ(OCUDUASN_SUCCESS, pack_enum(bref, nof_values - 1, nof_types, nof_exts, has_ext));
+      ASSERT_EQ(nof_bits + (has_ext ? 1 : 0), bref.distance()) << nof_values << " values, has_ext=" << has_ext;
+
+      cbit_ref   bref2(buffer);
+      ValOrError ret = unpack_enum(nof_types, nof_exts, has_ext, bref2);
+      ASSERT_EQ(OCUDUASN_SUCCESS, ret.code);
+      ASSERT_EQ(nof_values - 1, ret.val);
+      ASSERT_EQ(bref.distance(), bref2.distance());
+    }
+  }
+}
+
+TEST(asn1_ext_groups_packer_guard, sized_guard_packs_like_grown_guard)
+{
+  ext_groups_packer_guard sized(3);
+  ASSERT_FALSE(sized.any());
+  sized[1] = true;
+  ASSERT_TRUE(sized.any());
+
+  ext_groups_packer_guard grown;
+  grown[0] |= false;
+  grown[1] |= true;
+  grown[2] |= false;
+
+  byte_buffer sized_buf;
+  bit_ref     sized_bref(sized_buf);
+  ASSERT_EQ(OCUDUASN_SUCCESS, sized.pack(sized_bref));
+  byte_buffer grown_buf;
+  bit_ref     grown_bref(grown_buf);
+  ASSERT_EQ(OCUDUASN_SUCCESS, grown.pack(grown_bref));
+  ASSERT_EQ(sized_buf, grown_buf);
+  // Number of groups minus one as a normally small number (7 bits), then one presence bit per group.
+  ASSERT_EQ(7 + 3, sized_bref.distance());
+}
+
 class EnumBoolTest
 {
 public:
@@ -709,6 +907,111 @@ TEST(asn1_enumerated, bool_to_enum_test)
   ASSERT_TRUE(!enum_to_bool(e2));
 }
 
+namespace {
+
+struct json_payload_test {
+  void to_json(json_writer& j) const
+  {
+    j.start_obj();
+    j.write_int("a", 1);
+    j.end_obj();
+  }
+};
+
+} // namespace
+
+TEST(asn1_json_writer, setup_release_names_the_setup_alternative)
+{
+  setup_release_c<json_payload_test> sr;
+  sr.set_setup();
+  json_writer actual;
+  sr.to_json(actual);
+
+  json_writer expected;
+  expected.start_obj();
+  expected.start_obj("setup");
+  expected.write_int("a", 1);
+  expected.end_obj();
+  expected.end_obj();
+
+  ASSERT_EQ(actual.to_string(), expected.to_string());
+}
+
+TEST(asn1_json_writer, setup_release_names_the_setup_array)
+{
+  setup_release_c<std::array<int64_t, 2>> sr;
+  sr.set_setup() = {3, 4};
+  json_writer actual;
+  sr.to_json(actual);
+
+  json_writer expected;
+  expected.start_obj();
+  expected.start_array("setup");
+  expected.write_int(3);
+  expected.write_int(4);
+  expected.end_array();
+  expected.end_obj();
+
+  ASSERT_EQ(actual.to_string(), expected.to_string());
+}
+
+TEST(asn1_json_writer, setup_release_names_the_release_alternative)
+{
+  setup_release_c<json_payload_test> sr;
+  sr.set_release();
+  json_writer actual;
+  sr.to_json(actual);
+
+  json_writer expected;
+  expected.start_obj();
+  expected.write_null("release");
+  expected.end_obj();
+
+  ASSERT_EQ(actual.to_string(), expected.to_string());
+}
+
+TEST(asn1_json_writer, fixed_size_bit_string_is_a_padded_hex_string)
+{
+  fixed_bitstring<6> bs("000101");
+  json_writer        actual;
+  bs.to_json(actual);
+
+  json_writer expected;
+  expected.write_str("14");
+
+  ASSERT_EQ(actual.to_string(), expected.to_string());
+}
+
+TEST(asn1_json_writer, variable_size_bit_string_writes_value_and_length)
+{
+  bounded_bitstring<1, 160, true> bs("01000000110101");
+  json_writer                     actual;
+  bs.to_json(actual);
+
+  json_writer expected;
+  expected.start_obj();
+  expected.write_str("value", "40d4");
+  expected.write_uint("length", 14);
+  expected.end_obj();
+
+  ASSERT_EQ(actual.to_string(), expected.to_string());
+}
+
+TEST(asn1_json_writer, extensible_fixed_size_bit_string_writes_value_and_length)
+{
+  fixed_bitstring<4, true> bs("1010");
+  json_writer              actual;
+  bs.to_json(actual);
+
+  json_writer expected;
+  expected.start_obj();
+  expected.write_str("value", "a0");
+  expected.write_uint("length", 4);
+  expected.end_obj();
+
+  ASSERT_EQ(actual.to_string(), expected.to_string());
+}
+
 void test_json_writer()
 {
   json_writer writer;
@@ -731,6 +1034,29 @@ void test_json_writer()
   writer.end_array();
 
   fmt::print("{}\n", writer.to_string().c_str());
+}
+
+TEST(asn1_integer_test, constrained_integer_encoding_matches_x691)
+{
+  // Full 64-bit range, used by the data usage report counters.
+  using u64_aligned   = integer<uint64_t, 0, std::numeric_limits<uint64_t>::max(), false, true>;
+  using u64_unaligned = integer<uint64_t, 0, std::numeric_limits<uint64_t>::max(), false, false>;
+  expect_encoding(u64_aligned{5}, "0005");
+  expect_encoding(u64_aligned{(1ULL << 56) - 1}, "c0ffffffffffffff");
+  expect_encoding(u64_aligned{std::numeric_limits<uint64_t>::max()}, "e0ffffffffffffffff");
+  expect_encoding(u64_unaligned{std::numeric_limits<uint64_t>::max()}, "ffffffffffffffff");
+  // Range just above a power of two.
+  expect_encoding(integer<uint32_t, 0, 16777216, false, true>{16777216}, "c001000000");
+  expect_encoding(integer<uint32_t, 0, 16777216, false, false>{16777216}, "80000000");
+}
+
+TEST(asn1_integer_test, single_value_range_unpacks_to_its_value)
+{
+  byte_buffer buf;
+  cbit_ref    cbref(buf);
+  uint8_t     value = 0;
+  ASSERT_EQ(unpack_integer(value, cbref, (uint8_t)1, (uint8_t)1), OCUDUASN_SUCCESS);
+  ASSERT_EQ(value, 1);
 }
 
 TEST(asn1_integer_test, large_integer_pack_unpack)

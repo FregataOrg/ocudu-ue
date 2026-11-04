@@ -37,12 +37,21 @@ The refactor puts each parameter at one level. Each level has a structure that h
 `pucch_resource_manager::alloc_resources` shows the pattern. It writes the SR offset to `ue_pucch_config` for the
 scheduler, and to `serv_cell_cfg` for RRC.
 
-One exception stays. Some code reads `pucch_cfg.has_value()` to find a UE configuration that is not complete, for
-example `uci_scheduler_impl` and `is_cfg_dedicated_complete`. Do not change these tests to a test of `ue_cfg()`, because
-the two structures do not agree. See Open points.
-
 `ue_cell_config` holds `serv_cell_cfg` and `bwps` at the same time. This is temporary. One later change removes
 `serv_cell_cfg`. Do not remove the fields of `serving_cell_config` one at a time.
+
+### Give a UE all its dedicated configuration of a cell, or none
+
+A UE has a full dedicated configuration in a cell, or no dedicated configuration. There is no partial state.
+
+- If the RRM cannot allocate all the resources of a cell, the DU removes the cell from `cell_group.cells`. The scheduler
+  gets an empty `sched_ue_cell_config::ded`. The UE uses only the common configuration of the cell, for example to get
+  an RRC Reject.
+- To show that the resources of a cell are not allocated or are released, remove the cell entry. Do not reset a field of
+  `serving_cell_config` to show this state. The fields of `serving_cell_config` are RRC data, and the refactor removes
+  that structure. For example, do not reset `pucch_cfg`.
+- To find a UE without dedicated configuration, read `ue_cell_configuration::has_dedicated_cfg()`. Do not read the
+  presence of a `serving_cell_config` field, for example `pucch_cfg.has_value()`.
 
 ### Put each parameter at one level
 
@@ -79,9 +88,10 @@ value from `ran_cell_config` or from the cell structures.
 
 ### Write the RRM code in the scheduler
 
-All the RRM code moves to `lib/scheduler/rrm`, because the RRM code depends on the scheduler implementation.
+All the RRM code moves to the scheduler, because the RRM code depends on the scheduler implementation. The public
+headers are in `include/ocudu/scheduler/rrm`. The implementation is in `lib/scheduler/rrm`.
 
-- Put new RRM code in `lib/scheduler/rrm`.
+- Put new RRM code in `include/ocudu/scheduler/rrm` and `lib/scheduler/rrm`.
 - Do not add new RRM code to `lib/du/du_high/du_manager/ran_resource_management`.
 
 ### Keep the BWP parameters separate
@@ -111,17 +121,21 @@ The PUCCH structures show the correct split. They are not perfect, but use them 
   parameters, for example the number of resources and the format parameters.
 - `cell_pucch_res_config` (`include/ocudu/scheduler/config/cell_bwp_res_config.h`) holds the lists of the common and the
   dedicated PUCCH resources of the cell.
-- `ue_pucch_config` (`include/ocudu/scheduler/config/ue_bwp_config.h`) holds only IDs and offsets. It holds no copy of a
-  resource.
-- `pucch_res_id_t` (`include/ocudu/ran/pucch/pucch_mapping.h`) holds two IDs. The scheduler uses `cell_res_id`. The DU
-  uses `ue_res_id` only for the ASN.1 message.
+- `ue_pucch_config` (`include/ocudu/scheduler/config/ue_bwp_config.h`) holds IDs, the SR offset, the maximum PUCCH
+  payload and the PUCCH repetition flags. It holds no copy of a resource.
+- `pucch_res_id_t` (`include/ocudu/ran/pucch/pucch_mapping.h`) holds a dedicated ID or a common ID.
+  - The dedicated ID holds two IDs. The scheduler uses `cell_res_id`. The DU uses `ue_res_id` only for the ASN.1
+    message.
+  - The common ID holds `r_pucch`. It selects a resource from the default common PUCCH table, before the UE has a
+    dedicated PUCCH configuration.
 
 ## Target
 
 - `serving_cell_config` does not exist. The DU fills the ASN.1 messages from `ran_cell_config` and `ue_bwp_config`.
 - `ue_cell_config` holds only the UE BWP configurations.
-- All the RRM code is in `lib/scheduler/rrm`. The RRM allocates the UE resources, and the DU asks the RRM for the data
-  that RRC sends to the UE. The RRM code is in the scheduler directory, but the RRM is not the scheduler.
+- All the RRM code is in `include/ocudu/scheduler/rrm` and `lib/scheduler/rrm`. The RRM allocates the UE resources, and
+  the DU asks the RRM for the data that RRC sends to the UE. The RRM code is in the scheduler directory, but the RRM is
+  not the scheduler.
 - `serving_cell_config_validator` does not exist, because the types do not permit an incorrect value.
   `scheduler_ue_config_validator` stays, because the request message still needs a check.
 
@@ -129,10 +143,6 @@ The PUCCH structures show the correct split. They are not perfect, but use them 
 
 Ask the user before you make one of these decisions:
 
-- The way to show that a UE configuration is not complete. The UE sends no capabilities in fallback mode. Thus the RRM
-  cannot allocate all the resources yet. `is_cfg_dedicated_complete` reads `pucch_cfg.has_value()` now, and the DU
-  removes that field to show the incomplete state. `ue_bwp_config` keeps its values at the same time, thus the two
-  structures do not agree.
 - The future of `cell_config_builder_params` and `cell_config_builder_params_extended`.
 - The correct place for the UE capability code (`ue_capability_manager`).
 - The correct level for `tag_id`, `pdsch_serv_cell_cfg`, `pusch_serv_cell_cfg` and `csi_meas_cfg`.

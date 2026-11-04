@@ -10,7 +10,7 @@
 #include "tests/unittests/scheduler/test_utils/config_generators.h"
 #include "tests/unittests/scheduler/test_utils/indication_generators.h"
 #include "ocudu/scheduler/config/scheduler_expert_config_factory.h"
-#include "ocudu/scheduler/result/sched_result.h"
+#include "ocudu/scheduler/result/sched_result_grid.h"
 #include <gtest/gtest.h>
 
 using namespace ocudu;
@@ -61,7 +61,7 @@ protected:
     metrics.handle_ue_creation(test_ue_index, to_rnti(0x4601), pci_t{0});
   }
 
-  void run_slot(const sched_result& sched_res, std::chrono::microseconds latency = std::chrono::microseconds{0})
+  void run_slot(sched_slot_result_reader sched_res, std::chrono::microseconds latency = std::chrono::microseconds{0})
   {
     metrics.push_result(next_sl_tx, sched_res, latency);
     ++next_sl_tx;
@@ -161,6 +161,45 @@ TEST_F(scheduler_metrics_handler_tester, when_no_events_took_place_then_metrics_
   ASSERT_EQ(ue_metrics.ul_ri_stats.get_nof_observations(), 0);
 }
 
+// The reported PH is the floor of the average of the last reported PH interval, for negative and positive intervals
+// alike: [-1, 0) dB is -1, not 0.
+TEST_F(scheduler_metrics_handler_tester, last_phr_is_the_floor_of_the_interval_average)
+{
+  get_next_metric();
+  const auto send_phr = [this](interval<int> ph) {
+    ul_phr_indication_message phr_ind{};
+    phr_ind.ue_index = test_ue_index;
+    phr_ind.rnti     = to_rnti(0x4601);
+    phr_ind.slot_rx  = next_sl_tx.without_hyper_sfn() - 1;
+    phr_ind.phr.set_se_phr({.serv_cell_id = SERVING_PCELL_IDX,
+                            .ph_type      = ph_field_type_t::type1,
+                            .ph           = ph,
+                            .p_cmax       = p_cmax_dbm_range{20, 21}});
+    metrics.handle_ul_phr_indication(phr_ind);
+  };
+
+  struct test_case {
+    interval<int> ph;
+    int           expected_last_phr;
+  };
+  const test_case test_cases[] = {{{4, 5}, 4},
+                                  {{0, 1}, 0},
+                                  {{-1, 0}, -1},
+                                  {{-6, -5}, -6},
+                                  {{-32, -31}, -32},
+                                  {{-32, -32}, -32},
+                                  {{22, 24}, 23},
+                                  {{36, 38}, 37},
+                                  {{38, 38}, 38}};
+  for (const test_case& tc : test_cases) {
+    send_phr(tc.ph);
+    get_next_metric();
+    const auto& result = metrics_notif.last_report.ue_metrics[0];
+    ASSERT_TRUE(result.last_phr.has_value());
+    EXPECT_EQ(*result.last_phr, tc.expected_last_phr) << "PH interval " << tc.ph.start() << " to " << tc.ph.stop();
+  }
+}
+
 TEST_F(scheduler_metrics_handler_tester, compute_nof_dl_oks_and_noks)
 {
   unsigned nof_acks  = test_rng::uniform_int<unsigned>(1, 100);
@@ -226,18 +265,20 @@ TEST_F(scheduler_metrics_handler_tester, compute_mcs)
   get_next_metric();
   metrics_notif.last_report = {};
 
-  sched_result res;
-  res.dl.nof_dl_symbols = 14;
-  res.ul.nof_ul_symbols = 14;
-  dl_msg_alloc& dl_msg  = res.dl.ue_grants.emplace_back();
-  dl_msg.pdsch_cfg.rnti = to_rnti(0x4601);
-  auto&          cw     = dl_msg.pdsch_cfg.codewords.emplace_back();
-  ul_sched_info& ul_msg = res.ul.puschs.emplace_back();
-  ul_msg.pusch_cfg.rnti = to_rnti(0x4601);
+  sched_result_grid results{sched_result_grid_config{1}};
+  results.reset_slot(0, 14, 14);
+  const auto    res    = results.get_reader(0);
+  dl_msg_alloc* dl_msg = results.get_builder(0).dl().ue_grants().emplace_back();
+  ASSERT_NE(dl_msg, nullptr);
+  dl_msg->pdsch_cfg.rnti = to_rnti(0x4601);
+  auto&          cw      = dl_msg->pdsch_cfg.codewords.emplace_back();
+  ul_sched_info* ul_msg  = results.get_builder(0).ul().puschs().emplace_back();
+  ASSERT_NE(ul_msg, nullptr);
+  ul_msg->pusch_cfg.rnti = to_rnti(0x4601);
 
   for (unsigned i = 0; i != report_period.count() and metrics_notif.last_report.nof_slots == 0; ++i) {
-    cw.mcs_index               = dl_mcs;
-    ul_msg.pusch_cfg.mcs_index = ul_mcs;
+    cw.mcs_index                = dl_mcs;
+    ul_msg->pusch_cfg.mcs_index = ul_mcs;
     run_slot(res);
   }
 

@@ -105,9 +105,10 @@ void intra_cu_handover_routine::operator()(coro_context<async_task<cu_cp_intra_c
       CORO_EARLY_RETURN(response_msg);
     }
     target_ue_context_setup_request.ue_index = target_ue_index;
-    if (!cu_cp_handler.handle_ue_plmn_selected(target_ue_context_setup_request.ue_index,
-                                               source_ue->get_ue_context().plmn)) {
-      logger.warning("ue={}: \"{}\" failed to set PLMN for target UE", request.source_ue_index, name());
+    if (!cu_cp_handler.handle_handover_target_ue_amf_binding(request.source_ue_index,
+                                                             target_ue_context_setup_request.ue_index)) {
+      logger.warning(
+          "ue={}: \"{}\" failed to bind target UE to the AMF of the source UE", request.source_ue_index, name());
       ue_mng.remove_ue(target_ue_context_setup_request.ue_index);
       CORO_EARLY_RETURN(response_msg);
     }
@@ -283,6 +284,10 @@ bool intra_cu_handover_routine::generate_ue_context_setup_request(f1ap_ue_contex
   }
   setup_request.cu_to_du_rrc_info.ie_exts.value().ho_prep_info = std::move(buffer_copy.value());
   setup_request.cu_to_du_rrc_info.ue_cap_rat_container_list    = transfer_context.ue_cap_rat_container_list.copy();
+  // Add the ongoing location measurements of the UE, so that the target DU configures their measurement gaps.
+  if (transfer_context.location_meas_info.has_value()) {
+    setup_request.cu_to_du_rrc_info.ie_exts.value().location_meas_info = transfer_context.location_meas_info->copy();
+  }
 
   if (is_cho) {
     setup_request.conditional_inter_du_mobility_info.emplace();

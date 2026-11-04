@@ -13,9 +13,11 @@ include:
   - local: .gitlab/ci-shared/gitlab_settings/.gitlab-ci.yml
   - local: .gitlab/ci-shared/workflow.yml
   - local: .gitlab/ci-shared/static.yml
+  - local: .gitlab/ci-shared/version_check.yml
   - local: .gitlab/ci/doxygen/version.yml
   - local: .gitlab/ci/build.yml
   - local: .gitlab/ci/compose.yml
+  - local: .gitlab/ci/scorecard.yml
 
 stages:
   - ci
@@ -30,6 +32,26 @@ stages:
 
 variables:
   FUZZ_IMAGE_VERSION: "1"  # bump when tests/fuzz/Dockerfile changes
+
+################################################################################
+## Interface versions
+################################################################################
+metrics interface version increased:
+  extends: .version increased
+  stage: static
+  rules:
+    # The template fetches the MR source branch from origin, not available for forks
+    - if: $ON_MR_FORK
+      when: never
+    - if: $ON_MR
+      changes:
+        paths:
+          - apps/helpers/metrics/json_generators/**/*.{h,cpp}
+          - apps/services/*/metrics/*consumer*
+          - apps/units/**/metrics/**/*consumers.cpp
+  variables:
+    FILE_PATH: include/ocudu/support/versioning/interface_versions.h
+    VARIABLE_NAME: metrics_interface_version
 
 ################################################################################
 ## CI MR
@@ -92,6 +114,7 @@ trigger rh-tool-cli:
       changes:
         paths:
           - .gitlab/ci/rh-tool-cli/**/*
+          - .gitlab/ci-shared/docker.yml
   variables:
     OCUDU_RUNNER_TAG: $OCUDU_RUNNER_TAG
   trigger:
@@ -686,7 +709,7 @@ fuzz:
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Weekly fuzz/'
   variables:
     FUZZ_OUTPUT_DIR: $CI_PROJECT_DIR/findings
-    FUZZ_CORPUS_DIR: $CI_PROJECT_DIR/seed_corpus
+    FUZZ_CORPUS_DIR: $CI_PROJECT_DIR/build_fuzz/tests/fuzz/corpus
     FUZZ_TIMEOUT_EACH: "7200"
   cache:
     key: fuzz-corpus-$CI_DEFAULT_BRANCH
@@ -706,25 +729,17 @@ fuzz:
         -DENABLE_FFTW=OFF \
         -DENABLE_MKL=OFF \
         -DENABLE_FFTZ=OFF \
+        -DENABLE_HWY=OFF \
         -DENABLE_ARMPL=OFF \
         -DENABLE_DPDK=OFF \
         -DENABLE_LIBNUMA=OFF \
         -DENABLE_BACKWARD=OFF \
         -DENABLE_WERROR=OFF
     - |
-      ninja -C build_fuzz \
-        ofh_uplane_decoder_fuzzer \
-        ofh_ecpri_decoder_fuzzer \
-        ofh_vlan_frame_decoder_fuzzer \
-        ngap_pdu_decoder_fuzzer \
-        ngap_cu_cp_fuzzer
-    - |
-      mkdir -p seed_corpus/ngap_cu_cp
-      cp -r tests/fuzz/ofh/corpus/* seed_corpus/
-      cp -r tests/fuzz/ngap/corpus/* seed_corpus/
-      cp tests/fuzz/ngap/corpus/ngap/* seed_corpus/ngap_cu_cp/
+      ninja -C build_fuzz fuzz_targets
     - |
       export PATH="$CI_PROJECT_DIR/build_fuzz/tests/fuzz/ofh:$CI_PROJECT_DIR/build_fuzz/tests/fuzz/ngap:$PATH"
+      export PATH="$CI_PROJECT_DIR/build_fuzz/tests/fuzz/rrc:$PATH"
       tests/fuzz/run_fuzzers.sh
   artifacts:
     when: always
@@ -741,8 +756,8 @@ fuzz:
 # instead of letting OSS-Fuzz `git clone` its own copy, so it fails here on
 # the exact commit that broke it.
 oss-fuzz build:
+  extends: .docker compose
   stage: extended
-  image: docker:29.6.1-dind
   needs: []
   rules:
     - if: $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Nightly/
@@ -753,26 +768,8 @@ oss-fuzz build:
     - if: $ON_MR
       when: manual
       allow_failure: true
-  tags:
-    - ${OCUDU_RUNNER_TAG}-amd64
-  variables:
-    DOCKER_TLS_CERTDIR: ""
-  before_script:
-    - |
-      export DOCKER_HOST=unix:///var/run/docker.sock
-      dockerd-entrypoint.sh --host=${DOCKER_HOST} --tls=false 2>&1 &
-    - |
-      i=0
-      while ! docker info >/dev/null 2>&1; do
-        i=$((i+1))
-        if [ "$i" -ge 60 ]; then
-          echo "ERROR: dockerd not ready after 60s"
-          exit 1
-        fi
-        sleep 1
-      done
-    - apk add --no-cache git python3
   script:
+    - apk add --no-cache git python3
     - git clone --depth 1 https://github.com/google/oss-fuzz.git /oss-fuzz
     - cd /oss-fuzz
     - |
@@ -780,4 +777,25 @@ oss-fuzz build:
         python3 infra/helper.py build_fuzzers --clean --sanitizer "$sanitizer" ocudu "$CI_PROJECT_DIR" || exit 1
         python3 infra/helper.py check_build --sanitizer "$sanitizer" ocudu || exit 1
       done
+  dependencies: []
+
+# Verify that the OSS Scanner image (.oss-scanner/Dockerfile) still builds against the current
+# commit: dependencies install, OCUDU and the fuzz harnesses compile with ASan + UBSan and the seed
+# corpora are generated. The scanner only builds the image on its own infrastructure, so a break
+# would otherwise only be reported by the scanner itself.
+oss-scanner build:
+  extends: .docker compose
+  stage: extended
+  needs: []
+  rules:
+    - if: $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Nightly/
+    - if: $ON_MR_FORK
+      when: never
+    # Manual button on MR pipelines, to try out changes to the Dockerfile before they only get
+    # exercised on the next Nightly pipeline.
+    - if: $ON_MR
+      when: manual
+      allow_failure: true
+  script:
+    - docker build --progress=plain -f .oss-scanner/Dockerfile -t ocudu-oss-scanner:${CI_COMMIT_SHORT_SHA} .
   dependencies: []

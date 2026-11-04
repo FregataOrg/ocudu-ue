@@ -9,6 +9,8 @@
 #include "ocudu/adt/span.h"
 #include "ocudu/adt/static_vector.h"
 #include "ocudu/cu_cp/cu_cp_ue_messages.h"
+#include "ocudu/ran/amf_selection_request.h"
+#include "ocudu/ran/cause/common.h"
 #include "ocudu/ran/cause/ngap_cause.h"
 #include "ocudu/ran/cu_cp_types.h"
 #include "ocudu/ran/cu_cp_ue_context_release.h"
@@ -183,6 +185,10 @@ public:
   /// Resume and re-establishment activate security without a Security Mode Command, so this is what tells the RRC UE
   /// that anything gated on AS security may now run.
   virtual void on_as_security_activated() = 0;
+
+  /// \brief Send a NAS PDU from the UE to the AMF.
+  /// \param[in] nas_pdu The NAS PDU.
+  virtual void on_ul_nas_pdu(byte_buffer nas_pdu) = 0;
 };
 
 /// Interface to notify about NGAP messages.
@@ -295,6 +301,8 @@ public:
   get_rrc_ue_cond_reconfiguration_context(const rrc_reconfiguration_procedure_request& request) = 0;
 
   /// \brief Await a RRC Reconfiguration Complete for a handover.
+  ///
+  /// A UE that is not in connected state enters connected state on reception and counts as a new RRC connection.
   /// \param[in] transaction_id The transaction ID of the RRC Reconfiguration Complete.
   /// \param[in] timeout_ms The timeout for the RRC Reconfiguration Complete.
   /// \param[in] release_on_failure If true, trigger a UE release when the transaction fails.
@@ -359,6 +367,10 @@ public:
 
   /// \brief Get the measurement config currently stored for the UE, if any.
   virtual std::optional<rrc_meas_cfg> get_meas_config() = 0;
+
+  /// \brief Get the packed LocationMeasurementInfo of the ongoing location measurements of the UE (TS 38.331 section
+  /// 5.5.6), if any.
+  virtual std::optional<byte_buffer> get_packed_location_meas_info() const = 0;
 
   /// \brief Get the serving cell measurement object for the current serving cell of the UE.
   virtual std::optional<uint8_t> get_serving_cell_mo() = 0;
@@ -455,6 +467,8 @@ struct rrc_ue_reestablishment_context_response {
   up_context                                     up_ctx;
   bool                                           old_ue_fully_attached   = false;
   bool                                           reestablishment_ongoing = false;
+  /// Packed LocationMeasurementInfo of the ongoing location measurements of the UE (TS 38.331 section 5.5.6).
+  std::optional<byte_buffer> location_meas_info;
 };
 
 /// \brief Identity of a UE that reestablished at this node, as it appeared in the RRCReestablishmentRequest. The peer
@@ -517,13 +531,14 @@ public:
   virtual ~rrc_ue_context_update_notifier() = default;
 
   /// \brief Notifies that a new RRC UE needs to be setup.
+  /// \param[in] establishment_cause The establishment cause of the RRC Setup Request.
   /// \return True if the UE is accepted.
-  virtual bool on_ue_setup_request() = 0;
+  virtual bool on_ue_setup_request(establishment_cause_t establishment_cause) = 0;
 
   /// \brief Notifies that the RRC UE setup complete is received.
-  /// \param[in] plmn The selected PLMN of the UE.
+  /// \param[in] request The selected PLMN of the UE and the identities that the AMF selection uses.
   /// \return True if the UE setup complete is accepted.
-  virtual bool on_ue_setup_complete_received(const plmn_identity& plmn) = 0;
+  virtual bool on_ue_setup_complete_received(const amf_selection_request& request) = 0;
 
   /// \brief Notify about the reception of an RRC Reestablishment Request.
   /// \param[in] old_pci The old PCI contained in the RRC Reestablishment Request.
@@ -572,10 +587,9 @@ public:
   /// the AMF configured location reporting.
   virtual void on_ue_location_update() = 0;
 
-  /// \brief Notifies the CU-CP that the UE starts location measurements that need measurement gaps (TS 38.331
+  /// \brief Notifies the CU-CP that the UE starts or stops location measurements that need measurement gaps (TS 38.331
   /// section 5.5.6).
-  /// \param[in] location_meas_info The packed LocationMeasurementInfo of the UE.
-  virtual void on_location_measurement_indication(byte_buffer location_meas_info) = 0;
+  virtual void on_location_measurement_indication() = 0;
 
   /// \brief Get the UP context of the UE.
   /// \returns The UP context of the UE.
@@ -672,10 +686,6 @@ public:
   /// \brief Notify the RRC DU about a new RRC connection.
   virtual void on_new_rrc_connection() = 0;
 
-  /// \brief Notify the RRC DU about a new RRC connection establishment attempt.
-  /// \param[in] cause The establishment cause of the RRC connection.
-  virtual void on_attempted_rrc_connection_establishment(establishment_cause_t cause) = 0;
-
   /// \brief Notify the RRC DU about a successful RRC connection establishment.
   /// \param[in] cause The establishment cause of the RRC connection.
   /// \param[in] setup_time The time from the reception of the RRCSetupRequest to the reception of the RRCSetupComplete.
@@ -685,14 +695,14 @@ public:
   /// \brief Notify the RRC DU about a failed RRC connection establishment.
   virtual void on_failed_rrc_connection_establishment(establishment_fail_cause_t cause) = 0;
 
-  /// \brief Notify the RRC DU about the attempted RRC connection re-establishment.
-  virtual void on_attempted_rrc_connection_reestablishment() = 0;
-
   /// \brief Notify the RRC DU about the successful RRC connection re-establishment.
   virtual void on_successful_rrc_connection_reestablishment() = 0;
 
   /// \brief Notify the RRC DU about the successful RRC connection re-establishment fallback.
   virtual void on_successful_rrc_connection_reestablishment_fallback() = 0;
+
+  /// \brief Notify the RRC DU about the RRC connection re-establishment attempt that falls back to RRC Setup.
+  virtual void on_attempted_rrc_connection_reestablishment_followed_by_rrc_setup() = 0;
 
   /// \brief Notify the RRC DU about the successful RRC connection resume.
   virtual void on_successful_rrc_connection_resume(resume_cause_t cause) = 0;

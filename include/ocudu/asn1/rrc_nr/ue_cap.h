@@ -11,7 +11,7 @@
 
 #pragma once
 
-#include "common.h"
+#include "ocudu/asn1/rrc_nr/common.h"
 
 namespace asn1 {
 namespace rrc_nr {
@@ -281,7 +281,6 @@ struct aerial_params_r18_s {
   using sl_a2_x_service_r18_e_ = enumerated<sl_a2_x_service_r18_opts>;
 
   // member variables
-  bool                   ext                                                = false;
   bool                   aerial_ue_cap_r18_present                          = false;
   bool                   altitude_meas_r18_present                          = false;
   bool                   altitude_based_ssb_to_measure_r18_present          = false;
@@ -341,7 +340,6 @@ struct app_layer_meas_params_r17_s {
   using qoe_add_memory_meas_report_r18_e_ = enumerated<qoe_add_memory_meas_report_r18_opts>;
 
   // member variables
-  bool ext                                                = false;
   bool qoe_streaming_meas_report_r17_present              = false;
   bool qoe_mt_si_meas_report_r17_present                  = false;
   bool qoe_vr_meas_report_r17_present                     = false;
@@ -502,7 +500,6 @@ private:
 
 // CA-ParametersEUTRA ::= SEQUENCE
 struct ca_params_eutra_s {
-  bool                     ext                                              = false;
   bool                     multiple_timing_advance_present                  = false;
   bool                     simul_rx_tx_present                              = false;
   bool                     supported_naics_2_crs_ap_present                 = false;
@@ -531,7 +528,6 @@ struct ca_params_nr_s {
   using supported_num_tag_e_ = enumerated<supported_num_tag_opts>;
 
   // member variables
-  bool                 ext                                                    = false;
   bool                 dummy_present                                          = false;
   bool                 parallel_tx_srs_pucch_pusch_present                    = false;
   bool                 parallel_tx_prach_srs_pucch_pusch_present              = false;
@@ -573,7 +569,6 @@ struct mrdc_params_s {
   using intra_band_endc_support_e_ = enumerated<intra_band_endc_support_opts>;
 
   // member variables
-  bool                          ext                                 = false;
   bool                          single_ul_tx_present                = false;
   bool                          dyn_pwr_sharing_endc_present        = false;
   bool                          tdm_pattern_present                 = false;
@@ -1409,7 +1404,6 @@ struct band_combination_ul_tx_switch_r16_s {
   using ul_tx_switching_pusch_trans_coherence_r16_e_ = enumerated<ul_tx_switching_pusch_trans_coherence_r16_opts>;
 
   // member variables
-  bool                                  ext                                        = false;
   bool                                  band_combination_v1540_present             = false;
   bool                                  band_combination_v1560_present             = false;
   bool                                  band_combination_v1570_present             = false;
@@ -3302,21 +3296,21 @@ struct supported_csi_rs_res_s {
 // CombinationCarrierType-r18 ::= SEQUENCE
 struct combination_carrier_type_r18_s {
   struct scheduling_cell_carrier_type_r18_opts {
-    enum options { licensed_fdd_fr1, licensed_tdd_fr1, unlicensed_tdd_fr1, fr2_1, fr2_2, nulltype } value;
+    enum options { licensed_fdd_fr1, licensed_tdd_fr1, unlicensed_tdd_fr1, fr2_neg1, fr2_neg2, nulltype } value;
 
     const char* to_string() const;
   };
   using scheduling_cell_carrier_type_r18_e_ = enumerated<scheduling_cell_carrier_type_r18_opts>;
-  struct scheduled_cell_carrier_type_r18_opts {
-    enum options { licensed_fdd_fr1, licensed_tdd_fr1, unlicensed_tdd_fr1, fr2_1, fr2_2, nulltype } value;
+  struct sched_cell_carrier_type_r18_opts {
+    enum options { licensed_fdd_fr1, licensed_tdd_fr1, unlicensed_tdd_fr1, fr2_neg1, fr2_neg2, nulltype } value;
 
     const char* to_string() const;
   };
-  using scheduled_cell_carrier_type_r18_e_ = enumerated<scheduled_cell_carrier_type_r18_opts>;
+  using sched_cell_carrier_type_r18_e_ = enumerated<sched_cell_carrier_type_r18_opts>;
 
   // member variables
   scheduling_cell_carrier_type_r18_e_ scheduling_cell_carrier_type_r18;
-  scheduled_cell_carrier_type_r18_e_  scheduled_cell_carrier_type_r18;
+  sched_cell_carrier_type_r18_e_      scheduled_cell_carrier_type_r18;
 
   // sequence methods
   OCUDUASN_CODE pack(bit_ref& bref) const;
@@ -5411,7 +5405,7 @@ struct dummy_g_s {
 };
 
 // SRS-Resources ::= SEQUENCE
-struct srs_res_features_s {
+struct srs_resources_s {
   struct max_num_aperiodic_srs_per_bwp_opts {
     enum options { n1, n2, n4, n8, n16, nulltype } value;
     typedef uint8_t number_type;
@@ -7298,7 +7292,6 @@ struct mimo_params_per_band_s {
   };
 
   // member variables
-  bool                                  ext                                                  = false;
   bool                                  tci_state_pdsch_present                              = false;
   bool                                  add_active_tci_state_pdcch_present                   = false;
   bool                                  pusch_trans_coherence_present                        = false;
@@ -7335,7 +7328,7 @@ struct mimo_params_per_band_s {
   uint8_t                               max_num_csi_rs_bfd     = 1;
   uint8_t                               max_num_ssb_bfd        = 1;
   uint16_t                              max_num_csi_rs_ssb_cbd = 1;
-  srs_res_features_s                    dummy5;
+  srs_resources_s                       dummy5;
   uint8_t                               dummy3 = 1;
   beam_report_timing_s_                 beam_report_timing;
   ptrs_density_recommendation_set_dl_s_ ptrs_density_recommendation_set_dl;
@@ -7707,7 +7700,6 @@ struct fr2_2_access_params_per_band_r17_s {
   };
 
   // member variables
-  bool                                         ext                                                  = false;
   bool                                         dl_fr2_2_scs_120k_hz_r17_present                     = false;
   bool                                         ul_fr2_2_scs_120k_hz_r17_present                     = false;
   bool                                         init_access_ssb_120k_hz_r17_present                  = false;
@@ -7940,7 +7932,6 @@ struct pos_srs_rrc_inactive_outside_init_ul_bwp_r17_s {
       enumerated<max_num_of_semi_persistent_srs_pos_res_per_slot_r17_opts>;
 
   // member variables
-  bool ext                                                                     = false;
   bool max_srs_pos_bw_for_each_scs_within_cc_fr1_r17_present                   = false;
   bool max_srs_pos_bw_for_each_scs_within_cc_fr2_r17_present                   = false;
   bool max_num_of_srs_pos_res_sets_r17_present                                 = false;
@@ -8134,7 +8125,6 @@ struct prs_processing_cap_outside_m_gin_ppw_per_type_r17_s {
     using scs120_r17_e_ = enumerated<scs120_r17_opts>;
 
     // member variables
-    bool          ext                = false;
     bool          scs15_r17_present  = false;
     bool          scs30_r17_present  = false;
     bool          scs60_r17_present  = false;
@@ -8319,7 +8309,6 @@ struct dl_prs_meas_with_rx_fh_rrc_connected_r18_s {
   using num_of_overlapping_prb_r18_e_ = enumerated<num_of_overlapping_prb_r18_opts>;
 
   // member variables
-  bool                                  ext                                        = false;
   bool                                  max_prs_bw_across_all_hops_fr1_r18_present = false;
   bool                                  max_prs_bw_across_all_hops_fr2_r18_present = false;
   bool                                  max_fh_hops_r18_present                    = false;
@@ -8426,7 +8415,6 @@ struct pos_srs_tx_freq_hop_rrc_connected_r18_s {
   using max_srs_res_semipersistent_r18_e_ = enumerated<max_srs_res_semipersistent_r18_opts>;
 
   // member variables
-  bool                                           ext                                                 = false;
   bool                                           max_srs_bw_across_all_hops_fr1_r18_present          = false;
   bool                                           max_srs_bw_across_all_hops_fr2_r18_present          = false;
   bool                                           max_tx_fh_hops_r18_present                          = false;
@@ -8531,7 +8519,6 @@ struct pos_srs_tx_freq_hop_rrc_inactive_r18_s {
   using max_srs_res_semipersistent_r18_e_ = enumerated<max_srs_res_semipersistent_r18_opts>;
 
   // member variables
-  bool                                           ext                                                 = false;
   bool                                           max_srs_bw_across_all_hops_fr1_r18_present          = false;
   bool                                           max_srs_bw_across_all_hops_fr2_r18_present          = false;
   bool                                           max_tx_fh_hops_r18_present                          = false;
@@ -8664,7 +8651,6 @@ struct pos_srs_bwa_rrc_inactive_r18_s {
   using pwr_class_for_three_aggr_carriers_r18_e_ = enumerated<pwr_class_for_three_aggr_carriers_r18_opts>;
 
   // member variables
-  bool                                         ext                                           = false;
   bool                                         max_aggr_bw_two_carriers_fr1_r18_present      = false;
   bool                                         max_aggr_bw_two_carriers_fr2_r18_present      = false;
   bool                                         max_aggr_bw_three_carriers_fr1_r18_present    = false;
@@ -8813,7 +8799,6 @@ struct lower_msd_r18_s {
 
 // MAC-ParametersPerBand-r18 ::= SEQUENCE
 struct mac_params_per_band_r18_s {
-  bool ext                           = false;
   bool ptm_retx_r18_present          = false;
   bool ptm_retx_inactive_r18_present = false;
   // ...
@@ -10543,7 +10528,6 @@ struct band_nr_s {
   };
 
   // member variables
-  bool                   ext                                  = false;
   bool                   modified_mpr_behaviour_present       = false;
   bool                   mimo_params_per_band_present         = false;
   bool                   extended_cp_present                  = false;
@@ -11545,7 +11529,6 @@ struct band_sidelink_r16_s {
   };
 
   // member variables
-  bool                              ext                                          = false;
   bool                              sl_reception_r16_present                     = false;
   bool                              sl_tx_mode1_r16_present                      = false;
   bool                              sync_sidelink_r16_present                    = false;
@@ -12092,7 +12075,6 @@ struct e_red_cap_params_r18_s {
 
 // EUTRA-ParametersCommon ::= SEQUENCE
 struct eutra_params_common_s {
-  bool                ext                                 = false;
   bool                mfbi_eutra_present                  = false;
   bool                modified_mpr_behavior_eutra_present = false;
   bool                multi_ns_pmax_eutra_present         = false;
@@ -12112,7 +12094,6 @@ struct eutra_params_common_s {
 
 // EUTRA-ParametersXDD-Diff ::= SEQUENCE
 struct eutra_params_xdd_diff_s {
-  bool ext                              = false;
   bool rsrq_meas_wideband_eutra_present = false;
   // ...
 
@@ -12127,7 +12108,6 @@ struct eutra_params_s {
   using supported_band_list_eutra_l_ = dyn_array<uint16_t>;
 
   // member variables
-  bool                         ext                           = false;
   bool                         eutra_params_common_present   = false;
   bool                         eutra_params_xdd_diff_present = false;
   supported_band_list_eutra_l_ supported_band_list_eutra;
@@ -12458,8 +12438,8 @@ struct feature_set_dl_v1540_s {
 
 // FeatureSetDownlink-v15a0 ::= SEQUENCE
 struct feature_set_dl_v15a0_s {
-  bool               supported_srs_res_features_present = false;
-  srs_res_features_s supported_srs_res_features;
+  bool            supported_srs_res_features_present = false;
+  srs_resources_s supported_srs_res_features;
 
   // sequence methods
   OCUDUASN_CODE pack(bit_ref& bref) const;
@@ -13087,17 +13067,37 @@ struct feature_set_dl_v1800_s {
 
 // FeatureSetDownlink-v1830 ::= SEQUENCE
 struct feature_set_dl_v1830_s {
-  struct item_opts {
+  struct pdcch_rach_affected_bands_target_band_list_r18_l_item_opts {
+    enum options { no_interruption, interruption, nulltype } value;
+
+    const char* to_string() const;
+  };
+  using pdcch_rach_affected_bands_target_band_list_r18_l_item_e_ =
+      enumerated<pdcch_rach_affected_bands_target_band_list_r18_l_item_opts>;
+  using pdcch_rach_affected_bands_target_band_list_r18_l_ =
+      dyn_array<pdcch_rach_affected_bands_target_band_list_r18_l_item_e_>;
+  struct pdcch_rach_switching_time_target_band_list_r18_l_item_opts {
+    enum options { ms0, ms0dot25, ms0dot5, ms1, ms2, not_supported, nulltype } value;
+    typedef float number_type;
+
+    const char* to_string() const;
+    float       to_number() const;
+    const char* to_number_string() const;
+  };
+  using pdcch_rach_switching_time_target_band_list_r18_l_item_e_ =
+      enumerated<pdcch_rach_switching_time_target_band_list_r18_l_item_opts>;
+  using pdcch_rach_switching_time_target_band_list_r18_l_ =
+      dyn_array<pdcch_rach_switching_time_target_band_list_r18_l_item_e_>;
+  struct pdcch_rach_prep_time_target_band_list_r18_l_item_opts {
     enum options { ms1, ms3, ms5, ms10, not_supported, nulltype } value;
     typedef uint8_t number_type;
 
     const char* to_string() const;
     uint8_t     to_number() const;
   };
-  using item_e_                                           = enumerated<item_opts>;
-  using pdcch_rach_affected_bands_target_band_list_r18_l_ = dyn_array<item_e_>;
-  using pdcch_rach_switching_time_target_band_list_r18_l_ = dyn_array<item_e_>;
-  using pdcch_rach_prep_time_target_band_list_r18_l_      = dyn_array<item_e_>;
+  using pdcch_rach_prep_time_target_band_list_r18_l_item_e_ =
+      enumerated<pdcch_rach_prep_time_target_band_list_r18_l_item_opts>;
+  using pdcch_rach_prep_time_target_band_list_r18_l_ = dyn_array<pdcch_rach_prep_time_target_band_list_r18_l_item_e_>;
 
   // member variables
   pdcch_rach_affected_bands_target_band_list_r18_l_ pdcch_rach_affected_bands_target_band_list_r18;
@@ -13442,7 +13442,7 @@ struct feature_set_ul_s {
   scaling_factor_e_                               scaling_factor;
   freq_separation_class_e                         intra_band_freq_separation_ul;
   dummy_i_s                                       dummy1;
-  srs_res_features_s                              supported_srs_res_features;
+  srs_resources_s                                 supported_srs_res_features;
   pusch_processing_type1_different_tb_per_slot_s_ pusch_processing_type1_different_tb_per_slot;
   dummy_f_s                                       dummy2;
 
@@ -14125,7 +14125,6 @@ struct pos_srs_bwa_rrc_connected_r18_s {
   using max_aggr_res_semi_per_slot_r18_e_ = enumerated<max_aggr_res_semi_per_slot_r18_opts>;
 
   // member variables
-  bool                                         ext                                        = false;
   bool                                         max_aggr_bw_two_carriers_fr1_r18_present   = false;
   bool                                         max_aggr_bw_two_carriers_fr2_r18_present   = false;
   bool                                         max_aggr_bw_three_carriers_fr1_r18_present = false;
@@ -14272,7 +14271,6 @@ struct pos_srs_bwa_independent_ca_rrc_connected_r18_s {
   using pwr_class_for_three_aggr_carriers_r18_e_ = enumerated<pwr_class_for_three_aggr_carriers_r18_opts>;
 
   // member variables
-  bool                                         ext                                           = false;
   bool                                         max_aggr_bw_two_carriers_fr1_r18_present      = false;
   bool                                         max_aggr_bw_two_carriers_fr2_r18_present      = false;
   bool                                         max_aggr_bw_three_carriers_fr1_r18_present    = false;
@@ -15203,7 +15201,6 @@ struct feature_sets_s {
   using feature_sets_dl_v1860_l_        = dyn_array<feature_set_dl_v1860_s>;
 
   // member variables
-  bool                      ext = false;
   feature_sets_dl_l_        feature_sets_dl;
   feature_sets_dl_per_cc_l_ feature_sets_dl_per_cc;
   feature_sets_ul_l_        feature_sets_ul;
@@ -15347,7 +15344,6 @@ using freq_band_list_l = dyn_array<freq_band_info_c>;
 
 // GeneralParametersMRDC-XDD-Diff ::= SEQUENCE
 struct general_params_mrdc_xdd_diff_s {
-  bool ext                                    = false;
   bool split_srb_with_one_ul_path_present     = false;
   bool split_drb_with_ul_both_mcg_scg_present = false;
   bool srb3_present                           = false;
@@ -15418,7 +15414,6 @@ struct high_speed_params_v1700_s {
 
 // IMS-ParametersCommon ::= SEQUENCE
 struct ims_params_common_s {
-  bool ext                           = false;
   bool voice_over_eutra_5_gc_present = false;
   // ...
   // group 0
@@ -15434,7 +15429,6 @@ struct ims_params_common_s {
 
 // IMS-ParametersFRX-Diff ::= SEQUENCE
 struct ims_params_frx_diff_s {
-  bool ext                   = false;
   bool voice_over_nr_present = false;
   // ...
 
@@ -15446,7 +15440,6 @@ struct ims_params_frx_diff_s {
 
 // IMS-Parameters ::= SEQUENCE
 struct ims_params_s {
-  bool                  ext                         = false;
   bool                  ims_params_common_present   = false;
   bool                  ims_params_frx_diff_present = false;
   ims_params_common_s   ims_params_common;
@@ -15461,7 +15454,6 @@ struct ims_params_s {
 
 // IMS-ParametersFR2-2-r17 ::= SEQUENCE
 struct ims_params_fr2_2_r17_s {
-  bool ext                       = false;
   bool voice_over_nr_r17_present = false;
   // ...
 
@@ -15529,7 +15521,6 @@ struct utra_fdd_params_r16_s {
   using supported_band_list_utra_fdd_r16_l_ = dyn_array<supported_band_utra_fdd_r16_e>;
 
   // member variables
-  bool                                ext = false;
   supported_band_list_utra_fdd_r16_l_ supported_band_list_utra_fdd_r16;
   // ...
 
@@ -15541,7 +15532,6 @@ struct utra_fdd_params_r16_s {
 
 // InterRAT-Parameters ::= SEQUENCE
 struct inter_rat_params_s {
-  bool           ext           = false;
   bool           eutra_present = false;
   eutra_params_s eutra;
   // ...
@@ -15556,7 +15546,6 @@ struct inter_rat_params_s {
 
 // MAC-ParametersCommon ::= SEQUENCE
 struct mac_params_common_s {
-  bool ext                           = false;
   bool lcp_restrict_present          = false;
   bool dummy_present                 = false;
   bool lch_to_scell_restrict_present = false;
@@ -15611,7 +15600,6 @@ struct mac_params_common_s {
 
 // MAC-ParametersXDD-Diff ::= SEQUENCE
 struct mac_params_xdd_diff_s {
-  bool ext                          = false;
   bool skip_ul_tx_dyn_present       = false;
   bool lc_ch_sr_delay_timer_present = false;
   bool long_drx_cycle_present       = false;
@@ -15708,7 +15696,6 @@ struct mac_params_frx_diff_r16_s {
   };
 
   // member variables
-  bool                  ext                                            = false;
   bool                  direct_mcg_scell_activation_r16_present        = false;
   bool                  direct_mcg_scell_activation_resume_r16_present = false;
   bool                  direct_scg_scell_activation_r16_present        = false;
@@ -15785,7 +15772,6 @@ struct mac_params_fr2_2_r17_s {
   };
 
   // member variables
-  bool                  ext                                            = false;
   bool                  direct_mcg_scell_activation_r17_present        = false;
   bool                  direct_mcg_scell_activation_resume_r17_present = false;
   bool                  direct_scg_scell_activation_r17_present        = false;
@@ -15813,7 +15799,6 @@ struct mac_params_v1700_s {
 
 // MAC-ParametersSidelinkCommon-r16 ::= SEQUENCE
 struct mac_params_sidelink_common_r16_s {
-  bool ext                                      = false;
   bool lcp_restrict_sidelink_r16_present        = false;
   bool multiple_cfg_grants_sidelink_r16_present = false;
   // ...
@@ -15830,7 +15815,6 @@ struct mac_params_sidelink_common_r16_s {
 
 // MAC-ParametersSidelinkXDD-Diff-r16 ::= SEQUENCE
 struct mac_params_sidelink_xdd_diff_r16_s {
-  bool ext                                       = false;
   bool multiple_sr_cfgs_sidelink_r16_present     = false;
   bool lc_ch_sr_delay_timer_sidelink_r16_present = false;
   // ...
@@ -15843,7 +15827,6 @@ struct mac_params_sidelink_xdd_diff_r16_s {
 
 // MAC-ParametersSidelink-r16 ::= SEQUENCE
 struct mac_params_sidelink_r16_s {
-  bool                               ext                                      = false;
   bool                               mac_params_sidelink_common_r16_present   = false;
   bool                               mac_params_sidelink_xdd_diff_r16_present = false;
   mac_params_sidelink_common_r16_s   mac_params_sidelink_common_r16;
@@ -16002,7 +15985,6 @@ struct meas_and_mob_params_common_s {
   };
 
   // member variables
-  bool                ext                           = false;
   bool                supported_gap_pattern_present = false;
   bool                ssb_rlm_present               = false;
   bool                ssb_and_csi_rs_rlm_present    = false;
@@ -16125,7 +16107,6 @@ struct meas_and_mob_params_common_s {
 
 // MeasAndMobParametersXDD-Diff ::= SEQUENCE
 struct meas_and_mob_params_xdd_diff_s {
-  bool ext                                       = false;
   bool intra_and_inter_f_meas_and_report_present = false;
   bool event_a_meas_and_report_present           = false;
   // ...
@@ -16157,7 +16138,6 @@ struct meas_and_mob_params_frx_diff_s {
   using max_num_res_csi_rs_rlm_e_ = enumerated<max_num_res_csi_rs_rlm_opts>;
 
   // member variables
-  bool ext                                        = false;
   bool ss_sinr_meas_present                       = false;
   bool csi_rsrp_and_rsrq_meas_with_ssb_present    = false;
   bool csi_rsrp_and_rsrq_meas_without_ssb_present = false;
@@ -16211,7 +16191,6 @@ struct meas_and_mob_params_s {
 
 // MeasAndMobParametersFR2-2-r17 ::= SEQUENCE
 struct meas_and_mob_params_fr2_2_r17_s {
-  bool ext                                      = false;
   bool ho_inter_f_r17_present                   = false;
   bool ho_lte_epc_r17_present                   = false;
   bool ho_lte_5_gc_r17_present                  = false;
@@ -16460,7 +16439,6 @@ struct naics_cap_entry_s {
   using nof_aggr_prb_e_ = enumerated<nof_aggr_prb_opts>;
 
   // member variables
-  bool            ext                  = false;
   uint8_t         nof_naics_capable_cc = 1;
   nof_aggr_prb_e_ nof_aggr_prb;
   // ...
@@ -16893,7 +16871,6 @@ struct phy_params_common_s {
   };
 
   // member variables
-  bool                   ext                                         = false;
   bool                   csi_rs_cfra_for_ho_present                  = false;
   bool                   dyn_prb_bundling_dl_present                 = false;
   bool                   sp_csi_report_pucch_present                 = false;
@@ -17050,7 +17027,6 @@ struct phy_params_common_s {
 
 // Phy-ParametersXDD-Diff ::= SEQUENCE
 struct phy_params_xdd_diff_s {
-  bool ext                                   = false;
   bool dyn_sfi_present                       = false;
   bool two_pucch_f0_2_consec_symbols_present = false;
   bool two_different_tpc_loop_pusch_present  = false;
@@ -17116,7 +17092,6 @@ struct phy_params_frx_diff_s {
   };
 
   // member variables
-  bool                      ext                                              = false;
   bool                      dyn_sfi_present                                  = false;
   bool                      dummy1_present                                   = false;
   bool                      two_fl_dmrs_present                              = false;
@@ -17260,7 +17235,6 @@ struct phy_params_fr1_s {
   using delta_pwr_class_report_r18_e_ = enumerated<delta_pwr_class_report_r18_opts>;
 
   // member variables
-  bool                           ext                                      = false;
   bool                           pdcch_monitoring_single_occasion_present = false;
   bool                           scs_60k_hz_present                       = false;
   bool                           pdsch_256_qam_fr1_present                = false;
@@ -17337,7 +17311,6 @@ struct phy_params_fr2_s {
       enumerated<max_num_srs_pos_spatial_relations_all_serving_cells_r16_opts>;
 
   // member variables
-  bool                           ext                                 = false;
   bool                           dummy_present                       = false;
   bool                           pdsch_re_map_fr2_per_symbol_present = false;
   pdsch_re_map_fr2_per_symbol_e_ pdsch_re_map_fr2_per_symbol;
@@ -17409,7 +17382,6 @@ struct ue_nr_cap_add_frx_mode_s {
 
 // UE-BasedPerfMeas-Parameters-r16 ::= SEQUENCE
 struct ue_based_perf_meas_params_r16_s {
-  bool ext                                 = false;
   bool barometer_meas_report_r16_present   = false;
   bool imm_meas_bt_r16_present             = false;
   bool imm_meas_wlan_r16_present           = false;
@@ -17438,7 +17410,6 @@ struct ue_based_perf_meas_params_r16_s {
 
 // SON-Parameters-r16 ::= SEQUENCE
 struct son_params_r16_s {
-  bool ext                     = false;
   bool rach_report_r16_present = false;
   // ...
   // group 0
@@ -17588,7 +17559,6 @@ struct pdcp_params_s {
   };
 
   // member variables
-  bool                             ext                              = false;
   bool                             ul_only_rohc_profiles_present    = false;
   bool                             continue_rohc_context_present    = false;
   bool                             out_of_order_delivery_present    = false;
@@ -17646,7 +17616,6 @@ struct pdcp_params_mrdc_v1610_s {
 
 // PDCP-ParametersSidelink-r18 ::= SEQUENCE
 struct pdcp_params_sidelink_r18_s {
-  bool ext                                = false;
   bool pdcp_dupl_srb_sidelink_r18_present = false;
   bool pdcp_dupl_drb_sidelink_r18_present = false;
   // ...
@@ -17662,7 +17631,6 @@ struct phy_params_mrdc_s {
   using naics_cap_list_l_ = dyn_array<naics_cap_entry_s>;
 
   // member variables
-  bool              ext = false;
   naics_cap_list_l_ naics_cap_list;
   // ...
   // group 0
@@ -17685,7 +17653,6 @@ struct phy_params_shared_spec_ch_access_r16_s {
   };
 
   // member variables
-  bool                                           ext                                                  = false;
   bool                                           ss_sinr_meas_r16_present                             = false;
   bool                                           sp_csi_report_pucch_r16_present                      = false;
   bool                                           sp_csi_report_pusch_r16_present                      = false;
@@ -17714,7 +17681,6 @@ struct phy_params_shared_spec_ch_access_r16_s {
 
 // PowSav-ParametersCommon-r16 ::= SEQUENCE
 struct pow_sav_params_common_r16_s {
-  bool ext                               = false;
   bool drx_pref_r16_present              = false;
   bool max_cc_pref_r16_present           = false;
   bool release_pref_r16_present          = false;
@@ -17729,7 +17695,6 @@ struct pow_sav_params_common_r16_s {
 
 // PowSav-ParametersFRX-Diff-r16 ::= SEQUENCE
 struct pow_sav_params_frx_diff_r16_s {
-  bool ext                             = false;
   bool max_bw_pref_r16_present         = false;
   bool max_mimo_layer_pref_r16_present = false;
   // ...
@@ -17742,7 +17707,6 @@ struct pow_sav_params_frx_diff_r16_s {
 
 // PowSav-Parameters-r16 ::= SEQUENCE
 struct pow_sav_params_r16_s {
-  bool                          ext                                 = false;
   bool                          pow_sav_params_common_r16_present   = false;
   bool                          pow_sav_params_frx_diff_r16_present = false;
   pow_sav_params_common_r16_s   pow_sav_params_common_r16;
@@ -17757,7 +17721,6 @@ struct pow_sav_params_r16_s {
 
 // PowSav-ParametersFR2-2-r17 ::= SEQUENCE
 struct pow_sav_params_fr2_2_r17_s {
-  bool ext                             = false;
   bool max_bw_pref_r17_present         = false;
   bool max_mimo_layer_pref_r17_present = false;
   // ...
@@ -17770,7 +17733,6 @@ struct pow_sav_params_fr2_2_r17_s {
 
 // PowSav-Parameters-v1700 ::= SEQUENCE
 struct pow_sav_params_v1700_s {
-  bool                       ext                              = false;
   bool                       pow_sav_params_fr2_2_r17_present = false;
   pow_sav_params_fr2_2_r17_s pow_sav_params_fr2_2_r17;
   // ...
@@ -17790,7 +17752,6 @@ struct rf_params_s {
   };
 
   // member variables
-  bool                      ext = false;
   supported_band_list_nr_l_ supported_band_list_nr;
   band_combination_list_l   supported_band_combination_list;
   freq_band_list_l          applied_freq_band_list_filt;
@@ -17888,7 +17849,6 @@ struct rf_params_mrdc_s {
   };
 
   // member variables
-  bool                    ext = false;
   band_combination_list_l supported_band_combination_list;
   freq_band_list_l        applied_freq_band_list_filt;
   // ...
@@ -17999,7 +17959,6 @@ struct rf_params_mrdc_v16e0_s {
 
 // RLC-Parameters ::= SEQUENCE
 struct rlc_params_s {
-  bool ext                      = false;
   bool am_with_short_sn_present = false;
   bool um_with_short_sn_present = false;
   bool um_with_long_sn_present  = false;
@@ -18020,7 +17979,6 @@ struct rlc_params_s {
 
 // RLC-ParametersSidelink-r16 ::= SEQUENCE
 struct rlc_params_sidelink_r16_s {
-  bool ext                                  = false;
   bool am_with_long_sn_sidelink_r16_present = false;
   bool um_with_long_sn_sidelink_r16_present = false;
   // ...
@@ -18054,7 +18012,6 @@ struct red_cap_params_v1740_s {
 
 // RelayParameters-r17 ::= SEQUENCE
 struct relay_params_r17_s {
-  bool ext                                                      = false;
   bool relay_ue_operation_l2_r17_present                        = false;
   bool remote_ue_operation_l2_r17_present                       = false;
   bool remote_ue_path_switch_to_idle_inactive_relay_r17_present = false;
@@ -18083,7 +18040,6 @@ struct relay_params_r17_s {
 
 // SDAP-Parameters ::= SEQUENCE
 struct sdap_params_s {
-  bool ext                       = false;
   bool as_reflective_qos_present = false;
   // ...
   // group 0
@@ -18169,7 +18125,6 @@ struct sidelink_params_nr_r16_s {
   };
 
   // member variables
-  bool                                ext                                 = false;
   bool                                rlc_params_sidelink_r16_present     = false;
   bool                                mac_params_sidelink_r16_present     = false;
   bool                                fdd_add_ue_sidelink_cap_r16_present = false;
@@ -18199,7 +18154,6 @@ struct sidelink_params_eutra_r16_s {
   using supported_band_list_sidelink_eutra_r16_l_ = dyn_array<band_sidelink_eutra_r16_s>;
 
   // member variables
-  bool                                      ext = false;
   dyn_octstring                             sl_params_eutra1_r16;
   dyn_octstring                             sl_params_eutra2_r16;
   dyn_octstring                             sl_params_eutra3_r16;
@@ -18420,7 +18374,6 @@ struct ue_radio_paging_info_r17_s {
   using pei_subgrouping_support_band_list_r17_l_ = dyn_array<uint16_t>;
 
   // member variables
-  bool                                     ext = false;
   pei_subgrouping_support_band_list_r17_l_ pei_subgrouping_support_band_list_r17;
   // ...
 
@@ -18782,3 +18735,281 @@ struct ue_nr_cap_s {
 
 } // namespace rrc_nr
 } // namespace asn1
+
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_s::band_list_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::band_params_v1540_s::srs_carrier_switch_c_::nr_s_::srs_switching_times_list_nr_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::band_params_v1540_s::srs_carrier_switch_c_::eutra_s_::srs_switching_times_list_eutra_l_::value_type>::
+    ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_v1540_s::band_list_v1540_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_v1610_s::band_list_v1610_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::band_combination_ul_tx_switch_r16_s::supported_band_pair_list_nr_r16_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_v1630_s::scaling_factor_tx_sidelink_r16_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::ca_params_nr_v1640_s::two_pucch_grp_cfgs_list_r16_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::ca_params_nr_v1690_s::csi_report_cross_pucch_grp_r16_s_::carrier_type_pair_list_r16_l_::value_type>::
+    ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::ca_params_nr_v1700_s::mtrp_csi_enhancement_per_bc_r17_s_::
+                        supported_combo_across_ccs_r17_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_v1700_s::band_list_v1710_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::band_combination_ul_tx_switch_v1700_s::supported_band_pair_list_nr_v1700_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::band_combination_ul_tx_switch_v1700_s::ul_tx_switching_band_params_list_v1700_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::ca_params_nr_v1720_s::semi_static_pucch_cell_switch_two_groups_r17_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::ca_params_nr_v1720_s::pdcch_blind_detection_mcg_scg_list_r17_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::ca_params_nr_v1720_s::pdcch_blind_detection_mixed_list1_r17_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::ca_params_nr_v1720_s::pdcch_blind_detection_mixed_list3_r17_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_v1730_s::band_list_v1730_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_v1770_s::band_list_v1770_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_v1780_s::band_list_v1780_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::band_combination_v1790_s::supported_intra_endc_band_combination_list_r17_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::codebook_paramsetype2_doppler_csi_r18_s::etype2_doppler_n4_r18_s_::
+                        supported_csi_rs_report_setting_list1_r18_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::ca_params_nr_v1800_s::non_codebook_csi_rs_srs_per_bc_r18_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::ca_params_nr_v1800_s::multi_cell_pdsch_dci_1_3_diff_scs_r18_s_::
+                        combination_carrier_type_r18_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::ca_params_nr_v1800_s::pdcch_blind_detection_ca_mixed_ext_r18_c_::
+                        pdcch_blind_detection_ca_mixed_r18_s_::blind_detection_ca_mixed_r18_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::ca_params_nr_v1800_s::pdcch_blind_detection_mcg_scg_list_r18_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::ca_params_nrdc_v1800_s::pdcch_blind_detection_nrdc_r18_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_v1800_s::band_list_v1810_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+                                                  asn1::dyn_array<asn1::rrc_nr::ul_tx_switching_band_pair_r18_s::
+                                                                      ul_tx_switching_period_unaffected_band_dual_ul_list_r18_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::band_combination_ul_tx_switch_v1800_s::supported_band_pair_list_nr_r18_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::band_combination_ul_tx_switch_v1800_s::ul_tx_switching_add_period_dual_ul_list_r18_l_::value_type>::
+    ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::band_combination_ul_tx_switch_v1840_s::supported_band_pair_list_nr_v1840_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::band_combination_v1680_s::intraband_concurrent_operation_pwr_class_r16_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_r16_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v1630_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v1640_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v1650_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v1670_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v1690_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v16e0_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v1700_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v1720_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v1730_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v1740_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v1760_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v1770_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v1780_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v1790_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v1800_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v1830_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v1840_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_ul_tx_switch_v1860_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1540_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1550_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1560_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1570_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1580_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1590_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v15g0_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v15n0_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1610_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1630_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1640_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1650_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1680_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1690_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1700_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1720_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1730_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1740_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1760_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1770_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1780_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1790_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1800_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1830_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1840_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_v1860_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_list_sl_discovery_r17_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_params_sidelink_eutra_nr_r16_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_params_sidelink_eutra_nr_v1630_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_combination_params_sidelink_eutra_nr_v1710_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_nr_s::prs_processing_cap_outside_m_gin_ppw_r17_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::lower_msd_r18_s::msd_info_r18_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::band_nr_s::lower_msd_r18_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_per_band_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_set_dl_s::dummy4_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_set_dl_s::dummy5_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_set_dl_s::dummy6_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_set_dl_s::dummy7_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_set_dl_v1800_s::dummy_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::feature_set_dl_v1830_s::pdcch_rach_affected_bands_target_band_list_r18_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::feature_set_dl_v1830_s::pdcch_rach_switching_time_target_band_list_r18_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::feature_set_dl_v1830_s::pdcch_rach_prep_time_target_band_list_r18_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_dl_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_dl_per_cc_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_ul_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_ul_per_cc_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_dl_v1540_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_ul_v1540_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_ul_per_cc_v1540_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_dl_v15a0_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_dl_v1610_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_ul_v1610_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_set_dl_per_cc_v1620_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_ul_v1630_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_ul_v1640_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_dl_v1700_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_dl_per_cc_v1700_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_ul_v1710_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_ul_per_cc_v1700_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_dl_v1720_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_dl_per_cc_v1720_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_ul_v1720_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_dl_v1730_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_dl_per_cc_v1730_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_dl_per_cc_v1780_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_ul_per_cc_v1780_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_dl_v1800_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_dl_per_cc_v1800_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_ul_v1800_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_ul_per_cc_v1800_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_dl_v1830_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_dl_per_cc_v1840_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_ul_per_cc_v1840_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_ul_v1850_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_ul_per_cc_v1850_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::feature_sets_s::feature_sets_dl_v1860_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::rrc_nr::freq_band_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::utra_fdd_params_r16_s::supported_band_list_utra_fdd_r16_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::phy_params_mrdc_s::naics_cap_list_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::rf_params_s::supported_band_list_nr_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::rrc_nr::sidelink_params_nr_r16_s::supported_band_list_sidelink_r16_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<
+    asn1::rrc_nr::sidelink_params_eutra_r16_s::supported_band_list_sidelink_eutra_r16_l_::value_type>::ops;

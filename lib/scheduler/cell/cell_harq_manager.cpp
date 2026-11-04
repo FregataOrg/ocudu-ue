@@ -35,11 +35,11 @@ class base_ntn_harq_history
   using harq_impl_type = std::conditional_t<IsDl, dl_harq_process_impl, ul_harq_process_impl>;
 
 public:
-  base_ntn_harq_history(cell_harq_repository<IsDl>& parent_, unsigned ntn_cs_koffset_) :
-    harq_pool(parent_), ntn_cs_koffset(ntn_cs_koffset_)
+  base_ntn_harq_history(cell_harq_repository<IsDl>& parent_, unsigned ntn_ul_alloc_delay_slots_) :
+    harq_pool(parent_), ntn_ul_alloc_delay_slots(ntn_ul_alloc_delay_slots_)
   {
-    ocudu_assert(ntn_cs_koffset > 0 and ntn_cs_koffset <= NTN_CELL_SPECIFIC_KOFFSET_MAX, "Invalid NTN koffset");
-    unsigned ring_size = get_allocator_ring_size_gt_min(ntn_cs_koffset * 2 + SCHEDULER_MAX_K1);
+    ocudu_assert(ntn_ul_alloc_delay_slots > 0, "NTN HARQ history requires a non-zero UL allocation delay");
+    unsigned ring_size = get_allocator_ring_size_gt_min(ntn_ul_alloc_delay_slots * 2 + SCHEDULER_MAX_K1);
     history.resize(ring_size);
   }
 
@@ -47,12 +47,12 @@ public:
   {
     last_sl_ind = sl_tx;
     // If there are no allocations for a long time, we may need to reset last_sl_ack.
-    if (last_sl_ack.valid() and last_sl_ack < sl_tx - ntn_cs_koffset - SCHEDULER_MAX_K1) {
+    if (last_sl_ack.valid() and last_sl_ack < sl_tx - ntn_ul_alloc_delay_slots - SCHEDULER_MAX_K1) {
       last_sl_ack.clear();
     }
 
     // Clear old entries.
-    unsigned idx = get_current_index(sl_tx - ntn_cs_koffset - SCHEDULER_MAX_K1);
+    unsigned idx = get_current_index(sl_tx - ntn_ul_alloc_delay_slots - SCHEDULER_MAX_K1);
     history[idx].clear();
   }
 
@@ -83,7 +83,7 @@ protected:
   unsigned mod(unsigned idx) const { return idx % history.size(); }
 
   cell_harq_repository<IsDl>&              harq_pool;
-  unsigned                                 ntn_cs_koffset;
+  unsigned                                 ntn_ul_alloc_delay_slots;
   std::vector<std::vector<harq_impl_type>> history;
 
   slot_point last_sl_ind;
@@ -130,7 +130,7 @@ public:
     return std::nullopt;
   }
 
-  units::bytes sum_pending_ul_tbs(du_ue_index_t ue_idx) const
+  units::bytes sum_pending_ul_tbs(du_ue_index_t ue_idx, std::optional<ran_slice_id_t> slice_id) const
   {
     if (not last_sl_ack.valid() or last_sl_ack < last_sl_ind) {
       return units::bytes{0};
@@ -139,10 +139,15 @@ public:
     unsigned     end_idx = get_current_index(last_sl_ack + 1);
     for (unsigned idx = get_current_index(last_sl_ind); idx != end_idx; idx = mod(idx + 1)) {
       for (const ul_harq_process_impl& h : history[idx]) {
-        if (h.ue_idx == ue_idx and h.status != harq_state_t::empty) {
-          sum += h.prev_tx_params.tbs;
-          break;
+        if (h.ue_idx != ue_idx or h.status == harq_state_t::empty) {
+          continue;
         }
+        if (not slice_id.has_value() or not h.prev_tx_params.slice_id.has_value() or
+            h.prev_tx_params.slice_id == slice_id) {
+          sum += h.prev_tx_params.tbs;
+        }
+        // A UE is granted at most one PUSCH per slot.
+        break;
       }
     }
     return sum;
@@ -151,8 +156,8 @@ public:
 
 } // namespace ocudu::harq_utils
 
-// In NTN case, we time out the HARQ since we need to reuse the process before the PUSCH arrives.
-static constexpr unsigned NTN_ACK_WAIT_TIMEOUT = 1;
+// [Implementation-defined] Slots a HARQ process owing no report waits before it is released.
+static constexpr unsigned NTN_ACK_WAIT_TIMEOUT = 4;
 
 /// Upper bound for the number of slots a HARQ can spend in pending reTx state, before it is considered zombie/stale.
 static constexpr unsigned MAX_RETX_TIMEOUT = NOF_SFNS / 2;
@@ -163,7 +168,7 @@ cell_harq_repository<IsDl>::cell_harq_repository(unsigned                max_nof
                                                  unsigned                max_ack_wait_timeout,
                                                  unsigned                harq_retx_timeout_,
                                                  unsigned                max_harqs_per_ue_,
-                                                 unsigned                ntn_cs_koffset_,
+                                                 unsigned                ntn_ul_alloc_delay_slots_,
                                                  bool                    harq_mode_b_,
                                                  harq_timeout_notifier&  timeout_notifier_,
                                                  ocudulog::basic_logger& logger_) :
@@ -178,14 +183,15 @@ cell_harq_repository<IsDl>::cell_harq_repository(unsigned                max_nof
                    u.free_harq_ids.reserve(max_harqs_per_ue_);
                    u.harqs.reserve(max_harqs_per_ue_);
                  }),
-  ntn_cs_koffset(ntn_cs_koffset_),
-  alloc_hist(ntn_cs_koffset_ > 0 and harq_mode_b_ ? std::make_unique<harq_alloc_history>(*this, ntn_cs_koffset_)
-                                                  : nullptr)
+  ntn_ul_alloc_delay_slots(ntn_ul_alloc_delay_slots_),
+  alloc_hist(ntn_ul_alloc_delay_slots_ > 0 and harq_mode_b_
+                 ? std::make_unique<harq_alloc_history>(*this, ntn_ul_alloc_delay_slots_)
+                 : nullptr)
 {
   ues.resize(max_nof_ue_indexes);
 
   harq_timeout_wheel.resize(
-      get_allocator_ring_size_gt_min(max_ack_wait_timeout + get_max_slot_ul_alloc_delay(ntn_cs_koffset_)));
+      get_allocator_ring_size_gt_min(max_ack_wait_timeout + get_max_slot_ul_alloc_delay(ntn_ul_alloc_delay_slots_)));
 }
 
 template <bool IsDl>
@@ -273,12 +279,13 @@ void cell_harq_repository<IsDl>::handle_harq_ack_timeout(harq_type& h, slot_poin
 template <bool IsDl>
 typename cell_harq_repository<IsDl>::harq_type*
 cell_harq_repository<IsDl>::alloc_harq(du_ue_index_t                       ue_idx,
+                                       slot_point                          sl_pdcch,
                                        slot_point                          sl_tx,
                                        slot_point                          sl_ack,
                                        slot_point                          sl_ack_end,
                                        unsigned                            max_nof_harq_retxs,
                                        std::optional<cg_harq_alloc_params> cg_params,
-                                       bool                                select_normal_mode,
+                                       harq_mode_t                         mode,
                                        uint8_t                             nof_repetitions)
 {
   ocudu_sanity_check(ue_idx < ues.size() and ues[ue_idx] != nullptr, "Invalid UE index");
@@ -298,12 +305,10 @@ cell_harq_repository<IsDl>::alloc_harq(du_ue_index_t                       ue_id
                "If a CG HARQ is requested, the HARQ timeout needs to be non-zero");
 
   // Allocation of free HARQ-id for the UE.
-  if (ntn_cs_koffset > 0 && ue_harq_entity.feedback_disabled_or_mode_b_harq_present) {
-    auto rit = std::find_if(
-        ue_harq_entity.free_harq_ids.rbegin(), ue_harq_entity.free_harq_ids.rend(), [&](const harq_id_t& h_id) {
-          const bool is_normal_mode = ue_harq_entity.harqs[h_id].mode == harq_mode_t::normal;
-          return select_normal_mode == is_normal_mode;
-        });
+  if (ntn_ul_alloc_delay_slots > 0 && ue_harq_entity.feedback_disabled_or_mode_b_harq_present) {
+    auto rit = std::find_if(ue_harq_entity.free_harq_ids.rbegin(),
+                            ue_harq_entity.free_harq_ids.rend(),
+                            [&](const harq_id_t& h_id) { return ue_harq_entity.harqs[h_id].mode == mode; });
 
     if (rit == ue_harq_entity.free_harq_ids.rend()) {
       return nullptr;
@@ -374,9 +379,12 @@ cell_harq_repository<IsDl>::alloc_harq(du_ue_index_t                       ue_id
   }
 
   // If HARQ mode B or DL HARQ Feedback disabled, set short timeout to release and reuse process quickly.
-  // Note: sl_ack - ntn_cs_koffset = k1 (or k2).
   if (h.mode == harq_mode_t::feedback_disabled_or_mode_b) {
-    h.slot_timeout = sl_ack - ntn_cs_koffset + NTN_ACK_WAIT_TIMEOUT;
+    if constexpr (IsDl) {
+      h.slot_timeout = h.last_occasion_slot + NTN_ACK_WAIT_TIMEOUT;
+    } else {
+      h.slot_timeout = sl_pdcch + NTN_ACK_WAIT_TIMEOUT;
+    }
   }
 
   harq_timeout_wheel[h.slot_timeout.count() % harq_timeout_wheel.size()].push_front(&h);
@@ -689,7 +697,7 @@ cell_harq_manager::cell_harq_manager(unsigned                               max_
                                      unsigned                               dl_harq_retx_timeout,
                                      unsigned                               ul_harq_retx_timeout,
                                      unsigned                               max_ack_wait_timeout,
-                                     unsigned                               ntn_cs_koffset,
+                                     unsigned                               ntn_ul_alloc_delay_slots,
                                      bool                                   ul_harq_mode_b) :
   max_harqs_per_ue(max_harqs_per_ue_),
   dl_timeout_notifier(dl_notifier != nullptr ? std::move(dl_notifier) : std::make_unique<noop_harq_timeout_notifier>()),
@@ -700,7 +708,7 @@ cell_harq_manager::cell_harq_manager(unsigned                               max_
      max_ack_wait_timeout,
      dl_harq_retx_timeout,
      max_harqs_per_ue,
-     ntn_cs_koffset,
+     ntn_ul_alloc_delay_slots,
      false,
      *dl_timeout_notifier,
      logger),
@@ -709,7 +717,7 @@ cell_harq_manager::cell_harq_manager(unsigned                               max_
      max_ack_wait_timeout,
      ul_harq_retx_timeout,
      max_harqs_per_ue,
-     ntn_cs_koffset,
+     ntn_ul_alloc_delay_slots,
      ul_harq_mode_b,
      ul_timeout_notifier != nullptr ? *ul_timeout_notifier : *dl_timeout_notifier,
      logger)
@@ -763,21 +771,23 @@ void cell_harq_manager::destroy_ue(du_ue_index_t ue_idx)
 
 harq_utils::dl_harq_process_impl* cell_harq_manager::new_dl_tx(du_ue_index_t ue_idx,
                                                                rnti_t        rnti,
+                                                               slot_point    pdcch_slot,
                                                                slot_point    pdsch_slot,
                                                                unsigned      ack_delay,
                                                                unsigned      last_ack_delay,
                                                                unsigned      max_harq_nof_retxs,
                                                                uint8_t       harq_bit_idx,
-                                                               bool          select_normal_mode,
+                                                               harq_mode_t   mode,
                                                                uint8_t       nof_repetitions)
 {
   dl_harq_process_impl* h = dl.alloc_harq(ue_idx,
+                                          pdcch_slot,
                                           pdsch_slot,
                                           pdsch_slot + ack_delay,
                                           pdsch_slot + last_ack_delay,
                                           max_harq_nof_retxs,
                                           std::nullopt,
-                                          select_normal_mode,
+                                          mode,
                                           nof_repetitions);
   if (h == nullptr) {
     return nullptr;
@@ -793,14 +803,15 @@ harq_utils::dl_harq_process_impl* cell_harq_manager::new_dl_tx(du_ue_index_t ue_
 
 harq_utils::ul_harq_process_impl* cell_harq_manager::new_ul_tx(du_ue_index_t                       ue_idx,
                                                                rnti_t                              rnti,
+                                                               slot_point                          pdcch_slot,
                                                                slot_point                          pusch_slot,
                                                                unsigned                            max_harq_nof_retxs,
                                                                std::optional<cg_harq_alloc_params> cg_params,
-                                                               bool                                select_normal_mode,
+                                                               harq_mode_t                         mode,
                                                                uint8_t                             nof_repetitions)
 {
   ul_harq_process_impl* h = ul.alloc_harq(
-      ue_idx, pusch_slot, pusch_slot, pusch_slot, max_harq_nof_retxs, cg_params, select_normal_mode, nof_repetitions);
+      ue_idx, pdcch_slot, pusch_slot, pusch_slot, pusch_slot, max_harq_nof_retxs, cg_params, mode, nof_repetitions);
   if (h == nullptr) {
     return nullptr;
   }
@@ -1018,7 +1029,7 @@ void unique_ue_harq_entity::reconfigure(unsigned                              ne
   first_non_reserved_harq_id             = to_harq_id(nof_cg_reserved_harqs);
   get_ul_ue().first_non_reserved_harq_id = first_non_reserved_harq_id;
 
-  if (cell_harq_mgr->ul.ntn_cs_koffset == 0) {
+  if (cell_harq_mgr->ul.ntn_ul_alloc_delay_slots == 0) {
     // Not NTN cell, do not set DL HARQ Feedback Disabled and UL HARQ mode B.
     return;
   }
@@ -1059,23 +1070,22 @@ void unique_ue_harq_entity::reconfigure(unsigned                              ne
   }
 }
 
-bool unique_ue_harq_entity::has_empty_dl_harqs(bool select_normal_mode_only) const
+bool unique_ue_harq_entity::has_empty_dl_harqs(std::optional<harq_mode_t> mode) const
 {
-  if (select_normal_mode_only and get_dl_ue().feedback_disabled_or_mode_b_harq_present) {
+  if (mode.has_value() and is_dl_harq_mode_selective()) {
     return std::any_of(get_dl_ue().free_harq_ids.begin(), get_dl_ue().free_harq_ids.end(), [&](auto h_id) {
-      return (get_dl_ue().harqs[h_id].mode == harq_mode_t::normal and
-              get_dl_ue().harqs[h_id].status == harq_state_t::empty);
+      return (get_dl_ue().harqs[h_id].mode == *mode and get_dl_ue().harqs[h_id].status == harq_state_t::empty);
     });
   }
   return not get_dl_ue().free_harq_ids.empty();
 }
 
-bool unique_ue_harq_entity::has_empty_ul_harqs(bool select_normal_mode_only) const
+bool unique_ue_harq_entity::has_empty_ul_harqs(std::optional<harq_mode_t> mode) const
 {
-  if (select_normal_mode_only and get_ul_ue().feedback_disabled_or_mode_b_harq_present) {
+  if (mode.has_value() and is_ul_harq_mode_selective()) {
     return std::any_of(get_ul_ue().free_harq_ids.begin(), get_ul_ue().free_harq_ids.end(), [&](auto h_id) {
-      return (get_ul_ue().harqs[h_id].mode == harq_mode_t::normal and
-              get_ul_ue().harqs[h_id].status == harq_state_t::empty);
+      return h_id >= first_non_reserved_harq_id and get_ul_ue().harqs[h_id].mode == *mode and
+             get_ul_ue().harqs[h_id].status == harq_state_t::empty;
     });
   }
   return std::any_of(get_ul_ue().free_harq_ids.begin(), get_ul_ue().free_harq_ids.end(), [&](auto h_id) {
@@ -1083,23 +1093,22 @@ bool unique_ue_harq_entity::has_empty_ul_harqs(bool select_normal_mode_only) con
   });
 }
 
-size_t unique_ue_harq_entity::nof_empty_dl_harqs(bool select_normal_mode_only) const
+size_t unique_ue_harq_entity::nof_empty_dl_harqs(std::optional<harq_mode_t> mode) const
 {
-  if (select_normal_mode_only and get_dl_ue().feedback_disabled_or_mode_b_harq_present) {
+  if (mode.has_value() and is_dl_harq_mode_selective()) {
     return std::count_if(get_dl_ue().free_harq_ids.begin(), get_dl_ue().free_harq_ids.end(), [&](auto h_id) {
-      return (get_dl_ue().harqs[h_id].mode == harq_mode_t::normal and
-              get_dl_ue().harqs[h_id].status == harq_state_t::empty);
+      return (get_dl_ue().harqs[h_id].mode == *mode and get_dl_ue().harqs[h_id].status == harq_state_t::empty);
     });
   }
   return get_dl_ue().free_harq_ids.size();
 }
 
-size_t unique_ue_harq_entity::nof_empty_ul_harqs(bool select_normal_mode_only) const
+size_t unique_ue_harq_entity::nof_empty_ul_harqs(std::optional<harq_mode_t> mode) const
 {
-  if (select_normal_mode_only and get_ul_ue().feedback_disabled_or_mode_b_harq_present) {
+  if (mode.has_value() and is_ul_harq_mode_selective()) {
     return std::count_if(get_ul_ue().free_harq_ids.begin(), get_ul_ue().free_harq_ids.end(), [&](auto h_id) {
-      return (get_ul_ue().harqs[h_id].mode == harq_mode_t::normal and
-              get_ul_ue().harqs[h_id].status == harq_state_t::empty);
+      return h_id >= first_non_reserved_harq_id and get_ul_ue().harqs[h_id].mode == *mode and
+             get_ul_ue().harqs[h_id].status == harq_state_t::empty;
     });
   }
   return get_ul_ue().free_harq_ids.size();
@@ -1154,22 +1163,24 @@ std::optional<const ul_harq_process_handle> unique_ue_harq_entity::ul_harq(harq_
   return ul_harq(h_id);
 }
 
-std::optional<dl_harq_process_handle> unique_ue_harq_entity::alloc_dl_harq(slot_point              sl_tx,
+std::optional<dl_harq_process_handle> unique_ue_harq_entity::alloc_dl_harq(slot_point              sl_pdcch,
+                                                                           slot_point              sl_pdsch,
                                                                            unsigned                ack_delay,
                                                                            unsigned                max_harq_nof_retxs,
                                                                            unsigned                harq_bit_idx,
-                                                                           bool                    select_normal_mode,
+                                                                           harq_mode_t             mode,
                                                                            uint8_t                 nof_repetitions,
                                                                            std::optional<unsigned> last_ack_delay)
 {
   dl_harq_process_impl* h = cell_harq_mgr->new_dl_tx(ue_index,
                                                      crnti,
-                                                     sl_tx,
+                                                     sl_pdcch,
+                                                     sl_pdsch,
                                                      ack_delay,
                                                      last_ack_delay.value_or(ack_delay),
                                                      max_harq_nof_retxs,
                                                      harq_bit_idx,
-                                                     select_normal_mode,
+                                                     mode,
                                                      nof_repetitions);
   if (h == nullptr) {
     return std::nullopt;
@@ -1178,14 +1189,15 @@ std::optional<dl_harq_process_handle> unique_ue_harq_entity::alloc_dl_harq(slot_
 }
 
 std::optional<ul_harq_process_handle>
-unique_ue_harq_entity::alloc_ul_harq(slot_point                          sl_tx,
+unique_ue_harq_entity::alloc_ul_harq(slot_point                          sl_pdcch,
+                                     slot_point                          sl_tx,
                                      unsigned                            max_harq_nof_retxs,
                                      std::optional<cg_harq_alloc_params> cg_params,
-                                     bool                                select_normal_mode,
+                                     harq_mode_t                         mode,
                                      uint8_t                             nof_repetitions)
 {
-  ul_harq_process_impl* h = cell_harq_mgr->new_ul_tx(
-      ue_index, crnti, sl_tx, max_harq_nof_retxs, cg_params, select_normal_mode, nof_repetitions);
+  ul_harq_process_impl* h =
+      cell_harq_mgr->new_ul_tx(ue_index, crnti, sl_pdcch, sl_tx, max_harq_nof_retxs, cg_params, mode, nof_repetitions);
   if (h == nullptr) {
     return std::nullopt;
   }
@@ -1291,19 +1303,24 @@ std::optional<ul_harq_process_handle> unique_ue_harq_entity::find_ul_harq_waitin
   return std::nullopt;
 }
 
-units::bytes unique_ue_harq_entity::total_ul_bytes_waiting_ack() const
+units::bytes unique_ue_harq_entity::total_ul_bytes_waiting_ack(std::optional<ran_slice_id_t> slice_id) const
 {
   units::bytes ntn_mode_b_ul_bytes{0};
   if (cell_harq_mgr->ul.is_ntn_harq_mode_b_enabled()) {
     // Note: HARQs in alloc_hist are still pending ACK.
-    ntn_mode_b_ul_bytes = cell_harq_mgr->ul.alloc_hist->sum_pending_ul_tbs(ue_index);
+    ntn_mode_b_ul_bytes = cell_harq_mgr->ul.alloc_hist->sum_pending_ul_tbs(ue_index, slice_id);
   }
 
   units::bytes harq_bytes{0};
   for (unsigned i = 0, e = nof_ul_harqs(); i != e; ++i) {
-    if (get_ul_ue().harqs[i].status != harq_utils::harq_state_t::empty and
-        get_ul_ue().harqs[i].mode == harq_mode_t::normal) {
-      harq_bytes += get_ul_ue().harqs[i].prev_tx_params.tbs;
+    const ul_harq_process_impl& h = get_ul_ue().harqs[i];
+    if (h.status == harq_utils::harq_state_t::empty or h.mode != harq_mode_t::normal) {
+      continue;
+    }
+    // A transmission no slice claims drains whichever of them the UE fills it from, so it counts against each.
+    if (not slice_id.has_value() or not h.prev_tx_params.slice_id.has_value() or
+        h.prev_tx_params.slice_id == slice_id) {
+      harq_bytes += h.prev_tx_params.tbs;
     }
   }
 

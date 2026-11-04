@@ -4,6 +4,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "ocudu/asn1/rrc_nr/nr_ue_variables.h"
+
 using namespace asn1;
 using namespace asn1::rrc_nr;
 
@@ -114,7 +115,7 @@ void cli_triggered_list_r16_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE cli_triggered_list_r16_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::srs_rsrp_triggered_list_r16:
       HANDLE_CODE(pack_dyn_seq_of(bref, c.get<srs_rsrp_triggered_list_r16_l>(), 1, 32, integer_packer<uint8_t>(0, 63)));
@@ -131,7 +132,7 @@ OCUDUASN_CODE cli_triggered_list_r16_c::pack(bit_ref& bref) const
 OCUDUASN_CODE cli_triggered_list_r16_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::srs_rsrp_triggered_list_r16:
@@ -239,7 +240,7 @@ void cells_triggered_list_item_c_::to_json(json_writer& j) const
 }
 OCUDUASN_CODE cells_triggered_list_item_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::pci:
       HANDLE_CODE(pack_integer(bref, c.get<uint16_t>(), (uint16_t)0u, (uint16_t)1007u));
@@ -259,7 +260,7 @@ OCUDUASN_CODE cells_triggered_list_item_c_::pack(bit_ref& bref) const
 OCUDUASN_CODE cells_triggered_list_item_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::pci:
@@ -304,7 +305,8 @@ void sn_pn_id_r18_s::to_json(json_writer& j) const
   j.start_obj();
   j.write_fieldname("plmn-Identity-r18");
   plmn_id_r18.to_json(j);
-  j.write_str("nid-r18", nid_r18.to_string());
+  j.write_fieldname("nid-r18");
+  nid_r18.to_json(j);
   j.end_obj();
 }
 
@@ -432,9 +434,8 @@ void var_app_layer_plmn_list_cfg_r18_s::to_json(json_writer& j) const
 // VarConditionalReconfig ::= SEQUENCE
 OCUDUASN_CODE var_conditional_recfg_s::pack(bit_ref& bref) const
 {
-  HANDLE_CODE(bref.pack(cond_recfg_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(scpac_ref_cfg_r18.size() > 0, 1));
-  HANDLE_CODE(bref.pack(sk_counter_configuration_r18.size() > 0, 1));
+  HANDLE_CODE(
+      pack_bits(bref, {cond_recfg_list.size() > 0, scpac_ref_cfg_r18.size() > 0, sk_counter_cfg_r18.size() > 0}));
 
   if (cond_recfg_list.size() > 0) {
     HANDLE_CODE(pack_dyn_seq_of(bref, cond_recfg_list, 1, 8));
@@ -442,8 +443,8 @@ OCUDUASN_CODE var_conditional_recfg_s::pack(bit_ref& bref) const
   if (scpac_ref_cfg_r18.size() > 0) {
     HANDLE_CODE(scpac_ref_cfg_r18.pack(bref));
   }
-  if (sk_counter_configuration_r18.size() > 0) {
-    HANDLE_CODE(pack_dyn_seq_of(bref, sk_counter_configuration_r18, 1, 9));
+  if (sk_counter_cfg_r18.size() > 0) {
+    HANDLE_CODE(pack_dyn_seq_of(bref, sk_counter_cfg_r18, 1, 9));
   }
 
   return OCUDUASN_SUCCESS;
@@ -451,11 +452,9 @@ OCUDUASN_CODE var_conditional_recfg_s::pack(bit_ref& bref) const
 OCUDUASN_CODE var_conditional_recfg_s::unpack(cbit_ref& bref)
 {
   bool cond_recfg_list_present;
-  HANDLE_CODE(bref.unpack(cond_recfg_list_present, 1));
   bool scpac_ref_cfg_r18_present;
-  HANDLE_CODE(bref.unpack(scpac_ref_cfg_r18_present, 1));
-  bool sk_counter_configuration_r18_present;
-  HANDLE_CODE(bref.unpack(sk_counter_configuration_r18_present, 1));
+  bool sk_counter_cfg_r18_present;
+  HANDLE_CODE(unpack_bits(bref, {&cond_recfg_list_present, &scpac_ref_cfg_r18_present, &sk_counter_cfg_r18_present}));
 
   if (cond_recfg_list_present) {
     HANDLE_CODE(unpack_dyn_seq_of(cond_recfg_list, bref, 1, 8));
@@ -463,8 +462,8 @@ OCUDUASN_CODE var_conditional_recfg_s::unpack(cbit_ref& bref)
   if (scpac_ref_cfg_r18_present) {
     HANDLE_CODE(scpac_ref_cfg_r18.unpack(bref));
   }
-  if (sk_counter_configuration_r18_present) {
-    HANDLE_CODE(unpack_dyn_seq_of(sk_counter_configuration_r18, bref, 1, 9));
+  if (sk_counter_cfg_r18_present) {
+    HANDLE_CODE(unpack_dyn_seq_of(sk_counter_cfg_r18, bref, 1, 9));
   }
 
   return OCUDUASN_SUCCESS;
@@ -482,9 +481,9 @@ void var_conditional_recfg_s::to_json(json_writer& j) const
   if (scpac_ref_cfg_r18.size() > 0) {
     j.write_str("scpac-ReferenceConfiguration-r18", scpac_ref_cfg_r18.to_string());
   }
-  if (sk_counter_configuration_r18.size() > 0) {
+  if (sk_counter_cfg_r18.size() > 0) {
     j.start_array("sk-CounterConfiguration-r18");
-    for (const auto& e1 : sk_counter_configuration_r18) {
+    for (const auto& e1 : sk_counter_cfg_r18) {
       e1.to_json(j);
     }
     j.end_array();
@@ -615,7 +614,7 @@ void var_conn_est_fail_report_r16_s::network_id_r18_c_::to_json(json_writer& j) 
 }
 OCUDUASN_CODE var_conn_est_fail_report_r16_s::network_id_r18_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::plmn_id_r18:
       HANDLE_CODE(c.get<plmn_id_s>().pack(bref));
@@ -632,7 +631,7 @@ OCUDUASN_CODE var_conn_est_fail_report_r16_s::network_id_r18_c_::pack(bit_ref& b
 OCUDUASN_CODE var_conn_est_fail_report_r16_s::network_id_r18_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::plmn_id_r18:
@@ -771,13 +770,14 @@ void var_ltm_serving_cell_ue_measured_ta_id_r18_s::to_json(json_writer& j) const
 // VarLogMeasConfig-r16 ::= SEQUENCE
 OCUDUASN_CODE var_log_meas_cfg_r16_s::pack(bit_ref& bref) const
 {
-  HANDLE_CODE(bref.pack(area_cfg_r16_present, 1));
-  HANDLE_CODE(bref.pack(bt_name_list_r16.size() > 0, 1));
-  HANDLE_CODE(bref.pack(wlan_name_list_r16.size() > 0, 1));
-  HANDLE_CODE(bref.pack(sensor_name_list_r16_present, 1));
-  HANDLE_CODE(bref.pack(early_meas_ind_r17_present, 1));
-  HANDLE_CODE(bref.pack(area_cfg_r17_present, 1));
-  HANDLE_CODE(bref.pack(area_cfg_v1800_present, 1));
+  HANDLE_CODE(pack_bits(bref,
+                        {area_cfg_r16_present,
+                         bt_name_list_r16.size() > 0,
+                         wlan_name_list_r16.size() > 0,
+                         sensor_name_list_r16_present,
+                         early_meas_ind_r17_present,
+                         area_cfg_r17_present,
+                         area_cfg_v1800_present}));
 
   if (area_cfg_r16_present) {
     HANDLE_CODE(area_cfg_r16.pack(bref));
@@ -804,15 +804,16 @@ OCUDUASN_CODE var_log_meas_cfg_r16_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE var_log_meas_cfg_r16_s::unpack(cbit_ref& bref)
 {
-  HANDLE_CODE(bref.unpack(area_cfg_r16_present, 1));
   bool bt_name_list_r16_present;
-  HANDLE_CODE(bref.unpack(bt_name_list_r16_present, 1));
   bool wlan_name_list_r16_present;
-  HANDLE_CODE(bref.unpack(wlan_name_list_r16_present, 1));
-  HANDLE_CODE(bref.unpack(sensor_name_list_r16_present, 1));
-  HANDLE_CODE(bref.unpack(early_meas_ind_r17_present, 1));
-  HANDLE_CODE(bref.unpack(area_cfg_r17_present, 1));
-  HANDLE_CODE(bref.unpack(area_cfg_v1800_present, 1));
+  HANDLE_CODE(unpack_bits(bref,
+                          {&area_cfg_r16_present,
+                           &bt_name_list_r16_present,
+                           &wlan_name_list_r16_present,
+                           &sensor_name_list_r16_present,
+                           &early_meas_ind_r17_present,
+                           &area_cfg_r17_present,
+                           &area_cfg_v1800_present}));
 
   if (area_cfg_r16_present) {
     HANDLE_CODE(area_cfg_r16.unpack(bref));
@@ -976,7 +977,7 @@ void var_log_meas_cfg_r16_s::report_type_c_::to_json(json_writer& j) const
 }
 OCUDUASN_CODE var_log_meas_cfg_r16_s::report_type_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::periodical:
       HANDLE_CODE(c.get<logged_periodical_report_cfg_r16_s>().pack(bref));
@@ -993,7 +994,7 @@ OCUDUASN_CODE var_log_meas_cfg_r16_s::report_type_c_::pack(bit_ref& bref) const
 OCUDUASN_CODE var_log_meas_cfg_r16_s::report_type_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::periodical:
@@ -1041,7 +1042,8 @@ OCUDUASN_CODE var_log_meas_report_r16_s::unpack(cbit_ref& bref)
 void var_log_meas_report_r16_s::to_json(json_writer& j) const
 {
   j.start_obj();
-  j.write_str("absoluteTimeInfo-r16", absolute_time_info_r16.to_string());
+  j.write_fieldname("absoluteTimeInfo-r16");
+  absolute_time_info_r16.to_json(j);
   j.write_fieldname("traceReference-r16");
   trace_ref_r16.to_json(j);
   j.write_str("traceRecordingSessionRef-r16", trace_recording_session_ref_r16.to_string());
@@ -1160,7 +1162,7 @@ void var_log_meas_report_r16_s::id_list_r18_c_::to_json(json_writer& j) const
 }
 OCUDUASN_CODE var_log_meas_report_r16_s::id_list_r18_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::plmn_id_list_r18:
       HANDLE_CODE(pack_dyn_seq_of(bref, c.get<plmn_id_list2_r16_l>(), 1, 16));
@@ -1177,7 +1179,7 @@ OCUDUASN_CODE var_log_meas_report_r16_s::id_list_r18_c_::pack(bit_ref& bref) con
 OCUDUASN_CODE var_log_meas_report_r16_s::id_list_r18_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::plmn_id_list_r18:
@@ -1202,11 +1204,12 @@ const char* var_log_meas_report_r16_s::id_list_r18_c_::types_opts::to_string() c
 // VarMeasConfig ::= SEQUENCE
 OCUDUASN_CODE var_meas_cfg_s::pack(bit_ref& bref) const
 {
-  HANDLE_CODE(bref.pack(meas_id_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(meas_obj_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(report_cfg_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(quant_cfg_present, 1));
-  HANDLE_CODE(bref.pack(s_measure_cfg_present, 1));
+  HANDLE_CODE(pack_bits(bref,
+                        {meas_id_list.size() > 0,
+                         meas_obj_list.size() > 0,
+                         report_cfg_list.size() > 0,
+                         quant_cfg_present,
+                         s_measure_cfg_present}));
 
   if (meas_id_list.size() > 0) {
     HANDLE_CODE(pack_dyn_seq_of(bref, meas_id_list, 1, 64));
@@ -1229,13 +1232,14 @@ OCUDUASN_CODE var_meas_cfg_s::pack(bit_ref& bref) const
 OCUDUASN_CODE var_meas_cfg_s::unpack(cbit_ref& bref)
 {
   bool meas_id_list_present;
-  HANDLE_CODE(bref.unpack(meas_id_list_present, 1));
   bool meas_obj_list_present;
-  HANDLE_CODE(bref.unpack(meas_obj_list_present, 1));
   bool report_cfg_list_present;
-  HANDLE_CODE(bref.unpack(report_cfg_list_present, 1));
-  HANDLE_CODE(bref.unpack(quant_cfg_present, 1));
-  HANDLE_CODE(bref.unpack(s_measure_cfg_present, 1));
+  HANDLE_CODE(unpack_bits(bref,
+                          {&meas_id_list_present,
+                           &meas_obj_list_present,
+                           &report_cfg_list_present,
+                           &quant_cfg_present,
+                           &s_measure_cfg_present}));
 
   if (meas_id_list_present) {
     HANDLE_CODE(unpack_dyn_seq_of(meas_id_list, bref, 1, 64));
@@ -1361,7 +1365,7 @@ void var_meas_cfg_s::s_measure_cfg_c_::to_json(json_writer& j) const
 }
 OCUDUASN_CODE var_meas_cfg_s::s_measure_cfg_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::ssb_rsrp:
       HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)0u, (uint8_t)127u));
@@ -1378,7 +1382,7 @@ OCUDUASN_CODE var_meas_cfg_s::s_measure_cfg_c_::pack(bit_ref& bref) const
 OCUDUASN_CODE var_meas_cfg_s::s_measure_cfg_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::ssb_rsrp:
@@ -1403,10 +1407,11 @@ const char* var_meas_cfg_s::s_measure_cfg_c_::types_opts::to_string() const
 // VarMeasConfigSL-r16 ::= SEQUENCE
 OCUDUASN_CODE var_meas_cfg_sl_r16_s::pack(bit_ref& bref) const
 {
-  HANDLE_CODE(bref.pack(sl_meas_id_list_r16.size() > 0, 1));
-  HANDLE_CODE(bref.pack(sl_meas_obj_list_r16.size() > 0, 1));
-  HANDLE_CODE(bref.pack(sl_report_cfg_list_r16.size() > 0, 1));
-  HANDLE_CODE(bref.pack(sl_quant_cfg_r16_present, 1));
+  HANDLE_CODE(pack_bits(bref,
+                        {sl_meas_id_list_r16.size() > 0,
+                         sl_meas_obj_list_r16.size() > 0,
+                         sl_report_cfg_list_r16.size() > 0,
+                         sl_quant_cfg_r16_present}));
 
   if (sl_meas_id_list_r16.size() > 0) {
     HANDLE_CODE(pack_dyn_seq_of(bref, sl_meas_id_list_r16, 1, 64));
@@ -1426,12 +1431,13 @@ OCUDUASN_CODE var_meas_cfg_sl_r16_s::pack(bit_ref& bref) const
 OCUDUASN_CODE var_meas_cfg_sl_r16_s::unpack(cbit_ref& bref)
 {
   bool sl_meas_id_list_r16_present;
-  HANDLE_CODE(bref.unpack(sl_meas_id_list_r16_present, 1));
   bool sl_meas_obj_list_r16_present;
-  HANDLE_CODE(bref.unpack(sl_meas_obj_list_r16_present, 1));
   bool sl_report_cfg_list_r16_present;
-  HANDLE_CODE(bref.unpack(sl_report_cfg_list_r16_present, 1));
-  HANDLE_CODE(bref.unpack(sl_quant_cfg_r16_present, 1));
+  HANDLE_CODE(unpack_bits(bref,
+                          {&sl_meas_id_list_r16_present,
+                           &sl_meas_obj_list_r16_present,
+                           &sl_report_cfg_list_r16_present,
+                           &sl_quant_cfg_r16_present}));
 
   if (sl_meas_id_list_r16_present) {
     HANDLE_CODE(unpack_dyn_seq_of(sl_meas_id_list_r16, bref, 1, 64));
@@ -1482,9 +1488,10 @@ void var_meas_cfg_sl_r16_s::to_json(json_writer& j) const
 // VarMeasIdleConfig-r16 ::= SEQUENCE
 OCUDUASN_CODE var_meas_idle_cfg_r16_s::pack(bit_ref& bref) const
 {
-  HANDLE_CODE(bref.pack(meas_idle_carrier_list_nr_r16.size() > 0, 1));
-  HANDLE_CODE(bref.pack(meas_idle_carrier_list_eutra_r16.size() > 0, 1));
-  HANDLE_CODE(bref.pack(validity_area_list_r16.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref,
+                        {meas_idle_carrier_list_nr_r16.size() > 0,
+                         meas_idle_carrier_list_eutra_r16.size() > 0,
+                         validity_area_list_r16.size() > 0}));
 
   if (meas_idle_carrier_list_nr_r16.size() > 0) {
     HANDLE_CODE(pack_dyn_seq_of(bref, meas_idle_carrier_list_nr_r16, 1, 8));
@@ -1502,11 +1509,12 @@ OCUDUASN_CODE var_meas_idle_cfg_r16_s::pack(bit_ref& bref) const
 OCUDUASN_CODE var_meas_idle_cfg_r16_s::unpack(cbit_ref& bref)
 {
   bool meas_idle_carrier_list_nr_r16_present;
-  HANDLE_CODE(bref.unpack(meas_idle_carrier_list_nr_r16_present, 1));
   bool meas_idle_carrier_list_eutra_r16_present;
-  HANDLE_CODE(bref.unpack(meas_idle_carrier_list_eutra_r16_present, 1));
   bool validity_area_list_r16_present;
-  HANDLE_CODE(bref.unpack(validity_area_list_r16_present, 1));
+  HANDLE_CODE(unpack_bits(bref,
+                          {&meas_idle_carrier_list_nr_r16_present,
+                           &meas_idle_carrier_list_eutra_r16_present,
+                           &validity_area_list_r16_present}));
 
   if (meas_idle_carrier_list_nr_r16_present) {
     HANDLE_CODE(unpack_dyn_seq_of(meas_idle_carrier_list_nr_r16, bref, 1, 8));
@@ -1563,8 +1571,7 @@ uint16_t var_meas_idle_cfg_r16_s::meas_idle_dur_r16_opts::to_number() const
 // VarMeasIdleReport-r16 ::= SEQUENCE
 OCUDUASN_CODE var_meas_idle_report_r16_s::pack(bit_ref& bref) const
 {
-  HANDLE_CODE(bref.pack(meas_report_idle_nr_r16_present, 1));
-  HANDLE_CODE(bref.pack(meas_report_idle_eutra_r16_present, 1));
+  HANDLE_CODE(pack_bits(bref, {meas_report_idle_nr_r16_present, meas_report_idle_eutra_r16_present}));
 
   if (meas_report_idle_nr_r16_present) {
     HANDLE_CODE(meas_report_idle_nr_r16.pack(bref));
@@ -1577,8 +1584,7 @@ OCUDUASN_CODE var_meas_idle_report_r16_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE var_meas_idle_report_r16_s::unpack(cbit_ref& bref)
 {
-  HANDLE_CODE(bref.unpack(meas_report_idle_nr_r16_present, 1));
-  HANDLE_CODE(bref.unpack(meas_report_idle_eutra_r16_present, 1));
+  HANDLE_CODE(unpack_bits(bref, {&meas_report_idle_nr_r16_present, &meas_report_idle_eutra_r16_present}));
 
   if (meas_report_idle_nr_r16_present) {
     HANDLE_CODE(meas_report_idle_nr_r16.unpack(bref));
@@ -1606,12 +1612,13 @@ void var_meas_idle_report_r16_s::to_json(json_writer& j) const
 // VarMeasReport ::= SEQUENCE
 OCUDUASN_CODE var_meas_report_s::pack(bit_ref& bref) const
 {
-  HANDLE_CODE(bref.pack(cells_triggered_list.size() > 0, 1));
-  HANDLE_CODE(bref.pack(cli_triggered_list_r16_present, 1));
-  HANDLE_CODE(bref.pack(tx_pool_meas_to_add_mod_list_nr_r16.size() > 0, 1));
-  HANDLE_CODE(bref.pack(relays_triggered_list_r17.size() > 0, 1));
-  HANDLE_CODE(bref.pack(cells_met_leaving_cond_r18.size() > 0, 1));
-  HANDLE_CODE(bref.pack(reported_best_neighbour_cell_r18.size() > 0, 1));
+  HANDLE_CODE(pack_bits(bref,
+                        {cells_triggered_list.size() > 0,
+                         cli_triggered_list_r16_present,
+                         tx_pool_meas_to_add_mod_list_nr_r16.size() > 0,
+                         relays_triggered_list_r17.size() > 0,
+                         cells_met_leaving_cond_r18.size() > 0,
+                         reported_best_neighbour_cell_r18.size() > 0}));
 
   HANDLE_CODE(pack_integer(bref, meas_id, (uint8_t)1u, (uint8_t)64u));
   if (cells_triggered_list.size() > 0) {
@@ -1639,16 +1646,17 @@ OCUDUASN_CODE var_meas_report_s::pack(bit_ref& bref) const
 OCUDUASN_CODE var_meas_report_s::unpack(cbit_ref& bref)
 {
   bool cells_triggered_list_present;
-  HANDLE_CODE(bref.unpack(cells_triggered_list_present, 1));
-  HANDLE_CODE(bref.unpack(cli_triggered_list_r16_present, 1));
   bool tx_pool_meas_to_add_mod_list_nr_r16_present;
-  HANDLE_CODE(bref.unpack(tx_pool_meas_to_add_mod_list_nr_r16_present, 1));
   bool relays_triggered_list_r17_present;
-  HANDLE_CODE(bref.unpack(relays_triggered_list_r17_present, 1));
   bool cells_met_leaving_cond_r18_present;
-  HANDLE_CODE(bref.unpack(cells_met_leaving_cond_r18_present, 1));
   bool reported_best_neighbour_cell_r18_present;
-  HANDLE_CODE(bref.unpack(reported_best_neighbour_cell_r18_present, 1));
+  HANDLE_CODE(unpack_bits(bref,
+                          {&cells_triggered_list_present,
+                           &cli_triggered_list_r16_present,
+                           &tx_pool_meas_to_add_mod_list_nr_r16_present,
+                           &relays_triggered_list_r17_present,
+                           &cells_met_leaving_cond_r18_present,
+                           &reported_best_neighbour_cell_r18_present}));
 
   HANDLE_CODE(unpack_integer(meas_id, bref, (uint8_t)1u, (uint8_t)64u));
   if (cells_triggered_list_present) {
@@ -1699,7 +1707,7 @@ void var_meas_report_s::to_json(json_writer& j) const
   if (relays_triggered_list_r17.size() > 0) {
     j.start_array("relaysTriggeredList-r17");
     for (const auto& e1 : relays_triggered_list_r17) {
-      j.write_str(e1.to_string());
+      e1.to_json(j);
     }
     j.end_array();
   }
@@ -1764,8 +1772,7 @@ void var_meas_report_sl_r16_s::to_json(json_writer& j) const
 // VarMeasReselectionConfig-r18 ::= SEQUENCE
 OCUDUASN_CODE var_meas_resel_cfg_r18_s::pack(bit_ref& bref) const
 {
-  HANDLE_CODE(bref.pack(meas_resel_carrier_list_nr_r18.size() > 0, 1));
-  HANDLE_CODE(bref.pack(meas_resel_validity_dur_r18_present, 1));
+  HANDLE_CODE(pack_bits(bref, {meas_resel_carrier_list_nr_r18.size() > 0, meas_resel_validity_dur_r18_present}));
 
   if (meas_resel_carrier_list_nr_r18.size() > 0) {
     HANDLE_CODE(pack_dyn_seq_of(bref, meas_resel_carrier_list_nr_r18, 1, 8));
@@ -1779,8 +1786,7 @@ OCUDUASN_CODE var_meas_resel_cfg_r18_s::pack(bit_ref& bref) const
 OCUDUASN_CODE var_meas_resel_cfg_r18_s::unpack(cbit_ref& bref)
 {
   bool meas_resel_carrier_list_nr_r18_present;
-  HANDLE_CODE(bref.unpack(meas_resel_carrier_list_nr_r18_present, 1));
-  HANDLE_CODE(bref.unpack(meas_resel_validity_dur_r18_present, 1));
+  HANDLE_CODE(unpack_bits(bref, {&meas_resel_carrier_list_nr_r18_present, &meas_resel_validity_dur_r18_present}));
 
   if (meas_resel_carrier_list_nr_r18_present) {
     HANDLE_CODE(unpack_dyn_seq_of(meas_resel_carrier_list_nr_r18, bref, 1, 8));
@@ -2010,7 +2016,7 @@ void var_ra_report_r16_s::id_list_r18_c_::to_json(json_writer& j) const
 }
 OCUDUASN_CODE var_ra_report_r16_s::id_list_r18_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::plmn_id_list_r18:
       HANDLE_CODE(pack_dyn_seq_of(bref, c.get<plmn_id_list2_r16_l>(), 1, 16));
@@ -2027,7 +2033,7 @@ OCUDUASN_CODE var_ra_report_r16_s::id_list_r18_c_::pack(bit_ref& bref) const
 OCUDUASN_CODE var_ra_report_r16_s::id_list_r18_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::plmn_id_list_r18:
@@ -2177,7 +2183,7 @@ void var_rlf_report_r16_s::id_list_r18_c_::to_json(json_writer& j) const
 }
 OCUDUASN_CODE var_rlf_report_r16_s::id_list_r18_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::plmn_id_list_r18:
       HANDLE_CODE(pack_dyn_seq_of(bref, c.get<plmn_id_list2_r16_l>(), 1, 16));
@@ -2194,7 +2200,7 @@ OCUDUASN_CODE var_rlf_report_r16_s::id_list_r18_c_::pack(bit_ref& bref) const
 OCUDUASN_CODE var_rlf_report_r16_s::id_list_r18_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::plmn_id_list_r18:
@@ -2237,7 +2243,8 @@ void var_resume_mac_input_s::to_json(json_writer& j) const
 {
   j.start_obj();
   j.write_int("sourcePhysCellId", source_pci);
-  j.write_str("targetCellIdentity", target_cell_id.to_string());
+  j.write_fieldname("targetCellIdentity");
+  target_cell_id.to_json(j);
   j.write_int("source-c-RNTI", source_c_rnti);
   j.end_obj();
 }
@@ -2283,7 +2290,8 @@ void var_short_mac_input_s::to_json(json_writer& j) const
 {
   j.start_obj();
   j.write_int("sourcePhysCellId", source_pci);
-  j.write_str("targetCellIdentity", target_cell_id.to_string());
+  j.write_fieldname("targetCellIdentity");
+  target_cell_id.to_json(j);
   j.write_int("source-c-RNTI", source_c_rnti);
   j.end_obj();
 }
@@ -2417,7 +2425,7 @@ void var_success_ho_report_r17_s::id_list_r18_c_::to_json(json_writer& j) const
 }
 OCUDUASN_CODE var_success_ho_report_r17_s::id_list_r18_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::plmn_id_list_r18:
       HANDLE_CODE(pack_dyn_seq_of(bref, c.get<plmn_id_list2_r16_l>(), 1, 16));
@@ -2434,7 +2442,7 @@ OCUDUASN_CODE var_success_ho_report_r17_s::id_list_r18_c_::pack(bit_ref& bref) c
 OCUDUASN_CODE var_success_ho_report_r17_s::id_list_r18_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::plmn_id_list_r18:
@@ -2586,7 +2594,7 @@ void var_success_pscell_report_r18_s::id_list_r18_c_::to_json(json_writer& j) co
 }
 OCUDUASN_CODE var_success_pscell_report_r18_s::id_list_r18_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::plmn_id_list_r18:
       HANDLE_CODE(pack_dyn_seq_of(bref, c.get<plmn_id_list2_r16_l>(), 1, 16));
@@ -2603,7 +2611,7 @@ OCUDUASN_CODE var_success_pscell_report_r18_s::id_list_r18_c_::pack(bit_ref& bre
 OCUDUASN_CODE var_success_pscell_report_r18_s::id_list_r18_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::plmn_id_list_r18:
@@ -2650,7 +2658,8 @@ void var_tss_info_r18_s::to_json(json_writer& j) const
   j.start_obj();
   j.write_fieldname("plmn-Identity-r18");
   stored_global_gnb_id_r18.plmn_id_r18.to_json(j);
-  j.write_str("gnb-ID-r18", stored_global_gnb_id_r18.gnb_id_r18.to_string());
+  j.write_fieldname("gnb-ID-r18");
+  stored_global_gnb_id_r18.gnb_id_r18.to_json(j);
   j.end_obj();
   j.end_obj();
 }

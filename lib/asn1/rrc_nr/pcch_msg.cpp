@@ -4,6 +4,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "ocudu/asn1/rrc_nr/pcch_msg.h"
+
 using namespace asn1;
 using namespace asn1::rrc_nr;
 
@@ -34,6 +35,9 @@ void pcch_msg_type_c::to_json(json_writer& j) const
       c.to_json(j);
       break;
     case types::msg_class_ext:
+      j.write_fieldname("messageClassExtension");
+      j.start_obj();
+      j.end_obj();
       break;
     default:
       log_invalid_choice_id(type_, "pcch_msg_type_c");
@@ -42,7 +46,7 @@ void pcch_msg_type_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE pcch_msg_type_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::c1:
       HANDLE_CODE(c.pack(bref));
@@ -58,7 +62,7 @@ OCUDUASN_CODE pcch_msg_type_c::pack(bit_ref& bref) const
 OCUDUASN_CODE pcch_msg_type_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::c1:
@@ -95,6 +99,7 @@ void pcch_msg_type_c::c1_c_::to_json(json_writer& j) const
       c.to_json(j);
       break;
     case types::spare1:
+      j.write_null("spare1");
       break;
     default:
       log_invalid_choice_id(type_, "pcch_msg_type_c::c1_c_");
@@ -103,7 +108,7 @@ void pcch_msg_type_c::c1_c_::to_json(json_writer& j) const
 }
 OCUDUASN_CODE pcch_msg_type_c::c1_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::paging:
       HANDLE_CODE(c.pack(bref));
@@ -119,7 +124,7 @@ OCUDUASN_CODE pcch_msg_type_c::c1_c_::pack(bit_ref& bref) const
 OCUDUASN_CODE pcch_msg_type_c::c1_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::paging:

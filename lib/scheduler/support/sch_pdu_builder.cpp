@@ -450,7 +450,7 @@ void ocudu::build_pdsch_f1_1_c_rnti(pdsch_information&              pdsch,
                                     const ue_cell_configuration&    ue_cell_cfg,
                                     search_space_id                 ss_id,
                                     const dci_1_1_configuration&    dci_cfg,
-                                    const vrb_interval&             vrbs,
+                                    const vrb_alloc&                vrbs,
                                     bool                            is_new_data,
                                     const ue_channel_state_manager& cs_mgr)
 {
@@ -693,7 +693,6 @@ void ocudu::build_pusch_cs_rnti(pusch_information&           pusch,
   ocudu_assert(bwp_info.ul.ded() != nullptr and bwp_info.ul.ded()->cg_cfg.has_value(),
                "Configured Grant configuration doesn't exist");
   const cg_configuration& cg_cfg = bwp_info.ul.ded()->cg_cfg.value();
-  ocudu_assert(cg_cfg.rrc_configured_ul_grant_cfg.has_value(), "RRC-ConfiguredUplinkGrant for CG type 1 not set");
 
   pusch.intra_slot_freq_hopping = false;
   pusch.is_cg                   = true;
@@ -706,7 +705,6 @@ void ocudu::build_pusch_cs_rnti(pusch_information&           pusch,
   pusch.bwp_cfg              = &bwp_info.ul.cfg();
   pusch.rbs                  = vrbs;
   pusch.symbols              = pusch_cfg.symbols;
-  pusch.mcs_table            = pusch_cfg.mcs_table;
 
   // Backup to MSG3 transform precode in RACH-ConfigCommon if CG transform precoding is not set.
   pusch.transform_precoding = cg_cfg.trans_precoder.value_or(ue_cell_cfg.cell_cfg_common.use_msg3_transform_precoder());

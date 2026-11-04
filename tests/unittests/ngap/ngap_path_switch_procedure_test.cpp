@@ -79,7 +79,7 @@ TEST_F(ngap_path_switch_procedure_test,
   // Action 1: Launch Path Switch Procedure.
   test_logger.info("Launch path switch procedure...");
   async_task<cu_cp_path_switch_response> t =
-      ngap->handle_path_switch_request_required(generate_path_switch_request(ue_index));
+      ngap->handle_path_switch_request_required(generate_path_switch_request(ue_index), guami_t{});
   lazy_task_launcher<cu_cp_path_switch_response> t_launcher(t);
 
   // Status: Fail Path Switch procedure (AMF doesn't respond).
@@ -104,7 +104,7 @@ TEST_F(ngap_path_switch_procedure_test, when_path_switch_request_failure_receive
   // Action 1: Launch Path Switch Procedure.
   test_logger.info("Launch path switch procedure...");
   async_task<cu_cp_path_switch_response> t =
-      ngap->handle_path_switch_request_required(generate_path_switch_request(ue_index));
+      ngap->handle_path_switch_request_required(generate_path_switch_request(ue_index), guami_t{});
   lazy_task_launcher<cu_cp_path_switch_response> t_launcher(t);
 
   // Inject Path Switch Request Failure.
@@ -129,7 +129,7 @@ TEST_F(ngap_path_switch_procedure_test, when_path_switch_request_ack_received_th
   // Action 1: Launch Path Switch Procedure.
   test_logger.info("Launch path switch procedure...");
   async_task<cu_cp_path_switch_response> t =
-      ngap->handle_path_switch_request_required(generate_path_switch_request(ue_index));
+      ngap->handle_path_switch_request_required(generate_path_switch_request(ue_index), guami_t{});
   lazy_task_launcher<cu_cp_path_switch_response> t_launcher(t);
 
   // Inject Path Switch Request Ack.
@@ -140,6 +140,21 @@ TEST_F(ngap_path_switch_procedure_test, when_path_switch_request_ack_received_th
   // Check that path switch procedure succeeded.
   ASSERT_TRUE(t.ready());
   ASSERT_TRUE(std::holds_alternative<cu_cp_path_switch_request_ack>(t.get()));
+}
+
+TEST_F(ngap_path_switch_procedure_test, when_path_switch_request_ack_is_received_then_allowed_nssai_is_stored)
+{
+  cu_cp_ue_index_t                       ue_index = create_ue();
+  async_task<cu_cp_path_switch_response> t =
+      ngap->handle_path_switch_request_required(generate_path_switch_request(ue_index), guami_t{});
+  lazy_task_launcher<cu_cp_path_switch_response> t_launcher(t);
+
+  ngap->handle_message(generate_path_switch_request_ack(amf_ue_id_t::min, ran_ue_id_t::min));
+
+  ASSERT_TRUE(t.ready());
+  std::vector<s_nssai_t> allowed_nssai = ngap->get_allowed_nssai(ue_index);
+  ASSERT_EQ(allowed_nssai.size(), 1);
+  ASSERT_EQ(allowed_nssai[0].sst.value(), 1);
 }
 
 /// Test that the procedure survives the removal of the NGAP UE context while it awaits the Path Switch Request Ack.
@@ -154,7 +169,7 @@ TEST_F(ngap_path_switch_procedure_test, when_ue_context_is_removed_then_path_swi
   // Action 1: Launch Path Switch Procedure.
   test_logger.info("Launch path switch procedure...");
   async_task<cu_cp_path_switch_response> t =
-      ngap->handle_path_switch_request_required(generate_path_switch_request(ue_index));
+      ngap->handle_path_switch_request_required(generate_path_switch_request(ue_index), guami_t{});
   lazy_task_launcher<cu_cp_path_switch_response> t_launcher(t);
 
   ASSERT_FALSE(t.ready());

@@ -44,6 +44,8 @@ private:
     std::vector<crb_bitmap> cg_alloc_grid;
     // Vector that keeps track of how many RBs have been used for CG at a given slot offset within the CG period.
     std::vector<unsigned> nof_rbs_allocated;
+    // Vector that keeps track of how many UEs hold a CG resource at a given slot offset within the CG period.
+    std::vector<unsigned> nof_ues_allocated;
   };
 
   // Contains the resources for the different cells of the DU.

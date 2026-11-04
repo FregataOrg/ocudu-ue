@@ -26,7 +26,7 @@ template <typename ExtensionSetParam>
 struct ie_field_ext_item {
   using obj_set_type = ExtensionSetParam;
   using value_type   = typename ExtensionSetParam::ext_c;
-  const char* item_name() const { return "extension"; }
+  const char* item_name() const { return "extensionValue"; }
   void        set_item(uint32_t id) { item = ExtensionSetParam::get_ext(id); }
 
 protected:
@@ -147,7 +147,7 @@ struct ie_ext_item {
   const value_type* operator->() const { return &ext; }
   value_type&       operator*() { return ext; }
   const value_type& operator*() const { return ext; }
-  const char*       item_name() const { return "extension"; }
+  const char*       item_name() const { return "extensionValue"; }
 
 protected:
   value_type&       item() { return ext; }
@@ -264,35 +264,37 @@ struct protocol_ext_empty_o : public detail::base_empty_obj_set {
   static ext_c get_ext(uint32_t id) { return {}; }
 };
 
-/// Empty ProtocolExtensionContainer
-struct protocol_ie_container_empty_l {
+/// ProtocolIE-Container or ProtocolExtensionContainer whose object set is empty, of at least LB items.
+template <uint32_t LB>
+struct protocol_container_empty_l {
   template <class extT_>
   using ie_field_s = protocol_ext_container_item_s<extT_>;
 
   // sequence methods
-  OCUDUASN_CODE pack(bit_ref& bref) const
-  {
-    uint32_t nof_ies = 0;
-    pack_length(bref, nof_ies, 1u, 65535u, true);
-    return OCUDUASN_SUCCESS;
-  }
+  OCUDUASN_CODE pack(bit_ref& bref) const { return pack_length(bref, 0u, LB, 65535u, true); }
   OCUDUASN_CODE unpack(cbit_ref& bref)
   {
     uint32_t nof_ies = 0;
-    unpack_length(nof_ies, bref, 1u, 65535u, true);
-    if (nof_ies > 0) {
-      return OCUDUASN_ERROR_DECODE_FAIL;
+    HANDLE_CODE(unpack_length(nof_ies, bref, LB, 65535u, true));
+    // Every item is unknown, so it is skipped when its criticality allows it.
+    for (; nof_ies > 0; --nof_ies) {
+      uint32_t id = 0;
+      crit_e   crit;
+      HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
+      HANDLE_CODE(crit.unpack(bref));
+      HANDLE_CODE(skip_ignored_ie(bref, crit, id));
     }
     return OCUDUASN_SUCCESS;
   }
   void to_json(json_writer& j) const
   {
-    j.start_obj();
-    j.end_obj();
+    j.start_array();
+    j.end_array();
   }
 };
 
-using protocol_ext_container_empty_l = protocol_ie_container_empty_l;
+using protocol_ie_container_empty_l  = protocol_container_empty_l<0>;
+using protocol_ext_container_empty_l = protocol_container_empty_l<1>;
 
 template <typename ProtocolIEs>
 class elementary_procedure_option
@@ -300,9 +302,6 @@ class elementary_procedure_option
   ProtocolIEs protocol_ies;
 
 public:
-  bool ext = false;
-  // ...
-
   ProtocolIEs*       operator->() { return &protocol_ies; }
   const ProtocolIEs* operator->() const { return &protocol_ies; }
   ProtocolIEs&       operator*() { return protocol_ies; }
@@ -311,14 +310,21 @@ public:
   // sequence methods
   OCUDUASN_CODE pack(bit_ref& bref) const
   {
-    bref.pack(ext, 1);
+    // No extension addition is defined.
+    HANDLE_CODE(bref.pack(false, 1));
     HANDLE_CODE(protocol_ies.pack(bref));
     return OCUDUASN_SUCCESS;
   }
   OCUDUASN_CODE unpack(cbit_ref& bref)
   {
-    bref.unpack(ext, 1);
+    bool ext;
+    HANDLE_CODE(bref.unpack(ext, 1));
     HANDLE_CODE(protocol_ies.unpack(bref));
+    if (ext) {
+      // Skip extension additions unknown to this version.
+      ext_groups_unpacker unknown_ext_unpacker(bref, true);
+      HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+    }
     return OCUDUASN_SUCCESS;
   }
   void to_json(json_writer& j) const

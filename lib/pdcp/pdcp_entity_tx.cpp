@@ -6,6 +6,7 @@
 #include "pdcp_entity_tx.h"
 #include "ocudu/instrumentation/traces/tracy_profiler.h"
 #include "ocudu/instrumentation/traces/up_traces.h"
+#include "ocudu/ran/pdcp/pdcp_pdu_size.h"
 #include "ocudu/rohc/rohc_compressor.h"
 #include "ocudu/rohc/rohc_factory.h"
 #include "ocudu/security/security_engine_factory.h"
@@ -196,6 +197,18 @@ bool pdcp_entity_tx::resume()
   return true;
 }
 
+void pdcp_entity_tx::start_dl_forwarding(pdcp_tx_forward_notifier* tx_forward_)
+{
+  forward_dn = tx_forward_;
+  for (uint32_t count = st.tx_next_ack; count < st.tx_next; ++count) {
+    // Forward each stored SDU.
+    if (tx_window.has_sn(count) && !tx_window[count].sdu_info.sdu.empty()) {
+      forward_dn->on_new_pdu(std::move(tx_window[count].sdu_info.sdu), SN(tx_window[count].sdu_info.count));
+    }
+  }
+  logger.log_info("DL forwarding started. st={}", st);
+}
+
 manual_event_flag& pdcp_entity_tx::crypto_awaitable()
 {
   return token_mngr.get_awaitable();
@@ -224,9 +237,9 @@ void pdcp_entity_tx::handle_sdu(byte_buffer buf)
 
   // Drop SDUs above the maximum PDCP SDU size (TS 38.323 Sec. 4.3.1). The security engines size their buffers
   // for PDUs built from SDUs within this limit.
-  if (OCUDU_UNLIKELY(buf.length() > pdcp_sdu_max_size)) {
+  if (OCUDU_UNLIKELY(buf.length() > PDCP_SDU_MAX_SIZE)) {
     logger.log_warning(
-        "Dropping SDU. Cause: SDU too large. sdu_len={} max_sdu_len={}", buf.length(), pdcp_sdu_max_size);
+        "Dropping SDU. Cause: SDU too large. sdu_len={} max_sdu_len={}", buf.length(), PDCP_SDU_MAX_SIZE);
     metrics.add_lost_sdus(1);
     return;
   }
@@ -298,6 +311,14 @@ void pdcp_entity_tx::handle_sdu(byte_buffer buf)
       upper_cn.on_max_count_reached();
       max_count_notified = true;
     }
+  }
+
+  // Forwarding is enabled. Forward the SDU target gNB and return.
+  if (forward_dn) {
+    forward_dn->on_new_pdu(std::move(buf), SN(st.tx_next));
+    logger.log_info("Forward SDU. count={}", st.tx_next);
+    st.tx_next++;
+    return;
   }
 
   // Wrap SDU with meta information.
@@ -383,6 +404,12 @@ void pdcp_entity_tx::apply_reordering(pdcp_tx_buffer_info buf_info)
 {
   if (OCUDU_UNLIKELY(stopped)) {
     logger.log_debug("Dropping security protected PDU. Entity is stopped");
+    return;
+  }
+
+  // Forwarding enabled already. Drop PDU, it is being forwarded to the target already.
+  if (forward_dn) {
+    logger.log_debug("Dropping security protected PDU. Entity is forwarding. count={}", buf_info.count);
     return;
   }
 

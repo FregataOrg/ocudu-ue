@@ -75,6 +75,11 @@ void ofdm_symbol_modulator_impl::modulate(span<ci16_t>                output,
                cp_len + dft_size,
                scs_to_khz(scs));
 
+  // The port weights include the phase compensation (TS 38.211, Section 5.4), the scale and the conversion to the
+  // 16-bit integer full scale, so the DFT output is the modulated signal in 16-bit integer units.
+  cf_t symbol_scale =
+      phase_compensation_table.get_coefficient(i_symbol_sf) * scale * ocuduvec::scaling_factor_cf_to_ci16;
+
   span<cf_t> lower_dft_input = dft->get_input().last(rg_size / 2);
   span<cf_t> upper_dft_input = dft->get_input().first(rg_size / 2);
 
@@ -104,6 +109,9 @@ void ofdm_symbol_modulator_impl::modulate(span<ci16_t>                output,
     // Extract resource grid.
     span<const cbf16_t> ofdm_symbol = grid.get_view(i_port, i_symbol);
 
+    // Apply the symbol scale to the port weight.
+    port_weight *= symbol_scale;
+
     // If it is empty, then apply the port weight on the entire OFDM symbol.
     if (is_empty && (!lower_subc_allocation.empty() || !upper_subc_allocation.empty())) {
       ocuduvec::sc_prod(lower_dft_input, ofdm_symbol.first(rg_size / 2), port_weight);
@@ -114,19 +122,21 @@ void ofdm_symbol_modulator_impl::modulate(span<ci16_t>                output,
 
     // Accumulate lower subcarrier allocation if available.
     if (!lower_subc_allocation.empty()) {
+      unsigned offset   = lower_subc_allocation.start();
       unsigned nof_subc = lower_subc_allocation.length();
-      ocuduvec::sc_prod_and_add(lower_dft_input.first(nof_subc),
-                                ofdm_symbol.first(rg_size / 2).first(nof_subc),
-                                lower_dft_input.first(nof_subc),
+      ocuduvec::sc_prod_and_add(lower_dft_input.subspan(offset, nof_subc),
+                                ofdm_symbol.first(rg_size / 2).subspan(offset, nof_subc),
+                                lower_dft_input.subspan(offset, nof_subc),
                                 port_weight);
     }
 
     // Accumulate upper subcarrier allocation if available.
     if (!upper_subc_allocation.empty()) {
+      unsigned offset   = upper_subc_allocation.start() - rg_size / 2;
       unsigned nof_subc = upper_subc_allocation.length();
-      ocuduvec::sc_prod_and_add(upper_dft_input.last(nof_subc),
-                                ofdm_symbol.last(rg_size / 2).last(nof_subc),
-                                upper_dft_input.last(nof_subc),
+      ocuduvec::sc_prod_and_add(upper_dft_input.subspan(offset, nof_subc),
+                                ofdm_symbol.last(rg_size / 2).subspan(offset, nof_subc),
+                                upper_dft_input.subspan(offset, nof_subc),
                                 port_weight);
     }
   }
@@ -137,15 +147,8 @@ void ofdm_symbol_modulator_impl::modulate(span<ci16_t>                output,
     return;
   }
 
-  // Execute DFT.
-  span<const cf_t> dft_output = dft->run();
-
-  // Get phase correction (TS138.211, Section 5.4)
-  cf_t phase_compensation = phase_compensation_table.get_coefficient(i_symbol_sf);
-
-  // Apply scaling and phase compensation, including the conversion from cf to ci16.
-  ocuduvec::sc_prod(
-      output.last(dft_size), dft_output, phase_compensation * scale * ocuduvec::scaling_factor_cf_to_ci16);
+  // Execute the DFT directly in the output, with the conversion to 16-bit integers.
+  dft->run(output.last(dft_size));
 
   // Copy cyclic prefix.
   ocuduvec::copy(output.first(cp_len), output.last(cp_len));

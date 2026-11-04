@@ -293,6 +293,13 @@ static bool validate_pdsch_cell_unit_config(const du_high_unit_pdsch_config& con
     return false;
   }
 
+  if (config.res_alloc != pdsch_config::resource_allocation::resource_allocation_type_1 and
+      config.interleaving_bundle_size != vrb_to_prb::mapping_type::non_interleaved) {
+    fmt::print("PDSCH resource allocation type 0 is not supported with interleaving. Set interleaving_bundle_size to 0 "
+               "or resource_allocation to type1.\n");
+    return false;
+  }
+
   unsigned max_ue_mcs = 28;
   if (config.mcs_table == pdsch_mcs_table::qam256) {
     max_ue_mcs = 27;
@@ -749,6 +756,35 @@ static bool validate_ntn_config(const du_high_unit_base_cell_config& cell_cfg, n
   if (not validate_ntn_sr_config(
           cell_cfg.mcg_cfg.sr_cfg, cell_cfg.pucch_cfg.sr_period_msec, serving.cell_specific_koffset)) {
     valid = false;
+  }
+
+  if (serving.ue_specific_koffset_enabled) {
+    if (not serving.ta_report_offset_threshold.has_value()) {
+      fmt::print("ntn.ue_specific_koffset_enabled requires ntn.ta_report_offset_threshold to be set.\n");
+      valid = false;
+    }
+    // The HARQ-ACK of its transport block is what tells the scheduler a UE applies a Differential Koffset, and a
+    // HARQ process with feedback disabled never sends one. The UE would apply a value the scheduler drops.
+    if (cell_cfg.pdsch_cfg.harq_feedback_disabled.any()) {
+      fmt::print("ntn.ue_specific_koffset_enabled cannot be combined with pdsch.harq_feedback_disabled.\n");
+      valid = false;
+    }
+    // Mode B reuses an uplink HARQ process before the round trip of its previous transmission has elapsed, and a
+    // Differential Koffset moves the uplink of a UE earlier still.
+    if (cell_cfg.pusch_cfg.harq_mode_b.any()) {
+      fmt::print("ntn.ue_specific_koffset_enabled cannot be combined with pusch.harq_mode_b.\n");
+      valid = false;
+    }
+    if (serving.ue_specific_koffset_margin >= serving.cell_specific_koffset) {
+      fmt::print("ntn.ue_specific_koffset_margin must be smaller than ntn.cell_specific_koffset.\n");
+      valid = false;
+    }
+    // T_TA grows by up to the reporting threshold before the UE reports again, and the margin has to cover it.
+    if (serving.ta_report_offset_threshold.has_value() and
+        static_cast<float>(serving.ue_specific_koffset_margin.count()) < serving.ta_report_offset_threshold.value()) {
+      fmt::print("ntn.ue_specific_koffset_margin must be at least ntn.ta_report_offset_threshold.\n");
+      valid = false;
+    }
   }
 
   if (serving.sat_switch_with_resync) {
@@ -1917,6 +1953,12 @@ static bool validate_cell_cg_config(const du_high_configured_grants& cg_cfg, uns
     return false;
   }
 
+  // TODO: remove this when CG type 2 is fully supported
+  if (cg_cfg.type2) {
+    fmt::print("Configured Grant type 2 not yet supported.\n");
+    return false;
+  }
+
   return true;
 }
 
@@ -1959,6 +2001,23 @@ static bool validate_additional_tacs(const du_high_unit_base_cell_config& config
     }
   }
 
+  return true;
+}
+
+static bool validate_redcap_config(const du_high_unit_base_cell_config& config, nr_band band)
+{
+  if (not config.redcap_cfg.enabled) {
+    return true;
+  }
+  if (band_helper::get_freq_range(band) != frequency_range::FR1 or
+      config.channel_bw_mhz > bs_channel_bandwidth::MHz20) {
+    fmt::print("RedCap requires FR1 cells with at most 20 MHz bandwidth.\n");
+    return false;
+  }
+  if (band_helper::is_ntn_band(band) or config.ntn_cfg.has_value() or config.cg_cfg.periodicity_slots.has_value()) {
+    fmt::print("RedCap does not support NTN or configured grants.\n");
+    return false;
+  }
   return true;
 }
 
@@ -2124,7 +2183,7 @@ static bool validate_base_cell_unit_config(const du_high_unit_base_cell_config& 
     return false;
   }
 
-  return true;
+  return validate_redcap_config(config, band);
 }
 
 static bool validate_cell_unit_config(const du_high_unit_cell_config& config)
@@ -2479,6 +2538,10 @@ static bool validate_rlc_config(const du_high_unit_rlc_config& config)
     fmt::print("Invalid RLC configuration: srb_tx_window_seg_pool_size must be greater than 0\n");
     return false;
   }
+  if (config.pdu_recycler_size == 0) {
+    fmt::print("Invalid RLC configuration: pdu_recycler_size must be greater than 0\n");
+    return false;
+  }
   return true;
 }
 
@@ -2495,6 +2558,57 @@ static bool validate_qos_config(span<const du_high_unit_qos_config> config)
                  qos.mac.triggered_ul_grant->delay,
                  SCHEDULER_MAX_TRIG_UL_DELAY);
       return false;
+    }
+  }
+  return true;
+}
+
+/// Collects the DL HARQ feedback the configuration asks for, over the 5QIs.
+static void collect_dl_harq_feedback(const du_high_unit_config& config, std::vector<dl_harq_feedback>& feedbacks)
+{
+  for (const auto& qos : config.qos_cfg) {
+    if (not qos.mac.dl_harq_feedback.has_value()) {
+      continue;
+    }
+    feedbacks.push_back(*qos.mac.dl_harq_feedback == "enabled" ? dl_harq_feedback::enabled
+                                                               : dl_harq_feedback::disabled);
+  }
+}
+
+/// Checks that every cell has a DL HARQ process carrying each feedback the configuration needs: the ones the 5QIs ask
+/// for, plus enabled feedback for the SRBs. A logical channel restricted to a feedback no process carries would never
+/// be multiplexed into a transport block.
+static bool validate_dl_harq_feedback_config(const du_high_unit_config& config)
+{
+  std::vector<dl_harq_feedback> feedbacks;
+  collect_dl_harq_feedback(config, feedbacks);
+
+  for (const auto& cell : config.cells_cfg) {
+    const auto& pdsch = cell.cell.pdsch_cfg;
+    // A UE is given the processes of the cell capped to what it supports.
+    const unsigned nof_harqs = std::min(pdsch.nof_harqs, ue_capability_summary::default_max_harq_process_num);
+
+    // [Implementation-defined] The scheduler always serves the SRBs on a process with feedback, so at least one has to
+    // keep it, even when no logical channel asks for a feedback.
+    if (pdsch.harq_feedback_disabled.any() and
+        not is_dl_harq_feedback_available(pdsch.harq_feedback_disabled, nof_harqs, dl_harq_feedback::enabled)) {
+      fmt::print("None of the first {} DL HARQ processes of cell pci={} carries HARQ feedback. A UE is given more "
+                 "only when it reports support for them, and the SRBs are served on a process with feedback, so "
+                 "harq_feedback_disabled must leave at least one of them out\n",
+                 nof_harqs,
+                 cell.cell.pci);
+      return false;
+    }
+
+    for (dl_harq_feedback feedback : feedbacks) {
+      if (not is_dl_harq_feedback_available(pdsch.harq_feedback_disabled, nof_harqs, feedback)) {
+        fmt::print("dl_harq_feedback={} cannot be met: none of the first {} DL HARQ processes of cell pci={} carries "
+                   "it. Fix harq_feedback_disabled so one of them does\n",
+                   feedback,
+                   nof_harqs,
+                   cell.cell.pci);
+        return false;
+      }
     }
   }
   return true;
@@ -2523,8 +2637,7 @@ static bool validate_allowed_harq_mode_config(const du_high_unit_config& config)
     const auto& pusch = cell.cell.pusch_cfg;
     // A bit set in harq_mode_b identifies a process in mode B, the inverse of the uplinkHARQ-mode mask of TS 38.331.
     const harq_ul_mode_mask mode_mask = ~pusch.harq_mode_b;
-    // A UE is given the processes of the cell capped to what it supports, so only the first ones are granted to every
-    // UE and a mode found beyond them does not serve all of them.
+    // A UE is given the processes of the cell capped to what it supports.
     const unsigned nof_harqs = std::min(pusch.nof_harqs, ue_capability_summary::default_max_harq_process_num);
 
     // [Implementation-defined] The scheduler always serves the SRBs on a mode A process, so at least one has to stay
@@ -2553,8 +2666,7 @@ static bool validate_allowed_harq_mode_config(const du_high_unit_config& config)
     for (ul_harq_mode mode : modes) {
       if (not is_ul_harq_mode_available(mode_mask, nof_harqs, mode)) {
         fmt::print("allowed_harq_mode={} cannot be met: none of the first {} UL HARQ processes of cell pci={} is "
-                   "configured in that mode. A UE is given more only when it reports support for them, so harq_mode_b "
-                   "must offer both modes among them\n",
+                   "configured in that mode. Fix harq_mode_b so one of them is\n",
                    mode,
                    nof_harqs,
                    cell.cell.pci);
@@ -2588,6 +2700,10 @@ bool ocudu::validate_du_high_config(const du_high_unit_config& config)
   }
 
   if (!validate_qos_config(config.qos_cfg)) {
+    return false;
+  }
+
+  if (!validate_dl_harq_feedback_config(config)) {
     return false;
   }
 

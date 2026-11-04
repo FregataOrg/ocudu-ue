@@ -4,6 +4,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "apps/cu_cp/cu_cp_appconfig_cli11_schema.h"
+#include "apps/helpers/config/config_file_cli11_utils.h"
 #include "apps/helpers/config/config_yaml_schema.h"
 #include "apps/helpers/e2/e2_config_translators.h"
 #include "apps/helpers/f1/f1_gateway_helpers.h"
@@ -60,19 +61,15 @@ using namespace ocudu;
 ///
 /// The app serves as an example for an stand-alone CU-CP.
 
-static std::string config_file;
-
 /// Flag that indicates if the application is running or being shutdown.
 static std::atomic<bool> is_app_running = {true};
-/// Maximum number of configuration files allowed to be concatenated in the command line.
-static constexpr unsigned MAX_CONFIG_FILES = 10;
 
 static void populate_cli11_generic_args(CLI::App& app)
 {
   fmt::memory_buffer buffer;
   format_to(std::back_inserter(buffer), "OCUDU 5G CU-CP version {} ({})", get_version(), get_build_hash());
   app.set_version_flag("-v,--version", ocudu::to_c_str(buffer));
-  app.set_config("-c,", config_file, "Read config from file", false)->expected(1, MAX_CONFIG_FILES);
+  app_helpers::add_config_file_option(app);
 }
 
 /// Function to call when the application is interrupted.
@@ -267,8 +264,7 @@ int main(int argc, char** argv)
   check_drm_kms_polling(cu_cp_logger);
 
   // Create manager of timers for CU-CP and CU-UP, which will be driven by the system timer slot ticks.
-  timer_manager  app_timers{256};
-  timer_manager* cu_timers = &app_timers;
+  timer_manager app_timers{256};
 
   app_services::metrics_notifier_proxy_impl    metrics_notifier_forwarder;
   std::unique_ptr<app_services::remote_server> remote_control_server =
@@ -379,18 +375,20 @@ int main(int argc, char** argv)
   buffer_pool_service.add_metrics_to_metrics_service(
       metrics_configs, cu_cp_cfg.buffer_pool_config.metrics_config, metrics_notifier_forwarder, remote_server_gateway);
 
-  // Create O-CU-CP dependencies.
-  o_cu_cp_unit_dependencies o_cucp_deps;
-  o_cucp_deps.executor_mapper = &workers.get_cu_cp_executor_mapper();
-  o_cucp_deps.timers          = cu_timers;
-  o_cucp_deps.ngap_pcap       = cu_cp_dlt_pcaps.ngap.get();
-  o_cucp_deps.broker          = epoll_broker.get();
+  std::vector<ocucp::xnc_connection_gateway*> o_cucp_xnc_gws;
   for (auto& gw : xnc_gws) {
-    o_cucp_deps.xnc_gws.push_back(gw.get());
+    o_cucp_xnc_gws.push_back(gw.get());
   }
-  o_cucp_deps.e2_gw                  = e2_gw_cu_cp.get();
-  o_cucp_deps.metrics_notifier       = &metrics_notifier_forwarder;
-  o_cucp_deps.remote_metrics_gateway = remote_server_gateway;
+
+  // Create O-CU-CP dependencies.
+  o_cu_cp_unit_dependencies o_cucp_deps{.executor_mapper        = workers.get_cu_cp_executor_mapper(),
+                                        .timers                 = app_timers,
+                                        .ngap_pcap              = *cu_cp_dlt_pcaps.ngap,
+                                        .broker                 = *epoll_broker,
+                                        .metrics_notifier       = metrics_notifier_forwarder,
+                                        .e2_gw                  = e2_gw_cu_cp.get(),
+                                        .remote_metrics_gateway = remote_server_gateway,
+                                        .xnc_gws                = std::move(o_cucp_xnc_gws)};
 
   // Create O-CU-CP.
   auto            o_cucp_unit = o_cu_cp_app_unit->create_o_cu_cp(o_cucp_deps);

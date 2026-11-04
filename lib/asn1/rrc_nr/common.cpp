@@ -4,6 +4,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "ocudu/asn1/rrc_nr/common.h"
+
 using namespace asn1;
 using namespace asn1::rrc_nr;
 
@@ -309,6 +310,7 @@ void srs_periodicity_and_offset_c::to_json(json_writer& j) const
   j.start_obj();
   switch (type_) {
     case types::sl1:
+      j.write_null("sl1");
       break;
     case types::sl2:
       j.write_int("sl2", c.get<uint8_t>());
@@ -365,7 +367,7 @@ void srs_periodicity_and_offset_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE srs_periodicity_and_offset_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::sl1:
       break;
@@ -426,7 +428,7 @@ OCUDUASN_CODE srs_periodicity_and_offset_c::pack(bit_ref& bref) const
 OCUDUASN_CODE srs_periodicity_and_offset_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::sl1:
@@ -658,7 +660,7 @@ void srs_spatial_relation_info_s::ref_sig_c_::to_json(json_writer& j) const
 }
 OCUDUASN_CODE srs_spatial_relation_info_s::ref_sig_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::ssb_idx:
       HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)0u, (uint8_t)63u));
@@ -679,7 +681,7 @@ OCUDUASN_CODE srs_spatial_relation_info_s::ref_sig_c_::pack(bit_ref& bref) const
 OCUDUASN_CODE srs_spatial_relation_info_s::ref_sig_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::ssb_idx:
@@ -708,16 +710,23 @@ const char* srs_spatial_relation_info_s::ref_sig_c_::types_opts::to_string() con
 // SpatialRelationInfo-PDC-r17 ::= SEQUENCE
 OCUDUASN_CODE spatial_relation_info_pdc_r17_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
+  HANDLE_CODE(bref.pack(false, 1));
+
   HANDLE_CODE(ref_sig.pack(bref));
 
   return OCUDUASN_SUCCESS;
 }
 OCUDUASN_CODE spatial_relation_info_pdc_r17_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
+  bool ext;
+  HANDLE_CODE(bref.unpack(ext, 1));
+
   HANDLE_CODE(ref_sig.unpack(bref));
 
+  if (ext) {
+    ext_groups_unpacker unknown_ext_unpacker(bref);
+    HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+  }
   return OCUDUASN_SUCCESS;
 }
 void spatial_relation_info_pdc_r17_s::to_json(json_writer& j) const
@@ -855,7 +864,7 @@ void spatial_relation_info_pdc_r17_s::ref_sig_c_::to_json(json_writer& j) const
 }
 OCUDUASN_CODE spatial_relation_info_pdc_r17_s::ref_sig_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::ssb_idx:
       HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)0u, (uint8_t)63u));
@@ -879,7 +888,7 @@ OCUDUASN_CODE spatial_relation_info_pdc_r17_s::ref_sig_c_::pack(bit_ref& bref) c
 OCUDUASN_CODE spatial_relation_info_pdc_r17_s::ref_sig_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::ssb_idx:
@@ -911,9 +920,19 @@ const char* spatial_relation_info_pdc_r17_s::ref_sig_c_::types_opts::to_string()
 // SRS-Resource ::= SEQUENCE
 OCUDUASN_CODE srs_res_s::pack(bit_ref& bref) const
 {
-  bref.pack(ext, 1);
-  HANDLE_CODE(bref.pack(ptrs_port_idx_present, 1));
-  HANDLE_CODE(bref.pack(spatial_relation_info_present, 1));
+  ext_groups_packer_guard group_flags(4);
+  group_flags[0] |= res_map_r16.is_present();
+  group_flags[1] |= spatial_relation_info_pdc_r17.is_present();
+  group_flags[1] |= res_map_r17.is_present();
+  group_flags[1] |= partial_freq_sr17.is_present();
+  group_flags[1] |= tx_comb_n8_r17.is_present();
+  group_flags[1] |= srs_tci_state_r17.is_present();
+  group_flags[2] |= repeat_factor_v1730_present;
+  group_flags[2] |= srs_dl_or_joint_tci_state_v1730.is_present();
+  group_flags[3] |= nrof_srs_ports_n8_r18_present;
+  group_flags[3] |= comb_offset_hop_r18.is_present();
+  group_flags[3] |= cyclic_shift_hop_r18.is_present();
+  HANDLE_CODE(pack_bits(bref, {group_flags.any(), ptrs_port_idx_present, spatial_relation_info_present}));
 
   HANDLE_CODE(pack_integer(bref, srs_res_id, (uint8_t)0u, (uint8_t)63u));
   HANDLE_CODE(nrof_srs_ports.pack(bref));
@@ -936,20 +955,8 @@ OCUDUASN_CODE srs_res_s::pack(bit_ref& bref) const
     HANDLE_CODE(spatial_relation_info.pack(bref));
   }
 
-  if (ext) {
-    ext_groups_packer_guard group_flags;
-    group_flags[0] |= res_map_r16.is_present();
-    group_flags[1] |= spatial_relation_info_pdc_r17.is_present();
-    group_flags[1] |= res_map_r17.is_present();
-    group_flags[1] |= partial_freq_sr17.is_present();
-    group_flags[1] |= tx_comb_n8_r17.is_present();
-    group_flags[1] |= srs_tci_state_r17.is_present();
-    group_flags[2] |= repeat_factor_v1730_present;
-    group_flags[2] |= srs_dl_or_joint_tci_state_v1730.is_present();
-    group_flags[3] |= nrof_srs_ports_n8_r18_present;
-    group_flags[3] |= comb_offset_hop_r18.is_present();
-    group_flags[3] |= cyclic_shift_hop_r18.is_present();
-    group_flags.pack(bref);
+  if (group_flags.any()) {
+    HANDLE_CODE(group_flags.pack(bref));
 
     if (group_flags[0]) {
       varlength_field_pack_guard varlen_scope(bref, false);
@@ -964,11 +971,12 @@ OCUDUASN_CODE srs_res_s::pack(bit_ref& bref) const
     if (group_flags[1]) {
       varlength_field_pack_guard varlen_scope(bref, false);
 
-      HANDLE_CODE(bref.pack(spatial_relation_info_pdc_r17.is_present(), 1));
-      HANDLE_CODE(bref.pack(res_map_r17.is_present(), 1));
-      HANDLE_CODE(bref.pack(partial_freq_sr17.is_present(), 1));
-      HANDLE_CODE(bref.pack(tx_comb_n8_r17.is_present(), 1));
-      HANDLE_CODE(bref.pack(srs_tci_state_r17.is_present(), 1));
+      HANDLE_CODE(pack_bits(bref,
+                            {spatial_relation_info_pdc_r17.is_present(),
+                             res_map_r17.is_present(),
+                             partial_freq_sr17.is_present(),
+                             tx_comb_n8_r17.is_present(),
+                             srs_tci_state_r17.is_present()}));
       if (spatial_relation_info_pdc_r17.is_present()) {
         HANDLE_CODE(spatial_relation_info_pdc_r17->pack(bref));
       }
@@ -992,8 +1000,7 @@ OCUDUASN_CODE srs_res_s::pack(bit_ref& bref) const
     if (group_flags[2]) {
       varlength_field_pack_guard varlen_scope(bref, false);
 
-      HANDLE_CODE(bref.pack(repeat_factor_v1730_present, 1));
-      HANDLE_CODE(bref.pack(srs_dl_or_joint_tci_state_v1730.is_present(), 1));
+      HANDLE_CODE(pack_bits(bref, {repeat_factor_v1730_present, srs_dl_or_joint_tci_state_v1730.is_present()}));
       if (srs_dl_or_joint_tci_state_v1730.is_present()) {
         HANDLE_CODE(srs_dl_or_joint_tci_state_v1730->cell_and_bwp_r17.pack(bref));
       }
@@ -1001,16 +1008,16 @@ OCUDUASN_CODE srs_res_s::pack(bit_ref& bref) const
     if (group_flags[3]) {
       varlength_field_pack_guard varlen_scope(bref, false);
 
-      HANDLE_CODE(bref.pack(nrof_srs_ports_n8_r18_present, 1));
-      HANDLE_CODE(bref.pack(comb_offset_hop_r18.is_present(), 1));
-      HANDLE_CODE(bref.pack(cyclic_shift_hop_r18.is_present(), 1));
+      HANDLE_CODE(pack_bits(
+          bref, {nrof_srs_ports_n8_r18_present, comb_offset_hop_r18.is_present(), cyclic_shift_hop_r18.is_present()}));
       if (nrof_srs_ports_n8_r18_present) {
         HANDLE_CODE(nrof_srs_ports_n8_r18.pack(bref));
       }
       if (comb_offset_hop_r18.is_present()) {
-        HANDLE_CODE(bref.pack(comb_offset_hop_r18->hop_id_r18_present, 1));
-        HANDLE_CODE(bref.pack(comb_offset_hop_r18->hop_subset_r18_present, 1));
-        HANDLE_CODE(bref.pack(comb_offset_hop_r18->hop_with_repeat_r18_present, 1));
+        HANDLE_CODE(pack_bits(bref,
+                              {comb_offset_hop_r18->hop_id_r18_present,
+                               comb_offset_hop_r18->hop_subset_r18_present,
+                               comb_offset_hop_r18->hop_with_repeat_r18_present}));
         if (comb_offset_hop_r18->hop_id_r18_present) {
           HANDLE_CODE(pack_integer(bref, comb_offset_hop_r18->hop_id_r18, (uint16_t)0u, (uint16_t)1023u));
         }
@@ -1022,9 +1029,10 @@ OCUDUASN_CODE srs_res_s::pack(bit_ref& bref) const
         }
       }
       if (cyclic_shift_hop_r18.is_present()) {
-        HANDLE_CODE(bref.pack(cyclic_shift_hop_r18->hop_id_r18_present, 1));
-        HANDLE_CODE(bref.pack(cyclic_shift_hop_r18->hop_subset_r18_present, 1));
-        HANDLE_CODE(bref.pack(cyclic_shift_hop_r18->hop_finer_granularity_r18_present, 1));
+        HANDLE_CODE(pack_bits(bref,
+                              {cyclic_shift_hop_r18->hop_id_r18_present,
+                               cyclic_shift_hop_r18->hop_subset_r18_present,
+                               cyclic_shift_hop_r18->hop_finer_granularity_r18_present}));
         if (cyclic_shift_hop_r18->hop_id_r18_present) {
           HANDLE_CODE(pack_integer(bref, cyclic_shift_hop_r18->hop_id_r18, (uint16_t)0u, (uint16_t)1023u));
         }
@@ -1038,9 +1046,8 @@ OCUDUASN_CODE srs_res_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE srs_res_s::unpack(cbit_ref& bref)
 {
-  bref.unpack(ext, 1);
-  HANDLE_CODE(bref.unpack(ptrs_port_idx_present, 1));
-  HANDLE_CODE(bref.unpack(spatial_relation_info_present, 1));
+  bool ext;
+  HANDLE_CODE(unpack_bits(bref, {&ext, &ptrs_port_idx_present, &spatial_relation_info_present}));
 
   HANDLE_CODE(unpack_integer(srs_res_id, bref, (uint8_t)0u, (uint8_t)63u));
   HANDLE_CODE(nrof_srs_ports.unpack(bref));
@@ -1119,9 +1126,10 @@ OCUDUASN_CODE srs_res_s::unpack(cbit_ref& bref)
         HANDLE_CODE(nrof_srs_ports_n8_r18.unpack(bref));
       }
       if (comb_offset_hop_r18.is_present()) {
-        HANDLE_CODE(bref.unpack(comb_offset_hop_r18->hop_id_r18_present, 1));
-        HANDLE_CODE(bref.unpack(comb_offset_hop_r18->hop_subset_r18_present, 1));
-        HANDLE_CODE(bref.unpack(comb_offset_hop_r18->hop_with_repeat_r18_present, 1));
+        HANDLE_CODE(unpack_bits(bref,
+                                {&comb_offset_hop_r18->hop_id_r18_present,
+                                 &comb_offset_hop_r18->hop_subset_r18_present,
+                                 &comb_offset_hop_r18->hop_with_repeat_r18_present}));
         if (comb_offset_hop_r18->hop_id_r18_present) {
           HANDLE_CODE(unpack_integer(comb_offset_hop_r18->hop_id_r18, bref, (uint16_t)0u, (uint16_t)1023u));
         }
@@ -1133,9 +1141,10 @@ OCUDUASN_CODE srs_res_s::unpack(cbit_ref& bref)
         }
       }
       if (cyclic_shift_hop_r18.is_present()) {
-        HANDLE_CODE(bref.unpack(cyclic_shift_hop_r18->hop_id_r18_present, 1));
-        HANDLE_CODE(bref.unpack(cyclic_shift_hop_r18->hop_subset_r18_present, 1));
-        HANDLE_CODE(bref.unpack(cyclic_shift_hop_r18->hop_finer_granularity_r18_present, 1));
+        HANDLE_CODE(unpack_bits(bref,
+                                {&cyclic_shift_hop_r18->hop_id_r18_present,
+                                 &cyclic_shift_hop_r18->hop_subset_r18_present,
+                                 &cyclic_shift_hop_r18->hop_finer_granularity_r18_present}));
         if (cyclic_shift_hop_r18->hop_id_r18_present) {
           HANDLE_CODE(unpack_integer(cyclic_shift_hop_r18->hop_id_r18, bref, (uint16_t)0u, (uint16_t)1023u));
         }
@@ -1180,91 +1189,89 @@ void srs_res_s::to_json(json_writer& j) const
     j.write_fieldname("spatialRelationInfo");
     spatial_relation_info.to_json(j);
   }
-  if (ext) {
-    if (res_map_r16.is_present()) {
-      j.write_fieldname("resourceMapping-r16");
-      j.start_obj();
-      j.write_int("startPosition-r16", res_map_r16->start_position_r16);
-      j.write_str("nrofSymbols-r16", res_map_r16->nrof_symbols_r16.to_string());
-      j.write_str("repetitionFactor-r16", res_map_r16->repeat_factor_r16.to_string());
-      j.end_obj();
+  if (res_map_r16.is_present()) {
+    j.write_fieldname("resourceMapping-r16");
+    j.start_obj();
+    j.write_int("startPosition-r16", res_map_r16->start_position_r16);
+    j.write_str("nrofSymbols-r16", res_map_r16->nrof_symbols_r16.to_string());
+    j.write_str("repetitionFactor-r16", res_map_r16->repeat_factor_r16.to_string());
+    j.end_obj();
+  }
+  if (spatial_relation_info_pdc_r17.is_present()) {
+    j.write_fieldname("spatialRelationInfo-PDC-r17");
+    spatial_relation_info_pdc_r17->to_json(j);
+  }
+  if (res_map_r17.is_present()) {
+    j.write_fieldname("resourceMapping-r17");
+    j.start_obj();
+    j.write_int("startPosition-r17", res_map_r17->start_position_r17);
+    j.write_str("nrofSymbols-r17", res_map_r17->nrof_symbols_r17.to_string());
+    j.write_str("repetitionFactor-r17", res_map_r17->repeat_factor_r17.to_string());
+    j.end_obj();
+  }
+  if (partial_freq_sr17.is_present()) {
+    j.write_fieldname("partialFreqSounding-r17");
+    j.start_obj();
+    j.write_fieldname("startRBIndexFScaling-r17");
+    partial_freq_sr17->start_rb_idx_f_scaling_r17.to_json(j);
+    if (partial_freq_sr17->enable_start_rb_hop_r17_present) {
+      j.write_str("enableStartRBHopping-r17", "enable");
     }
-    if (spatial_relation_info_pdc_r17.is_present()) {
-      j.write_fieldname("spatialRelationInfo-PDC-r17");
-      spatial_relation_info_pdc_r17->to_json(j);
+    j.end_obj();
+  }
+  if (tx_comb_n8_r17.is_present()) {
+    j.write_fieldname("transmissionComb-n8-r17");
+    j.start_obj();
+    j.write_int("combOffset-n8-r17", tx_comb_n8_r17->comb_offset_n8_r17);
+    j.write_int("cyclicShift-n8-r17", tx_comb_n8_r17->cyclic_shift_n8_r17);
+    j.end_obj();
+  }
+  if (srs_tci_state_r17.is_present()) {
+    j.write_fieldname("srs-TCI-State-r17");
+    srs_tci_state_r17->to_json(j);
+  }
+  if (repeat_factor_v1730_present) {
+    j.write_str("repetitionFactor-v1730", "n3");
+  }
+  if (srs_dl_or_joint_tci_state_v1730.is_present()) {
+    j.write_fieldname("srs-DLorJointTCI-State-v1730");
+    j.start_obj();
+    j.write_fieldname("cellAndBWP-r17");
+    srs_dl_or_joint_tci_state_v1730->cell_and_bwp_r17.to_json(j);
+    j.end_obj();
+  }
+  if (nrof_srs_ports_n8_r18_present) {
+    j.write_str("nrofSRS-Ports-n8-r18", nrof_srs_ports_n8_r18.to_string());
+  }
+  if (comb_offset_hop_r18.is_present()) {
+    j.write_fieldname("combOffsetHopping-r18");
+    j.start_obj();
+    if (comb_offset_hop_r18->hop_id_r18_present) {
+      j.write_int("hoppingId-r18", comb_offset_hop_r18->hop_id_r18);
     }
-    if (res_map_r17.is_present()) {
-      j.write_fieldname("resourceMapping-r17");
-      j.start_obj();
-      j.write_int("startPosition-r17", res_map_r17->start_position_r17);
-      j.write_str("nrofSymbols-r17", res_map_r17->nrof_symbols_r17.to_string());
-      j.write_str("repetitionFactor-r17", res_map_r17->repeat_factor_r17.to_string());
-      j.end_obj();
+    if (comb_offset_hop_r18->hop_subset_r18_present) {
+      j.write_fieldname("hoppingSubset-r18");
+      comb_offset_hop_r18->hop_subset_r18.to_json(j);
     }
-    if (partial_freq_sr17.is_present()) {
-      j.write_fieldname("partialFreqSounding-r17");
-      j.start_obj();
-      j.write_fieldname("startRBIndexFScaling-r17");
-      partial_freq_sr17->start_rb_idx_f_scaling_r17.to_json(j);
-      if (partial_freq_sr17->enable_start_rb_hop_r17_present) {
-        j.write_str("enableStartRBHopping-r17", "enable");
-      }
-      j.end_obj();
+    if (comb_offset_hop_r18->hop_with_repeat_r18_present) {
+      j.write_str("hoppingWithRepetition-r18", comb_offset_hop_r18->hop_with_repeat_r18.to_string());
     }
-    if (tx_comb_n8_r17.is_present()) {
-      j.write_fieldname("transmissionComb-n8-r17");
-      j.start_obj();
-      j.write_int("combOffset-n8-r17", tx_comb_n8_r17->comb_offset_n8_r17);
-      j.write_int("cyclicShift-n8-r17", tx_comb_n8_r17->cyclic_shift_n8_r17);
-      j.end_obj();
+    j.end_obj();
+  }
+  if (cyclic_shift_hop_r18.is_present()) {
+    j.write_fieldname("cyclicShiftHopping-r18");
+    j.start_obj();
+    if (cyclic_shift_hop_r18->hop_id_r18_present) {
+      j.write_int("hoppingId-r18", cyclic_shift_hop_r18->hop_id_r18);
     }
-    if (srs_tci_state_r17.is_present()) {
-      j.write_fieldname("srs-TCI-State-r17");
-      srs_tci_state_r17->to_json(j);
+    if (cyclic_shift_hop_r18->hop_subset_r18_present) {
+      j.write_fieldname("hoppingSubset-r18");
+      cyclic_shift_hop_r18->hop_subset_r18.to_json(j);
     }
-    if (repeat_factor_v1730_present) {
-      j.write_str("repetitionFactor-v1730", "n3");
+    if (cyclic_shift_hop_r18->hop_finer_granularity_r18_present) {
+      j.write_str("hoppingFinerGranularity-r18", "enable");
     }
-    if (srs_dl_or_joint_tci_state_v1730.is_present()) {
-      j.write_fieldname("srs-DLorJointTCI-State-v1730");
-      j.start_obj();
-      j.write_fieldname("cellAndBWP-r17");
-      srs_dl_or_joint_tci_state_v1730->cell_and_bwp_r17.to_json(j);
-      j.end_obj();
-    }
-    if (nrof_srs_ports_n8_r18_present) {
-      j.write_str("nrofSRS-Ports-n8-r18", nrof_srs_ports_n8_r18.to_string());
-    }
-    if (comb_offset_hop_r18.is_present()) {
-      j.write_fieldname("combOffsetHopping-r18");
-      j.start_obj();
-      if (comb_offset_hop_r18->hop_id_r18_present) {
-        j.write_int("hoppingId-r18", comb_offset_hop_r18->hop_id_r18);
-      }
-      if (comb_offset_hop_r18->hop_subset_r18_present) {
-        j.write_fieldname("hoppingSubset-r18");
-        comb_offset_hop_r18->hop_subset_r18.to_json(j);
-      }
-      if (comb_offset_hop_r18->hop_with_repeat_r18_present) {
-        j.write_str("hoppingWithRepetition-r18", comb_offset_hop_r18->hop_with_repeat_r18.to_string());
-      }
-      j.end_obj();
-    }
-    if (cyclic_shift_hop_r18.is_present()) {
-      j.write_fieldname("cyclicShiftHopping-r18");
-      j.start_obj();
-      if (cyclic_shift_hop_r18->hop_id_r18_present) {
-        j.write_int("hoppingId-r18", cyclic_shift_hop_r18->hop_id_r18);
-      }
-      if (cyclic_shift_hop_r18->hop_subset_r18_present) {
-        j.write_fieldname("hoppingSubset-r18");
-        cyclic_shift_hop_r18->hop_subset_r18.to_json(j);
-      }
-      if (cyclic_shift_hop_r18->hop_finer_granularity_r18_present) {
-        j.write_str("hoppingFinerGranularity-r18", "enable");
-      }
-      j.end_obj();
-    }
+    j.end_obj();
   }
   j.end_obj();
 }
@@ -1393,7 +1400,7 @@ void srs_res_s::tx_comb_c_::to_json(json_writer& j) const
 }
 OCUDUASN_CODE srs_res_s::tx_comb_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::n2:
       HANDLE_CODE(pack_integer(bref, c.get<n2_s_>().comb_offset_n2, (uint8_t)0u, (uint8_t)1u));
@@ -1412,7 +1419,7 @@ OCUDUASN_CODE srs_res_s::tx_comb_c_::pack(bit_ref& bref) const
 OCUDUASN_CODE srs_res_s::tx_comb_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::n2:
@@ -1593,17 +1600,17 @@ void srs_res_s::res_type_c_::to_json(json_writer& j) const
 }
 OCUDUASN_CODE srs_res_s::res_type_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::aperiodic:
-      bref.pack(c.get<aperiodic_s_>().ext, 1);
+      HANDLE_CODE(bref.pack(false, 1));
       break;
     case types::semi_persistent:
-      bref.pack(c.get<semi_persistent_s_>().ext, 1);
+      HANDLE_CODE(bref.pack(false, 1));
       HANDLE_CODE(c.get<semi_persistent_s_>().periodicity_and_offset_sp.pack(bref));
       break;
     case types::periodic:
-      bref.pack(c.get<periodic_s_>().ext, 1);
+      HANDLE_CODE(bref.pack(false, 1));
       HANDLE_CODE(c.get<periodic_s_>().periodicity_and_offset_p.pack(bref));
       break;
     default:
@@ -1615,19 +1622,34 @@ OCUDUASN_CODE srs_res_s::res_type_c_::pack(bit_ref& bref) const
 OCUDUASN_CODE srs_res_s::res_type_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::aperiodic:
-      bref.unpack(c.get<aperiodic_s_>().ext, 1);
+      bool aperiodic_ext;
+      HANDLE_CODE(bref.unpack(aperiodic_ext, 1));
+      if (aperiodic_ext) {
+        ext_groups_unpacker unknown_ext_unpacker(bref);
+        HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+      }
       break;
     case types::semi_persistent:
-      bref.unpack(c.get<semi_persistent_s_>().ext, 1);
+      bool semi_persistent_ext;
+      HANDLE_CODE(bref.unpack(semi_persistent_ext, 1));
       HANDLE_CODE(c.get<semi_persistent_s_>().periodicity_and_offset_sp.unpack(bref));
+      if (semi_persistent_ext) {
+        ext_groups_unpacker unknown_ext_unpacker(bref);
+        HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+      }
       break;
     case types::periodic:
-      bref.unpack(c.get<periodic_s_>().ext, 1);
+      bool periodic_ext;
+      HANDLE_CODE(bref.unpack(periodic_ext, 1));
       HANDLE_CODE(c.get<periodic_s_>().periodicity_and_offset_p.unpack(bref));
+      if (periodic_ext) {
+        ext_groups_unpacker unknown_ext_unpacker(bref);
+        HANDLE_CODE(unknown_ext_unpacker.consume_remaining_groups(bref));
+      }
       break;
     default:
       log_invalid_choice_id(type_, "srs_res_s::res_type_c_");
@@ -1759,7 +1781,7 @@ void srs_res_s::partial_freq_sr17_s_::start_rb_idx_f_scaling_r17_c_::to_json(jso
 }
 OCUDUASN_CODE srs_res_s::partial_freq_sr17_s_::start_rb_idx_f_scaling_r17_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::start_rb_idx_and_freq_scaling_factor2_r17:
       HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)0u, (uint8_t)1u));
@@ -1776,7 +1798,7 @@ OCUDUASN_CODE srs_res_s::partial_freq_sr17_s_::start_rb_idx_f_scaling_r17_c_::pa
 OCUDUASN_CODE srs_res_s::partial_freq_sr17_s_::start_rb_idx_f_scaling_r17_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::start_rb_idx_and_freq_scaling_factor2_r17:
@@ -1874,7 +1896,7 @@ void srs_res_s::srs_tci_state_r17_c_::to_json(json_writer& j) const
 }
 OCUDUASN_CODE srs_res_s::srs_tci_state_r17_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::srs_ul_tci_state:
       HANDLE_CODE(pack_integer(bref, c.get<uint8_t>(), (uint8_t)0u, (uint8_t)63u));
@@ -1891,7 +1913,7 @@ OCUDUASN_CODE srs_res_s::srs_tci_state_r17_c_::pack(bit_ref& bref) const
 OCUDUASN_CODE srs_res_s::srs_tci_state_r17_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::srs_ul_tci_state:
@@ -2003,10 +2025,12 @@ void srs_res_s::comb_offset_hop_r18_s_::hop_subset_r18_c_::to_json(json_writer& 
   j.start_obj();
   switch (type_) {
     case types::tx_comb_n4:
-      j.write_str("transmissionComb-n4", c.get<fixed_bitstring<4>>().to_string());
+      j.write_fieldname("transmissionComb-n4");
+      c.get<fixed_bitstring<4>>().to_json(j);
       break;
     case types::tx_comb_n8:
-      j.write_str("transmissionComb-n8", c.get<fixed_bitstring<8>>().to_string());
+      j.write_fieldname("transmissionComb-n8");
+      c.get<fixed_bitstring<8>>().to_json(j);
       break;
     default:
       log_invalid_choice_id(type_, "srs_res_s::comb_offset_hop_r18_s_::hop_subset_r18_c_");
@@ -2015,7 +2039,7 @@ void srs_res_s::comb_offset_hop_r18_s_::hop_subset_r18_c_::to_json(json_writer& 
 }
 OCUDUASN_CODE srs_res_s::comb_offset_hop_r18_s_::hop_subset_r18_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::tx_comb_n4:
       HANDLE_CODE(c.get<fixed_bitstring<4>>().pack(bref));
@@ -2032,7 +2056,7 @@ OCUDUASN_CODE srs_res_s::comb_offset_hop_r18_s_::hop_subset_r18_c_::pack(bit_ref
 OCUDUASN_CODE srs_res_s::comb_offset_hop_r18_s_::hop_subset_r18_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::tx_comb_n4:
@@ -2166,13 +2190,16 @@ void srs_res_s::cyclic_shift_hop_r18_s_::hop_subset_r18_c_::to_json(json_writer&
   j.start_obj();
   switch (type_) {
     case types::tx_comb_n2:
-      j.write_str("transmissionComb-n2", c.get<fixed_bitstring<8>>().to_string());
+      j.write_fieldname("transmissionComb-n2");
+      c.get<fixed_bitstring<8>>().to_json(j);
       break;
     case types::tx_comb_n4:
-      j.write_str("transmissionComb-n4", c.get<fixed_bitstring<12>>().to_string());
+      j.write_fieldname("transmissionComb-n4");
+      c.get<fixed_bitstring<12>>().to_json(j);
       break;
     case types::tx_comb_n8:
-      j.write_str("transmissionComb-n8", c.get<fixed_bitstring<6>>().to_string());
+      j.write_fieldname("transmissionComb-n8");
+      c.get<fixed_bitstring<6>>().to_json(j);
       break;
     default:
       log_invalid_choice_id(type_, "srs_res_s::cyclic_shift_hop_r18_s_::hop_subset_r18_c_");
@@ -2181,7 +2208,7 @@ void srs_res_s::cyclic_shift_hop_r18_s_::hop_subset_r18_c_::to_json(json_writer&
 }
 OCUDUASN_CODE srs_res_s::cyclic_shift_hop_r18_s_::hop_subset_r18_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::tx_comb_n2:
       HANDLE_CODE(c.get<fixed_bitstring<8>>().pack(bref));
@@ -2201,7 +2228,7 @@ OCUDUASN_CODE srs_res_s::cyclic_shift_hop_r18_s_::hop_subset_r18_c_::pack(bit_re
 OCUDUASN_CODE srs_res_s::cyclic_shift_hop_r18_s_::hop_subset_r18_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::tx_comb_n2:
@@ -2416,10 +2443,9 @@ uint8_t srs_pos_res_sp_r16_s::max_num_sp_srs_pos_res_per_bwp_per_slot_r16_opts::
 // SRS-AllPosResources-r16 ::= SEQUENCE
 OCUDUASN_CODE srs_all_pos_res_r16_s::pack(bit_ref& bref) const
 {
-  HANDLE_CODE(bref.pack(srs_pos_res_ap_r16_present, 1));
-  HANDLE_CODE(bref.pack(srs_pos_res_sp_r16_present, 1));
+  HANDLE_CODE(pack_bits(bref, {srs_pos_res_ap_r16_present, srs_pos_res_sp_r16_present}));
 
-  HANDLE_CODE(srs_pos_resources_r16.pack(bref));
+  HANDLE_CODE(srs_pos_res_r16.pack(bref));
   if (srs_pos_res_ap_r16_present) {
     HANDLE_CODE(srs_pos_res_ap_r16.pack(bref));
   }
@@ -2431,10 +2457,9 @@ OCUDUASN_CODE srs_all_pos_res_r16_s::pack(bit_ref& bref) const
 }
 OCUDUASN_CODE srs_all_pos_res_r16_s::unpack(cbit_ref& bref)
 {
-  HANDLE_CODE(bref.unpack(srs_pos_res_ap_r16_present, 1));
-  HANDLE_CODE(bref.unpack(srs_pos_res_sp_r16_present, 1));
+  HANDLE_CODE(unpack_bits(bref, {&srs_pos_res_ap_r16_present, &srs_pos_res_sp_r16_present}));
 
-  HANDLE_CODE(srs_pos_resources_r16.unpack(bref));
+  HANDLE_CODE(srs_pos_res_r16.unpack(bref));
   if (srs_pos_res_ap_r16_present) {
     HANDLE_CODE(srs_pos_res_ap_r16.unpack(bref));
   }
@@ -2448,7 +2473,7 @@ void srs_all_pos_res_r16_s::to_json(json_writer& j) const
 {
   j.start_obj();
   j.write_fieldname("srs-PosResources-r16");
-  srs_pos_resources_r16.to_json(j);
+  srs_pos_res_r16.to_json(j);
   if (srs_pos_res_ap_r16_present) {
     j.write_fieldname("srs-PosResourceAP-r16");
     srs_pos_res_ap_r16.to_json(j);

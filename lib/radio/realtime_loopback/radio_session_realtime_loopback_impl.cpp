@@ -11,6 +11,25 @@
 
 using namespace ocudu;
 
+static double get_rf_time_scale(const std::string& args)
+{
+  static constexpr char key[] = "rf_time_scale=";
+  const std::size_t     pos   = args.find(key);
+  if (pos == std::string::npos) {
+    return 1.0;
+  }
+
+  const std::size_t value_pos = pos + sizeof(key) - 1;
+  const std::size_t comma     = args.find(',', value_pos);
+  const std::string value = args.substr(value_pos, comma == std::string::npos ? std::string::npos : comma - value_pos);
+
+  std::size_t  idx   = 0;
+  const double scale = std::stod(value, &idx);
+  report_error_if_not(
+      idx == value.size() && scale > 0.0, "Invalid rf_time_scale in device arguments (i.e., {}).", args);
+  return scale;
+}
+
 radio_session_realtime_loopback_impl::radio_session_realtime_loopback_impl(const radio_configuration::radio& config,
                                                                            task_executor&        async_task_executor,
                                                                            radio_event_notifier& notification_handler) :
@@ -29,6 +48,7 @@ radio_session_realtime_loopback_impl::radio_session_realtime_loopback_impl(
   logger(ocudulog::fetch_basic_logger("RF")),
   ts0_epoch(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())),
   sampling_rate_hz(config.sampling_rate_Hz),
+  rf_time_scale(get_rf_time_scale(config.args)),
   next_receive_timestamp(0),
   next_transmit_timestamp(0),
   max_nof_buffered_rx_samples(static_cast<uint64_t>(sampling_rate_hz / 100)),
@@ -48,7 +68,7 @@ radio_session_realtime_loopback_impl::radio_session_realtime_loopback_impl(
 
 unsigned radio_session_realtime_loopback_impl::get_receiver_optimal_buffer_size() const
 {
-  /// Return a buffer size capable of holding 100 microseconds of samples.
+  // Return a buffer size capable of holding 100 microseconds of samples.
   return sampling_rate_hz / 10000;
 }
 
@@ -67,7 +87,7 @@ void radio_session_realtime_loopback_impl::start(baseband_gateway_timestamp init
   next_receive_timestamp = init_time;
   buffer.set_first_expected_rx_timestamp(init_time);
   bool expected_start_requested = false;
-  if (!start_requested.compare_exchange_weak(expected_start_requested, true)) {
+  if (!start_requested.compare_exchange_strong(expected_start_requested, true)) {
     report_fatal_error("Called start when radio is already running");
   }
 }
@@ -76,26 +96,6 @@ void radio_session_realtime_loopback_impl::stop()
 {
   // Request the radio to stop.
   stop_control.stop();
-}
-
-bool radio_session_realtime_loopback_impl::set_tx_gain(unsigned port_id, double gain_dB)
-{
-  return true;
-}
-
-bool radio_session_realtime_loopback_impl::set_rx_gain(unsigned port_id, double gain_dB)
-{
-  return true;
-}
-
-bool radio_session_realtime_loopback_impl::set_tx_freq(unsigned stream_id, double center_freq_Hz)
-{
-  return true;
-}
-
-bool radio_session_realtime_loopback_impl::set_rx_freq(unsigned stream_id, double center_freq_Hz)
-{
-  return true;
 }
 
 baseband_gateway_receiver::metadata radio_session_realtime_loopback_impl::receive(baseband_gateway_buffer_writer& data)

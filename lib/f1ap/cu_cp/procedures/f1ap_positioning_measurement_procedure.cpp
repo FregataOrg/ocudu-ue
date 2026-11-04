@@ -550,12 +550,9 @@ create_positioning_measurement_response(const asn1::f1ap::positioning_meas_resp_
       // Fill TRP ID.
       trp_meas_resp_item.trp_id = uint_to_trp_id(asn1_trp_meas_resp_item.trp_id);
 
-      for (const auto& asn1_ie_exts_container : asn1_trp_meas_resp_item.ie_exts) {
-        // Fill CGI NR.
-        if (asn1_ie_exts_container->type() ==
-            asn1::f1ap::pos_meas_result_list_item_ext_ies_o::ext_c::types_opts::options::nr_cgi) {
-          trp_meas_resp_item.cgi_nr = cgi_from_asn1(asn1_ie_exts_container->nr_cgi()).value();
-        }
+      // Fill CGI NR.
+      if (asn1_trp_meas_resp_item.ie_exts_present and asn1_trp_meas_resp_item.ie_exts.nr_cgi_present) {
+        trp_meas_resp_item.cgi_nr = cgi_from_asn1(asn1_trp_meas_resp_item.ie_exts.nr_cgi).value();
       }
 
       resp.trp_meas_resp_list.push_back(trp_meas_resp_item);
@@ -980,8 +977,8 @@ static void fill_asn1_positioning_measurement_request(asn1::f1ap::positioning_me
 
   // Fill SRS configuration.
   if (request.srs_config.has_value()) {
-    asn1_request->srs_configuration_present = true;
-    asn1_request->srs_configuration         = srs_configuration_to_asn1(request.srs_config.value());
+    asn1_request->srs_cfg_present = true;
+    asn1_request->srs_cfg         = srs_configuration_to_asn1(request.srs_config.value());
   }
 
   // Fill measurement beam info request.

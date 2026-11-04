@@ -356,6 +356,50 @@ TEST_P(du_ran_resource_manager_tester, when_the_ue_has_both_ul_harq_modes_then_t
   EXPECT_EQ(*ue_res->value().srbs[srb_id_t::srb1].mac_cfg.allowed_harq_mode, ul_harq_mode::mode_a);
 }
 
+/// A restriction no DL HARQ process of the UE carries is dropped, as it would leave the channel out of every block.
+TEST_P(du_ran_resource_manager_tester, when_every_dl_harq_process_carries_feedback_then_the_restriction_is_dropped)
+{
+  qos_cfg_list.at(uint_to_five_qi(1)).allowed_dl_harq_feedback = dl_harq_feedback::disabled;
+
+  const du_ue_index_t           ue_idx1 = to_du_ue_index(0);
+  ue_ran_resource_configurator* ue_res  = create_ue(ue_idx1);
+  ASSERT_NE(ue_res, nullptr);
+  ASSERT_FALSE(ue_res->update(to_du_cell_index(0), srb1_creation_req(ue_idx1)).failed());
+  ASSERT_FALSE(ue_res->update(to_du_cell_index(0), gbr_drb_creation_req(ue_idx1, true)).failed());
+
+  ASSERT_TRUE(ue_res->value().drbs.contains(drb_id_t::drb1));
+  ASSERT_FALSE(ue_res->value().drbs[drb_id_t::drb1].mac_cfg.allowed_dl_harq_feedback.has_value());
+}
+
+/// The SRBs take a process with feedback as soon as the capabilities of the UE give it processes without.
+TEST_P(du_ran_resource_manager_tester, when_the_ue_has_dl_harq_processes_without_feedback_then_the_srbs_keep_it)
+{
+  // The DL mask only reaches a UE on an NTN band that reports both the band and the capability, where the UL mode mask
+  // asks for the capability alone.
+  cell_cfg_list[0].ran.dl_carrier.band = nr_band::n256;
+  const unsigned nof_harqs             = std::min<unsigned>(cell_cfg_list[0].ran.init_bwp.pdsch.max_harq_procs,
+                                                ue_capability_summary::default_max_harq_process_num);
+  // A bit set to one disables the feedback, so the second half of the processes loses it and both remain available.
+  cell_cfg_list[0].ran.init_bwp.pdsch.dl_harq_feedback_disabled.fill(nof_harqs / 2, nof_harqs, true);
+  ue_capability_summary ue_caps;
+  ue_caps.ntn_supported                       = true;
+  ue_caps.disabled_dl_harq_feedback_supported = true;
+  ue_caps.bands[nr_band::n256]                = {};
+
+  const du_ue_index_t           ue_idx1 = to_du_ue_index(0);
+  ue_ran_resource_configurator* ue_res  = create_ue(ue_idx1);
+  ASSERT_NE(ue_res, nullptr);
+  ASSERT_FALSE(ue_res->update(to_du_cell_index(0), srb1_creation_req(ue_idx1)).failed());
+  ASSERT_TRUE(ue_res->value().srbs.contains(srb_id_t::srb1));
+  ASSERT_FALSE(ue_res->value().srbs[srb_id_t::srb1].mac_cfg.allowed_dl_harq_feedback.has_value())
+      << "every DL HARQ process of the UE carries feedback until it reports the capability";
+
+  ASSERT_FALSE(ue_res->update(to_du_cell_index(0), gbr_drb_creation_req(ue_idx1, true), nullptr, &ue_caps).failed());
+
+  ASSERT_TRUE(ue_res->value().srbs[srb_id_t::srb1].mac_cfg.allowed_dl_harq_feedback.has_value());
+  EXPECT_EQ(*ue_res->value().srbs[srb_id_t::srb1].mac_cfg.allowed_dl_harq_feedback, dl_harq_feedback::enabled);
+}
+
 TEST_P(du_ran_resource_manager_tester, when_multiple_ues_are_created_then_they_use_different_sr_offsets)
 {
   const unsigned sr_period = get_config_sr_period();
@@ -412,12 +456,7 @@ TEST_P(du_ran_resource_manager_tester, when_multiple_ues_are_created_then_they_u
     const ue_ran_resource_configurator* ue_res_no_resources = create_ue(next_ue_index);
     ASSERT_NE(ue_res_no_resources, nullptr);
     ASSERT_TRUE(ue_res_no_resources->resource_alloc_failed());
-    ASSERT_FALSE(ue_res_no_resources->value()
-                     .cell_group.cells.at(SERVING_PCELL_IDX)
-                     .serv_cell_cfg.ul_config->init_ul_bwp.pucch_cfg.has_value());
-    ASSERT_TRUE(ue_res_no_resources->value()
-                    .cell_group.cells.at(SERVING_PCELL_IDX)
-                    .serv_cell_cfg.csi_meas_cfg->csi_report_cfg_list.empty());
+    ASSERT_FALSE(ue_res_no_resources->value().cell_group.cells.contains(SERVING_PCELL_IDX));
     ues.erase(next_ue_index);
   }
 
@@ -487,6 +526,21 @@ TEST_P(du_ran_resource_manager_tester, when_ue_context_is_released_then_cell_acc
   ASSERT_EQ(create_ue(to_du_ue_index(max_nof_ue_ctxts)), nullptr);
 
   ues.erase(to_du_ue_index(0));
+
+  ASSERT_NE(create_ue(to_du_ue_index(max_nof_ue_ctxts)), nullptr);
+}
+
+TEST_P(du_ran_resource_manager_tester, when_ue_without_resources_is_released_then_its_context_is_reused)
+{
+  // Use all the UE contexts of the cell. No context is left for another UE.
+  const unsigned max_nof_ue_ctxts = get_max_nof_ue_contexts();
+  ASSERT_EQ(fill_cell_ue_contexts(), max_nof_ue_ctxts);
+  ASSERT_EQ(create_ue(to_du_ue_index(max_nof_ue_ctxts)), nullptr);
+
+  // The last UE has a context but no PCell resources.
+  const du_ue_index_t rejected_ue = to_du_ue_index(max_nof_ue_ctxts - 1);
+  ASSERT_TRUE(ues[rejected_ue].resource_alloc_failed());
+  ues.erase(rejected_ue);
 
   ASSERT_NE(create_ue(to_du_ue_index(max_nof_ue_ctxts)), nullptr);
 }
@@ -1090,7 +1144,7 @@ protected:
   }
 };
 
-TEST_P(du_ran_res_mng_pucch_srs_tester, when_alloc_fail_ue_has_no_srs_and_no_pucch_cfgs)
+TEST_P(du_ran_res_mng_pucch_srs_tester, when_alloc_fails_then_ue_has_no_pcell_cfg)
 {
   // This tests how the DU handles the RAN resource allocation failure due to lack of PUCCH or SRS resources.
   for (unsigned i = 0; i != MAX_NOF_DU_UES; ++i) {
@@ -1098,15 +1152,7 @@ TEST_P(du_ran_res_mng_pucch_srs_tester, when_alloc_fail_ue_has_no_srs_and_no_puc
     const ue_ran_resource_configurator* ue_res        = create_ue(next_ue_index);
     ASSERT_NE(ue_res, nullptr);
     if (ue_res->resource_alloc_failed()) {
-      ASSERT_FALSE(ue_res->value()
-                       .cell_group.cells.at(SERVING_PCELL_IDX)
-                       .serv_cell_cfg.ul_config->init_ul_bwp.pucch_cfg.has_value());
-      ASSERT_TRUE(ue_res->value()
-                      .cell_group.cells.at(SERVING_PCELL_IDX)
-                      .serv_cell_cfg.csi_meas_cfg->csi_report_cfg_list.empty());
-      ASSERT_FALSE(ue_res->value()
-                       .cell_group.cells.at(SERVING_PCELL_IDX)
-                       .serv_cell_cfg.ul_config->init_ul_bwp.srs_cfg.has_value());
+      ASSERT_FALSE(ue_res->value().cell_group.cells.contains(SERVING_PCELL_IDX));
       break;
     } else {
       ASSERT_TRUE(ue_res->value()

@@ -6,11 +6,14 @@
 #pragma once
 
 #include "adapters/f1u_adapters.h"
+#include "adapters/gtpu_adapters.h"
 #include "adapters/gw_adapters.h"
 #include "adapters/pdcp_adapters.h"
 #include "qos_flow_context.h"
 #include "ocudu/f1u/cu_up/f1u_config.h"
 #include "ocudu/gtpu/gtpu_teid_pool.h"
+#include "ocudu/gtpu/gtpu_tunnel_pdcp.h"
+#include "ocudu/pcap/dlt_pcap.h"
 #include "ocudu/pdcp/pdcp_entity.h"
 #include "ocudu/ran/rb_id.h"
 #include "ocudu/ran/up_transport_layer_info.h"
@@ -43,6 +46,9 @@ struct drb_context {
       if (f1u_gw_bearer) {
         f1u_gw_bearer->stop();
       }
+      if (gtpu_fwd) {
+        gtpu_fwd->stop();
+      }
       stopped = true;
     }
   }
@@ -68,12 +74,16 @@ struct drb_context {
   std::unique_ptr<f1u_cu_up_gateway_bearer> f1u_gw_bearer;
   std::unique_ptr<f1u_bearer>               f1u;
   std::unique_ptr<pdcp_entity>              pdcp;
+  std::unique_ptr<gtpu_tunnel_pdcp>         gtpu_fwd;
 
   // Adapter PDCP->SDAP
   // FIXME: Currently, we assume only one DRB per PDU session and only one QoS flow per DRB.
   pdcp_sdap_adapter pdcp_to_sdap_adapter;
   pdcp_f1u_adapter  pdcp_to_f1u_adapter;
   f1u_pdcp_adapter  f1u_to_pdcp_adapter;
+
+  // Adapter PDCP-> GTP-U forwarding tunnel.
+  pdcp_gtpu_forwarding_adapter pdcp_to_gtpu_forwarding_adapter;
 
   // Adapter PDCP->CU-UP Manager.
   // Used for control events.
@@ -82,6 +92,9 @@ struct drb_context {
 
   // Adapter F1-U gateway -> NR-U
   f1u_gateway_rx_nru_adapter f1u_gateway_rx_to_nru_adapter;
+
+  // Adapter GTP-U -> Xn-U gateway
+  gtpu_network_gateway_adapter xnu_gtpu_to_udp_adapter;
 
   uint8_t cell_group_id; /// This can/should be a list of cell groups.
 

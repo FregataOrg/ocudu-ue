@@ -4,6 +4,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "ocudu/asn1/rrc_nr/ul_ccch1_msg.h"
+
 using namespace asn1;
 using namespace asn1::rrc_nr;
 
@@ -33,10 +34,13 @@ OCUDUASN_CODE rrc_resume_request1_ies_s::unpack(cbit_ref& bref)
 void rrc_resume_request1_ies_s::to_json(json_writer& j) const
 {
   j.start_obj();
-  j.write_str("resumeIdentity", resume_id.to_string());
-  j.write_str("resumeMAC-I", resume_mac_i.to_string());
+  j.write_fieldname("resumeIdentity");
+  resume_id.to_json(j);
+  j.write_fieldname("resumeMAC-I");
+  resume_mac_i.to_json(j);
   j.write_str("resumeCause", resume_cause.to_string());
-  j.write_str("spare", spare.to_string());
+  j.write_fieldname("spare");
+  spare.to_json(j);
   j.end_obj();
 }
 
@@ -84,6 +88,9 @@ void ul_ccch1_msg_type_c::to_json(json_writer& j) const
       c.to_json(j);
       break;
     case types::msg_class_ext:
+      j.write_fieldname("messageClassExtension");
+      j.start_obj();
+      j.end_obj();
       break;
     default:
       log_invalid_choice_id(type_, "ul_ccch1_msg_type_c");
@@ -92,7 +99,7 @@ void ul_ccch1_msg_type_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE ul_ccch1_msg_type_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::c1:
       HANDLE_CODE(c.pack(bref));
@@ -108,7 +115,7 @@ OCUDUASN_CODE ul_ccch1_msg_type_c::pack(bit_ref& bref) const
 OCUDUASN_CODE ul_ccch1_msg_type_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::c1:
@@ -153,10 +160,13 @@ void ul_ccch1_msg_type_c::c1_c_::to_json(json_writer& j) const
       c.to_json(j);
       break;
     case types::spare3:
+      j.write_null("spare3");
       break;
     case types::spare2:
+      j.write_null("spare2");
       break;
     case types::spare1:
+      j.write_null("spare1");
       break;
     default:
       log_invalid_choice_id(type_, "ul_ccch1_msg_type_c::c1_c_");
@@ -165,7 +175,7 @@ void ul_ccch1_msg_type_c::c1_c_::to_json(json_writer& j) const
 }
 OCUDUASN_CODE ul_ccch1_msg_type_c::c1_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::rrc_resume_request1:
       HANDLE_CODE(c.pack(bref));
@@ -185,7 +195,7 @@ OCUDUASN_CODE ul_ccch1_msg_type_c::c1_c_::pack(bit_ref& bref) const
 OCUDUASN_CODE ul_ccch1_msg_type_c::c1_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::rrc_resume_request1:

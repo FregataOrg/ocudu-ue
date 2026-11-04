@@ -278,8 +278,7 @@ TEST_F(f1ap_cu_test, when_f1_removal_request_received_then_f1_removal_response_i
   f1ap_message removal_request = {};
   removal_request.pdu.set_init_msg();
   removal_request.pdu.init_msg().load_info_obj(ASN1_F1AP_ID_F1_REMOVAL);
-  removal_request.pdu.init_msg().value.f1_removal_request()->resize(1);
-  (*removal_request.pdu.init_msg().value.f1_removal_request())[0]->transaction_id() = 0;
+  removal_request.pdu.init_msg().value.f1_removal_request()->transaction_id = 5;
 
   // Pass message to F1AP.
   f1ap->handle_message(removal_request);
@@ -287,4 +286,35 @@ TEST_F(f1ap_cu_test, when_f1_removal_request_received_then_f1_removal_response_i
   ASSERT_EQ(f1ap_pdu_notifier.last_f1ap_msg.pdu.type().value, asn1::f1ap::f1ap_pdu_c::types::successful_outcome);
   ASSERT_EQ(f1ap_pdu_notifier.last_f1ap_msg.pdu.successful_outcome().value.type().value,
             asn1::f1ap::f1ap_elem_procs_o::successful_outcome_c::types::f1_removal_resp);
+  ASSERT_EQ(f1ap_pdu_notifier.last_f1ap_msg.pdu.successful_outcome().value.f1_removal_resp()->transaction_id, 5);
+}
+
+TEST_F(f1ap_cu_test, when_f1_removal_request_without_transaction_id_received_then_decoding_fails)
+{
+  // F1 Removal Request with an empty IE container.
+  const uint8_t rx_msg[] = {0x00, 0x1a, 0x00, 0x03, 0x00, 0x00, 0x00};
+  byte_buffer   buffer   = byte_buffer::create(rx_msg).value();
+
+  f1ap_message   rx_removal_request = {};
+  asn1::cbit_ref bref(buffer);
+  ASSERT_NE(rx_removal_request.pdu.unpack(bref), asn1::OCUDUASN_SUCCESS);
+}
+
+TEST_F(f1ap_cu_test, redcap_initial_ul_rrc_identity_reaches_ue_creation)
+{
+  auto  msg     = test_helpers::generate_init_ul_rrc_message_transfer(int_to_gnb_du_ue_f1ap_id(41255));
+  auto& initial = msg.pdu.init_msg().value.init_ul_rrc_msg_transfer();
+  initial->nr_red_cap_ue_ind_present = true;
+  initial->nr_red_cap_ue_ind         = nr_red_cap_ue_ind_opts::true_value;
+  f1ap->handle_message(msg);
+  ASSERT_EQ(f1ap->get_nof_ues(), 1);
+  EXPECT_TRUE(du_processor_notifier.last_ue_creation_msg.is_redcap);
+}
+
+TEST_F(f1ap_cu_test, absent_redcap_indication_keeps_ordinary_ue_creation)
+{
+  auto msg = test_helpers::generate_init_ul_rrc_message_transfer(int_to_gnb_du_ue_f1ap_id(41255));
+  f1ap->handle_message(msg);
+  ASSERT_EQ(f1ap->get_nof_ues(), 1);
+  EXPECT_FALSE(du_processor_notifier.last_ue_creation_msg.is_redcap);
 }

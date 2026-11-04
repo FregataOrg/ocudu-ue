@@ -48,6 +48,22 @@ public:
   virtual void on_discard_pdu(uint32_t pdcp_sn)          = 0; ///< Order lower layers to discard PDU
 };
 
+/// This interface represents the data exit point of the PDCP TX entity to a forwarding tunnel.
+/// It is used during handover to forward SDUs from source to target.
+class pdcp_tx_forward_notifier
+{
+public:
+  pdcp_tx_forward_notifier()                                           = default;
+  virtual ~pdcp_tx_forward_notifier()                                  = default;
+  pdcp_tx_forward_notifier(const pdcp_tx_forward_notifier&)            = delete;
+  pdcp_tx_forward_notifier& operator=(const pdcp_tx_forward_notifier&) = delete;
+  pdcp_tx_forward_notifier(pdcp_tx_forward_notifier&&)                 = delete;
+  pdcp_tx_forward_notifier& operator=(pdcp_tx_forward_notifier&&)      = delete;
+
+  /// Forward DL PDCP SDU to GTP-U tunnel, along the sequence number.
+  virtual void on_new_pdu(byte_buffer pdu, uint32_t pdcp_sn) = 0;
+};
+
 /// This interface represents the notification entry point of the transmitting side of a PDCP entity.
 /// The lower layers will use this interface to inform the PDCP Tx about transmitted and successfully delivered PDUs.
 /// The PDCP uses this information to stop the discard timers of PDUs that are associated with those notifications:
@@ -160,6 +176,9 @@ public:
   virtual bool suspend() = 0;
   virtual bool resume()  = 0;
 
+  /// Get the TX SN size.
+  virtual pdcp_sn_size get_sn_size() const = 0;
+
   /// Get the TX count for status transfer
   virtual pdcp_count_info get_count() const = 0;
 
@@ -175,6 +194,12 @@ public:
   /// have in-flight PDUs again. Should not be called without previously calling
   /// `notify_pdu_processing_stopped()`
   virtual void restart_pdu_processing() = 0;
+
+  /// Start DL forwarding to the GTP-U forwarding tunnel.
+  ///
+  /// When using AM, this will forward all un-acked SDUs to the target. Any SDU that reaches the PDCP after calling this
+  /// function, will also be forwarded to the tunnel.
+  virtual void start_dl_forwarding(pdcp_tx_forward_notifier* tx_forward) = 0;
 };
 
 /// This interface represents the control upper layer that the

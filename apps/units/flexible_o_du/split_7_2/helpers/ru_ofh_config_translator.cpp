@@ -126,6 +126,8 @@ static void generate_config(ru_ofh_configuration&                            out
                                                   ofh_cell_cfg.cell.compression_bitwidth_dl};
     sector_cfg.prach_compression_params        = {ofh::to_compression_type(ofh_cell_cfg.cell.compression_method_prach),
                                                   ofh_cell_cfg.cell.compression_bitwidth_prach};
+    sector_cfg.dl_fs_offset                    = ofh_cell_cfg.cell.fs_offset_dl;
+    sector_cfg.ul_fs_offset                    = ofh_cell_cfg.cell.fs_offset_ul;
 
     if (ofh_cell_cfg.vlan_tag_cp.has_value()) {
       sector_cfg.vlan_cfg_cp =
@@ -170,7 +172,7 @@ static void generate_config(ru_ofh_configuration&                            out
           convert_dB_to_amplitude(scaling_config->ru_reference_level_dBFS - subcarrier_rms_backoff_dB);
     } else {
       report_fatal_error(
-          "Either the iq_scaling or the RU reference level and subarrier RMS backoff must be configured.");
+          "Either the iq_scaling or the RU reference level and subcarrier RMS backoff must be configured.");
     }
 
     // C-Plane PRACH FFT config.

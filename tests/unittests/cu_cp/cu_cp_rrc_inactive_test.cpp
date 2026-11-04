@@ -8,15 +8,18 @@
 #include "tests/test_doubles/e1ap/e1ap_cu_cp_test_messages.h"
 #include "tests/test_doubles/e1ap/e1ap_test_message_validators.h"
 #include "tests/test_doubles/f1ap/f1ap_test_message_validators.h"
+#include "tests/test_doubles/f1ap/f1ap_test_messages.h"
 #include "tests/test_doubles/ngap/ngap_test_message_validators.h"
 #include "tests/test_doubles/rrc/rrc_test_message_validators.h"
 #include "tests/test_doubles/rrc/rrc_test_messages.h"
 #include "tests/test_doubles/xnap/xnap_test_message_validators.h"
+#include "tests/unittests/cu_cp/test_helpers.h"
 #include "tests/unittests/ngap/ngap_test_messages.h"
 #include "tests/unittests/xnap/xnap_test_messages.h"
 #include "ocudu/adt/format.h"
 #include "ocudu/asn1/ngap/ngap_ies.h"
 #include "ocudu/asn1/ngap/ngap_pdu_contents.h"
+#include "ocudu/asn1/rrc_nr/dl_ccch_msg.h"
 #include "ocudu/asn1/xnap/xnap_pdu_contents.h"
 #include "ocudu/cu_cp/cu_cp_configuration.h"
 #include "ocudu/e1ap/common/e1ap_message.h"
@@ -67,7 +70,7 @@ public:
 
   void connect_ue_with_rrc_inactive_support(
       std::optional<cu_cp_core_network_assist_info_for_inactive> cn_assist_info_for_inactive =
-          cu_cp_core_network_assist_info_for_inactive{.ue_id_idx_value = 0x64c0})
+          cu_cp_core_network_assist_info_for_inactive{.ue_id_idx_value = 0xc0})
   {
     // Connect UE 0x4601 with RRC inactive support.
     report_fatal_error_if_not(attach_ue(du_idx,
@@ -694,6 +697,78 @@ TEST_F(cu_cp_rrc_inactive_test, when_ue_level_inactivity_message_received_then_u
   ASSERT_EQ(report.dus[0].rrc_metrics.max_nof_inactive_rrc_connections, 1);
 }
 
+TEST_F(cu_cp_rrc_inactive_test, when_amf_rejects_the_resume_cause_then_resume_is_rejected_and_ue_stays_inactive)
+{
+  // Connect UE with RRC Inactive support and set it to RRC inactive.
+  connect_ue_with_rrc_inactive_support();
+  ASSERT_TRUE(send_ue_level_bearer_context_inactivity_notification_and_await_bearer_context_modification_request());
+  ASSERT_TRUE(send_bearer_context_modification_response_and_await_ue_context_release_command());
+  ASSERT_TRUE(send_f1ap_ue_context_release_complete());
+
+  // The AMF rejects non-emergency mobile originated data (TS 38.413 section 8.7.7). The UE resumes with cause mo-Data.
+  get_amf().push_tx_pdu(generate_overload_start(asn1::ngap::overload_action_opts::reject_non_emergency_mo_dt));
+  get_du(du_idx).push_ul_pdu(test_helpers::generate_init_ul_rrc_message_transfer(
+      du_ue_id_2,
+      crnti_2,
+      plmn_identity::test_value(),
+      {},
+      test_helpers::pack_ul_ccch_msg(test_helpers::create_rrc_resume_request(0x4d8000))));
+  ASSERT_TRUE(wait_for_f1ap_tx_pdu(du_idx, f1ap_pdu)) << "No response was sent to the UE";
+  ASSERT_TRUE(test_helpers::is_valid_ue_context_release_command(f1ap_pdu)) << "The resume was not rejected";
+  const auto& release_cmd = f1ap_pdu.pdu.init_msg().value.ue_context_release_cmd();
+  ASSERT_EQ(release_cmd->srb_id, 0);
+  asn1::rrc_nr::dl_ccch_msg_s ccch;
+  asn1::cbit_ref              bref{release_cmd->rrc_container};
+  ASSERT_EQ(ccch.unpack(bref), asn1::OCUDUASN_SUCCESS);
+  ASSERT_EQ(ccch.msg.c1().type().value, asn1::rrc_nr::dl_ccch_msg_type_c::c1_c_::types_opts::rrc_reject);
+  ASSERT_TRUE(ccch.msg.c1().rrc_reject().crit_exts.rrc_reject().wait_time_present);
+  get_du(du_idx).push_ul_pdu(test_helpers::generate_ue_context_release_complete(f1ap_pdu));
+  ASSERT_FALSE(get_amf().try_pop_rx_pdu(ngap_pdu)) << "The context of the UE was released towards the AMF";
+
+  // After the overload, the UE resumes with the same I-RNTI. The ResumeMAC-I check passes only if the CU-CP kept the
+  // keys of the suspended UE.
+  get_amf().push_tx_pdu(generate_overload_stop());
+  get_du(du_idx).push_ul_pdu(test_helpers::generate_init_ul_rrc_message_transfer(
+      int_to_gnb_du_ue_f1ap_id(2),
+      to_rnti(0x4603),
+      plmn_identity::test_value(),
+      {},
+      test_helpers::pack_ul_ccch_msg(test_helpers::create_rrc_resume_request(0x4d8000))));
+  ASSERT_TRUE(wait_for_f1ap_tx_pdu(du_idx, f1ap_pdu)) << "The UE was not resumed";
+  ASSERT_TRUE(test_helpers::is_valid_ue_context_setup_request(f1ap_pdu, true)) << "The UE was not resumed";
+}
+
+TEST_F(cu_cp_rrc_inactive_test, when_the_allowed_slice_of_the_ue_is_overloaded_then_resume_is_rejected)
+{
+  // Connect UE with RRC Inactive support and set it to RRC inactive.
+  connect_ue_with_rrc_inactive_support();
+  ASSERT_TRUE(send_ue_level_bearer_context_inactivity_notification_and_await_bearer_context_modification_request());
+  ASSERT_TRUE(send_bearer_context_modification_response_and_await_ue_context_release_command());
+  ASSERT_TRUE(send_f1ap_ue_context_release_complete());
+
+  // The AMF overloads the slice that the Initial Context Setup Request allowed for the UE (TS 23.501 section 5.19.5.2).
+  ngap_message                            overload_start = generate_overload_start();
+  asn1::ngap::overload_start_nssai_item_s item;
+  asn1::ngap::slice_overload_item_s       slice;
+  slice.s_nssai.sst.from_number(1);
+  slice.s_nssai.sd_present = true;
+  slice.s_nssai.sd.from_string("db2700");
+  item.slice_overload_list.push_back(slice);
+  overload_start.pdu.init_msg().value.overload_start()->overload_start_nssai_list_present = true;
+  overload_start.pdu.init_msg().value.overload_start()->overload_start_nssai_list.push_back(item);
+  get_amf().push_tx_pdu(overload_start);
+
+  get_du(du_idx).push_ul_pdu(test_helpers::generate_init_ul_rrc_message_transfer(
+      du_ue_id_2,
+      crnti_2,
+      plmn_identity::test_value(),
+      {},
+      test_helpers::pack_ul_ccch_msg(test_helpers::create_rrc_resume_request(0x4d8000))));
+  ASSERT_TRUE(wait_for_f1ap_tx_pdu(du_idx, f1ap_pdu)) << "No response was sent to the UE";
+  ASSERT_TRUE(test_helpers::is_valid_ue_context_release_command(f1ap_pdu)) << "The resume was not rejected";
+  ASSERT_EQ(f1ap_pdu.pdu.init_msg().value.ue_context_release_cmd()->srb_id, 0);
+}
+
 TEST_F(cu_cp_rrc_inactive_test, when_duplicate_ue_level_inactivity_message_is_received_then_it_is_ignored)
 {
   // Connect UE with RRC Inactive support.
@@ -848,6 +923,24 @@ TEST_F(cu_cp_rrc_inactive_test, when_rrc_resume_request_is_received_then_existin
   ASSERT_EQ(report.dus[0].rrc_metrics.successful_rrc_connection_resumes.get_count(resume_cause_t::mo_data), 1);
 }
 
+TEST_F(cu_cp_rrc_inactive_test, when_rrc_resume_complete_carries_nas_then_nas_is_sent_to_the_amf)
+{
+  // Connect UE with RRC Inactive support.
+  connect_ue_with_rrc_inactive_support();
+
+  // Inject Inactivity Notification and handle it.
+  ASSERT_TRUE(trigger_rrc_inactive(du_ue_id));
+
+  // Resume the UE. The RRC Resume Complete contains the NAS PDU 7e0045010bf2 (Deregistration Request).
+  ASSERT_TRUE(resume_ue(
+      du_ue_id_2, crnti_2, 0x4d8000, "1111010001000010", make_byte_buffer("000020c033f00228085f90001cddc4c6").value()));
+
+  ASSERT_TRUE(this->wait_for_ngap_tx_pdu(ngap_pdu)) << "The NAS message was not sent to the AMF";
+  ASSERT_TRUE(test_helpers::is_valid_ul_nas_transport_message(ngap_pdu));
+  ASSERT_EQ(ngap_pdu.pdu.init_msg().value.ul_nas_transport()->nas_pdu, make_byte_buffer("7e0045010bf2").value())
+      << "The AMF did not get the NAS message of the RRC Resume Complete";
+}
+
 TEST_F(cu_cp_rrc_inactive_test, when_ue_becomes_inactive_after_resume_then_resume_is_successful_again)
 {
   // Connect UE with RRC Inactive support.
@@ -907,6 +1000,77 @@ TEST_F(cu_cp_rrc_inactive_test, when_ue_becomes_inactive_after_resume_then_resum
   ASSERT_EQ(report.dus[0].rrc_metrics.successful_rrc_connection_resumes.get_count(resume_cause_t::mo_data), 2);
 }
 
+TEST_F(cu_cp_rrc_inactive_test,
+       when_rrc_resume_request_is_received_before_f1ap_ue_context_release_complete_then_resume_is_successful)
+{
+  // Connect UE with RRC Inactive support.
+  connect_ue_with_rrc_inactive_support();
+
+  // Inject Inactivity Notification and await Bearer Context Modification Request.
+  ASSERT_TRUE(send_ue_level_bearer_context_inactivity_notification_and_await_bearer_context_modification_request());
+
+  // Send Bearer Context Modification Response and await UE Context Release Command.
+  ASSERT_TRUE(send_bearer_context_modification_response_and_await_ue_context_release_command());
+
+  // The UE sends the RRC Resume Request before the DU confirms the release of the old F1-connection.
+  get_du(du_idx).push_ul_pdu(test_helpers::generate_init_ul_rrc_message_transfer(
+      du_ue_id_2,
+      crnti_2,
+      plmn_identity::test_value(),
+      {},
+      test_helpers::pack_ul_ccch_msg(test_helpers::create_rrc_resume_request(0x4d8000))));
+
+  // The DU confirms the release of the old F1-connection.
+  ASSERT_TRUE(send_f1ap_ue_context_release_complete(du_ue_id));
+
+  // The CU-CP continues the resume of the UE.
+  ASSERT_TRUE(this->wait_for_f1ap_tx_pdu(du_idx, f1ap_pdu));
+  ASSERT_TRUE(test_helpers::is_valid_ue_context_setup_request(f1ap_pdu, true));
+  ASSERT_TRUE(send_ue_context_setup_response_and_await_bearer_context_modification_request());
+  ASSERT_TRUE(send_bearer_context_modification_response_and_await_dl_rrc_message_transfer());
+  ASSERT_TRUE(send_rrc_resume_complete());
+
+  // The CU-CP keeps the UE, so it sends no UE Context Release Request to the AMF.
+  ASSERT_FALSE(this->get_amf().try_pop_rx_pdu(ngap_pdu));
+
+  // The CU-CP releases the new F1-connection when the UE becomes inactive again.
+  ASSERT_TRUE(trigger_rrc_inactive(du_ue_id_2));
+
+  auto report = this->get_cu_cp().get_metrics_handler().request_metrics_report();
+  ASSERT_EQ(report.dus[0].rrc_metrics.successful_rrc_connection_resumes.get_count(resume_cause_t::mo_data), 1);
+}
+
+TEST_F(cu_cp_rrc_inactive_test, when_bearer_context_modification_for_suspend_fails_then_ue_release_is_requested)
+{
+  // Connect UE with RRC Inactive support.
+  connect_ue_with_rrc_inactive_support();
+
+  // Inject Inactivity Notification and await Bearer Context Modification Request.
+  ASSERT_TRUE(send_ue_level_bearer_context_inactivity_notification_and_await_bearer_context_modification_request());
+
+  // Send Bearer Context Modification Failure and await NGAP UE Context Release Request.
+  ASSERT_TRUE(send_bearer_context_modification_failure_and_await_ngap_ue_context_release_request());
+}
+
+TEST_F(cu_cp_rrc_inactive_test, when_f1ap_ue_context_release_for_suspend_fails_then_ue_release_is_requested)
+{
+  // Connect UE with RRC Inactive support.
+  connect_ue_with_rrc_inactive_support();
+
+  // Inject Inactivity Notification and await Bearer Context Modification Request.
+  ASSERT_TRUE(send_ue_level_bearer_context_inactivity_notification_and_await_bearer_context_modification_request());
+
+  // Send Bearer Context Modification Response and await UE Context Release Command.
+  ASSERT_TRUE(send_bearer_context_modification_response_and_await_ue_context_release_command());
+
+  // Send F1AP UE Context Release Complete with a gNB-DU UE F1AP ID that does not match the command.
+  ASSERT_TRUE(send_f1ap_ue_context_release_complete(du_ue_id_2));
+
+  // Await NGAP UE Context Release Request.
+  ASSERT_TRUE(this->wait_for_ngap_tx_pdu(ngap_pdu));
+  ASSERT_TRUE(test_helpers::is_valid_ue_context_release_request(ngap_pdu));
+}
+
 TEST_F(cu_cp_rrc_inactive_test, when_rrc_resume_request_for_unknown_ue_is_received_then_fallback_succeeds)
 {
   // Connect UE with RRC Inactive support.
@@ -932,6 +1096,34 @@ TEST_F(cu_cp_rrc_inactive_test, when_rrc_resume_request_for_unknown_ue_is_receiv
             1);
   ASSERT_EQ(
       report.dus[0].rrc_metrics.successful_rrc_connection_resumes_with_fallback.get_count(resume_cause_t::mo_data), 1);
+}
+
+TEST_F(cu_cp_rrc_inactive_test, when_rrc_resume_request1_for_unknown_ue_is_received_then_resume_attempt_is_counted)
+{
+  // Connect UE with RRC Inactive support.
+  connect_ue_with_rrc_inactive_support();
+
+  // Check metrics for RRC inactive transition.
+  auto report = this->get_cu_cp().get_metrics_handler().request_metrics_report();
+  ASSERT_EQ(report.dus[0].rrc_metrics.mean_nof_inactive_rrc_connections, 0);
+  ASSERT_EQ(report.dus[0].rrc_metrics.max_nof_inactive_rrc_connections, 0);
+
+  // Send an Initial UL RRC Message containing an RRCResumeRequest1 with a Full-I-RNTI (TS 38.331) that does not match
+  // any local UE. Because rrc_ue_impl does not handle RRCResumeRequest1, only the resume attempt is counted. This test
+  // does not assert the complete CU-CP path.
+  f1ap_message init_ul_rrc_msg = test_helpers::generate_init_ul_rrc_message_transfer(
+      du_ue_id_2,
+      crnti_2,
+      plmn_identity::test_value(),
+      {},
+      test_helpers::pack_ul_ccch1_msg(test_helpers::create_rrc_resume_request1(0x1122334455ULL)));
+  test_logger.info("c-rnti={} du_ue={}: Injecting Initial UL RRC message", crnti_2, fmt::underlying(du_ue_id_2));
+  get_du(du_idx).push_ul_pdu(init_ul_rrc_msg);
+  ASSERT_TRUE(this->wait_for_f1ap_tx_pdu(du_idx, f1ap_pdu));
+
+  // Check metrics for RRC resume.
+  report = this->get_cu_cp().get_metrics_handler().request_metrics_report();
+  ASSERT_EQ(report.dus[0].rrc_metrics.attempted_rrc_connection_resumes.get_count(resume_cause_t::mo_data), 1);
 }
 
 TEST_F(cu_cp_rrc_inactive_test, when_rrc_resume_request_with_invalid_resume_mac_is_received_then_release_is_sent)
@@ -1123,10 +1315,12 @@ TEST_F(cu_cp_rrc_inactive_test, when_rrc_resume_request_with_cause_rna_upd_is_re
   // Send F1AP UE Context Release Complete.
   ASSERT_TRUE(send_f1ap_ue_context_release_complete(int_to_gnb_du_ue_f1ap_id(1)));
 
-  // Check metrics for RRC inactive transition.
+  // Check metrics for RRC inactive transition and for the RRC resume followed by suspension.
   report = this->get_cu_cp().get_metrics_handler().request_metrics_report();
   ASSERT_EQ(report.dus[0].rrc_metrics.mean_nof_inactive_rrc_connections, 1);
   ASSERT_EQ(report.dus[0].rrc_metrics.max_nof_inactive_rrc_connections, 1);
+  ASSERT_EQ(report.dus[0].rrc_metrics.rrc_connection_resumes_followed_by_suspension.get_count(resume_cause_t::rna_upd),
+            1);
 }
 
 TEST_F(cu_cp_rrc_inactive_test, when_ue_resumes_after_rna_update_resume_then_second_resume_succeeds)
@@ -1296,6 +1490,40 @@ TEST_F(cu_cp_rrc_inactive_test, when_ran_paging_timer_expires_then_ue_release_is
 
   // Timeout RAN paging and await NGAP UE Context Release Request.
   ASSERT_TRUE(timeout_ran_paging_and_await_ngap_ue_context_release_request());
+}
+
+TEST_F(cu_cp_rrc_inactive_test, when_ue_resumes_during_location_measurements_then_du_receives_the_location_meas_info)
+{
+  OCUDU_TEST_REQUIREMENTS("MVP-FUNC-POS-16-3-b");
+
+  connect_ue_with_rrc_inactive_support();
+
+  // The UE starts location measurements. The first UL PDCP COUNT on SRB1 after the attach is 8.
+  get_du(du_idx).push_ul_pdu(test_helpers::generate_ul_rrc_message_transfer(
+      du_ue_id,
+      ue_ctx->cu_ue_id.value(),
+      srb_id_t::srb1,
+      generate_protected_ul_dcch_pdu(
+          test_helpers::create_location_meas_ind(test_helpers::create_nr_prs_location_meas_info()), 8)));
+  ASSERT_TRUE(this->wait_for_f1ap_tx_pdu(du_idx, f1ap_pdu));
+  ASSERT_TRUE(test_helpers::is_valid_ue_context_modification_request(f1ap_pdu));
+  get_du(du_idx).push_ul_pdu(
+      test_helpers::generate_ue_context_modification_response(du_ue_id, ue_ctx->cu_ue_id.value(), crnti, {}, {}));
+
+  // The UE goes to RRC Inactive.
+  ASSERT_TRUE(send_ue_level_bearer_context_inactivity_notification_and_await_bearer_context_modification_request());
+  ASSERT_TRUE(send_bearer_context_modification_response_and_await_ue_context_release_command());
+  ASSERT_TRUE(send_f1ap_ue_context_release_complete());
+
+  // The UE resumes. The UE Context Setup Request carries the location measurements of the UE.
+  ASSERT_TRUE(send_init_ul_rrc_message_transfer_and_await_ue_context_setup_request());
+  const auto& req = f1ap_pdu.pdu.init_msg().value.ue_context_setup_request();
+  ASSERT_TRUE(req->cu_to_du_rrc_info.ie_exts_present);
+  ASSERT_TRUE(req->cu_to_du_rrc_info.ie_exts.location_meas_info_present);
+  byte_buffer   expected_info;
+  asn1::bit_ref bref{expected_info};
+  ASSERT_EQ(test_helpers::create_nr_prs_location_meas_info().pack(bref), asn1::OCUDUASN_SUCCESS);
+  EXPECT_EQ(req->cu_to_du_rrc_info.ie_exts.location_meas_info, expected_info);
 }
 
 TEST_F(cu_cp_rrc_inactive_test, when_location_reporting_is_configured_and_ue_resumes_then_location_report_is_sent)

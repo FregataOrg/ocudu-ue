@@ -35,6 +35,7 @@
 #include "ocudu/ran/subcarrier_spacing.h"
 #include "ocudu/ran/tac.h"
 #include "ocudu/scheduler/config/scheduler_expert_config.h"
+#include "ocudu/scheduler/config/serving_cell_config.h"
 #include "ocudu/support/units.h"
 #include <algorithm>
 #include <chrono>
@@ -270,6 +271,12 @@ struct du_high_unit_pdsch_config {
   /// Controls the bundle size used for interleaving for PDSCH transmissions scheduled on dedicated search spaces. If
   /// set to zero, interleaving will be disabled. All other PDSCH transmissions will be always non-interleaved.
   vrb_to_prb::mapping_type interleaving_bundle_size{vrb_to_prb::mapping_type::non_interleaved};
+  /// \brief Frequency domain resource allocation type for PDSCH transmissions scheduled on dedicated search spaces.
+  ///
+  /// UEs that do not support the dynamic switch between types 0 and 1 use type 1 instead.
+  pdsch_config::resource_allocation res_alloc = pdsch_config::resource_allocation::resource_allocation_type_1;
+  /// RBG size configuration for PDSCH resource allocation type 0.
+  rbg_size rbg_sz = rbg_size::config1;
   /// Limits the maximum rank UEs can report. It must not exceed the number of transmit antennas.
   std::optional<unsigned> max_rank;
   /// Enable multiplexing of CSI-RS and PDSCH.
@@ -459,6 +466,10 @@ struct du_high_unit_pucch_config {
   unsigned nof_cell_sr_resources = 8;
   /// Number of PUCCH Format 2/3/4 cell resources for CSI.
   unsigned nof_cell_csi_resources = 8;
+  /// \brief Number of PRBs at each BWP edge left free before the dedicated PUCCH resources.
+  /// If not set, the dedicated resources start after the common PUCCH resources. For pucch-ResourceCommon 15, the
+  /// common resources are not at the BWP edges, and the dedicated resources start at the BWP edges.
+  std::optional<unsigned> nof_edge_prbs;
 
   /// \brief \c SR period in milliseconds.
   /// Among all values given in \c periodicityAndOffset, part of \c SchedulingRequestResourceConfig, TS 38.331,
@@ -582,7 +593,7 @@ struct du_high_unit_pucch_config {
            formats == rhs.formats && res_set_size == rhs.res_set_size &&
            nof_cell_res_set_configs == rhs.nof_cell_res_set_configs &&
            nof_cell_sr_resources == rhs.nof_cell_sr_resources && nof_cell_csi_resources == rhs.nof_cell_csi_resources &&
-           almost_equal<float>(sr_period_msec, rhs.sr_period_msec) &&
+           nof_edge_prbs == rhs.nof_edge_prbs && almost_equal<float>(sr_period_msec, rhs.sr_period_msec) &&
            f0_intraslot_freq_hopping == rhs.f0_intraslot_freq_hopping && f1_enable_occ == rhs.f1_enable_occ &&
            f1_nof_cyclic_shifts == rhs.f1_nof_cyclic_shifts &&
            f1_intraslot_freq_hopping == rhs.f1_intraslot_freq_hopping && f2_max_nof_rbs == rhs.f2_max_nof_rbs &&
@@ -618,6 +629,8 @@ struct du_high_configured_grants {
   /// For 12 symbol slots, all values above except {1014, 5120}.
   /// \remark Only 14-symbol slot is currently supported.
   std::optional<unsigned> periodicity_slots;
+  /// True if Configured Grant is set as type 2.
+  bool type2 = false;
   /// Configured Grant grant size in bytes.
   /// When \ref requested_bitrate is set, \c grant_size gets ignored.
   /// \remark The default of 120 bytes results in 10 PRBs at the default MCS 5, which fits within the default
@@ -1356,6 +1369,17 @@ struct du_high_unit_rlm_config {
   rlm_resource_type resource_type = rlm_resource_type::default_type;
 };
 
+/// RedCap configuration for a cell.
+struct du_high_unit_redcap_config {
+  /// [Implementation-defined] Enables RedCap broadcast on cells up to 20 MHz in FR1.
+  bool enabled = false;
+  /// SIB1 intraFreqReselectionRedCap-r17, as per TS 38.331, Section 6.2.2. True means allowed.
+  bool intra_freq_reselection = true;
+  /// SIB1 cellBarredRedCap1Rx-r17 and cellBarredRedCap2Rx-r17, as per TS 38.331, Section 6.2.2.
+  /// Both fields use the same value. True means barred.
+  bool cell_barred = false;
+};
+
 /// Slice configuration for a cell.
 struct du_high_unit_cell_slice_config {
   /// Slice/Service Type.
@@ -1465,6 +1489,8 @@ struct du_high_unit_base_cell_config {
   std::optional<du_high_unit_cell_ntn_config> ntn_cfg;
   /// Radio Link Monitoring configuration.
   du_high_unit_rlm_config rlm_cfg;
+  /// RedCap configuration.
+  du_high_unit_redcap_config redcap_cfg;
 };
 
 struct du_high_unit_test_mode_ue_config {
@@ -1670,6 +1696,9 @@ struct du_high_unit_mac_config {
   /// UL HARQ mode a grant must use for a logical channel of this 5QI to be multiplexed into it, as per \c
   /// allowedHARQ-mode, TS 38.331. One of {mode_a, mode_b}. Unrestricted when absent.
   std::optional<std::string> allowed_harq_mode;
+  /// [Implementation-defined] DL HARQ feedback a process must carry for a logical channel of this 5QI to be
+  /// multiplexed into its transport block. One of {enabled, disabled}. Unrestricted when absent.
+  std::optional<std::string> dl_harq_feedback;
 };
 
 /// QoS configuration
@@ -1711,6 +1740,7 @@ struct du_high_unit_rlc_config {
   std::size_t srb_rx_window_seg_pool_size = 2048;
   std::size_t srb_tx_window_seg_size      = 8;
   std::size_t srb_tx_window_seg_pool_size = 2048;
+  std::size_t pdu_recycler_size           = 524288;
 };
 
 /// DU high configuration.

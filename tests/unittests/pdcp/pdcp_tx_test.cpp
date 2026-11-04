@@ -7,6 +7,7 @@
 #include "pdcp_test_vectors.h"
 #include "tests/ocudu_test_requirements.h"
 #include "ocudu/pdcp/pdcp_config.h"
+#include "ocudu/ran/pdcp/pdcp_pdu_size.h"
 #include "ocudu/support/test_utils.h"
 #include <gtest/gtest.h>
 #include <queue>
@@ -140,23 +141,18 @@ TEST_P(pdcp_tx_test, pdu_gen)
 TEST_P(pdcp_tx_test, sdu_max_size)
 {
   init(GetParam());
-  if (header_compression.has_value()) {
-    GTEST_SKIP() << "Payload of the test SDUs is not a valid IP packet for ROHC";
-  }
   pdcp_tx->configure_security(sec_cfg, security::integrity_enabled::on, security::ciphering_enabled::on);
 
   // SDU of the maximum size is transmitted.
-  byte_buffer max_sdu = byte_buffer::create(std::vector<uint8_t>(pdcp_sdu_max_size, 0xab)).value();
+  byte_buffer max_sdu = byte_buffer::create(std::vector<uint8_t>(PDCP_SDU_MAX_SIZE, 0xab)).value();
   pdcp_tx->handle_sdu(std::move(max_sdu));
   wait_pending_crypto();
   worker.run_pending_tasks();
   ASSERT_EQ(test_frame.pdu_queue.size(), 1);
-  EXPECT_EQ(test_frame.pdu_queue.front().length(),
-            pdcp_data_pdu_header_size(config.sn_size) + pdcp_sdu_max_size + security::sec_mac_len);
   test_frame.pdu_queue.pop();
 
   // SDU above the maximum size is dropped.
-  byte_buffer big_sdu = byte_buffer::create(std::vector<uint8_t>(pdcp_sdu_max_size + 1, 0xab)).value();
+  byte_buffer big_sdu = byte_buffer::create(std::vector<uint8_t>(PDCP_SDU_MAX_SIZE + 1, 0xab)).value();
   pdcp_tx->handle_sdu(std::move(big_sdu));
   wait_pending_crypto();
   worker.run_pending_tasks();
@@ -984,6 +980,52 @@ TEST_P(pdcp_tx_test, tx_buffer)
 
   EXPECT_EQ(pdcp_rohc_factory->get_nof_compressors(), exp_nof_compressors);
   EXPECT_EQ(pdcp_rohc_factory->get_nof_decompressors(), 0);
+
+  // No warnings or errors.
+  EXPECT_EQ(test_spy.get_warning_counter(), 0);
+  EXPECT_EQ(test_spy.get_error_counter(), 0);
+}
+
+// Test PDCP forwarding of PDUs from source durign handover.
+TEST_P(pdcp_tx_test, tx_forwarding)
+{
+  OCUDU_TEST_REQUIREMENTS("MVP-SEC-O-CU-13");
+  init(GetParam());
+
+  // Set state of PDCP entiy.
+  pdcp_tx_state st = {0, 0, 0, 0, 0};
+  pdcp_tx->set_state(st);
+  pdcp_tx->configure_security(sec_cfg, security::integrity_enabled::on, security::ciphering_enabled::on);
+
+  // Push four SDUs.
+  uint32_t n_sdus = 4;
+  for (uint32_t i = 0; i < n_sdus; i++) {
+    byte_buffer sdu1_buf = byte_buffer::create(sdu1).value();
+    pdcp_tx->handle_sdu(std::move(sdu1_buf));
+    wait_pending_crypto();
+    worker.run_pending_tasks();
+  }
+
+  // Deliver ACK notifications for two SDUs.
+  pdcp_tx->handle_transmit_notification(pdcp_compute_sn(1, sn_size));
+  pdcp_tx->handle_delivery_notification(pdcp_compute_sn(1, sn_size));
+
+  pdcp_tx->start_dl_forwarding(&test_frame);
+
+  ASSERT_EQ(test_frame.forwarding_queue.size(), 2);
+  ASSERT_EQ(test_frame.pdu_queue.size(), 4);
+
+  // Push two SDUs after starting forwarding.
+  uint32_t n_sdus_after_forwarding = 2;
+  for (uint32_t i = 0; i < n_sdus_after_forwarding; i++) {
+    byte_buffer sdu1_buf = byte_buffer::create(sdu1).value();
+    pdcp_tx->handle_sdu(std::move(sdu1_buf));
+    wait_pending_crypto();
+    worker.run_pending_tasks();
+  }
+
+  ASSERT_EQ(test_frame.forwarding_queue.size(), 4);
+  ASSERT_EQ(test_frame.pdu_queue.size(), 4);
 
   // No warnings or errors.
   EXPECT_EQ(test_spy.get_warning_counter(), 0);

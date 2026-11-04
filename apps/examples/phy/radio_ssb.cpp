@@ -472,20 +472,22 @@ create_lower_phy_configuration(task_executor*                rx_task_executor,
   phy_config.nof_rx_ports                      = nof_ports;
   phy_config.dft_window_offset                 = 0.5F;
   phy_config.baseband_rx_buffer_size_policy    = lower_phy_baseband_buffer_size_policy::half_slot;
+  phy_config.dft_processor_type                = "auto";
 
   phy_config.gain_backoff_dB = baseband_backoff_dB;
 
   lower_phy_dependencies deps = {// Logger for lower PHY messages.
-                                 .logger               = *logger,
-                                 .bb_gateway           = bb_gateway,
-                                 .rx_symbol_notifier   = *rx_symbol_notifier,
-                                 .timing_notifier      = *timing_notifier,
-                                 .error_notifier       = *error_notifier,
-                                 .rx_task_executor     = *rx_task_executor,
-                                 .tx_task_executor     = *tx_task_executor,
-                                 .dl_task_executor     = *dl_task_executor,
-                                 .ul_task_executor     = *ul_task_executor,
-                                 .prach_async_executor = *prach_task_executor};
+                                 .logger                 = *logger,
+                                 .bb_gateway             = bb_gateway,
+                                 .rx_symbol_notifier     = *rx_symbol_notifier,
+                                 .timing_notifier        = *timing_notifier,
+                                 .error_notifier         = *error_notifier,
+                                 .rx_task_executor       = *rx_task_executor,
+                                 .tx_task_executor       = *tx_task_executor,
+                                 .dl_task_executor       = *dl_task_executor,
+                                 .ul_task_executor       = *ul_task_executor,
+                                 .ul_demod_task_executor = *ul_task_executor,
+                                 .prach_async_executor   = *prach_task_executor};
 
   return std::make_pair(phy_config, deps);
 }

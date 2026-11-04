@@ -17,7 +17,8 @@
 #include "lib/e2/e2sm/e2sm_rc/e2sm_rc_control_service_impl.h"
 #include "lib/e2/e2sm/e2sm_rc/e2sm_rc_impl.h"
 #include "ocudu/asn1/e2ap/e2ap.h"
-#include "ocudu/asn1/e2sm/e2sm_rc_ies.h"
+#include "ocudu/asn1/e2ap/e2ap_pdu_contents.h"
+#include "ocudu/asn1/e2sm/e2sm.h"
 #include "ocudu/cu_cp/cu_configurator.h"
 #include "ocudu/e2/e2.h"
 #include "ocudu/e2/e2_cu.h"
@@ -597,7 +598,7 @@ public:
     last_subscription = request;
     logger.info("Received a subscription request with action list size {}",
                 last_subscription->ric_sub_details.ric_action_to_be_setup_list.size());
-    e2_subscribe_reponse_message msg;
+    e2_subscribe_reponse_message msg = {};
     get_subscription_result(msg);
     return msg;
   }
@@ -609,11 +610,13 @@ public:
     return outcome;
   }
 
-  void start_subscription(const asn1::e2ap::ric_request_id_s& ric_request_id,
+  bool start_subscription(const asn1::e2ap::ric_request_id_s& ric_request_id,
                           uint16_t                            ran_func_id,
                           e2_event_manager&                   ev_mng,
-                          e2_message_notifier&                tx_pdu_notifier) override
+                          e2_message_notifier&                tx_pdu_notifier,
+                          timer_factory                       timers) override
   {
+    return true;
   }
 
   void stop_subscription(const asn1::e2ap::ric_request_id_s&         ric_request_id,
@@ -861,6 +864,10 @@ private:
 
 class dummy_e2sm_handler : public e2sm_handler
 {
+public:
+  e2sm_event_trigger_definition event_trigger_definition = {e2sm_event_trigger_definition::REPORT, 10};
+
+private:
   e2sm_action_definition handle_packed_e2sm_action_definition(const ocudu::byte_buffer& buf) override
   {
     e2sm_action_definition action_def;
@@ -889,9 +896,7 @@ class dummy_e2sm_handler : public e2sm_handler
   }
   e2sm_event_trigger_definition handle_packed_event_trigger_definition(const ocudu::byte_buffer& buf) override
   {
-    e2sm_event_trigger_definition e2sm_event_trigger_def;
-    e2sm_event_trigger_def.report_period = 10;
-    return e2sm_event_trigger_def;
+    return event_trigger_definition;
   }
   asn1::unbounded_octstring<true> pack_ran_function_description() override { return {}; }
 };
@@ -1283,8 +1288,8 @@ public:
     logger.info("E2 setup request received");
     return launch_async([](coro_context<async_task<e2_setup_response_message>>& ctx) {
       CORO_BEGIN(ctx);
-      e2_setup_response_message response;
-      response.success = true;
+      e2_setup_response_message response = {};
+      response.success                   = true;
       CORO_RETURN(response);
     });
   }

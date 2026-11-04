@@ -128,10 +128,9 @@ public:
 
   const std::optional<drx_config>& get_drx_cfg() const { return drx_cfg; }
 
-  /// Returns whether UE dedicated configuration is considered complete or not for scheduling the UE as a non-fallback
-  /// UE.
-  /// \remark UE can be scheduled in fallback scheduler even if UE does not have a complete UE dedicated configuration.
-  bool is_cfg_dedicated_complete() const;
+  /// \brief Returns whether the UE has a dedicated configuration in this cell.
+  /// \remark A UE without dedicated configuration uses only the common configuration of the cell, in fallback mode.
+  bool has_dedicated_cfg() const;
 
   /// Get BWP information given a BWP-Id.
   bool                    has_bwp_id(bwp_id_t bwp_id) const { return cell_ded->bwps.contains(bwp_id); }
@@ -203,15 +202,7 @@ public:
   /// Determines the use of transform precoding for DCI Format 0_1 for C-RNTI.
   bool use_pusch_transform_precoding_dci_0_1() const
   {
-    // If the UE is not configured with the higher layer parameter transformPrecoder in pusch-Config, determine the
-    // transform precoder use according to parameter msg3-transformPrecoder.
-    if (init_bwp().ul.pusch_ded() == nullptr or
-        init_bwp().ul.pusch_ded()->trans_precoder == pusch_config::transform_precoder::not_set) {
-      return cell_cfg_common.use_msg3_transform_precoder();
-    }
-
-    // Otherwise, determine the use of transform pecoding according to transformPrecoder in pusch-Config.
-    return init_bwp().ul.pusch_ded()->trans_precoder == pusch_config::transform_precoder::enabled;
+    return use_pusch_transform_precoding(init_bwp().ul.pusch_ded(), cell_cfg_common.use_msg3_transform_precoder());
   }
 
   /// \brief Gets the PUSCH transmit scheme codebook configuration.
@@ -305,6 +296,9 @@ public:
   /// Get DRX configuration for the UE cell group.
   const std::optional<drx_config>& drx_cfg() const { return ue_drx_cfg; }
 
+  /// Whether the UE accepts a Differential Koffset MAC CE, as per TS 38.321, Section 5.18.24.
+  bool supports_ue_specific_koffset() const { return ue_specific_koffset_supported; }
+
 private:
   // List of configured logical channels
   logical_channel_config_list_ptr lc_list;
@@ -317,6 +311,9 @@ private:
 
   // DRX config for the UE cell group.
   std::optional<drx_config> ue_drx_cfg;
+
+  // Whether the UE accepts a Differential Koffset MAC CE.
+  bool ue_specific_koffset_supported = false;
 
   // CS-RNTI for Configured Grants
   std::optional<rnti_t> cs_rnti;

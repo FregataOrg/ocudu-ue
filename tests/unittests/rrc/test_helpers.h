@@ -55,8 +55,9 @@ class dummy_rrc_ue_cu_cp_adapter : public rrc_ue_context_update_notifier, public
 public:
   void add_ue_context(rrc_ue_reestablishment_context_response context) { reest_context = std::move(context); }
 
-  bool next_ue_setup_response          = true;
-  bool next_ue_setup_complete_response = true;
+  bool                  next_ue_setup_response          = true;
+  bool                  next_ue_setup_complete_response = true;
+  amf_selection_request last_amf_selection_request;
 
   /// Outcome and payload the dummy answers a UE context retrieval with, plus the last request it saw.
   bool                                            context_retrieval_succeeds = false;
@@ -66,9 +67,13 @@ public:
   byte_buffer                                     retrieved_rrc_context;
   std::optional<rrc_ue_context_retrieval_request> last_context_retrieval_request;
 
-  bool on_ue_setup_request() override { return next_ue_setup_response; }
+  bool on_ue_setup_request(establishment_cause_t establishment_cause) override { return next_ue_setup_response; }
 
-  bool on_ue_setup_complete_received(const plmn_identity& plmn) override { return next_ue_setup_complete_response; }
+  bool on_ue_setup_complete_received(const amf_selection_request& request) override
+  {
+    last_amf_selection_request = request;
+    return next_ue_setup_complete_response;
+  }
 
   rrc_ue_reestablishment_context_response on_rrc_reestablishment_request(pci_t old_pci, rnti_t old_c_rnti) override
   {
@@ -154,10 +159,10 @@ public:
     ++nof_ue_location_updates;
   }
 
-  void on_location_measurement_indication(byte_buffer location_meas_info) override
+  void on_location_measurement_indication() override
   {
     logger.info("Location measurement indication received");
-    last_location_meas_info = std::move(location_meas_info);
+    ++nof_location_meas_indications;
   }
 
   up_context on_up_context_required() override
@@ -207,8 +212,8 @@ public:
 
   /// Counts the coarse UE location updates reported to the CU-CP.
   unsigned nof_ue_location_updates = 0;
-  /// Last packed LocationMeasurementInfo forwarded by the RRC UE.
-  std::optional<byte_buffer> last_location_meas_info;
+  /// Number of location measurement starts and stops the RRC UE notified.
+  unsigned nof_location_meas_indications = 0;
 
 private:
   rrc_ue_reestablishment_context_response reest_context = {};
@@ -218,9 +223,7 @@ private:
 class dummy_rrc_ue_rrc_du_adapter : public rrc_ue_event_notifier
 {
 public:
-  void on_new_rrc_connection() override {}
-
-  void on_attempted_rrc_connection_establishment(establishment_cause_t cause) override {}
+  void on_new_rrc_connection() override { ++nof_new_rrc_connections; }
 
   void on_successful_rrc_connection_establishment(establishment_cause_t     cause,
                                                   std::chrono::milliseconds setup_time) override
@@ -229,11 +232,11 @@ public:
 
   void on_failed_rrc_connection_establishment(establishment_fail_cause_t cause) override {}
 
-  void on_attempted_rrc_connection_reestablishment() override {}
-
   void on_successful_rrc_connection_reestablishment() override {}
 
   void on_successful_rrc_connection_reestablishment_fallback() override {}
+
+  void on_attempted_rrc_connection_reestablishment_followed_by_rrc_setup() override {}
 
   void on_successful_rrc_connection_resume(resume_cause_t cause) override {}
 
@@ -242,6 +245,9 @@ public:
   void on_rrc_connection_resume_followed_by_network_release(resume_cause_t cause) override {}
 
   void on_attempted_rrc_connection_resume_followed_by_rrc_setup(resume_cause_t cause) override {}
+
+  /// Counts the new RRC connections the RRC UE reported.
+  unsigned nof_new_rrc_connections = 0;
 };
 
 } // namespace ocudu::ocucp

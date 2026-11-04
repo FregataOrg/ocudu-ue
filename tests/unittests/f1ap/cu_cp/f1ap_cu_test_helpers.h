@@ -9,6 +9,7 @@
 #include "tests/test_doubles/f1ap/f1c_test_local_gateway.h"
 #include "ocudu/f1ap/cu_cp/f1ap_configuration.h"
 #include "ocudu/f1ap/cu_cp/f1ap_cu.h"
+#include "ocudu/f1ap/cu_cp/gnb_cu_ue_f1ap_id_allocator.h"
 #include "ocudu/f1ap/f1ap_message_notifier.h"
 #include "ocudu/ran/cu_cp_types.h"
 #include "ocudu/support/async/fifo_async_task_scheduler.h"
@@ -166,6 +167,7 @@ public:
     last_ue_creation_msg.cgi                    = msg.cgi;
     last_ue_creation_msg.du_to_cu_rrc_container = msg.du_to_cu_rrc_container.copy();
     last_ue_creation_msg.c_rnti                 = msg.c_rnti;
+    last_ue_creation_msg.is_redcap              = msg.is_redcap;
 
     ocucp::ue_rrc_context_creation_response response{
         msg.ue_index, f1ap_srb0_notifier.get(), f1ap_srb1_notifier.get(), f1ap_srb2_notifier.get()};
@@ -222,6 +224,19 @@ public:
       CORO_RETURN();
     });
   }
+
+  void on_e_cid_measurement_report(const e_cid_measurement_report_t& report) override
+  {
+    last_e_cid_measurement_report = report;
+  }
+
+  void on_e_cid_measurement_failure_indication(const e_cid_measurement_failure_indication_t& ind) override
+  {
+    last_e_cid_measurement_failure_indication = ind;
+  }
+
+  std::optional<e_cid_measurement_report_t>             last_e_cid_measurement_report;
+  std::optional<e_cid_measurement_failure_indication_t> last_e_cid_measurement_failure_indication;
 
   void on_ref_time_info_report(const f1ap_time_ref_info& info) override { last_ref_time_info_report = info; }
 
@@ -287,6 +302,7 @@ protected:
 
   dummy_f1ap_pdu_notifier          f1ap_pdu_notifier;
   dummy_f1ap_du_processor_notifier du_processor_notifier{max_nof_ues};
+  gnb_cu_ue_f1ap_id_allocator      cu_ue_id_alloc;
   timer_manager                    timers;
   manual_task_worker               ctrl_worker{128};
   std::unique_ptr<f1ap_cu>         f1ap;

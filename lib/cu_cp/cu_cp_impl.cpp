@@ -7,6 +7,7 @@
 #include "bounded_executor_dispatch.h"
 #include "du_processor/du_processor_repository.h"
 #include "metrics_handler/metrics_handler_impl.h"
+#include "mobility_manager/mobility_manager_helpers.h"
 #include "routines/amf_connection_loss_routine.h"
 #include "routines/cell_activation_routine.h"
 #include "routines/cell_barring_routine.h"
@@ -56,7 +57,6 @@
 #include "ocudu/ran/plmn_identity.h"
 #include "ocudu/ran/time/radio_frame.h"
 #include "ocudu/support/async/async_no_op_task.h"
-#include "ocudu/support/async/async_timer.h"
 #include "ocudu/support/async/coroutine.h"
 #include "ocudu/support/synchronization/sync_event.h"
 #include "ocudu/xnap/xnap.h"
@@ -70,22 +70,25 @@ using namespace ocucp;
 
 static void assert_cu_cp_configuration_valid(const cu_cp_configuration& cfg)
 {
-  ocudu_assert(cfg.services.cu_cp_executor != nullptr, "Invalid CU-CP executor");
-  ocudu_assert(!cfg.ngap.ngaps.empty(), "No NGAPs configured");
-  for (const auto* n2_gw : cfg.ngap.n2_gws) {
-    ocudu_assert(n2_gw != nullptr, "Invalid N2 GW client handler");
-  }
-  if (!cfg.xnap.xnaps.empty()) {
-    ocudu_assert(!cfg.xnap.xnc_gws.empty(), "No Xn-C gateways configured for XNAP peers");
-  }
-  ocudu_assert(cfg.services.timers != nullptr, "Invalid timers");
-
+  ocudu_assert(!cfg.ngap.amfs.empty(), "No NGAPs configured");
   report_error_if_not(cfg.admission.max_nof_dus <= CU_CP_MAX_NOF_DUS, "Invalid max number of DUs");
   report_error_if_not(cfg.admission.max_nof_cu_ups <= CU_CP_MAX_NOF_CU_UPS, "Invalid max number of CU-UPs");
 }
 
+static void assert_cu_cp_dependencies_valid(const cu_cp_configuration& cfg, const cu_cp_dependencies& dependencies)
+{
+  ocudu_assert(std::all_of(dependencies.n2_gws.begin(),
+                           dependencies.n2_gws.end(),
+                           [](const auto* n2_gw) { return n2_gw != nullptr; }),
+               "Invalid N2 GW client handler");
+
+  if (!cfg.xnap.peers.empty()) {
+    ocudu_assert(!dependencies.xnc_gws.empty(), "No Xn-C gateways configured for XNAP peers");
+  }
+}
+
 static std::vector<supported_tracking_area>
-extract_supported_tas(const std::vector<cu_cp_configuration::ngap_config>& ngap_cfgs)
+extract_supported_tas(const std::vector<cu_cp_configuration::amf_configuration>& ngap_cfgs)
 {
   std::vector<supported_tracking_area> supported_tas;
   for (const auto& ngap_cfg : ngap_cfgs) {
@@ -113,10 +116,12 @@ create_nr_cell_identities(const std::optional<ocudu_ntn::ntn_configuration_manag
   return ntn_cell_ids;
 }
 
-cu_cp_impl::cu_cp_impl(const cu_cp_configuration& config_) :
+cu_cp_impl::cu_cp_impl(const cu_cp_configuration& config_, const cu_cp_dependencies& dependencies) :
   cfg(config_),
-  cu_cp_executor(*cfg.services.cu_cp_executor),
-  timers(*cfg.services.timers),
+  xnc_gws(dependencies.xnc_gws),
+  cu_cp_executor(dependencies.cu_cp_executor),
+  timers(dependencies.timers),
+  metrics_notifier(dependencies.metrics_notifier),
   ue_mng(ue_manager_config{.gnb_id              = cfg.node.gnb_id,
                            .max_nof_ues         = cfg.admission.max_nof_ues,
                            .drb_config          = cfg.bearers.drb_config,
@@ -125,16 +130,16 @@ cu_cp_impl::cu_cp_impl(const cu_cp_configuration& config_) :
                            .enc_algo_pref_list  = cfg.security.enc_algo_pref_list,
                            .enable_rrc_metrics  = cfg.metrics.layers_cfg.enable_rrc_metrics,
                            .ue                  = cfg.ue},
-         ue_manager_dependencies{.timers         = *cfg.services.timers,
-                                 .cu_cp_executor = *cfg.services.cu_cp_executor,
+         ue_manager_dependencies{.timers         = dependencies.timers,
+                                 .cu_cp_executor = dependencies.cu_cp_executor,
                                  .logger         = ocudulog::fetch_basic_logger("CU-UEMNG")}),
   cell_ctrl(logical_cell_controller_configuration{.ran_node_name = cfg.node.ran_node_name, .cells = cfg.cells},
             logical_cell_controller_dependencies{.du_db              = du_db,
                                                  .ue_mng             = ue_mng,
                                                  .common_task_sched  = common_task_sched,
                                                  .ue_release_handler = *this,
-                                                 .cu_cp_executor     = *cfg.services.cu_cp_executor,
-                                                 .timers             = *cfg.services.timers}),
+                                                 .cu_cp_executor     = dependencies.cu_cp_executor,
+                                                 .timers             = dependencies.timers}),
 
   cell_meas_mng(cfg.mobility.meas_mgr_config,
                 cell_meas_manager_dependencies{.mobility_mng_notifier = cell_meas_mobility_notifier,
@@ -143,7 +148,7 @@ cu_cp_impl::cu_cp_impl(const cu_cp_configuration& config_) :
   ntn_ref_time_store(create_nr_cell_identities(cfg.ntn)),
   du_db(du_repository_config{.gnb_id                         = cfg.node.gnb_id,
                              .ran_node_name                  = cfg.node.ran_node_name,
-                             .ngaps                          = cfg.ngap.ngaps,
+                             .ngaps                          = cfg.ngap.amfs,
                              .max_nof_dus                    = cfg.admission.max_nof_dus,
                              .srb2_cfg                       = cfg.bearers.srb2_cfg,
                              .drb_config                     = cfg.bearers.drb_config,
@@ -157,8 +162,8 @@ cu_cp_impl::cu_cp_impl(const cu_cp_configuration& config_) :
                              .enable_rrc_metrics             = cfg.metrics.layers_cfg.enable_rrc_metrics,
                              .f1ap                           = cfg.f1ap,
                              .ntn_location_mappings          = cfg.ntn_location_mappings},
-        du_repository_dependencies{.cu_cp_executor           = *cfg.services.cu_cp_executor,
-                                   .timers                   = *cfg.services.timers,
+        du_repository_dependencies{.cu_cp_executor           = dependencies.cu_cp_executor,
+                                   .timers                   = dependencies.timers,
                                    .cu_cp_du_handler         = *this,
                                    .meas_config_handler      = get_cu_cp_measurement_config_handler(),
                                    .ue_removal_handler       = get_cu_cp_ue_removal_handler(),
@@ -171,8 +176,8 @@ cu_cp_impl::cu_cp_impl(const cu_cp_configuration& config_) :
   cu_up_db(cu_up_repository_config{.e1ap           = cfg.e1ap,
                                    .max_nof_cu_ups = cfg.admission.max_nof_cu_ups,
                                    .max_nof_ues    = cfg.admission.max_nof_ues},
-           cu_up_repository_dependencies{.cu_cp_executor    = *cfg.services.cu_cp_executor,
-                                         .timers            = *cfg.services.timers,
+           cu_up_repository_dependencies{.cu_cp_executor    = dependencies.cu_cp_executor,
+                                         .timers            = dependencies.timers,
                                          .e1ap_ev_notifier  = e1ap_ev_notifier,
                                          .common_task_sched = common_task_sched,
                                          .logger            = logger}),
@@ -181,18 +186,18 @@ cu_cp_impl::cu_cp_impl(const cu_cp_configuration& config_) :
                                  .ran_node_name               = cfg.node.ran_node_name,
                                  .procedure_timeout           = cfg.ngap.procedure_timeout,
                                  .request_pdu_session_timeout = cfg.ue.request_pdu_session_timeout,
-                                 .ngaps                       = cfg.ngap.ngaps,
+                                 .ngaps                       = cfg.ngap.amfs,
                                  .enable_ngap_metrics         = cfg.metrics.layers_cfg.enable_ngap_metrics},
           ngap_repository_dependencies{.cu_cp_executor = cu_cp_executor,
                                        .timers         = timers,
-                                       .n2_gws         = cfg.ngap.n2_gws,
+                                       .n2_gws         = dependencies.n2_gws,
                                        .logger         = logger,
                                        .cu_cp_notifier = get_cu_cp_ngap_handler(),
                                        .paging_handler = paging_handler}),
-  xnap_db(xnap_repository_config{.number_of_xnaps = static_cast<unsigned>(cfg.xnap.xnaps.size())},
+  xnap_db(xnap_repository_config{.number_of_xnaps = static_cast<unsigned>(cfg.xnap.peers.size())},
           xnap_repository_dependencies{.cu_cp_notifier = get_cu_cp_xnap_handler(),
-                                       .timers         = *cfg.services.timers,
-                                       .cu_cp_executor = *cfg.services.cu_cp_executor,
+                                       .timers         = dependencies.timers,
+                                       .cu_cp_executor = dependencies.cu_cp_executor,
                                        .logger         = ocudulog::fetch_basic_logger("CU-CP")}),
   mobility_mng(cfg.mobility.mobility_mgr_config,
                mobility_manager_dependencies{.cu_cp_notifier = mobility_manager_ev_notifier,
@@ -210,11 +215,11 @@ cu_cp_impl::cu_cp_impl(const cu_cp_configuration& config_) :
                                     .cu_ups            = cu_up_db,
                                     .dus               = du_db,
                                     .xncs              = xnap_db,
-                                    .xnc_gws           = cfg.xnap.xnc_gws,
-                                    .ctrl_exec         = *cfg.services.cu_cp_executor,
+                                    .xnc_gws           = xnc_gws,
+                                    .ctrl_exec         = dependencies.cu_cp_executor,
                                     .timers            = timers,
                                     .logger            = logger,
-                                    .ng_setup_notifier = cfg.ngap.ng_setup_notifier}),
+                                    .ng_setup_notifier = dependencies.ng_setup_notifier}),
   metrics_hdlr(metrics_handler_impl_dependencies{.cu_cp_exec       = cu_cp_executor,
                                                  .timers           = timers,
                                                  .ue_handler       = ue_mng,
@@ -225,12 +230,10 @@ cu_cp_impl::cu_cp_impl(const cu_cp_configuration& config_) :
   cu_cp_cfgtr(mobility_manager_ev_notifier, du_db, ngap_db, ue_mng)
 {
   assert_cu_cp_configuration_valid(cfg);
+  assert_cu_cp_dependencies_valid(cfg, dependencies);
 
-  nrppa_entity = create_nrppa(extract_supported_tas(cfg.ngap.ngaps),
-                              nrppa_cu_cp_ev_notifier,
-                              common_task_sched,
-                              *cfg.services.timers,
-                              *cfg.services.cu_cp_executor);
+  nrppa_entity = create_nrppa(
+      extract_supported_tas(cfg.ngap.amfs), nrppa_cu_cp_ev_notifier, common_task_sched, timers, cu_cp_executor);
 
   // Connect event notifiers to layers.
   nrppa_cu_cp_ev_notifier.connect_cu_cp(get_cu_cp_nrppa_handler());
@@ -242,7 +245,7 @@ cu_cp_impl::cu_cp_impl(const cu_cp_configuration& config_) :
 
   // Create the NTN components when the configuration carries NTN cells. The reference time store is wired as the
   // CU-CP reference time notifier (read by the DU processors when a DU reports Reference Time Information), and the
-  // configuration manager periodically refreshes the NTN neighbour cell info of the measurement configuration.
+  // configuration manager periodically refreshes the NTN neighbor cell info of the measurement configuration.
   if (cfg.ntn.has_value() && !cfg.ntn->cells.empty()) {
     std::vector<nr_cell_identity> ntn_cell_ids;
     ntn_cell_ids.reserve(cfg.ntn->cells.size());
@@ -265,14 +268,15 @@ void cu_cp_impl::start()
   std::promise<void> p;
   std::future<void>  fut = p.get_future();
 
-  if (not cfg.services.cu_cp_executor->execute([this, &p]() {
+  if (!cu_cp_executor.execute([this, &p]() {
         // Start statistics report timer.
-        statistics_report_timer = cfg.services.timers->create_unique_timer(*cfg.services.cu_cp_executor);
+        statistics_report_timer = timers.create_unique_timer(cu_cp_executor);
         statistics_report_timer.set(cfg.metrics.statistics_report_period,
                                     [this]() { on_statistics_report_timer_expired(); });
         statistics_report_timer.run();
-        if (cfg.metrics_notifier != nullptr and cfg.metrics.metrics_report_period.count() != 0) {
-          periodic_metric_report_request metric_cfg{cfg.metrics.metrics_report_period, cfg.metrics_notifier};
+        if (metrics_notifier && cfg.metrics.metrics_report_period.count() != 0) {
+          periodic_metric_report_request metric_cfg{.period          = cfg.metrics.metrics_report_period,
+                                                    .report_notifier = metrics_notifier};
           metrics_session = metrics_hdlr.create_periodic_report_session(metric_cfg);
         }
 
@@ -291,7 +295,7 @@ void cu_cp_impl::start()
   }
 
   // Setup succeeded, add XNAPs and try to connect to peers.
-  if (not cfg.services.cu_cp_executor->execute([this]() {
+  if (!cu_cp_executor.execute([this]() {
         xnap_configuration xnc_cfg{.procedure_timeout  = cfg.xnap.procedure_timeout,
                                    .reconnect_timer    = cfg.xnap.reconnect_timer,
                                    .gnb_id             = cfg.node.gnb_id,
@@ -300,7 +304,7 @@ void cu_cp_impl::start()
                                    .no_connection_init = cfg.xnap.no_connection_init};
 
         uint32_t xnc_idx = 0;
-        for (const auto& xnap : cfg.xnap.xnaps) {
+        for (const auto& xnap : cfg.xnap.peers) {
           const auto      peer_idx    = uint_to_xnc_peer_index(xnc_idx);
           xnap_interface* xnap_entity = xnap_db.add_xnap(peer_idx, xnap.peer_addrs, xnc_cfg);
           if (xnap_entity == nullptr) {
@@ -308,8 +312,7 @@ void cu_cp_impl::start()
                                xnap.peer_addrs.empty() ? transport_layer_address{} : xnap.peer_addrs.front());
           }
           auto gw_it = cfg.xnap.peer_to_gateway.find(peer_idx);
-          if (gw_it != cfg.xnap.peer_to_gateway.end() &&
-              xnc_gateway_index_to_uint(gw_it->second) < cfg.xnap.xnc_gws.size()) {
+          if (gw_it != cfg.xnap.peer_to_gateway.end() && xnc_gateway_index_to_uint(gw_it->second) < xnc_gws.size()) {
             controller.xnc_connection_handler().register_peer_gateway(peer_idx, gw_it->second);
           }
           ++xnc_idx;
@@ -338,7 +341,7 @@ void cu_cp_impl::stop()
 
   // Shut down components from within CU-CP executor.
   sync_event ev;
-  while (not cfg.services.cu_cp_executor->execute([this, token = ev.get_token()]() {
+  while (!cu_cp_executor.execute([this, token = ev.get_token()]() {
     // Stop statistics gathering.
     statistics_report_timer.stop();
     if (metrics_session != nullptr) {
@@ -354,9 +357,9 @@ void cu_cp_impl::stop()
   logger.info("CU-CP stopped successfully");
 }
 
-ngap_message_handler* cu_cp_impl::get_ngap_message_handler(const plmn_identity& plmn)
+ngap_message_handler* cu_cp_impl::get_ngap_message_handler(cu_cp_amf_index_t amf_index)
 {
-  return ngap_db.find_ngap(plmn);
+  return ngap_db.find_ngap(amf_index);
 }
 
 bool cu_cp_impl::amfs_are_connected()
@@ -365,13 +368,10 @@ bool cu_cp_impl::amfs_are_connected()
     return true;
   }
 
-  for (const auto& [amf_index, ngap] : ngap_db.get_ngaps()) {
-    if (not controller.amf_connection_handler().is_amf_connected(amf_index)) {
-      return false;
-    }
-  }
-
-  return true;
+  const auto ngaps = ngap_db.get_ngaps();
+  return std::all_of(ngaps.begin(), ngaps.end(), [this](const auto& entry) {
+    return controller.amf_connection_handler().is_amf_connected(entry.first);
+  });
 }
 
 void cu_cp_impl::handle_bearer_context_release_request(const cu_cp_bearer_context_release_request& msg)
@@ -407,11 +407,11 @@ void cu_cp_impl::handle_bearer_context_inactivity_notification(const e1ap_inacti
       return;
     }
 
-    auto* ngap = ngap_db.find_ngap(ue->get_ue_context().plmn);
+    auto* ngap = ngap_db.find_ngap(ue->get_ue_context().amf_index);
     if (ngap == nullptr) {
-      logger.warning("ue={}: Dropping Bearer Context Inactivity Notification. NGAP not found for plmn={}",
+      logger.warning("ue={}: Dropping Bearer Context Inactivity Notification. NGAP not found for amf_index={}",
                      msg.ue_index,
-                     ue->get_ue_context().plmn);
+                     ue->get_ue_context().amf_index);
       return;
     }
 
@@ -454,7 +454,6 @@ void cu_cp_impl::handle_bearer_context_inactivity_notification(const e1ap_inacti
             std::move(release_context),
             cu_up_db.find_cu_up_processor(ue->get_cu_up_index())->get_e1ap_bearer_context_manager(),
             du_db.get_du_processor(ue->get_du_index()).get_f1ap_handler(),
-            get_cu_cp_ngap_handler(),
             du_db.get_du_processor(ue->get_du_index()).get_rrc_du_handler().get_rrc_du_connection_event_handler(),
             ngap->get_ngap_control_message_handler(),
             get_cu_cp_ue_context_handler(),
@@ -496,23 +495,112 @@ void cu_cp_impl::handle_e1_release_request(cu_cp_cu_up_index_t cu_up_index)
   // TODO
 }
 
-bool cu_cp_impl::handle_ue_plmn_selected(cu_cp_ue_index_t ue_index, const plmn_identity& plmn)
+bool cu_cp_impl::handle_ue_setup_request(cu_cp_ue_index_t ue_index, establishment_cause_t establishment_cause)
 {
-  if (!controller.is_supported_plmn(plmn)) {
-    logger.warning("ue={}: PLMN {} not supported, rejecting UE", ue_index, plmn);
+  cu_cp_ue* ue = ue_mng.find_ue(ue_index);
+  if (ue == nullptr) {
+    logger.warning("ue={}: Could not find UE", ue_index);
     return false;
   }
 
-  if (!ue_mng.set_plmn(ue_index, plmn)) {
-    logger.error("ue={}: Could not set PLMN {}", ue_index, plmn);
+  // The overload of an AMF rejects RRC connection establishments (TS 38.413 section 8.7.7.2).
+  std::optional<std::vector<cu_cp_amf_index_t>> rejecting_amfs = controller.admit_ue_setup(establishment_cause);
+  if (not rejecting_amfs.has_value()) {
+    logger.info("ue={}: Rejecting UE. Cause: Every connected AMF rejects the UE because of an overload", ue_index);
     return false;
   }
+  ue->get_ue_context().overload_rejecting_amfs = std::move(rejecting_amfs);
+  return true;
+}
+
+bool cu_cp_impl::handle_ue_setup_complete_received(cu_cp_ue_index_t ue_index, const amf_selection_request& request)
+{
+  amf_selection_request selection_request = request;
+  if (cu_cp_ue* ue = ue_mng.find_ue(ue_index); ue != nullptr) {
+    selection_request.overload_rejecting_amfs = ue->get_ue_context().overload_rejecting_amfs;
+  }
+  std::optional<cu_cp_amf_index_t> amf_index = controller.select_amf(selection_request);
+  if (not amf_index.has_value()) {
+    logger.warning("ue={}: No connected AMF for PLMN {} accepts the UE, rejecting UE", ue_index, request.plmn);
+    return false;
+  }
+
+  if (!ue_mng.set_plmn(ue_index, request.plmn)) {
+    logger.error("ue={}: Could not set PLMN {}", ue_index, request.plmn);
+    return false;
+  }
+
+  logger.debug("ue={}: Selected amf_index={}", ue_index, amf_index.value());
+  return bind_ue_to_amf(ue_index, amf_index.value());
+}
+
+bool cu_cp_impl::bind_ue_to_amf(cu_cp_ue_index_t ue_index, cu_cp_amf_index_t amf_index)
+{
+  ngap_interface* ngap = ngap_db.find_ngap(amf_index);
+  if (ngap == nullptr) {
+    logger.warning("ue={}: Could not bind UE to amf_index={}. NGAP not found", ue_index, amf_index);
+    return false;
+  }
+  cu_cp_ue* ue = ue_mng.find_ue(ue_index);
+  if (ue == nullptr) {
+    logger.warning("ue={}: Could not bind UE to amf_index={}. UE not found", ue_index, amf_index);
+    return false;
+  }
+
+  ue->get_ue_context().amf_index = amf_index;
 
   // Connect NGAP to RRC UE to NGAP adapter.
-  logger.debug("ue={}: Connecting NGAP (plmn={}) to RRC UE adapter", ue_index, plmn);
-  ue_mng.get_rrc_ue_ngap_adapter(ue_index).connect_ngap(ngap_db.find_ngap(plmn));
-
+  logger.debug("ue={}: Connecting NGAP (amf_index={}) to RRC UE adapter", ue_index, amf_index);
+  ue_mng.get_rrc_ue_ngap_adapter(ue_index).connect_ngap(ngap);
   return true;
+}
+
+bool cu_cp_impl::handle_handover_target_ue_amf_binding(cu_cp_ue_index_t source_ue_index,
+                                                       cu_cp_ue_index_t target_ue_index)
+{
+  cu_cp_ue* source_ue = ue_mng.find_ue(source_ue_index);
+  if (source_ue == nullptr) {
+    logger.warning("ue={}: Could not find source UE", source_ue_index);
+    return false;
+  }
+
+  if (not ue_mng.set_plmn(target_ue_index, source_ue->get_ue_context().plmn)) {
+    return false;
+  }
+  return bind_ue_to_amf(target_ue_index, source_ue->get_ue_context().amf_index);
+}
+
+bool cu_cp_impl::bind_retrieved_ue_to_amf(cu_cp_ue_index_t ue_index)
+{
+  cu_cp_ue* ue = ue_mng.find_du_ue(ue_index);
+  if (ue == nullptr) {
+    logger.warning("ue={}: Could not bind retrieved UE to an AMF. UE not found", ue_index);
+    return false;
+  }
+  if (not ue->get_context_retrieval_context().has_value()) {
+    logger.warning("ue={}: Could not bind retrieved UE to an AMF. Retrieved context not found", ue_index);
+    return false;
+  }
+
+  // The UE keeps the AMF of its GUAMI, or gets another AMF of the same AMF Set (TS 23.501 section 5.21.2.3). The
+  // retrieval fails if no AMF of the AMF Set serves the UE (TS 38.300 section 9.2.2.1).
+  const guami_t&                   guami     = ue->get_context_retrieval_context()->guami;
+  std::optional<cu_cp_amf_index_t> amf_index = controller.select_amf_for_guami(guami);
+  if (not amf_index.has_value()) {
+    logger.warning(
+        "ue={}: No AMF found for the retrieved GUAMI (plmn={} amf_region_id={} amf_set_id={} amf_pointer={})",
+        ue_index,
+        guami.plmn,
+        guami.amf_region_id,
+        guami.amf_set_id,
+        guami.amf_pointer);
+    return false;
+  }
+
+  if (not ue_mng.set_plmn(ue_index, guami.plmn)) {
+    return false;
+  }
+  return bind_ue_to_amf(ue_index, amf_index.value());
 }
 
 rrc_ue_reestablishment_context_response
@@ -560,7 +648,7 @@ cu_cp_impl::handle_rrc_reestablishment_request(pci_t old_pci, rnti_t old_c_rnti,
     old_ue->get_cho_context()->clear();
   }
 
-  // Check if a DRB and SRB2 were setup.
+  // Check if a DRB and SRB2 were set up.
   if (old_ue->get_up_resource_manager().get_drbs().empty()) {
     logger.debug("ue={}: No DRB setup for this UE - rejecting RRC reestablishment", old_ue_index);
     reest_context.ue_index = old_ue_index;
@@ -593,7 +681,31 @@ async_task<rrc_ue_context_retrieval_response>
 cu_cp_impl::handle_ue_context_retrieval_required(cu_cp_ue_index_t                        ue_index,
                                                  const rrc_ue_context_retrieval_request& request)
 {
-  return launch_async<ue_context_retrieval_new_node_routine>(request, ue_index, xnap_db, ue_mng, logger);
+  return launch_async([this, ue_index, request, response = rrc_ue_context_retrieval_response{}](
+                          coro_context<async_task<rrc_ue_context_retrieval_response>>& ctx) mutable {
+    CORO_BEGIN(ctx);
+
+    CORO_AWAIT_VALUE(response,
+                     launch_async<ue_context_retrieval_new_node_routine>(request, ue_index, xnap_db, ue_mng, logger));
+
+    // Bind the UE before the RRC answers it, so that the UE falls back to RRC Setup if no AMF of the retrieved GUAMI is
+    // connected.
+    if (response.success and not bind_retrieved_ue_to_amf(ue_index)) {
+      cu_cp_ue* ue = ue_mng.find_du_ue(ue_index);
+      if (ue != nullptr) {
+        // The UE falls back to RRC Setup, so it leaves the peer that holds its context.
+        xnap_interface* xnap = xnap_db.find_xnap(ue->get_xnc_peer_index());
+        if (xnap != nullptr) {
+          xnap->get_xnap_ue_context_removal_handler().remove_ue_context(ue_index);
+        }
+        ue->set_xnc_peer_index(xnc_peer_index_t::invalid);
+        ue->get_context_retrieval_context().reset();
+      }
+      response = rrc_ue_context_retrieval_response{};
+    }
+
+    CORO_RETURN(std::move(response));
+  });
 }
 
 async_task<bool> cu_cp_impl::handle_rrc_reestablishment_context_modification_required(cu_cp_ue_index_t ue_index)
@@ -613,9 +725,9 @@ async_task<bool> cu_cp_impl::handle_rrc_reestablishment_context_modification_req
       return launch_no_op_task(false);
     }
 
-    ngap_interface* ngap = ngap_db.find_ngap(ue->get_ue_context().plmn);
+    ngap_interface* ngap = ngap_db.find_ngap(ue->get_ue_context().amf_index);
     if (ngap == nullptr) {
-      logger.warning("ue={}: Could not find NGAP for the UE's PLMN", ue_index);
+      logger.warning("ue={}: Could not find NGAP for the UE's AMF", ue_index);
       return launch_no_op_task(false);
     }
 
@@ -712,6 +824,22 @@ async_task<bool> cu_cp_impl::handle_ue_context_transfer(cu_cp_ue_index_t ue_inde
 
     auto* ue = ue_mng.find_du_ue(ue_index);
 
+    // Check the NGAP and the PLMN of the old UE before the transfer starts. The new UE keeps the AMF of the old UE.
+    const cu_cp_amf_index_t amf_index = source_ue->get_ue_context().amf_index;
+    auto*                   ngap      = ngap_db.find_ngap(amf_index);
+    if (ngap == nullptr) {
+      logger.warning("ue={}: Can't transfer UE context. Cause: NGAP not found for amf_index={}", ue_index, amf_index);
+      return false;
+    }
+
+    // Transfer the PLMN selected by the old UE.
+    if (not ue_mng.set_plmn(ue_index, source_ue->get_ue_context().plmn)) {
+      logger.warning("ue={}: Can't transfer UE context. Cause: PLMN {} of the old UE is not allowed",
+                     ue_index,
+                     source_ue->get_ue_context().plmn);
+      return false;
+    }
+
     // Transfer CU-UP index.
     ue->set_cu_up_index(source_ue->get_cu_up_index());
 
@@ -726,21 +854,14 @@ async_task<bool> cu_cp_impl::handle_ue_context_transfer(cu_cp_ue_index_t ue_inde
       }
     }
 
-    auto* ngap = ngap_db.find_ngap(ue->get_ue_context().plmn);
-    if (ngap == nullptr) {
-      logger.warning(
-          "ue={}: Can't transfer UE context. Cause: NGAP not found for plmn={}", ue_index, ue->get_ue_context().plmn);
-      return false;
-    }
-
     // Transfer NGAP UE Context to new UE and remove the old context.
     if (not ngap->update_ue_index(ue_index, old_ue_index, ue_mng.find_ue(ue_index)->get_ngap_cu_cp_ue_notifier())) {
       return false;
     }
 
-    // Connect NGAP to RRC UE to NGAP adapter.
-    logger.debug("ue={}: Connecting NGAP (plmn={}) to RRC UE adapter", ue_index, ue->get_ue_context().plmn);
-    ue_mng.get_rrc_ue_ngap_adapter(ue_index).connect_ngap(ngap);
+    if (not bind_ue_to_amf(ue_index, amf_index)) {
+      return false;
+    }
 
     // Transfer E1AP UE Context to new UE and remove old context.
     cu_up_db.find_cu_up_processor(source_ue->get_cu_up_index())->update_ue_index(ue_index, old_ue_index);
@@ -850,10 +971,11 @@ async_task<bool> cu_cp_impl::handle_handover_ue_context_push(cu_cp_ue_index_t so
       return false;
     }
 
-    auto* ngap = ngap_db.find_ngap(ue->get_ue_context().plmn);
+    auto* ngap = ngap_db.find_ngap(ue->get_ue_context().amf_index);
     if (ngap == nullptr) {
-      logger.warning(
-          "ue={}: could not find NGAP of the target UE for plmn={}", target_ue_index, ue->get_ue_context().plmn);
+      logger.warning("ue={}: could not find NGAP of the target UE for amf_index={}",
+                     target_ue_index,
+                     ue->get_ue_context().amf_index);
       return false;
     }
 
@@ -940,7 +1062,7 @@ async_task<void> cu_cp_impl::handle_ue_context_release(const cu_cp_ue_context_re
   // responds to the NGAP UE Context Release Request (NGAP has no field for redirectedCarrierInfo).
   ue->get_ue_context().pending_redirect_nr_info = request.redirect_nr_info;
 
-  auto* ngap = ngap_db.find_ngap(ue->get_ue_context().plmn);
+  auto* ngap = ngap_db.find_ngap(ue->get_ue_context().amf_index);
 
   return launch_async<ue_amf_context_release_request_routine>(
       request, ngap ? &ngap->get_ngap_control_message_handler() : nullptr, *this, logger);
@@ -1016,9 +1138,9 @@ async_task<bool> cu_cp_impl::handle_retrieved_context_path_switch_required(cu_cp
     return launch_no_op_task(false);
   }
 
-  ngap_interface* ngap = ngap_db.find_ngap(ue->get_ue_context().plmn);
+  ngap_interface* ngap = ngap_db.find_ngap(ue->get_ue_context().amf_index);
   if (ngap == nullptr) {
-    logger.warning("ue={}: Could not find NGAP for the UE's PLMN", ue_index);
+    logger.warning("ue={}: Could not find NGAP for the UE's AMF", ue_index);
     return launch_no_op_task(false);
   }
 
@@ -1046,7 +1168,7 @@ void cu_cp_impl::handle_ran_paging_required(cu_cp_ue_index_t ue_index)
   send_ran_paging(ue_index, full_i_rnti.value());
 }
 
-void cu_cp_impl::handle_location_measurement_indication(cu_cp_ue_index_t ue_index, byte_buffer location_meas_info)
+void cu_cp_impl::handle_location_measurement_indication(cu_cp_ue_index_t ue_index)
 {
   cu_cp_ue* ue = ue_mng.find_du_ue(ue_index);
   if (ue == nullptr) {
@@ -1055,25 +1177,14 @@ void cu_cp_impl::handle_location_measurement_indication(cu_cp_ue_index_t ue_inde
   }
 
   ue->get_task_sched().schedule_async_task(launch_async<location_measurement_indication_routine>(
-      ue_index,
-      std::move(location_meas_info),
-      du_db.get_du_processor(ue->get_du_index()).get_f1ap_handler(),
-      *ue->get_rrc_ue(),
-      logger));
+      ue_index, du_db.get_du_processor(ue->get_du_index()).get_f1ap_handler(), *ue->get_rrc_ue(), logger));
 }
 
-bool cu_cp_impl::handle_handover_request(cu_cp_ue_index_t                  ue_index,
-                                         const plmn_identity&              selected_plmn,
-                                         const security::security_context& sec_ctxt)
+bool cu_cp_impl::handle_handover_request(cu_cp_ue_index_t ue_index, const security::security_context& sec_ctxt)
 {
   cu_cp_ue* ue = ue_mng.find_ue(ue_index);
   if (ue == nullptr) {
     logger.debug("ue={}: Could not find UE", ue_index);
-    return false;
-  }
-
-  if (!handle_ue_plmn_selected(ue_index, selected_plmn)) {
-    logger.info("ue={}: PLMN selection failed", ue_index);
     return false;
   }
 
@@ -1093,11 +1204,11 @@ cu_cp_impl::handle_new_initial_context_setup_request(const ngap_init_context_set
   rrc_ue_interface* rrc_ue = ue->get_rrc_ue();
   ocudu_assert(rrc_ue != nullptr, "ue={}: Could not find RRC UE", request.ue_index);
 
-  auto* ngap = ngap_db.find_ngap(ue->get_ue_context().plmn);
+  auto* ngap = ngap_db.find_ngap(ue->get_ue_context().amf_index);
   if (ngap == nullptr) {
-    logger.warning("ue={}: Initial context setup failed. Cause: NGAP not found for plmn={}",
+    logger.warning("ue={}: Initial context setup failed. Cause: NGAP not found for amf_index={}",
                    request.ue_index,
-                   ue->get_ue_context().plmn);
+                   ue->get_ue_context().amf_index);
     return launch_async(
         [](coro_context<async_task<expected<ngap_init_context_setup_response, ngap_init_context_setup_failure>>>& ctx) {
           CORO_BEGIN(ctx);
@@ -1124,11 +1235,11 @@ cu_cp_impl::handle_new_ue_context_modification_request(const ngap_ue_context_mod
   rrc_ue_interface* rrc_ue = ue->get_rrc_ue();
   ocudu_assert(rrc_ue != nullptr, "ue={}: Could not find RRC UE", request.ue_index);
 
-  auto* ngap = ngap_db.find_ngap(ue->get_ue_context().plmn);
+  auto* ngap = ngap_db.find_ngap(ue->get_ue_context().amf_index);
   if (ngap == nullptr) {
-    logger.warning("ue={}: UE context modification failed. Cause: NGAP not found for plmn={}",
+    logger.warning("ue={}: UE context modification failed. Cause: NGAP not found for amf_index={}",
                    request.ue_index,
-                   ue->get_ue_context().plmn);
+                   ue->get_ue_context().amf_index);
     return launch_async(
         [](coro_context<
             async_task<expected<ngap_ue_context_modification_response, ngap_ue_context_modification_failure>>>& ctx) {
@@ -1313,9 +1424,9 @@ void cu_cp_impl::handle_inter_cu_target_handover_execution(
                "cu_up_index={}: could not find CU-UP",
                uint_to_cu_cp_cu_up_index(0));
 
-  ngap_interface* ngap = ngap_db.find_ngap(ue->get_ue_context().plmn);
+  ngap_interface* ngap = ngap_db.find_ngap(ue->get_ue_context().amf_index);
   if (ngap == nullptr) {
-    logger.warning("ue={}: NGAP not found for PLMN={}", ue_index, ue->get_ue_context().plmn);
+    logger.warning("ue={}: NGAP not found for amf_index={}", ue_index, ue->get_ue_context().amf_index);
     return;
   }
 
@@ -1375,9 +1486,9 @@ async_task<bool> cu_cp_impl::handle_new_rrc_handover_command(cu_cp_rrc_handover_
     logger.warning("ue={}: UE not found for handover command handling", ue_index);
     return launch_no_op_task(false);
   }
-  ngap_interface* ngap = ngap_db.find_ngap(ue->get_ue_context().plmn);
+  ngap_interface* ngap = ngap_db.find_ngap(ue->get_ue_context().amf_index);
   if (ngap == nullptr) {
-    logger.warning("ue={}: NGAP not found for PLMN={}", ue_index, ue->get_ue_context().plmn);
+    logger.warning("ue={}: NGAP not found for amf_index={}", ue_index, ue->get_ue_context().amf_index);
     return launch_no_op_task(false);
   }
 
@@ -1445,7 +1556,7 @@ void cu_cp_impl::handle_handover_cancel_received(cu_cp_ue_index_t ue_index)
   if (ue->get_rrc_ue() != nullptr) {
     // Cancel the pending RRC reconfiguration transaction so the target execution routine unblocks
     // immediately. Both immediate-HO and CHO routines handle their own UE release after the
-    // transaction is cancelled.
+    // transaction is canceled.
     ue->get_rrc_ue()->cancel_handover_reconfiguration_transaction(0);
   } else {
     // If no RRC UE, release directly.
@@ -1493,7 +1604,7 @@ void cu_cp_impl::handle_xnap_handover_success_received(cu_cp_ue_index_t         
   }
 
   // Only now: the UE has executed CHO and the completion routine takes over. Stopping earlier would disarm the
-  // guard timer on the paths above that bail out, leaving the CHO neither completed nor cancelled.
+  // guard timer on the paths above that bail out, leaving the CHO neither completed nor canceled.
   ue->get_cho_context()->cho_execution_timer.stop();
 
   ue->get_task_sched().schedule_async_task(launch_async<inter_cu_conditional_handover_source_completion_routine>(
@@ -1559,19 +1670,13 @@ cu_cp_impl::handle_xnap_retrieve_ue_context_request(const xnap_retrieve_ue_conte
     return reject(xnap_cause_radio_network_t::unknown_local_ng_ran_node_ue_xn_ap_id);
   }
 
-  auto* ngap = ngap_db.find_ngap(ue->get_ue_context().plmn);
+  auto* ngap = ngap_db.find_ngap(ue->get_ue_context().amf_index);
   if (ngap == nullptr) {
     logger.warning("ue={}: Couldn't find NGAP for UE context retrieval", request.ue_index);
     return reject(xnap_cause_radio_network_t::non_relocation_of_context);
   }
 
-  std::optional<guami_t> served_guami;
-  for (const auto& guami : ngap->get_ngap_context().served_guami_list) {
-    if (guami.plmn == ue->get_ue_context().plmn) {
-      served_guami = guami;
-      break;
-    }
-  }
+  std::optional<guami_t> served_guami = get_ue_guami(*ngap, ue->get_ue_index(), ue->get_ue_context().plmn);
   if (!served_guami.has_value()) {
     logger.warning("ue={}: Couldn't find GUAMI for {}", request.ue_index, ue->get_ue_context().plmn);
     return reject(xnap_cause_radio_network_t::unknown_guami_id);
@@ -1597,8 +1702,7 @@ cu_cp_impl::handle_xnap_retrieve_ue_context_request(const xnap_retrieve_ue_conte
                                                             logger));
 }
 
-cu_cp_ue_index_t cu_cp_impl::handle_ue_index_allocation_request(const nr_cell_global_id_t& cgi,
-                                                                const plmn_identity&       plmn)
+cu_cp_ue_index_t cu_cp_impl::add_handover_target_ue(const nr_cell_global_id_t& cgi)
 {
   cu_cp_du_index_t du_index = du_db.find_du(cgi);
   if (du_index == cu_cp_du_index_t::invalid) {
@@ -1619,8 +1723,46 @@ cu_cp_ue_index_t cu_cp_impl::handle_ue_index_allocation_request(const nr_cell_gl
     return cu_cp_ue_index_t::invalid;
   }
 
-  if (!handle_ue_plmn_selected(ue_index, plmn)) {
-    logger.warning("ue={}: PLMN selection failed", ue_index);
+  return ue_index;
+}
+
+expected<cu_cp_ue_index_t, xnap_cause_t>
+cu_cp_impl::handle_ue_index_allocation_request_for_guami(const nr_cell_global_id_t& cgi, const guami_t& guami)
+{
+  // An Xn handover keeps the AMF of the UE, and the Path Switch Request goes to this AMF (TS 38.300 section
+  // 9.2.3.2.1).
+  std::optional<cu_cp_amf_index_t> amf_index = controller.select_amf_for_guami(guami);
+  if (not amf_index.has_value()) {
+    logger.warning("No AMF found for the GUAMI of the handover target UE (plmn={} amf_region_id={} amf_set_id={} "
+                   "amf_pointer={})",
+                   guami.plmn,
+                   guami.amf_region_id,
+                   guami.amf_set_id,
+                   guami.amf_pointer);
+    return make_unexpected(xnap_cause_radio_network_t::unknown_guami_id);
+  }
+
+  cu_cp_ue_index_t ue_index = handle_ue_index_allocation_request_for_amf(cgi, guami.plmn, amf_index.value());
+  if (ue_index == cu_cp_ue_index_t::invalid) {
+    return make_unexpected(xnap_cause_misc_t::not_enough_user_plane_processing_res);
+  }
+  return ue_index;
+}
+
+cu_cp_ue_index_t cu_cp_impl::handle_ue_index_allocation_request_for_amf(const nr_cell_global_id_t& cgi,
+                                                                        const plmn_identity&       plmn,
+                                                                        cu_cp_amf_index_t          amf_index)
+{
+  cu_cp_ue_index_t ue_index = add_handover_target_ue(cgi);
+  if (ue_index == cu_cp_ue_index_t::invalid) {
+    return cu_cp_ue_index_t::invalid;
+  }
+
+  if (!ue_mng.set_plmn(ue_index, plmn) || !bind_ue_to_amf(ue_index, amf_index)) {
+    logger.warning("ue={}: Removing the handover target UE. Cause: The UE cannot use plmn={} or amf_index={}",
+                   ue_index,
+                   plmn,
+                   amf_index);
     ue_mng.remove_ue(ue_index);
     return cu_cp_ue_index_t::invalid;
   }
@@ -1654,9 +1796,9 @@ void cu_cp_impl::handle_location_reporting_control_message(cu_cp_ue_index_t     
   if (msg.location_reporting_type == event_type::nulltype) {
     logger.error("ue={}: received NGAP Location Reporting Control message with nulltype event type, rejecting",
                  ue_index);
-    auto* ngap = ngap_db.find_ngap(ue->get_ue_context().plmn);
+    auto* ngap = ngap_db.find_ngap(ue->get_ue_context().amf_index);
     if (ngap == nullptr) {
-      logger.warning("ue={}: NGAP not found for PLMN={}", ue_index, ue->get_ue_context().plmn);
+      logger.warning("ue={}: NGAP not found for amf_index={}", ue_index, ue->get_ue_context().amf_index);
       return;
     }
     ngap->handle_location_reporting_failure_indication_transmission(
@@ -1669,9 +1811,9 @@ void cu_cp_impl::handle_location_reporting_control_message(cu_cp_ue_index_t     
   if (msg.location_reporting_type != event_type::direct) {
     auto failure_cause = ue->get_location_manager().configure_location_reporting(msg);
     if (failure_cause.has_value()) {
-      auto* ngap = ngap_db.find_ngap(ue->get_ue_context().plmn);
+      auto* ngap = ngap_db.find_ngap(ue->get_ue_context().amf_index);
       if (ngap == nullptr) {
-        logger.warning("ue={}: NGAP not found for PLMN={}", ue_index, ue->get_ue_context().plmn);
+        logger.warning("ue={}: NGAP not found for amf_index={}", ue_index, ue->get_ue_context().amf_index);
         return;
       }
       ngap->handle_location_reporting_failure_indication_transmission({ue_index, failure_cause.value()});
@@ -1698,9 +1840,9 @@ void cu_cp_impl::handle_location_reporting_control_message(cu_cp_ue_index_t     
     ue->get_rrc_ue()->fill_ue_derived_location(user_location_info);
     auto report = ue->get_location_manager().get_direct_location_report(ue_index, user_location_info, msg);
 
-    auto* ngap = ngap_db.find_ngap(ue->get_ue_context().plmn);
+    auto* ngap = ngap_db.find_ngap(ue->get_ue_context().amf_index);
     if (ngap == nullptr) {
-      logger.warning("ue={}: NGAP not found for PLMN={}", ue_index, ue->get_ue_context().plmn);
+      logger.warning("ue={}: NGAP not found for amf_index={}", ue_index, ue->get_ue_context().amf_index);
       return;
     }
 
@@ -1733,9 +1875,9 @@ void cu_cp_impl::handle_location_update(cu_cp_ue_index_t ue_index)
     return;
   }
 
-  auto* ngap = ngap_db.find_ngap(ue->get_ue_context().plmn);
+  auto* ngap = ngap_db.find_ngap(ue->get_ue_context().amf_index);
   if (ngap == nullptr) {
-    logger.warning("ue={}: NGAP not found for PLMN={}", ue_index, ue->get_ue_context().plmn);
+    logger.warning("ue={}: NGAP not found for amf_index={}", ue_index, ue->get_ue_context().amf_index);
     return;
   }
 
@@ -1764,9 +1906,9 @@ void cu_cp_impl::handle_ul_nrppa_pdu(const byte_buffer&                         
 
     auto* ue = ue_mng.find_du_ue(ue_index);
 
-    auto* ngap = ngap_db.find_ngap(ue->get_ue_context().plmn);
+    auto* ngap = ngap_db.find_ngap(ue->get_ue_context().amf_index);
     if (ngap == nullptr) {
-      logger.warning("NGAP not found for PLMN={}", ue->get_ue_context().plmn);
+      logger.warning("NGAP not found for amf_index={}", ue->get_ue_context().amf_index);
       return;
     }
 
@@ -1800,7 +1942,7 @@ void cu_cp_impl::handle_n2_disconnection(cu_cp_amf_index_t amf_index)
 {
   std::vector<plmn_identity> plmns = ngap_db.find_ngap(amf_index)->get_ngap_context().get_supported_plmns();
 
-  logger.warning("Handling N2 disconnection. Lost PLMNs: {}", fmt::format("{}", fmt::join(plmns, " ")));
+  logger.warning("Handling N2 disconnection of amf_index={}", amf_index);
 
   common_task_sched.schedule(launch_async<amf_connection_loss_routine>(
       amf_index, cfg, std::move(plmns), du_db, cell_ctrl.cells(), *this, ue_mng, controller, logger));
@@ -1947,7 +2089,7 @@ async_task<void> cu_cp_impl::handle_ue_removal_request(cu_cp_ue_index_t ue_index
     }
   }
 
-  ngap_interface*                  ngap                 = ngap_db.find_ngap(ue->get_ue_context().plmn);
+  ngap_interface*                  ngap                 = ngap_db.find_ngap(ue->get_ue_context().amf_index);
   ngap_ue_context_removal_handler* ngap_removal_handler = nullptr;
   if (ngap != nullptr) {
     ngap_removal_handler = &ngap->get_ngap_ue_context_removal_handler();
@@ -2120,6 +2262,17 @@ void cu_cp_impl::initialize_cho_execution_timer(cu_cp_ue_index_t ue_index, std::
 
 // private
 
+bool cu_cp_impl::handle_ue_resume_admission_request(cu_cp_ue_index_t ue_index, resume_cause_t resume_cause)
+{
+  cu_cp_ue* ue = ue_mng.find_ue(ue_index);
+  if (ue == nullptr or ue->get_ue_context().amf_index == cu_cp_amf_index_t::invalid) {
+    return true;
+  }
+  ngap_interface*        ngap          = ngap_db.find_ngap(ue->get_ue_context().amf_index);
+  std::vector<s_nssai_t> allowed_nssai = ngap != nullptr ? ngap->get_allowed_nssai(ue_index) : std::vector<s_nssai_t>{};
+  return controller.request_ue_resume(ue->get_ue_context().amf_index, resume_cause, allowed_nssai);
+}
+
 void cu_cp_impl::handle_rrc_ue_creation(cu_cp_ue_index_t ue_index, rrc_ue_interface& rrc_ue)
 {
   // Store the RRC UE in the UE manager.
@@ -2160,6 +2313,62 @@ ngap_cu_cp_ue_notifier* cu_cp_impl::handle_new_ngap_ue(cu_cp_ue_index_t ue_index
     return nullptr;
   }
   return &ue->get_ngap_cu_cp_ue_notifier();
+}
+
+cu_cp_ue_index_t cu_cp_impl::handle_ue_association_transfer(ran_ue_id_t ran_ue_id, cu_cp_amf_index_t amf_index)
+{
+  // The RAN UE NGAP ID is unique within the CU-CP, so at most one other NGAP holds the UE association.
+  cu_cp_ue_index_t ue_index = cu_cp_ue_index_t::invalid;
+  for (const auto& [other_amf_index, ngap] : ngap_db.get_ngaps()) {
+    if (other_amf_index == amf_index) {
+      continue;
+    }
+    ue_index = ngap->remove_ue_association(ran_ue_id);
+    if (ue_index != cu_cp_ue_index_t::invalid) {
+      logger.info("ue={}: amf_index={} takes over the UE from amf_index={}", ue_index, amf_index, other_amf_index);
+      break;
+    }
+  }
+  if (ue_index == cu_cp_ue_index_t::invalid) {
+    return cu_cp_ue_index_t::invalid;
+  }
+
+  if (not bind_ue_to_amf(ue_index, amf_index)) {
+    return cu_cp_ue_index_t::invalid;
+  }
+  return ue_index;
+}
+
+bool cu_cp_impl::handle_reroute_nas_request(const ngap_reroute_nas_request& request, cu_cp_amf_index_t amf_index)
+{
+  cu_cp_ue* ue = ue_mng.find_ue(request.ue_index);
+  if (ue == nullptr) {
+    logger.warning("ue={}: Could not find UE to reroute", request.ue_index);
+    return false;
+  }
+
+  std::optional<cu_cp_amf_index_t> new_amf_index =
+      controller.select_amf_for_amf_set(ue->get_ue_context().plmn, request.amf_set_id, amf_index);
+  if (not new_amf_index.has_value()) {
+    logger.warning("ue={}: Cannot reroute the UE. Cause: No other connected AMF of AMF Set {} supports plmn={}",
+                   request.ue_index,
+                   request.amf_set_id,
+                   ue->get_ue_context().plmn);
+    return false;
+  }
+
+  if (not bind_ue_to_amf(request.ue_index, new_amf_index.value())) {
+    return false;
+  }
+  if (not ngap_db.find_ngap(new_amf_index.value())->handle_rerouted_initial_ue_message(request)) {
+    // The UE stays with the AMF that requested the rerouting.
+    bind_ue_to_amf(request.ue_index, amf_index);
+    return false;
+  }
+
+  logger.info(
+      "ue={}: Rerouted the UE from amf_index={} to amf_index={}", request.ue_index, amf_index, new_amf_index.value());
+  return true;
 }
 
 bool cu_cp_impl::schedule_ue_task(cu_cp_ue_index_t ue_index, async_task<void> task)
@@ -2207,9 +2416,10 @@ void cu_cp_impl::send_ran_paging(cu_cp_ue_index_t ue_index, full_i_rnti_t full_i
     return;
   }
 
-  auto* ngap = ngap_db.find_ngap(ue->get_ue_context().plmn);
+  auto* ngap = ngap_db.find_ngap(ue->get_ue_context().amf_index);
   if (ngap == nullptr) {
-    logger.warning("ue={}: Can't initiate RAN paging. NGAP not found for plmn={}", ue_index, ue->get_ue_context().plmn);
+    logger.warning(
+        "ue={}: Can't initiate RAN paging. NGAP not found for amf_index={}", ue_index, ue->get_ue_context().amf_index);
     return;
   }
 
@@ -2294,8 +2504,9 @@ cu_cp_impl::handle_inter_cu_handover_request(const cu_cp_inter_cu_handover_reque
                "ue={}: could not find a CU-UP to serve the UE",
                request.ue_index);
 
-  auto* ngap = ngap_db.find_ngap(request.guami.plmn);
-  ocudu_assert(ngap != nullptr, "ue={}: NGAP not found for PLMN={}", request.ue_index, request.guami.plmn);
+  auto* ngap = ngap_db.find_ngap(ue->get_ue_context().amf_index);
+  ocudu_assert(
+      ngap != nullptr, "ue={}: NGAP not found for amf_index={}", request.ue_index, ue->get_ue_context().amf_index);
 
   async_task<cu_cp_handover_resource_allocation_response> target_routine =
       launch_async<inter_cu_handover_target_routine>(
@@ -2371,6 +2582,16 @@ void cu_cp_impl::handle_du_cells_removed(span<const nr_cell_identity> cells)
   }
 }
 
+void cu_cp_impl::handle_e_cid_measurement_report(const e_cid_measurement_report_t& report)
+{
+  nrppa_entity->get_nrppa_e_cid_report_handler().handle_e_cid_measurement_report(report);
+}
+
+void cu_cp_impl::handle_e_cid_measurement_failure_indication(const e_cid_measurement_failure_indication_t& ind)
+{
+  nrppa_entity->get_nrppa_e_cid_report_handler().handle_e_cid_measurement_failure_indication(ind);
+}
+
 void cu_cp_impl::handle_du_added(cu_cp_du_index_t du_index)
 {
   // Give NRPPa a route to the DU's F1AP, so that the positioning procedures can reach it.
@@ -2395,7 +2616,7 @@ bool cu_cp_impl::trigger_handover(pci_t         source_pci,
 {
   // The mobility manager walks the UE manager and the cell measurement configuration, so the trigger runs on the
   // CU-CP executor like every other command, whether it comes from the console or from a remote command.
-  return dispatch_bounded<bool>(*cfg.services.cu_cp_executor,
+  return dispatch_bounded<bool>(cu_cp_executor,
                                 logger,
                                 "trigger_handover",
                                 [this, source_pci, rnti, target_pci, target_plmn, target_tac]() {
@@ -2412,7 +2633,7 @@ bool cu_cp_impl::trigger_conditional_handover(pci_t                             
                                               std::optional<std::chrono::system_clock::time_point> t1_thres_override)
 {
   // Captured by value: see update_mobility_cell. The candidate list is copied for the same reason.
-  return dispatch_bounded<bool>(*cfg.services.cu_cp_executor,
+  return dispatch_bounded<bool>(cu_cp_executor,
                                 logger,
                                 "trigger_conditional_handover",
                                 [this,
@@ -2431,7 +2652,7 @@ bool cu_cp_impl::update_mobility_cell(const serving_cell_meas_config& cell_cfg)
 {
   // Captured by value: the dispatch wait is bounded, so a task that runs after a timed-out dispatch must not
   // reference the caller's frame.
-  return dispatch_bounded<bool>(*cfg.services.cu_cp_executor,
+  return dispatch_bounded<bool>(cu_cp_executor,
                                 logger,
                                 "update_mobility_cell",
                                 [this, cell_cfg]() { return cell_meas_mng.update_cell_config(cell_cfg.nci, cell_cfg); })
@@ -2440,7 +2661,7 @@ bool cu_cp_impl::update_mobility_cell(const serving_cell_meas_config& cell_cfg)
 
 bool cu_cp_impl::remove_mobility_cell(nr_cell_identity nci)
 {
-  return dispatch_bounded<bool>(*cfg.services.cu_cp_executor,
+  return dispatch_bounded<bool>(cu_cp_executor,
                                 logger,
                                 "remove_mobility_cell",
                                 [this, nci]() { return cell_meas_mng.remove_cell_config(nci); })
@@ -2451,7 +2672,7 @@ bool cu_cp_impl::update_neighbor(nr_cell_identity             serving_nci,
                                  nr_cell_identity             neighbor_nci,
                                  std::vector<report_cfg_id_t> report_cfg_ids)
 {
-  return dispatch_bounded<bool>(*cfg.services.cu_cp_executor,
+  return dispatch_bounded<bool>(cu_cp_executor,
                                 logger,
                                 "update_neighbor",
                                 [this, serving_nci, neighbor_nci, ids = std::move(report_cfg_ids)]() mutable {
@@ -2464,7 +2685,7 @@ bool cu_cp_impl::update_neighbor(nr_cell_identity             serving_nci,
 bool cu_cp_impl::remove_neighbor(nr_cell_identity serving_nci, nr_cell_identity neighbor_nci)
 {
   return dispatch_bounded<bool>(
-             *cfg.services.cu_cp_executor,
+             cu_cp_executor,
              logger,
              "remove_neighbor",
              [this, serving_nci, neighbor_nci]() { return cell_meas_mng.remove_neighbor(serving_nci, neighbor_nci); })
@@ -2474,7 +2695,7 @@ bool cu_cp_impl::remove_neighbor(nr_cell_identity serving_nci, nr_cell_identity 
 bool cu_cp_impl::update_report_config(report_cfg_id_t report_cfg_id, const rrc_report_cfg_nr& report_cfg)
 {
   // Captured by value: see update_mobility_cell.
-  return dispatch_bounded<bool>(*cfg.services.cu_cp_executor,
+  return dispatch_bounded<bool>(cu_cp_executor,
                                 logger,
                                 "update_report_config",
                                 [this, report_cfg_id, report_cfg]() {
@@ -2485,7 +2706,7 @@ bool cu_cp_impl::update_report_config(report_cfg_id_t report_cfg_id, const rrc_r
 
 bool cu_cp_impl::remove_report_config(report_cfg_id_t report_cfg_id)
 {
-  return dispatch_bounded<bool>(*cfg.services.cu_cp_executor,
+  return dispatch_bounded<bool>(cu_cp_executor,
                                 logger,
                                 "remove_report_config",
                                 [this, report_cfg_id]() { return cell_meas_mng.remove_report_config(report_cfg_id); })
@@ -2495,7 +2716,7 @@ bool cu_cp_impl::remove_report_config(report_cfg_id_t report_cfg_id)
 bool cu_cp_impl::set_periodic_report(nr_cell_identity nci, std::optional<report_cfg_id_t> report_cfg_id)
 {
   return dispatch_bounded<bool>(
-             *cfg.services.cu_cp_executor,
+             cu_cp_executor,
              logger,
              "set_periodic_report",
              [this, nci, report_cfg_id]() { return cell_meas_mng.set_periodic_report_config(nci, report_cfg_id); })

@@ -10,12 +10,17 @@
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/support/compiler.h"
 #include "ocudu/support/ocudu_assert.h"
+#include <algorithm>
 #include <any>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
+#include <new>
 #include <string>
+#include <type_traits>
+#include <utility>
 
 namespace asn1 {
 
@@ -182,134 +187,207 @@ private:
   uint8_t                            offset = 0;
 };
 
+/// Packs one bit per flag, in order.
+OCUDUASN_CODE pack_bits(bit_ref& bref, std::initializer_list<bool> flags);
+
+/// Unpacks one bit into each flag, in order.
+OCUDUASN_CODE unpack_bits(cbit_ref& bref, std::initializer_list<bool*> flags);
+
 /*********************
   function helpers
 *********************/
-template <class T>
-class dyn_array
+namespace detail {
+
+/// Element operations of a dyn_array. A null operation means that the element type is trivial for it.
+struct dyn_array_ops {
+  uint32_t elem_size;
+  /// Value-initializes elements.
+  void (*construct)(void* dst, uint32_t n);
+  /// Copy-constructs elements.
+  void (*copy)(void* dst, const void* src, uint32_t n);
+  /// Move-constructs elements and destroys their sources. Ranges may overlap when dst precedes src.
+  void (*relocate)(void* dst, void* src, uint32_t n);
+  /// Destroys elements.
+  void (*destroy)(void* ptr, uint32_t n);
+};
+
+/// Storage and growth of a dyn_array, independent of the element type.
+class dyn_array_base
 {
+public:
+  uint32_t size() const { return size_; }
+  uint32_t capacity() const { return cap_; }
+
+protected:
+  dyn_array_base() = default;
+  dyn_array_base(dyn_array_base&& other) noexcept : data_(other.data_), size_(other.size_), cap_(other.cap_)
+  {
+    other.data_ = nullptr;
+    other.size_ = 0;
+    other.cap_  = 0;
+  }
+  dyn_array_base(const dyn_array_base&)            = delete;
+  dyn_array_base& operator=(const dyn_array_base&) = delete;
+  dyn_array_base& operator=(dyn_array_base&&)      = delete;
+  ~dyn_array_base()                                = default;
+
+  void assign_impl(const dyn_array_ops& ops, const void* src, uint32_t nof_items);
+  void move_impl(const dyn_array_ops& ops, dyn_array_base& other);
+  void reserve_impl(const dyn_array_ops& ops, uint32_t new_cap);
+  void resize_impl(const dyn_array_ops& ops, uint32_t new_size, uint32_t new_cap);
+  void erase_impl(const dyn_array_ops& ops, uint32_t idx);
+  void release_impl(const dyn_array_ops& ops);
+
+  void*    data_ = nullptr;
+  uint32_t size_ = 0;
+  uint32_t cap_  = 0;
+
+private:
+  void reallocate(const dyn_array_ops& ops, uint32_t new_cap);
+};
+
+} // namespace detail
+
+template <class T>
+class dyn_array : private detail::dyn_array_base
+{
+  static_assert(alignof(T) <= __STDCPP_DEFAULT_NEW_ALIGNMENT__, "Over-aligned dyn_array elements are not supported");
+
 public:
   typedef T value_type;
   using iterator       = T*;
   using const_iterator = const T*;
 
   dyn_array() = default;
-  explicit dyn_array(uint32_t new_size) : size_(new_size), cap_(new_size)
-  {
-    if (size_ > 0) {
-      data_ = new T[size_];
-    }
-  }
+  explicit dyn_array(uint32_t new_size) { resize_impl(ops, new_size, 0); }
   dyn_array(const dyn_array<T>& other) : dyn_array(other.data(), other.size()) {}
-  dyn_array(const T* ptr, uint32_t nof_items) : size_(nof_items), cap_(nof_items)
-  {
-    if (size_ > 0) {
-      data_ = new T[cap_];
-      std::copy(ptr, ptr + size_, data_);
-    }
-  }
-  ~dyn_array() { delete[] data_; }
-  uint32_t size() const { return size_; }
-  uint32_t capacity() const { return cap_; }
-  T&       operator[](uint32_t idx)
+  dyn_array(dyn_array<T>&& other) noexcept : detail::dyn_array_base(std::move(other)) {}
+  dyn_array(const T* ptr, uint32_t nof_items) { assign_impl(ops, ptr, nof_items); }
+  ~dyn_array() { release_impl(ops); }
+
+  using detail::dyn_array_base::capacity;
+  using detail::dyn_array_base::size;
+
+  T& operator[](uint32_t idx)
   {
     ocudu_assert(idx < size(), "out-of-bounds access to dyn_array ({} >= {})", idx, size());
-    return data_[idx];
+    return data()[idx];
   }
   const T& operator[](uint32_t idx) const
   {
     ocudu_assert(idx < size(), "out-of-bounds access to dyn_array ({} >= {})", idx, size());
-    return data_[idx];
+    return data()[idx];
   }
   dyn_array<T>& operator=(const dyn_array<T>& other)
   {
-    if (this == &other) {
-      return *this;
+    if (this != &other) {
+      assign_impl(ops, other.data(), other.size());
     }
-    if (cap_ < other.size()) {
-      delete[] data_;
-      data_ = new T[other.size()];
-      cap_  = other.size();
-    }
-    size_ = other.size();
-    std::copy(other.data(), other.data() + other.size(), data());
     return *this;
   }
-  void reserve(uint32_t new_cap)
+  dyn_array<T>& operator=(dyn_array<T>&& other) noexcept
   {
-    if (new_cap > cap_) {
-      T* new_data = new T[new_cap];
-      if (data_ != nullptr) {
-        std::move(data_, data_ + size_, new_data);
-      }
-      cap_ = new_cap;
-      delete[] data_;
-      data_ = new_data;
+    if (this != &other) {
+      move_impl(ops, other);
     }
+    return *this;
   }
-  void resize(uint32_t new_size, uint32_t new_cap = 0)
-  {
-    if (new_size == size_) {
-      return;
-    }
-    if (cap_ >= new_size) {
-      if (new_size > size_) {
-        std::fill(data_ + size_, data_ + new_size, T());
-      }
-      size_ = new_size;
-      return;
-    }
-
-    new_cap     = new_size > new_cap ? new_size : new_cap;
-    T* new_data = nullptr;
-    if (new_cap > 0) {
-      new_data = new T[new_cap];
-      if (data_ != nullptr) {
-        unsigned min_size = std::min(size_, new_size);
-        std::move(data_, data_ + min_size, new_data);
-      }
-    }
-    cap_  = new_cap;
-    size_ = new_size;
-    delete[] data_;
-    data_ = new_data;
-  }
+  void     reserve(uint32_t new_cap) { reserve_impl(ops, new_cap); }
+  void     resize(uint32_t new_size, uint32_t new_cap = 0) { resize_impl(ops, new_size, new_cap); }
   iterator erase(iterator it)
   {
     if (it < begin() or it >= end()) {
       log_warning("Trying to access out-of-bounds iterator.");
       return end();
     }
-
-    std::copy(it + 1, end(), it);
-    size_--;
-
-    return it;
-  }
-  bool operator==(const dyn_array<T>& other) const
-  {
-    return size() == other.size() and std::equal(data_, data_ + size(), other.data_);
+    uint32_t idx = it - begin();
+    erase_impl(ops, idx);
+    return begin() + idx;
   }
   void push_back(const T& elem)
   {
-    resize(size() + 1, size() * 2);
-    data_[size() - 1] = elem;
+    if (size_ == cap_) {
+      // The element may live in the storage that is about to be reallocated.
+      T tmp(elem);
+      reserve_impl(ops, size_ * 2 > size_ + 1 ? size_ * 2 : size_ + 1);
+      new (data() + size_) T(std::move(tmp));
+    } else {
+      new (data() + size_) T(elem);
+    }
+    ++size_;
   }
-  void           clear() { resize(0); }
+  void push_back(T&& elem)
+  {
+    if (size_ == cap_) {
+      // The element may live in the storage that is about to be reallocated.
+      T tmp(std::move(elem));
+      reserve_impl(ops, size_ * 2 > size_ + 1 ? size_ * 2 : size_ + 1);
+      new (data() + size_) T(std::move(tmp));
+    } else {
+      new (data() + size_) T(std::move(elem));
+    }
+    ++size_;
+  }
+  void           clear() { resize_impl(ops, 0, 0); }
   T&             back() { return (*this)[size() - 1]; }
   const T&       back() const { return (*this)[size() - 1]; }
-  T*             data() { return data_; }
-  const T*       data() const { return data_; }
-  iterator       begin() { return data_; }
-  iterator       end() { return data_ + size(); }
-  const_iterator begin() const { return data_; }
-  const_iterator end() const { return data_ + size(); }
+  T*             data() { return static_cast<T*>(data_); }
+  const T*       data() const { return static_cast<const T*>(data_); }
+  iterator       begin() { return data(); }
+  iterator       end() { return data() + size(); }
+  const_iterator begin() const { return data(); }
+  const_iterator end() const { return data() + size(); }
 
 private:
-  T*       data_ = nullptr;
-  uint32_t size_ = 0;
-  uint32_t cap_  = 0;
+  static void construct_elems(void* dst, uint32_t n)
+  {
+    T* d = static_cast<T*>(dst);
+    for (uint32_t i = 0; i != n; ++i) {
+      new (d + i) T();
+    }
+  }
+  static void copy_elems(void* dst, const void* src, uint32_t n)
+  {
+    T*       d = static_cast<T*>(dst);
+    const T* s = static_cast<const T*>(src);
+    for (uint32_t i = 0; i != n; ++i) {
+      new (d + i) T(s[i]);
+    }
+  }
+  static void relocate_elems(void* dst, void* src, uint32_t n)
+  {
+    T* d = static_cast<T*>(dst);
+    T* s = static_cast<T*>(src);
+    for (uint32_t i = 0; i != n; ++i) {
+      new (d + i) T(std::move(s[i]));
+      s[i].~T();
+    }
+  }
+  static void destroy_elems(void* ptr, uint32_t n)
+  {
+    T* p = static_cast<T*>(ptr);
+    for (uint32_t i = 0; i != n; ++i) {
+      p[i].~T();
+    }
+  }
+
+  /// Operations on the elements of this array type.
+  static const detail::dyn_array_ops ops;
 };
+
+template <class T>
+const detail::dyn_array_ops dyn_array<T>::ops = {
+    sizeof(T),
+    std::is_trivially_default_constructible<T>::value ? nullptr : &dyn_array<T>::construct_elems,
+    std::is_trivially_copyable<T>::value ? nullptr : &dyn_array<T>::copy_elems,
+    std::is_trivially_copyable<T>::value ? nullptr : &dyn_array<T>::relocate_elems,
+    std::is_trivially_destructible<T>::value ? nullptr : &dyn_array<T>::destroy_elems};
+
+template <class T>
+bool operator==(const dyn_array<T>& lhs, const dyn_array<T>& rhs)
+{
+  return lhs.size() == rhs.size() and std::equal(lhs.begin(), lhs.end(), rhs.begin());
+}
 
 template <class T, uint32_t MAX_N>
 class bounded_array
@@ -932,6 +1010,8 @@ using dyn_octstring = unbounded_octstring<false>;
       bitstring
 *********************/
 
+class json_writer;
+
 namespace bitstring_utils {
 inline bool get(const uint8_t* ptr, uint32_t idx)
 {
@@ -958,6 +1038,8 @@ OCUDUASN_CODE unpack_bitfield(uint8_t* buf, cbit_ref& bref, uint32_t n, uint32_t
 uint64_t    to_number(const uint8_t* ptr, uint32_t nbits);
 void        from_number(uint8_t* ptr, uint64_t number, uint32_t nbits);
 std::string to_string(const uint8_t* ptr, uint32_t nbits);
+/// Hex string of the bits, first bit first, padded with zeros to whole octets.
+std::string to_hex_string(const uint8_t* ptr, uint32_t nbits);
 
 } // namespace bitstring_utils
 
@@ -1055,8 +1137,15 @@ public:
     uint32_t nbits;
     HANDLE_CODE(bitstring_utils::unpack_length_prefix(nbits, bref, lb, ub, has_ext, is_aligned));
     resize(nbits);
+    if (nbits < lb or nbits > ub) {
+      // Lengths outside the root range are encoded as if unbounded.
+      return bitstring_utils::unpack_bitfield(data(), bref, nbits, 0, std::numeric_limits<uint32_t>::max(), is_aligned);
+    }
     return bitstring_utils::unpack_bitfield(data(), bref, nbits, lb, ub, is_aligned);
   }
+
+  /// Writes the JER form: a hex string for fixed sizes, {"value", "length"} otherwise.
+  void to_json(json_writer& j) const;
 
 private:
   static const uint32_t          stack_size = (UB == std::numeric_limits<uint32_t>::max()) ? 4 : ceil_frac(ub, 8u);
@@ -1135,6 +1224,44 @@ struct FixedSeqOfPacker {
    dyn sequence of
 *********************/
 
+namespace detail {
+
+using pack_item_fn   = OCUDUASN_CODE (*)(bit_ref& bref, const void* item, void* packer);
+using unpack_item_fn = OCUDUASN_CODE (*)(cbit_ref& bref, void* item, void* packer);
+using resize_seq_fn  = void* (*)(void* seqof, uint32_t nof_items);
+
+/// Packs the length and the items of a SEQUENCE OF stored contiguously.
+OCUDUASN_CODE pack_dyn_seq_of_items(bit_ref&     bref,
+                                    const void*  items,
+                                    uint32_t     nof_items,
+                                    uint32_t     item_size,
+                                    uint32_t     lb,
+                                    uint32_t     ub,
+                                    bool         aligned,
+                                    pack_item_fn pack_item,
+                                    void*        packer);
+
+/// Unpacks the length and the items of a SEQUENCE OF stored contiguously.
+OCUDUASN_CODE unpack_dyn_seq_of_items(cbit_ref&      bref,
+                                      void*          seqof,
+                                      resize_seq_fn  resize,
+                                      uint32_t       item_size,
+                                      uint32_t       lb,
+                                      uint32_t       ub,
+                                      bool           aligned,
+                                      unpack_item_fn unpack_item,
+                                      void*          unpacker);
+
+template <class ArrayType>
+void* resize_seq_of(void* seqof, uint32_t nof_items)
+{
+  auto& arr = *static_cast<ArrayType*>(seqof);
+  arr.resize(nof_items);
+  return arr.data();
+}
+
+} // namespace detail
+
 template <class ArrayType, class ItemPacker>
 OCUDUASN_CODE pack_dyn_seq_of(bit_ref&         bref,
                               const ArrayType& seqof,
@@ -1143,21 +1270,35 @@ OCUDUASN_CODE pack_dyn_seq_of(bit_ref&         bref,
                               ItemPacker       packer,
                               bool             aligned = false)
 {
-  HANDLE_CODE(pack_length(bref, seqof.size(), lb, ub, aligned));
-  for (uint32_t i = 0; i < seqof.size(); ++i) {
-    HANDLE_CODE(packer.pack(bref, seqof[i]));
-  }
-  return OCUDUASN_SUCCESS;
+  using item_type = typename ArrayType::value_type;
+  return detail::pack_dyn_seq_of_items(
+      bref,
+      seqof.data(),
+      seqof.size(),
+      sizeof(item_type),
+      lb,
+      ub,
+      aligned,
+      [](bit_ref& b, const void* item, void* p) {
+        return static_cast<ItemPacker*>(p)->pack(b, *static_cast<const item_type*>(item));
+      },
+      &packer);
 }
 
 template <class ArrayType>
 OCUDUASN_CODE pack_dyn_seq_of(bit_ref& bref, const ArrayType& seqof, uint32_t lb, uint32_t ub, bool aligned = false)
 {
-  HANDLE_CODE(pack_length(bref, seqof.size(), lb, ub, aligned));
-  for (uint32_t i = 0; i < seqof.size(); ++i) {
-    HANDLE_CODE(seqof[i].pack(bref));
-  }
-  return OCUDUASN_SUCCESS;
+  using item_type = typename ArrayType::value_type;
+  return detail::pack_dyn_seq_of_items(
+      bref,
+      seqof.data(),
+      seqof.size(),
+      sizeof(item_type),
+      lb,
+      ub,
+      aligned,
+      [](bit_ref& b, const void* item, void*) { return static_cast<const item_type*>(item)->pack(b); },
+      nullptr);
 }
 
 template <class ArrayType, class ItemUnpacker>
@@ -1168,43 +1309,57 @@ OCUDUASN_CODE unpack_dyn_seq_of(ArrayType&   seqof,
                                 ItemUnpacker unpacker,
                                 bool         aligned = false)
 {
-  uint32_t nof_items;
-  HANDLE_CODE(unpack_length(nof_items, bref, lb, ub, aligned));
-  seqof.resize(nof_items);
-  for (uint32_t i = 0; i < nof_items; ++i) {
-    HANDLE_CODE(unpacker.unpack(seqof[i], bref));
-  }
-  return OCUDUASN_SUCCESS;
+  using item_type = typename ArrayType::value_type;
+  return detail::unpack_dyn_seq_of_items(
+      bref,
+      &seqof,
+      &detail::resize_seq_of<ArrayType>,
+      sizeof(item_type),
+      lb,
+      ub,
+      aligned,
+      [](cbit_ref& b, void* item, void* p) {
+        return static_cast<ItemUnpacker*>(p)->unpack(*static_cast<item_type*>(item), b);
+      },
+      &unpacker);
 }
 
 template <class ArrayType>
 OCUDUASN_CODE unpack_dyn_seq_of(ArrayType& seqof, cbit_ref& bref, uint32_t lb, uint32_t ub, bool aligned = false)
 {
-  uint32_t nof_items;
-  HANDLE_CODE(unpack_length(nof_items, bref, lb, ub, aligned));
-  seqof.resize(nof_items);
-  for (uint32_t i = 0; i < nof_items; ++i) {
-    HANDLE_CODE(seqof[i].unpack(bref));
-  }
-  return OCUDUASN_SUCCESS;
+  using item_type = typename ArrayType::value_type;
+  return detail::unpack_dyn_seq_of_items(
+      bref,
+      &seqof,
+      &detail::resize_seq_of<ArrayType>,
+      sizeof(item_type),
+      lb,
+      ub,
+      aligned,
+      [](cbit_ref& b, void* item, void*) { return static_cast<item_type*>(item)->unpack(b); },
+      nullptr);
 }
 
 template <class InnerPacker>
 struct SeqOfPacker {
-  SeqOfPacker(uint32_t lb_, uint32_t ub_, InnerPacker packer_) : lb(lb_), ub(ub_), packer(packer_) {}
+  SeqOfPacker(uint32_t lb_, uint32_t ub_, InnerPacker packer_, bool aligned_ = false) :
+    lb(lb_), ub(ub_), packer(packer_), aligned(aligned_)
+  {
+  }
   template <typename T>
   OCUDUASN_CODE pack(bit_ref& bref, const T& topack) const
   {
-    return pack_dyn_seq_of(bref, topack, lb, ub, packer);
+    return pack_dyn_seq_of(bref, topack, lb, ub, packer, aligned);
   }
   template <typename T>
   OCUDUASN_CODE unpack(T& tounpack, cbit_ref& bref)
   {
-    return unpack_dyn_seq_of(tounpack, bref, lb, ub, packer);
+    return unpack_dyn_seq_of(tounpack, bref, lb, ub, packer, aligned);
   }
   uint32_t    lb;
   uint32_t    ub;
   InnerPacker packer;
+  bool        aligned;
 };
 
 template <class ItemType, uint32_t lb, uint32_t ub, bool aligned = false>
@@ -1214,6 +1369,7 @@ struct dyn_seq_of : public dyn_array<ItemType> {
   dyn_seq_of(const bounded_array<ItemType, ub>& other) : dyn_array<ItemType>(&other[0], other.size()) {}
   OCUDUASN_CODE pack(bit_ref& bref) const { return pack_dyn_seq_of(bref, *this, lb, ub, aligned); }
   OCUDUASN_CODE unpack(cbit_ref& bref) { return unpack_dyn_seq_of(*this, bref, lb, ub, aligned); }
+  void          to_json(json_writer& j) const;
 };
 
 /*********************
@@ -1255,9 +1411,9 @@ private:
 template <uint32_t ALB = 0, uint32_t AUB = MAX_ASN_STRING_LENGTH, bool ext = false, bool aligned = false>
 using printable_string = asn_string<32, 122, ALB, AUB, ext, aligned>;
 
-// TODO: Support UTF8String.
-template <uint32_t ALB = 0, uint32_t AUB = MAX_ASN_STRING_LENGTH, bool ext = false, bool aligned = false>
-using utf8_string = asn_string<0, 255, ALB, AUB, ext, aligned>;
+// Size constraints of UTF8String are not PER-visible, so the string is encoded as an unconstrained octet string.
+template <bool aligned = false>
+using utf8_string = asn_string<0, 255, 0, MAX_ASN_STRING_LENGTH, false, aligned>;
 
 template <uint32_t ALB = 0, uint32_t AUB = MAX_ASN_STRING_LENGTH, bool ext = false, bool aligned = false>
 using visible_string = asn_string<32, 126, ALB, AUB, ext, aligned>;
@@ -1461,8 +1617,15 @@ private:
 class ext_groups_packer_guard
 {
 public:
+  ext_groups_packer_guard() = default;
+  /// Starts with the given number of groups, all absent.
+  explicit ext_groups_packer_guard(uint32_t nof_groups);
+
   bool&         operator[](uint32_t idx);
   OCUDUASN_CODE pack(bit_ref& bref) const;
+
+  /// Returns true if any group is flagged as present.
+  bool any() const;
 
 private:
   ext_array<bool> groups;
@@ -1572,6 +1735,8 @@ public:
   void        write_str(const std::string& value);
   void        write_int(const char* fieldname, int64_t value);
   void        write_int(int64_t value);
+  void        write_uint(const char* fieldname, uint64_t value);
+  void        write_uint(uint64_t value);
   void        write_bool(const char* fieldname, bool value);
   void        write_bool(bool value);
   void        write_float(const char* fieldname, float value);
@@ -1613,6 +1778,41 @@ inline void to_json(json_writer& j, const asn1::dyn_array<T>& lst)
   j.end_array();
 }
 
+template <class IntType, IntType LB, IntType UB, bool Ext, bool Al>
+inline void to_json(json_writer& j, const integer<IntType, LB, UB, Ext, Al>& obj)
+{
+  j.write_int(obj.value);
+}
+
+template <uint32_t LB, uint32_t UB, bool ext, bool aligned>
+void bitstring<LB, UB, ext, aligned>::to_json(json_writer& j) const
+{
+  if (LB == UB and not ext) {
+    j.write_str(bitstring_utils::to_hex_string(data(), length()));
+    return;
+  }
+  j.start_obj();
+  j.write_str("value", bitstring_utils::to_hex_string(data(), length()));
+  j.write_uint("length", length());
+  j.end_obj();
+}
+
+template <uint32_t LB, uint32_t UB, bool ext, bool aligned>
+inline void to_json(json_writer& j, const bitstring<LB, UB, ext, aligned>& obj)
+{
+  obj.to_json(j);
+}
+
+template <class ItemType, uint32_t lb, uint32_t ub, bool aligned>
+void dyn_seq_of<ItemType, lb, ub, aligned>::to_json(json_writer& j) const
+{
+  j.start_array();
+  for (const ItemType& item : *this) {
+    asn1::to_json(j, item);
+  }
+  j.end_array();
+}
+
 template <typename T, size_t N>
 inline void to_json(json_writer& j, const std::array<T, N>& lst)
 {
@@ -1645,50 +1845,6 @@ public:
   OCUDUASN_CODE unpack(cbit_ref& bref) { return unpack_unconstrained_real(value, bref, true); }
   void          to_json(json_writer& j) const { j.write_float(value); }
 };
-
-/*******************
-  Test pack/unpack
-*******************/
-
-template <class Msg>
-int test_pack_unpack_consistency(const Msg& msg)
-{
-  ocudu::byte_buffer buf, buf2;
-  Msg                msg2;
-  asn1::bit_ref      bref(buf), bref3(buf2);
-
-  if (msg.pack(bref) != asn1::OCUDUASN_SUCCESS) {
-    log_error_code(OCUDUASN_ERROR_ENCODE_FAIL, __FILE__, __LINE__);
-    return -1;
-  }
-
-  asn1::cbit_ref bref2(bref);
-  if (msg2.unpack(bref2) != asn1::OCUDUASN_SUCCESS) {
-    log_error_code(OCUDUASN_ERROR_DECODE_FAIL, __FILE__, __LINE__);
-    return -1;
-  }
-  if (msg2.pack(bref3) != asn1::OCUDUASN_SUCCESS) {
-    log_error_code(OCUDUASN_ERROR_ENCODE_FAIL, __FILE__, __LINE__);
-    return -1;
-  }
-
-  // unpack and last pack done for the same number of bits
-  if (bref3.distance() != bref2.distance()) {
-    log_error("[{}][{}] .", __FILE__, __LINE__);
-    return -1;
-  }
-
-  // ensure packed messages are the same
-  if (bref3.distance() != bref.distance()) {
-    log_error("[{}][{}] .", __FILE__, __LINE__);
-    return -1;
-  }
-  if (buf != buf2) {
-    log_error("[{}][{}] .", __FILE__, __LINE__);
-    return -1;
-  }
-  return OCUDUASN_SUCCESS;
-}
 
 /************************
    General Layer Types
@@ -1753,8 +1909,10 @@ struct setup_release_c {
     j.start_obj();
     switch (type_) {
       case types::release:
+        j.write_null("release");
         break;
       case types::setup:
+        j.write_fieldname("setup");
         asn1::to_json(j, setup());
         break;
       default:
@@ -1837,8 +1995,10 @@ struct setup_release_c<std::array<T, N>> {
     j.start_obj();
     switch (type_) {
       case types::release:
+        j.write_null("release");
         break;
       case types::setup:
+        j.write_fieldname("setup");
         asn1::to_json(j, setup());
         break;
       default:
@@ -1880,6 +2040,38 @@ struct crit_opts {
   }
 };
 typedef enumerated<crit_opts> crit_e;
+
+// Skips an unknown IE when its criticality is ignore.
+OCUDUASN_CODE skip_ignored_ie(cbit_ref& bref, crit_e crit, uint32_t id);
+
+namespace detail {
+
+using pack_ie_value_fn   = OCUDUASN_CODE (*)(const void* pack_value);
+using unpack_ie_value_fn = OCUDUASN_CODE (*)(const void* unpack_value);
+
+OCUDUASN_CODE pack_ie(bit_ref& bref, uint32_t id, crit_e crit, pack_ie_value_fn pack_fn, const void* pack_value);
+OCUDUASN_CODE unpack_ie_value(cbit_ref& bref, unpack_ie_value_fn unpack_fn, const void* unpack_value);
+
+} // namespace detail
+
+/// Packs the id, criticality and open type value of a protocol IE. The value is packed into the given bit_ref.
+template <class PackValue>
+OCUDUASN_CODE pack_ie(bit_ref& bref, uint32_t id, crit_e crit, const PackValue& pack_value)
+{
+  return detail::pack_ie(
+      bref, id, crit, [](const void* fn) { return (*static_cast<const PackValue*>(fn))(); }, &pack_value);
+}
+
+/// Unpacks the open type value of a protocol IE. The value is unpacked from the given cbit_ref.
+template <class UnpackValue>
+OCUDUASN_CODE unpack_ie_value(cbit_ref& bref, const UnpackValue& unpack_value)
+{
+  return detail::unpack_ie_value(
+      bref, [](const void* fn) { return (*static_cast<const UnpackValue*>(fn))(); }, &unpack_value);
+}
+
+/// Unpacks the id and criticality of a protocol IE, and warns when the criticality differs from the expected one.
+OCUDUASN_CODE unpack_ie_header(cbit_ref& bref, uint32_t& id, crit_e& crit, crit_e (*expected_crit)(const uint32_t&));
 
 // Presence ::= ENUMERATED
 struct presence_opts {

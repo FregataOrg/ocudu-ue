@@ -4,6 +4,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "ocudu/asn1/ngap/common.h"
+
 using namespace asn1;
 using namespace asn1::ngap;
 
@@ -33,6 +34,7 @@ void private_ie_id_c::to_json(json_writer& j) const
       j.write_int("local", c);
       break;
     case types::global:
+      j.write_null("global");
       break;
     default:
       log_invalid_choice_id(type_, "private_ie_id_c");
@@ -41,7 +43,7 @@ void private_ie_id_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE private_ie_id_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::local:
       HANDLE_CODE(pack_integer(bref, c, (uint32_t)0u, (uint32_t)65535u, false, true));
@@ -57,7 +59,7 @@ OCUDUASN_CODE private_ie_id_c::pack(bit_ref& bref) const
 OCUDUASN_CODE private_ie_id_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::local:

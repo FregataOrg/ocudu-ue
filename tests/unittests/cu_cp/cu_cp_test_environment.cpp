@@ -22,6 +22,7 @@
 #include "ocudu/asn1/f1ap/f1ap_pdu_contents_ue.h"
 #include "ocudu/asn1/ngap/ngap_pdu_contents.h"
 #include "ocudu/cu_cp/cell_meas_manager_config.h"
+#include "ocudu/cu_cp/cu_cp_configuration.h"
 #include "ocudu/cu_cp/cu_cp_configuration_helpers.h"
 #include "ocudu/cu_cp/cu_cp_factory.h"
 #include "ocudu/e1ap/common/e1ap_message.h"
@@ -53,6 +54,14 @@ cu_cp_test_environment::cu_cp_test_environment(cu_cp_test_env_params params_) :
   params(std::move(params_)),
   cu_cp_workers(std::make_unique<worker_manager>()),
   timers(64),
+  cu_cp_deps([this]() {
+    return cu_cp_dependencies{.n2_gws            = {},
+                              .ng_setup_notifier = nullptr,
+                              .xnc_gws           = {},
+                              .cu_cp_executor    = *cu_cp_workers->exec,
+                              .timers            = timers,
+                              .metrics_notifier  = nullptr};
+  }()),
   amf_configs(std::move(params.amf_configs)),
   xnc_peers(std::move(params.peer_xnc_configs))
 {
@@ -67,40 +76,30 @@ cu_cp_test_environment::cu_cp_test_environment(cu_cp_test_env_params params_) :
   ocudulog::init();
 
   // Create CU-CP config.
-  cu_cp_cfg                               = config_helpers::make_default_cu_cp_config();
-  cu_cp_cfg.services.cu_cp_executor       = cu_cp_workers->exec.get();
-  cu_cp_cfg.services.timers               = &timers;
   cu_cp_cfg.admission.max_nof_dus         = params.max_nof_dus;
   cu_cp_cfg.admission.max_nof_cu_ups      = params.max_nof_cu_ups;
   cu_cp_cfg.admission.max_nof_ues         = params.max_nof_ues;
   cu_cp_cfg.admission.max_nof_drbs_per_ue = params.max_nof_drbs_per_ue;
-  cu_cp_cfg.bearers.drb_config            = config_helpers::make_default_cu_cp_qos_config_list();
   cu_cp_cfg.ntn_location_mappings         = params.ntn_location_mappings;
+
   // Fill NGAP config.
+  std::vector<n2_connection_client*> n2_gws;
   for (const auto& [amf_index, amf_config] : amf_configs) {
-    cu_cp_cfg.ngap.n2_gws.push_back(&*amf_config.amf_stub);
-    cu_cp_cfg.ngap.ngaps.push_back(cu_cp_configuration::ngap_config{amf_config.supported_tas, amf_addr});
-  }
-  // Fill XNAP config. Each peer test stub becomes its own XnAP gateway; record the peer-gateway mapping.
-  for (const auto& [_, peer] : xnc_peers) {
-    const auto peer_idx = uint_to_xnc_peer_index(cu_cp_cfg.xnap.xnaps.size());
-    const auto gw_idx   = uint_to_xnc_gateway_index(cu_cp_cfg.xnap.xnc_gws.size());
-    cu_cp_cfg.xnap.xnc_gws.push_back(peer.get());
-    cu_cp_cfg.xnap.peer_to_gateway[peer_idx] = gw_idx;
-    cu_cp_cfg.xnap.xnaps.push_back(
-        cu_cp_configuration::xnap_config{.peer_addrs = {transport_layer_address::create_from_string("127.0.0.1")}});
-    next_xnc_peer_idx++;
+    n2_gws.push_back(&*amf_config.amf_stub);
+    cu_cp_cfg.ngap.amfs.push_back(cu_cp_configuration::amf_configuration{amf_config.supported_tas, amf_addr});
   }
 
-  // Fill Security config.
-  cu_cp_cfg.security.int_algo_pref_list = {security::integrity_algorithm::nia2,
-                                           security::integrity_algorithm::nia1,
-                                           security::integrity_algorithm::nia3,
-                                           security::integrity_algorithm::nia0};
-  cu_cp_cfg.security.enc_algo_pref_list = {security::ciphering_algorithm::nea0,
-                                           security::ciphering_algorithm::nea2,
-                                           security::ciphering_algorithm::nea1,
-                                           security::ciphering_algorithm::nea3};
+  // Fill XNAP config. Each peer test stub becomes its own XnAP gateway; record the peer-gateway mapping.
+  std::vector<xnc_connection_gateway*> xnc_gws;
+  for (const auto& [_, peer] : xnc_peers) {
+    const auto peer_idx = uint_to_xnc_peer_index(cu_cp_cfg.xnap.peers.size());
+    const auto gw_idx   = uint_to_xnc_gateway_index(xnc_gws.size());
+    xnc_gws.push_back(peer.get());
+    cu_cp_cfg.xnap.peer_to_gateway[peer_idx] = gw_idx;
+    cu_cp_cfg.xnap.peers.push_back(cu_cp_configuration::xnc_peer_configuration{
+        .peer_addrs = {transport_layer_address::create_from_string("127.0.0.1")}});
+    next_xnc_peer_idx++;
+  }
 
   // Fill PWS config.
   cu_cp_cfg.pws.max_warning_message_segment_size = params.pws_max_warning_message_segment_size;
@@ -282,8 +281,12 @@ cu_cp_test_environment::cu_cp_test_environment(cu_cp_test_env_params params_) :
   // Fill declared logical cells.
   cu_cp_cfg.cells = params.logical_cells;
 
+  // Fill CU-CP dependencies.
+  cu_cp_deps.n2_gws  = std::move(n2_gws);
+  cu_cp_deps.xnc_gws = std::move(xnc_gws);
+
   // Create CU-CP instance.
-  cu_cp_inst = create_cu_cp(cu_cp_cfg);
+  cu_cp_inst = create_cu_cp(cu_cp_cfg, cu_cp_deps);
 }
 
 cu_cp_test_environment::~cu_cp_test_environment()
@@ -426,11 +429,36 @@ const cu_cp_test_environment::ue_context* cu_cp_test_environment::find_ue_contex
   return &attached_ues.at(it->second);
 }
 
+ngap_message cu_cp_test_environment::generate_amf_ng_setup_response(unsigned amf_idx) const
+{
+  auto it = amf_configs.find(amf_idx);
+  report_fatal_error_if_not(it != amf_configs.end(), "AMF {} not found", amf_idx);
+
+  std::vector<plmn_identity> plmns;
+  for (const auto& ta : it->second.supported_tas) {
+    for (const auto& plmn_item : ta.plmn_list) {
+      if (std::find(plmns.begin(), plmns.end(), plmn_item.plmn_id) == plmns.end()) {
+        plmns.push_back(plmn_item.plmn_id);
+      }
+    }
+  }
+  report_fatal_error_if_not(not plmns.empty(), "AMF {} has no PLMN", amf_idx);
+
+  ngap_message ng_setup_response = ocucp::generate_ng_setup_response(plmns.front());
+  auto&        asn1_response     = ng_setup_response.pdu.successful_outcome().value.ng_setup_resp();
+  for (unsigned i = 1; i != plmns.size(); ++i) {
+    asn1::ngap::plmn_support_item_s plmn_support_item = asn1_response->plmn_support_list[0];
+    plmn_support_item.plmn_id                         = plmns[i].to_bytes();
+    asn1_response->plmn_support_list.push_back(plmn_support_item);
+  }
+  return ng_setup_response;
+}
+
 void cu_cp_test_environment::enqueue_procedure_outcome_pdus_and_start_cu_cp()
 {
   // Enqueue NG Setup responses.s.
   for (const auto& [amf_index, amf_config] : amf_configs) {
-    get_amf(amf_index).enqueue_next_tx_pdu(ocucp::generate_ng_setup_response());
+    get_amf(amf_index).enqueue_next_tx_pdu(generate_amf_ng_setup_response(amf_index));
   }
 
   // Enqueue XN Setup responses. Each peer advertises one served cell, so that tests can resolve it by PCI the way a
@@ -445,7 +473,7 @@ void cu_cp_test_environment::enqueue_procedure_outcome_pdus_and_start_cu_cp()
   }
 
   // Attach Xn-C handler before starting CU-CP (matching real app startup order).
-  for (auto* gateway : cu_cp_cfg.xnap.xnc_gws) {
+  for (auto* gateway : cu_cp_deps.xnc_gws) {
     gateway->attach_cu_cp(get_cu_cp().get_xnc_handler());
   }
 
@@ -489,7 +517,7 @@ bool cu_cp_test_environment::reconnect_amf(unsigned amf_idx)
 
   it->second.amf_stub->allow_reconnection();
 
-  it->second.amf_stub->enqueue_next_tx_pdu(ocucp::generate_ng_setup_response());
+  it->second.amf_stub->enqueue_next_tx_pdu(generate_amf_ng_setup_response(amf_idx));
 
   tick_until(cu_cp_cfg.ngap.amf_reconnection_retry_time, [&]() { return false; }, false);
 
@@ -799,8 +827,8 @@ bool cu_cp_test_environment::setup_ue_security_and_ue_capabilities(
       srb_id_t::srb1,
       4,
       test_helpers::pack_ul_dcch_msg(test_helpers::create_ue_capability_info(2, rrc_inactive_supported)),
-      rrc_inactive_supported ? std::array<uint8_t, 4>{0x11, 0x23, 0x53, 0x24}
-                             : std::array<uint8_t, 4>{0xb8, 0xe4, 0x13, 0x83}));
+      rrc_inactive_supported ? std::array<uint8_t, 4>{0x71, 0xd6, 0xa5, 0xfd}
+                             : std::array<uint8_t, 4>{0xce, 0x5c, 0x98, 0xa4}));
 
   // Wait for DL RRC Message Transfer (containing NAS Registration Accept).
   result = this->wait_for_f1ap_tx_pdu(du_idx, f1ap_pdu);
@@ -1167,7 +1195,7 @@ bool cu_cp_test_environment::attach_ue(
     std::optional<location_report_request>                     location_reporting_request,
     std::optional<security_indication_t>                       security_indication)
 {
-  if (not connect_new_ue(du_idx, du_ue_id, crnti, plmn_identity::test_value(), std::move(rrc_setup_complete))) {
+  if (not connect_new_ue(du_idx, du_ue_id, crnti, ue_plmn, std::move(rrc_setup_complete))) {
     return false;
   }
   if (not authenticate_ue(du_idx, du_ue_id, amf_ue_id)) {
@@ -1218,7 +1246,7 @@ bool cu_cp_test_environment::reestablish_ue(unsigned            du_idx,
   byte_buffer rrc_container = test_helpers::pack_ul_ccch_msg(
       test_helpers::create_rrc_reestablishment_request(old_crnti, old_pci, "1111010001000010"));
   f1ap_message f1ap_init_ul_rrc_msg = test_helpers::generate_init_ul_rrc_message_transfer(
-      new_du_ue_id, new_crnti, plmn_identity::test_value(), {}, std::move(rrc_container));
+      new_du_ue_id, new_crnti, ue_plmn, {}, std::move(rrc_container));
   get_du(du_idx).push_ul_pdu(f1ap_init_ul_rrc_msg);
 
   // Wait for DL RRC message transfer (with RRC Reestablishment / RRC Setup / RRC Reject).

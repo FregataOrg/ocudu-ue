@@ -6,11 +6,204 @@
 #include "ocudu/asn1/asn1_utils.h"
 #include "ocudu/adt/bounded_bitset.h"
 #include "ocudu/asn1/asn1_ap_utils.h"
+#include <cstring>
 
 using ocudu::byte_buffer;
 using ocudu::span;
 
 namespace asn1 {
+
+OCUDUASN_CODE pack_bits(bit_ref& bref, std::initializer_list<bool> flags)
+{
+  // Flags are packed in words, with the first flag in the most significant bit.
+  const bool* flag = flags.begin();
+  for (auto nof_left = static_cast<uint32_t>(flags.size()); nof_left > 0;) {
+    uint32_t n_bits = std::min(nof_left, 64U);
+    uint64_t word   = 0;
+    for (uint32_t i = 0; i != n_bits; ++i, ++flag) {
+      word = (word << 1U) | static_cast<uint64_t>(*flag);
+    }
+    HANDLE_CODE(bref.pack(word, n_bits));
+    nof_left -= n_bits;
+  }
+  return OCUDUASN_SUCCESS;
+}
+
+OCUDUASN_CODE unpack_bits(cbit_ref& bref, std::initializer_list<bool*> flags)
+{
+  bool* const* flag = flags.begin();
+  for (auto nof_left = static_cast<uint32_t>(flags.size()); nof_left > 0;) {
+    uint32_t n_bits = std::min(nof_left, 64U);
+    uint64_t word   = 0;
+    HANDLE_CODE(bref.unpack(word, n_bits));
+    for (uint32_t i = 0; i != n_bits; ++i, ++flag) {
+      **flag = ((word >> (n_bits - 1U - i)) & 1U) != 0;
+    }
+    nof_left -= n_bits;
+  }
+  return OCUDUASN_SUCCESS;
+}
+
+/************************
+       dyn_array
+************************/
+
+namespace {
+
+void construct_elems(const detail::dyn_array_ops& ops, void* dst, uint32_t n)
+{
+  if (n == 0) {
+    return;
+  }
+  if (ops.construct != nullptr) {
+    ops.construct(dst, n);
+  } else {
+    std::memset(dst, 0, size_t(n) * ops.elem_size);
+  }
+}
+
+void copy_elems(const detail::dyn_array_ops& ops, void* dst, const void* src, uint32_t n)
+{
+  if (n == 0) {
+    return;
+  }
+  if (ops.copy != nullptr) {
+    ops.copy(dst, src, n);
+  } else {
+    std::memcpy(dst, src, size_t(n) * ops.elem_size);
+  }
+}
+
+void relocate_elems(const detail::dyn_array_ops& ops, void* dst, void* src, uint32_t n)
+{
+  if (n == 0) {
+    return;
+  }
+  if (ops.relocate != nullptr) {
+    ops.relocate(dst, src, n);
+  } else {
+    std::memmove(dst, src, size_t(n) * ops.elem_size);
+  }
+}
+
+void destroy_elems(const detail::dyn_array_ops& ops, void* ptr, uint32_t n)
+{
+  if (n != 0 and ops.destroy != nullptr) {
+    ops.destroy(ptr, n);
+  }
+}
+
+void* elem_at(const detail::dyn_array_ops& ops, void* data, uint32_t idx)
+{
+  return static_cast<uint8_t*>(data) + size_t(idx) * ops.elem_size;
+}
+
+} // namespace
+
+void detail::dyn_array_base::reallocate(const dyn_array_ops& ops, uint32_t new_cap)
+{
+  void* new_data = new_cap > 0 ? ::operator new(size_t(new_cap) * ops.elem_size) : nullptr;
+  relocate_elems(ops, new_data, data_, size_);
+  ::operator delete(data_);
+  data_ = new_data;
+  cap_  = new_cap;
+}
+
+void detail::dyn_array_base::assign_impl(const dyn_array_ops& ops, const void* src, uint32_t nof_items)
+{
+  destroy_elems(ops, data_, size_);
+  size_ = 0;
+  if (nof_items > cap_) {
+    reallocate(ops, nof_items);
+  }
+  copy_elems(ops, data_, src, nof_items);
+  size_ = nof_items;
+}
+
+void detail::dyn_array_base::move_impl(const dyn_array_ops& ops, dyn_array_base& other)
+{
+  release_impl(ops);
+  data_       = other.data_;
+  size_       = other.size_;
+  cap_        = other.cap_;
+  other.data_ = nullptr;
+  other.size_ = 0;
+  other.cap_  = 0;
+}
+
+void detail::dyn_array_base::reserve_impl(const dyn_array_ops& ops, uint32_t new_cap)
+{
+  if (new_cap > cap_) {
+    reallocate(ops, new_cap);
+  }
+}
+
+void detail::dyn_array_base::resize_impl(const dyn_array_ops& ops, uint32_t new_size, uint32_t new_cap)
+{
+  if (new_size <= size_) {
+    destroy_elems(ops, elem_at(ops, data_, new_size), size_ - new_size);
+    size_ = new_size;
+    return;
+  }
+  if (new_size > cap_) {
+    reallocate(ops, std::max(new_size, new_cap));
+  }
+  construct_elems(ops, elem_at(ops, data_, size_), new_size - size_);
+  size_ = new_size;
+}
+
+void detail::dyn_array_base::erase_impl(const dyn_array_ops& ops, uint32_t idx)
+{
+  destroy_elems(ops, elem_at(ops, data_, idx), 1);
+  relocate_elems(ops, elem_at(ops, data_, idx), elem_at(ops, data_, idx + 1), size_ - idx - 1);
+  size_--;
+}
+
+void detail::dyn_array_base::release_impl(const dyn_array_ops& ops)
+{
+  destroy_elems(ops, data_, size_);
+  ::operator delete(data_);
+  data_ = nullptr;
+  size_ = 0;
+  cap_  = 0;
+}
+
+OCUDUASN_CODE detail::pack_dyn_seq_of_items(bit_ref&     bref,
+                                            const void*  items,
+                                            uint32_t     nof_items,
+                                            uint32_t     item_size,
+                                            uint32_t     lb,
+                                            uint32_t     ub,
+                                            bool         aligned,
+                                            pack_item_fn pack_item,
+                                            void*        packer)
+{
+  HANDLE_CODE(pack_length(bref, nof_items, lb, ub, aligned));
+  const auto* item = static_cast<const uint8_t*>(items);
+  for (uint32_t i = 0; i != nof_items; ++i, item += item_size) {
+    HANDLE_CODE(pack_item(bref, item, packer));
+  }
+  return OCUDUASN_SUCCESS;
+}
+
+OCUDUASN_CODE detail::unpack_dyn_seq_of_items(cbit_ref&      bref,
+                                              void*          seqof,
+                                              resize_seq_fn  resize,
+                                              uint32_t       item_size,
+                                              uint32_t       lb,
+                                              uint32_t       ub,
+                                              bool           aligned,
+                                              unpack_item_fn unpack_item,
+                                              void*          unpacker)
+{
+  uint32_t nof_items;
+  HANDLE_CODE(unpack_length(nof_items, bref, lb, ub, aligned));
+  auto* item = static_cast<uint8_t*>(resize(seqof, nof_items));
+  for (uint32_t i = 0; i != nof_items; ++i, item += item_size) {
+    HANDLE_CODE(unpack_item(bref, item, unpacker));
+  }
+  return OCUDUASN_SUCCESS;
+}
 
 /************************
         logging
@@ -130,14 +323,15 @@ int bit_ref::distance() const
 
 OCUDUASN_CODE bit_ref::pack(uint64_t val, uint32_t n_bits)
 {
-  ocudu_assert(n_bits < 64, "Invalid number of bits passed to pack()");
+  ocudu_assert(n_bits <= 64, "Invalid number of bits passed to pack()");
   while (n_bits > 0) {
     if (offset == 0) {
       if (not writer.append(0)) {
         return OCUDUASN_ERROR;
       }
     }
-    uint64_t mask = ((1ul << n_bits) - 1ul); // bitmap of n_bits ones.
+    // Bitmap of n_bits ones, avoiding the undefined 64-bit shift.
+    uint64_t mask = n_bits == 64 ? ~0UL : ((1UL << n_bits) - 1UL);
     val           = val & mask;
     if (static_cast<uint32_t>(8U - offset) > n_bits) {
       // in case n_bits < number of bits left in current byte (ie, last iteration).
@@ -227,7 +421,9 @@ int cbit_ref::distance(const cbit_ref& other) const
 template <class T>
 OCUDUASN_CODE cbit_ref::unpack(T& val, uint32_t n_bits)
 {
-  ocudu_assert(n_bits <= sizeof(T) * 8, "unpack_bits() only supports up to {} bits", sizeof(T) * 8);
+  if (n_bits > sizeof(T) * 8) {
+    return OCUDUASN_ERROR_DECODE_FAIL;
+  }
   val = 0;
   while (n_bits > 0) {
     if (it == buffer.end()) {
@@ -339,6 +535,18 @@ OCUDUASN_CODE unpack_unsupported_ext_flag(bool& ext, cbit_ref& bref)
   return ret;
 }
 
+/// Number of bits needed to represent an unsigned value.
+static uint32_t bit_width(uint64_t v)
+{
+  return v == 0 ? 0 : 64 - static_cast<uint32_t>(__builtin_clzll(v));
+}
+
+/// Number of bits needed to encode one of n values, i.e. ceil(log2(n)).
+static uint32_t ceil_log2(uint64_t n)
+{
+  return n <= 1 ? 0 : bit_width(n - 1);
+}
+
 /************************
       enum packing
 ************************/
@@ -372,10 +580,10 @@ OCUDUASN_CODE pack_enum(bit_ref& bref, uint32_t e, uint32_t nof_types, uint32_t 
   }
   OCUDUASN_CODE ret;
   if (has_ext) {
-    uint32_t nof_bits = (uint32_t)std::ceil(std::log2(nof_types - nof_exts));
+    uint32_t nof_bits = ceil_log2(nof_types - nof_exts);
     ret               = pack_enum(bref, e, nof_bits, nof_types - nof_exts);
   } else {
-    uint32_t nof_bits = (uint32_t)std::ceil(std::log2(nof_types));
+    uint32_t nof_bits = ceil_log2(nof_types);
     ret               = pack_enum(bref, e, nof_bits);
   }
   return ret;
@@ -385,7 +593,7 @@ ValOrError unpack_enum(uint32_t nof_types, uint32_t nof_exts, bool has_ext, cbit
 {
   ValOrError ret;
   if (has_ext) {
-    uint32_t nof_bits = (uint32_t)std::ceil(std::log2(nof_types - nof_exts));
+    uint32_t nof_bits = ceil_log2(nof_types - nof_exts);
     bool     ext;
     ret.code = bref.unpack(ext, 1);
     if (ret.code != OCUDUASN_SUCCESS) {
@@ -398,7 +606,7 @@ ValOrError unpack_enum(uint32_t nof_types, uint32_t nof_exts, bool has_ext, cbit
       ret.val += nof_types - nof_exts;
     }
   } else {
-    uint32_t nof_bits = (uint32_t)std::ceil(std::log2(nof_types));
+    uint32_t nof_bits = ceil_log2(nof_types);
     ret.code          = bref.unpack(ret.val, nof_bits);
   }
   if (ret.val >= nof_types) {
@@ -431,38 +639,34 @@ OCUDUASN_CODE pack_constrained_whole_number(bit_ref& bref, IntType n, IntType lb
     log_error("The condition lb <= n <= ub ({} <= {} <= {}) was not met", (long)lb, (long)n, (long)ub);
     return OCUDUASN_ERROR_ENCODE_FAIL;
   }
-  uint64_t ra = (uint64_t)(ub - lb) + 1; // NOTE: Can overflow if IntType is kept
-  if (ra == 1) {
+  // Unsigned arithmetic, since the range of a 64-bit type does not fit in it.
+  uint64_t max_offset = (uint64_t)ub - (uint64_t)lb;
+  if (max_offset == 0) {
     return OCUDUASN_SUCCESS;
   }
-  uint32_t n_bits   = (uint32_t)std::ceil(std::log2((float)ra)); // bit-field size
-  IntType  toencode = n - lb;
+  uint32_t n_bits   = bit_width(max_offset);
+  uint64_t toencode = (uint64_t)n - (uint64_t)lb;
   if (not aligned) {
     // UNALIGNED variant
-    bref.pack(toencode, n_bits);
-  } else {
-    // ALIGNED variant
-    OCUDUASN_CODE ret;
-    if (ra < 256) {
-      ret = bref.pack(toencode, n_bits);
-    } else if (ra <= ASN_64K) {
-      // both one and two octets cases
-      uint32_t n_octets = ceil_frac(n_bits, 8u);
-      HANDLE_CODE(bref.align_bytes_zero());
-      HANDLE_CODE(bref.pack(0, n_octets * 8 - n_bits));
-      HANDLE_CODE(bref.pack(toencode, n_bits));
-      ret = bref.align_bytes_zero();
-    } else {
-      uint32_t n_bits_len = (uint32_t)std::ceil(std::log2(ceil_frac(n_bits, 8u)));
-      n_bits              = (uint32_t)std::floor(std::log2(std::max(toencode, (IntType)1)) + 1);
-      uint32_t n_octets   = ceil_frac(n_bits, 8u);
-      HANDLE_CODE(bref.pack(n_octets - 1, n_bits_len));
-      HANDLE_CODE(bref.align_bytes_zero());
-      ret = bref.pack(toencode, n_octets * 8u);
-    }
-    return ret;
+    return bref.pack(toencode, n_bits);
   }
-  return OCUDUASN_SUCCESS;
+  // ALIGNED variant
+  if (max_offset < 255) {
+    return bref.pack(toencode, n_bits);
+  }
+  if (max_offset < ASN_64K) {
+    // both one and two octets cases
+    uint32_t n_octets = ceil_frac(n_bits, 8u);
+    HANDLE_CODE(bref.align_bytes_zero());
+    HANDLE_CODE(bref.pack(toencode, n_octets * 8));
+    return bref.align_bytes_zero();
+  }
+  // Octet count as a constrained whole number in 1..max octets, followed by the minimum octets.
+  uint32_t max_octets = ceil_frac(n_bits, 8u);
+  uint32_t n_octets   = std::max(ceil_frac(bit_width(toencode), 8u), 1u);
+  HANDLE_CODE(bref.pack(n_octets - 1, bit_width(max_octets - 1)));
+  HANDLE_CODE(bref.align_bytes_zero());
+  return bref.pack(toencode, n_octets * 8u);
 }
 template OCUDUASN_CODE
 pack_constrained_whole_number<int8_t>(bit_ref& bref, int8_t n, int8_t lb, int8_t ub, bool aligned);
@@ -498,41 +702,36 @@ OCUDUASN_CODE unpack_constrained_whole_number(IntType& n, cbit_ref& bref, IntTyp
     log_error("The condition lb <= ub ({} <= {}) was not met", (long)lb, (long)ub);
     return OCUDUASN_ERROR_DECODE_FAIL;
   }
-  uint64_t ra = (uint64_t)(ub - lb) + 1; // NOTE: Can overflow if IntType is kept.
-  if (ra == 1) {
-    n = lb;
-    return OCUDUASN_SUCCESS;
-  }
-  uint32_t n_bits = (uint32_t)std::ceil(std::log2((float)ra));
-  if (not aligned) {
-    // UNALIGNED variant
-    HANDLE_CODE(bref.unpack(n, n_bits));
-    n += lb;
+  // Unsigned arithmetic, since the range of a 64-bit type does not fit in it.
+  uint64_t max_offset = (uint64_t)ub - (uint64_t)lb;
+  uint64_t offset     = 0;
+  uint32_t n_bits     = bit_width(max_offset);
+  if (max_offset == 0) {
+    // Single value, nothing to decode.
+  } else if (not aligned or max_offset < 255) {
+    HANDLE_CODE(bref.unpack(offset, n_bits));
+  } else if (max_offset < ASN_64K) {
+    HANDLE_CODE(bref.align_bytes());
+    HANDLE_CODE(bref.unpack(offset, ceil_frac(n_bits, 8u) * 8));
+    HANDLE_CODE(bref.align_bytes());
   } else {
-    // ALIGNED variant
-    if (ra < 256) {
-      HANDLE_CODE(bref.unpack(n, n_bits));
-    } else if (ra <= ASN_64K) {
-      uint32_t n_octets = ceil_frac(n_bits, 8u);
-      HANDLE_CODE(bref.align_bytes());
-      HANDLE_CODE(bref.unpack(n, n_octets * 8));
-      HANDLE_CODE(bref.align_bytes());
-    } else {
-      uint32_t n_bits_len = (uint32_t)std::ceil(std::log2(ceil_frac(n_bits, 8u)));
-      uint32_t n_octets;
-      HANDLE_CODE(bref.unpack(n_octets, n_bits_len));
-      n_octets += 1;
-      HANDLE_CODE(bref.align_bytes());
-      HANDLE_CODE(bref.unpack(n, n_octets * 8));
+    uint32_t max_octets = ceil_frac(n_bits, 8u);
+    uint32_t n_octets;
+    HANDLE_CODE(bref.unpack(n_octets, bit_width(max_octets - 1)));
+    n_octets += 1;
+    if (n_octets > max_octets) {
+      log_error("Integer of {} octets exceeds the maximum of {} octets", n_octets, max_octets);
+      return OCUDUASN_ERROR_DECODE_FAIL;
     }
-    n += lb;
+    HANDLE_CODE(bref.align_bytes());
+    HANDLE_CODE(bref.unpack(offset, n_octets * 8));
   }
-
-  if (n > ub) {
-    log_error("The condition lb <= n <= ub ({} <= {} <= {}) was not met\n", lb, n, ub);
+  if (offset > max_offset) {
+    log_error(
+        "The condition lb <= n <= ub ({} <= {} <= {}) was not met", (long)lb, (long)((uint64_t)lb + offset), (long)ub);
     return OCUDUASN_ERROR_DECODE_FAIL;
   }
-
+  n = (IntType)((uint64_t)lb + offset);
   return OCUDUASN_SUCCESS;
 }
 template OCUDUASN_CODE
@@ -852,18 +1051,11 @@ OCUDUASN_CODE pack_integer(bit_ref& bref, IntType n, IntType lb, IntType ub, boo
     log_error("The condition lb <= n <= ub ({} <= {} <= {}) was not met", (long)lb, (long)n, (long)ub);
     return OCUDUASN_ERROR_ENCODE_FAIL;
   }
+  // Type limits of signed integers stand for absent bounds; unsigned integers are always constrained.
   bool lower_bounded = lb != std::numeric_limits<IntType>::min() or std::is_unsigned<IntType>::value;
-  bool upper_bounded = ub != std::numeric_limits<IntType>::max();
+  bool upper_bounded = ub != std::numeric_limits<IntType>::max() or std::is_unsigned<IntType>::value;
 
   if (within_bounds and lower_bounded and upper_bounded) {
-    // constrained case
-    if (lb == ub) {
-      return OCUDUASN_SUCCESS;
-    }
-    // TODO: Check if we are in the indefinite length case, and pack length prefix if needed
-    //    if(indefinite_length) {
-    //      HANDLE_CODE(pack_length(bref, n, 1, ceilf(log2f()), aligned));
-    //    }
     HANDLE_CODE(pack_constrained_whole_number(bref, n, (IntType)lb, (IntType)ub, aligned));
   } else {
     // See X.691 - 12.2.6
@@ -871,8 +1063,8 @@ OCUDUASN_CODE pack_integer(bit_ref& bref, IntType n, IntType lb, IntType ub, boo
       HANDLE_CODE(pack_length(bref, unconstrained_whole_number_length(n), aligned));
       HANDLE_CODE(pack_unconstrained_whole_number(bref, n, aligned));
     } else {
-      // pack as semi-constrained
-      // TODO
+      log_error("Semi-constrained integers are not supported");
+      return OCUDUASN_ERROR_ENCODE_FAIL;
     }
   }
   return OCUDUASN_SUCCESS;
@@ -913,15 +1105,11 @@ OCUDUASN_CODE unpack_integer(IntType& n, cbit_ref& bref, IntType lb, IntType ub,
     HANDLE_CODE(bref.unpack(within_bounds, 1));
     within_bounds = not within_bounds;
   }
+  // Type limits of signed integers stand for absent bounds; unsigned integers are always constrained.
   bool lower_bounded = lb != std::numeric_limits<IntType>::min() or std::is_unsigned<IntType>::value;
-  bool upper_bounded = ub != std::numeric_limits<IntType>::max();
+  bool upper_bounded = ub != std::numeric_limits<IntType>::max() or std::is_unsigned<IntType>::value;
 
   if (within_bounds and lower_bounded and upper_bounded) {
-    // constrained case
-    if (lb == ub) {
-      return OCUDUASN_SUCCESS;
-    }
-    // TODO: Check if we are in the indefinite length case, and pack length prefix if needed
     HANDLE_CODE(unpack_constrained_whole_number(n, bref, (IntType)lb, (IntType)ub, aligned));
   } else {
     // See X.691 - 12.2.6
@@ -930,8 +1118,8 @@ OCUDUASN_CODE unpack_integer(IntType& n, cbit_ref& bref, IntType lb, IntType ub,
       HANDLE_CODE(unpack_length(len, bref, aligned));
       HANDLE_CODE(unpack_unconstrained_whole_number(n, bref, len, aligned));
     } else {
-      // pack as semi-constrained
-      // TODO
+      log_error("Semi-constrained integers are not supported");
+      return OCUDUASN_ERROR_DECODE_FAIL;
     }
   }
   return OCUDUASN_SUCCESS;
@@ -1239,31 +1427,25 @@ static OCUDUASN_CODE pack_length_prefix(bit_ref& bref,
     HANDLE_CODE(bref.pack(not within_bounds, 1));
   }
 
+  // pack as unbounded if unbounded bitstring or ext is active
+  if (ub == std::numeric_limits<uint32_t>::max() or not within_bounds) {
+    return pack_length(bref, len, is_aligned);
+  }
+
   // do not encode prefix if fixed size
-  if (lb == ub and within_bounds) {
+  if (lb == ub) {
     return OCUDUASN_SUCCESS;
   }
 
-  // pack as unbounded if unbounded bitstring or ext is active
-  if (ub == std::numeric_limits<uint32_t>::max() or not within_bounds) {
-    return pack_length(bref, len);
-  }
-
-  // pack as bounded bitstring
-  uint32_t len_bits = (uint32_t)std::ceil(std::log2(ub - lb));
-  HANDLE_CODE(bref.pack(len - lb, len_bits));
-  if (is_aligned) {
-    HANDLE_CODE(bref.align_bytes_zero());
-  }
-  return OCUDUASN_SUCCESS;
+  return pack_length(bref, len, lb, ub, is_aligned);
 }
 
 static OCUDUASN_CODE
 pack_bitfield(bit_ref& bref, const uint8_t* buf, uint32_t nbits, uint32_t lb, uint32_t ub, bool is_aligned)
 {
   if (nbits == 0) {
-    log_error("Invalid bitstring size={}", nbits);
-    return OCUDUASN_ERROR_ENCODE_FAIL;
+    // Empty bit string, which only the length prefix encodes.
+    return OCUDUASN_SUCCESS;
   }
   if (is_aligned and (lb != ub or ub > 16)) {
     bref.align_bytes_zero();
@@ -1284,6 +1466,10 @@ OCUDUASN_CODE
 pack(bit_ref& bref, const uint8_t* data, uint32_t len, uint32_t lb, uint32_t ub, bool has_ext, bool is_aligned)
 {
   HANDLE_CODE(bitstring_utils::pack_length_prefix(bref, len, lb, ub, has_ext, is_aligned));
+  if (len < lb or len > ub) {
+    // Lengths outside the root range are encoded as if unbounded.
+    return pack_bitfield(bref, data, len, 0, std::numeric_limits<uint32_t>::max(), is_aligned);
+  }
   return pack_bitfield(bref, data, len, lb, ub, is_aligned);
 }
 
@@ -1313,12 +1499,11 @@ unpack_length_prefix(uint32_t& len, cbit_ref& bref, uint32_t lb, uint32_t ub, bo
 
   // constrained, simple case
   HANDLE_CODE(unpack_length(len, bref, lb, ub, is_aligned));
-  //  if (is_aligned) {
-  //    HANDLE_CODE(bref.align_bytes_zero());
-  //  }
-  //  uint32_t len_bits = ceilf(log2f(ub - lb));
-  //  HANDLE_CODE(bref.unpack(len, len_bits));
-  //  len += lb;
+  // Lengths with an upper bound of 64K or more are decoded without range check.
+  if (len < lb or len > ub) {
+    log_error("bitstring length={} is not within bounds [{}, {}]", len, lb, ub);
+    return OCUDUASN_ERROR_DECODE_FAIL;
+  }
   return OCUDUASN_SUCCESS;
 }
 
@@ -1371,6 +1556,17 @@ std::string to_string(const uint8_t* ptr, uint32_t nbits)
   return str;
 }
 
+std::string to_hex_string(const uint8_t* ptr, uint32_t nbits)
+{
+  std::vector<uint8_t> octets(ceil_frac(nbits, 8u), 0);
+  for (uint32_t i = 0; i < nbits; ++i) {
+    if (bitstring_utils::get(ptr, nbits - 1 - i)) {
+      octets[i / 8] |= 0x80u >> (i % 8);
+    }
+  }
+  return octet_string_helper::to_hex_string(octets);
+}
+
 uint64_t to_number(const uint8_t* ptr, uint32_t nbits)
 {
   if (nbits > 64u) {
@@ -1408,9 +1604,10 @@ namespace asn_string_utils {
 static size_t get_nof_bits_per_char(size_t lb, size_t ub, bool aligned)
 {
   size_t N = ub - lb + 1;
-  auto   b = (size_t)std::ceil(std::log2(N)); // B
-  if (aligned) {
-    b = (size_t)std::pow(2, std::ceil(std::log2(b))); // B2
+  size_t b = ceil_log2(N); // B
+  // A single-character alphabet takes no bits, aligned or not.
+  if (aligned and b != 0) {
+    b = size_t{1} << ceil_log2(b); // B2
   }
   return b;
 }
@@ -1430,24 +1627,27 @@ OCUDUASN_CODE
 pack(bit_ref& bref, const std::string& s, size_t lb, size_t ub, size_t alb, size_t aub, bool ext, bool aligned)
 {
   bool within_limits = s.size() >= alb and s.size() <= aub;
-  if (not within_limits) {
-    // TODO: print error
-    // NOTE: This should be valid for exts
+  if (not within_limits and not ext) {
     log_error("The PrintableString size={} is not within the limits [{}, {}]", s.size(), alb, aub);
     return OCUDUASN_ERROR_ENCODE_FAIL;
+  }
+  if (ext) {
+    HANDLE_CODE(bref.pack(not within_limits, 1));
+  }
+  if (not within_limits) {
+    // Sizes outside the root range are encoded as if unbounded.
+    alb = 0;
+    aub = std::numeric_limits<uint32_t>::max();
   }
   size_t b              = asn_string_utils::get_nof_bits_per_char(lb, ub, aligned);
   bool   octet_aligned  = asn_string_utils::is_octet_aligned(b, alb, aub, aligned);
   bool   length_encoded = asn_string_utils::is_length_encoded(alb, aub, aligned);
 
-  if (ext) {
-    HANDLE_CODE(bref.pack(0, 1));
-  }
   if (length_encoded) {
-    pack_length(bref, s.size(), alb, aub, octet_aligned);
+    HANDLE_CODE(pack_length(bref, s.size(), alb, aub, octet_aligned));
   }
   if (octet_aligned) {
-    bref.align_bytes_zero();
+    HANDLE_CODE(bref.align_bytes_zero());
   }
   for (char c : s) {
     HANDLE_CODE(bref.pack(c, b));
@@ -1458,24 +1658,25 @@ pack(bit_ref& bref, const std::string& s, size_t lb, size_t ub, size_t alb, size
 OCUDUASN_CODE
 unpack(std::string& s, cbit_ref& bref, size_t lb, size_t ub, size_t alb, size_t aub, bool ext, bool aligned)
 {
+  bool is_ext = false;
+  if (ext) {
+    HANDLE_CODE(bref.unpack(is_ext, 1));
+  }
+  if (is_ext) {
+    // Sizes outside the root range are encoded as if unbounded.
+    alb = 0;
+    aub = std::numeric_limits<uint32_t>::max();
+  }
   size_t b              = asn_string_utils::get_nof_bits_per_char(lb, ub, aligned);
   bool   octet_aligned  = asn_string_utils::is_octet_aligned(b, alb, aub, aligned);
   bool   length_encoded = asn_string_utils::is_length_encoded(alb, aub, aligned);
-  if (ext) {
-    bool is_ext;
-    HANDLE_CODE(bref.unpack(is_ext, 1));
-    if (is_ext) {
-      log_error("Extension of PrintableString not supported");
-      return OCUDUASN_ERROR_DECODE_FAIL;
-    }
-  }
   if (length_encoded) {
     size_t n;
-    unpack_length(n, bref, alb, aub, octet_aligned);
+    HANDLE_CODE(unpack_length(n, bref, alb, aub, octet_aligned));
     s.resize(n);
   }
   if (octet_aligned) {
-    bref.align_bytes();
+    HANDLE_CODE(bref.align_bytes());
   }
   for (char& c : s) {
     HANDLE_CODE(bref.unpack(c, b));
@@ -1489,6 +1690,11 @@ unpack(std::string& s, cbit_ref& bref, size_t lb, size_t ub, size_t alb, size_t 
       ext group
 *********************/
 
+ext_groups_packer_guard::ext_groups_packer_guard(uint32_t nof_groups) : groups(nof_groups)
+{
+  std::fill(groups.data(), groups.data() + groups.size(), false);
+}
+
 bool& ext_groups_packer_guard::operator[](uint32_t idx)
 {
   if (idx >= groups.size()) {
@@ -1499,16 +1705,20 @@ bool& ext_groups_packer_guard::operator[](uint32_t idx)
   return groups[idx];
 }
 
-OCUDUASN_CODE ext_groups_packer_guard::pack(asn1::bit_ref& bref) const
+bool ext_groups_packer_guard::any() const
 {
-  // pack number of groups
-  int32_t i = groups.size() - 1;
-  for (; i >= 0; --i) {
+  for (uint32_t i = 0; i != groups.size(); ++i) {
     if (groups[i]) {
-      break;
+      return true;
     }
   }
-  uint32_t nof_groups = (uint32_t)i + 1u;
+  return false;
+}
+
+OCUDUASN_CODE ext_groups_packer_guard::pack(asn1::bit_ref& bref) const
+{
+  // X.691 requires one bit per extension addition of the type, including absent ones after the last present one.
+  uint32_t nof_groups = groups.size();
   HANDLE_CODE(pack_norm_small_non_neg_whole_number(bref, nof_groups - 1));
 
   // pack each group presence flag
@@ -1618,6 +1828,10 @@ OCUDUASN_CODE ext_groups_unpacker::unpack_next_group()
 
 OCUDUASN_CODE ext_groups_unpacker::consume_remaining_groups(cbit_ref& bref)
 {
+  if (state == state_t::unpack_presence_flags) {
+    // No group was unpacked yet, so the presence flags are still pending.
+    HANDLE_CODE(unpack_next_group());
+  }
   while (next_group_idx < nof_unpacked_groups) {
     HANDLE_CODE(unpack_next_group());
   }
@@ -1638,6 +1852,10 @@ varlength_field_pack_guard::varlength_field_pack_guard(bit_ref& bref, bool align
 
 varlength_field_pack_guard::~varlength_field_pack_guard()
 {
+  if (bref_tracker->distance() == 0) {
+    // X.691 replaces an empty complete encoding, e.g. of NULL, with a single zero octet.
+    bref_tracker->pack(0, 8);
+  }
   // fill the spare bits
   uint32_t leftover = 7U - ((bref_tracker->distance() - (uint32_t)1U) % (uint32_t)8U);
   bref_tracker->pack(0, leftover);
@@ -1733,6 +1951,16 @@ void json_writer::write_int(int64_t value)
 {
   write_int("", value);
 }
+void json_writer::write_uint(const char* fieldname, uint64_t value)
+{
+  write_fieldname(fieldname);
+  fmt::format_to(std::back_inserter(buffer), "{}", value);
+  sep = COMMA;
+}
+void json_writer::write_uint(uint64_t value)
+{
+  write_uint("", value);
+}
 
 void json_writer::write_bool(const char* fieldname, bool value)
 {
@@ -1803,6 +2031,42 @@ std::string json_writer::to_string() const
 /************************
    General Layer Types
 ************************/
+
+OCUDUASN_CODE skip_ignored_ie(cbit_ref& bref, crit_e crit, uint32_t id)
+{
+  if (crit != crit_e::ignore) {
+    log_error("Unpacked object ID={} is not recognized", id);
+    return OCUDUASN_ERROR_DECODE_FAIL;
+  }
+  uint32_t len;
+  HANDLE_CODE(unpack_length(len, bref, true));
+  return bref.advance_bytes(len);
+}
+
+OCUDUASN_CODE
+detail::pack_ie(bit_ref& bref, uint32_t id, crit_e crit, pack_ie_value_fn pack_fn, const void* pack_value)
+{
+  HANDLE_CODE(pack_integer(bref, id, (uint32_t)0u, (uint32_t)65535u, false, true));
+  HANDLE_CODE(crit.pack(bref));
+  varlength_field_pack_guard varlen_scope(bref, true);
+  return pack_fn(pack_value);
+}
+
+OCUDUASN_CODE detail::unpack_ie_value(cbit_ref& bref, unpack_ie_value_fn unpack_fn, const void* unpack_value)
+{
+  varlength_field_unpack_guard varlen_scope(bref, true);
+  return unpack_fn(unpack_value);
+}
+
+OCUDUASN_CODE unpack_ie_header(cbit_ref& bref, uint32_t& id, crit_e& crit, crit_e (*expected_crit)(const uint32_t&))
+{
+  HANDLE_CODE(unpack_integer(id, bref, (uint32_t)0u, (uint32_t)65535u, false, true));
+  HANDLE_CODE(crit.unpack(bref));
+  if (crit != expected_crit(id)) {
+    log_warning("Unpacked crit does not match object set definition");
+  }
+  return OCUDUASN_SUCCESS;
+}
 
 uint32_t detail::base_empty_obj_set::idx_to_id(uint32_t idx)
 {

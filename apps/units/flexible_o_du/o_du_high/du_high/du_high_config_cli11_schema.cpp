@@ -448,6 +448,22 @@ static void configure_cli11_pdsch_args(CLI::App& app, du_high_unit_pdsch_config&
       ->capture_default_str()
       ->enum_values({0, 2, 4});
   add_option(app,
+             "--resource_allocation",
+             pdsch_params.res_alloc,
+             "PDSCH frequency domain resource allocation type for UE-dedicated search spaces")
+      ->default_str("type1")
+      ->transform(CLI::CheckedTransformer(
+          std::map<std::string, pdsch_config::resource_allocation>{
+              {"type0", pdsch_config::resource_allocation::resource_allocation_type_0},
+              {"type1", pdsch_config::resource_allocation::resource_allocation_type_1},
+              {"dynamic_switch", pdsch_config::resource_allocation::dynamic_switch}},
+          CLI::ignore_case));
+  add_option(app, "--rbg_size", pdsch_params.rbg_sz, "PDSCH RBG size configuration for resource allocation type 0")
+      ->default_str("config1")
+      ->transform(CLI::CheckedTransformer(
+          std::map<std::string, rbg_size>{{"config1", rbg_size::config1}, {"config2", rbg_size::config2}},
+          CLI::ignore_case));
+  add_option(app,
              "--max_rank",
              pdsch_params.max_rank,
              "Maximum number of PDSCH "
@@ -486,6 +502,8 @@ static void configure_cli11_du_rlc_args(CLI::App& app, du_high_unit_rlc_config& 
   add_option(
       app, "--srb_tx_window_seg_pool_size", rlc_cfg.srb_tx_window_seg_pool_size, "SRB TX window segment pool size")
       ->capture_default_str();
+
+  add_option(app, "--pdu_recycler_size", rlc_cfg.pdu_recycler_size, "PDU recycler queue size")->capture_default_str();
 }
 
 static void configure_cli11_du_args(CLI::App& app, du_high_unit_config& du_high_params)
@@ -1378,6 +1396,14 @@ static void configure_cli11_pucch_args(CLI::App& app, du_high_unit_pucch_config&
              "Number of PUCCH F2/F3/F4 resources available per cell for CSI")
       ->capture_default_str()
       ->range(0, 100);
+  add_option(
+      app,
+      "--nof_edge_prbs",
+      pucch_params.nof_edge_prbs,
+      "Number of PRBs at each BWP edge left free before the dedicated PUCCH resources. If not set, the dedicated "
+      "resources start after the common PUCCH resources, or at the BWP edges if pucch-ResourceCommon is 15")
+      ->capture_default_str()
+      ->range(0U, (unsigned)MAX_NOF_PRBS / 2U);
   add_option(app,
              "--f0_intraslot_freq_hop",
              pucch_params.f0_intraslot_freq_hopping,
@@ -1608,6 +1634,8 @@ static void configure_cli11_cg_args(CLI::App& app, du_high_configured_grants& cg
       ->capture_default_str()
       ->enum_values({1U,  2U,   4U,   5U,   8U,   10U,  16U,  20U,   32U,   40U,   64U,
                      80U, 128U, 160U, 256U, 320U, 512U, 640U, 1024U, 1280U, 2560U, 5120U});
+  add_option(app, "--type2", cg_params.type2, "Set the Configured Grant as type 2. When false, type 1 is used.")
+      ->capture_default_str();
   add_option(app, "--mcs", cg_params.mcs, "MCS index for the CG PUSCH. Values: {0,...,27}")
       ->capture_default_str()
       ->range(0U, 27U);
@@ -1636,6 +1664,12 @@ static void configure_cli11_cg_args(CLI::App& app, du_high_configured_grants& cg
                  "this bitrate, but it affects the auto-computed grant size per period.")
           ->capture_default_str()
           ->check(CLI::PositiveNumber);
+  add_option(app,
+             "--sinr_threshold",
+             cg_params.sinr_threshold_dB,
+             "SINR threshold in dB required for the CG PUSCH to be detected as transmitted. Values: [-30.0, 30.0]")
+      ->capture_default_str()
+      ->check(CLI::Range(-30.0, 30.0));
   // If the user sets grant_size but not requested_bitrate, drop the default bitrate so that grant_size applies.
   app.parse_complete_callback([grant_size_opt, requested_bitrate_opt, &cg_params]() {
     if (grant_size_opt->count() != 0 and requested_bitrate_opt->count() == 0) {
@@ -2597,6 +2631,19 @@ configure_cli11_antenna_orientation_args(CLI::App&                              
   });
 }
 
+static void configure_cli11_redcap_args(CLI::App& app, du_high_unit_redcap_config& config)
+{
+  add_option(app, "--enabled", config.enabled, "Enable RedCap broadcast on FR1 cells up to 20 MHz")
+      ->capture_default_str();
+  add_option(app,
+             "--intra_freq_reselection",
+             config.intra_freq_reselection,
+             "Allow RedCap intra-frequency cell reselection when this cell is barred")
+      ->capture_default_str();
+  add_option(app, "--cell_barred", config.cell_barred, "Bar this cell for RedCap UEs with one or two Rx branches")
+      ->capture_default_str();
+}
+
 static void configure_cli11_common_cell_args(CLI::App& app, du_high_unit_base_cell_config& cell_params)
 {
   add_option(app, "--pci", cell_params.pci, "PCI")->capture_default_str()->range(0, 1007);
@@ -2810,6 +2857,9 @@ static void configure_cli11_common_cell_args(CLI::App& app, du_high_unit_base_ce
   // Radio Link Monitoring configuration.
   CLI::App* rlm_subcmd = add_subcommand(app, "rlm", "Radio Link Monitoring parameters");
   configure_cli11_rlm_args(*rlm_subcmd, cell_params.rlm_cfg);
+
+  CLI::App* redcap_subcmd = add_subcommand(app, "redcap", "RedCap parameters");
+  configure_cli11_redcap_args(*redcap_subcmd, cell_params.redcap_cfg);
 }
 
 static void configure_cli11_cells_args(CLI::App& app, du_high_unit_cell_config& cell_params)
@@ -3033,9 +3083,15 @@ static void configure_cli11_qos_args(CLI::App& app, du_high_unit_qos_config& qos
   add_option(*mac_subcmd,
              "--allowed_harq_mode",
              qos_params.mac.allowed_harq_mode,
-             "UL HARQ mode a grant must use for a logical channel of this 5QI to be multiplexed into it. "
+             "Restricts a logical channel of this 5QI to UL grants whose HARQ mode is mode_a or mode_b, as set here. "
              "Unrestricted when unset")
       ->enum_values({"mode_a", "mode_b"});
+  add_option(*mac_subcmd,
+             "--dl_harq_feedback",
+             qos_params.mac.dl_harq_feedback,
+             "Restricts a logical channel of this 5QI to DL HARQ processes whose feedback is enabled or disabled, "
+             "as set here. Unrestricted when unset")
+      ->enum_values({"enabled", "disabled"});
   CLI::App* trig_ul_subcmd =
       add_subcommand(*mac_subcmd, "triggered_ul_grant", "Proactive UL grant triggered by DL allocation")
           ->configurable();

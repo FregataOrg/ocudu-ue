@@ -64,12 +64,11 @@ void rrc_ue_impl::handle_ul_ccch_pdu(byte_buffer pdu, rnti_t c_rnti)
 
 void rrc_ue_impl::handle_rrc_setup_request(const asn1::rrc_nr::rrc_setup_request_s& request_msg)
 {
-  // Notify metrics about attempted RRC connection establishment.
-  metrics_notifier.on_attempted_rrc_connection_establishment(
-      asn1_to_establishment_cause(request_msg.rrc_setup_request.establishment_cause.value));
+  const establishment_cause_t establishment_cause =
+      asn1_to_establishment_cause(request_msg.rrc_setup_request.establishment_cause.value);
 
   // Perform various checks to make sure we can serve the RRC Setup Request.
-  if (not cu_cp_notifier.on_ue_setup_request()) {
+  if (not cu_cp_notifier.on_ue_setup_request(establishment_cause)) {
     logger.log_warning("Sending Connection Reject. Cause: RRC connections not allowed");
     metrics_notifier.on_failed_rrc_connection_establishment(establishment_fail_cause_t::network_reject);
     on_ue_release_required(ngap_cause_radio_network_t::unspecified);
@@ -118,9 +117,6 @@ void rrc_ue_impl::handle_rrc_setup_request(const asn1::rrc_nr::rrc_setup_request
 
 void rrc_ue_impl::handle_rrc_reest_request(const asn1::rrc_nr::rrc_reest_request_s& msg)
 {
-  // Notify metrics about attempted RRC connection reestablishment.
-  metrics_notifier.on_attempted_rrc_connection_reestablishment();
-
   // If the DU to CU container is missing, assume the DU can't serve the UE, so the CU-CP should reject the UE, see
   // TS 38.473 section 8.4.1.2.
   if (du_to_cu_container.empty()) {
@@ -394,9 +390,14 @@ void rrc_ue_impl::handle_security_mode_complete(const asn1::rrc_nr::security_mod
 
 void rrc_ue_impl::handle_ul_info_transfer(const ul_info_transfer_ies_s& ul_info_transfer)
 {
+  on_ul_nas_pdu(ul_info_transfer.ded_nas_msg.copy());
+}
+
+void rrc_ue_impl::on_ul_nas_pdu(byte_buffer nas_pdu)
+{
   cu_cp_ul_nas_transport ul_nas_msg      = {};
   ul_nas_msg.ue_index                    = context.ue_index;
-  ul_nas_msg.nas_pdu                     = ul_info_transfer.ded_nas_msg.copy();
+  ul_nas_msg.nas_pdu                     = std::move(nas_pdu);
   ul_nas_msg.user_location_info.nr_cgi   = {context.plmn_id, context.cell.cgi.nci};
   ul_nas_msg.user_location_info.tai      = {context.plmn_id, context.cell.tac};
   ul_nas_msg.user_location_info.tac_list = context.cell.tac_list;
@@ -434,14 +435,25 @@ void rrc_ue_impl::handle_location_measurement_indication(const asn1::rrc_nr::loc
 
   const auto& meas_ind = msg.crit_exts.location_meas_ind().meas_ind;
   if (meas_ind.type().value == asn1::setup_release_opts::release) {
-    // The UE stops the location measurements. The measurement gap stays configured until a later reconfiguration
-    // changes it.
-    logger.log_info("UE stops location measurements. Keeping the measurement gap configuration");
-    return;
+    if (!context.location_meas_info.has_value()) {
+      logger.log_info("Ignoring LocationMeasurementIndication. Cause: The UE has no ongoing location measurements");
+      return;
+    }
+    context.location_meas_info.reset();
+  } else {
+    context.location_meas_info = pack_into_pdu(meas_ind.setup(), "LocationMeasurementInfo");
   }
 
-  // Forward the location measurement info to the CU-CP, which requests a measurement gap from the DU.
-  cu_cp_notifier.on_location_measurement_indication(pack_into_pdu(meas_ind.setup(), "LocationMeasurementInfo"));
+  // Notify the CU-CP, which requests the measurement gaps for the ongoing location measurements from the DU.
+  cu_cp_notifier.on_location_measurement_indication();
+}
+
+std::optional<byte_buffer> rrc_ue_impl::get_packed_location_meas_info() const
+{
+  if (!context.location_meas_info.has_value()) {
+    return std::nullopt;
+  }
+  return context.location_meas_info->copy();
 }
 
 void rrc_ue_impl::handle_dl_nas_transport_message(byte_buffer nas_pdu)
@@ -878,15 +890,19 @@ async_task<bool> rrc_ue_impl::handle_handover_reconfiguration_complete_expected(
       logger.log_debug("Received RRC Reconfiguration Complete after HO");
       procedure_result = true;
 
-      // The UE in the target cell is in connected state on RRCReconfigurationComplete reception.
-      context.state = rrc_state::connected;
+      // Only a handover target UE enters connected state here. A CHO source UE that acknowledges its conditional
+      // reconfiguration is already in connected state.
+      if (context.state != rrc_state::connected) {
+        // The UE in the target cell is in connected state on RRCReconfigurationComplete reception.
+        context.state = rrc_state::connected;
 
-      // A handover target serves the UE from a new RRC UE, with no coarse location and no Security Mode Command to
-      // ask for one. Security is already active, which TS 38.300 sec. 16.14.8 gates the request on.
-      request_coarse_ue_location();
+        // A handover target serves the UE from a new RRC UE, with no coarse location and no Security Mode Command to
+        // ask for one. Security is already active, which TS 38.300 sec. 16.14.8 gates the request on.
+        request_coarse_ue_location();
 
-      // Notify metrics.
-      metrics_notifier.on_new_rrc_connection();
+        // Notify metrics.
+        metrics_notifier.on_new_rrc_connection();
+      }
 
     } else {
       // A cancellation is an expected outcome of a higher layer aborting the procedure, so it is not logged as a
@@ -933,6 +949,12 @@ bool rrc_ue_impl::store_ue_capabilities(byte_buffer ue_capabilities)
 
   context.capabilities_list.emplace(ue_cap_rat_container_list);
 
+  // Parse UE capabilities for the capability checks.
+  if (std::optional<rrc_ue_capabilities_t> caps = get_capabilities(ue_cap_rat_container_list, logger);
+      caps.has_value()) {
+    context.capabilities = caps.value();
+  }
+
   if (logger.get_basic_logger().debug.enabled()) {
     logger.log_debug("UE Capabilities:\n");
     asn1::json_writer json_writer;
@@ -971,11 +993,9 @@ rrc_ue_impl::get_rrc_ue_release_context(bool                                    
       dl_ccch_msg_s dl_ccch_msg;
       // SRB1 was not created, so we create a RRC Container with RRCReject.
       rrc_reject_ies_s& reject = dl_ccch_msg.msg.set_c1().set_rrc_reject().crit_exts.set_rrc_reject();
-      // See TS 38.331, RejectWaitTime.
-      if (context.cfg.rrc_reject_wait_time.has_value()) {
-        reject.wait_time_present = true;
-        reject.wait_time         = context.cfg.rrc_reject_wait_time.value().count();
-      }
+      // The RRC Reject always includes the waitTime field (TS 38.331 section 6.2.2, RRCReject-IEs field descriptions).
+      reject.wait_time_present = true;
+      reject.wait_time         = context.cfg.rrc_reject_wait_time.count();
 
       // Pack DL CCCH msg.
       release_context.rrc_pdu = pack_into_pdu(dl_ccch_msg, "RRCReject");
@@ -1138,6 +1158,7 @@ rrc_ue_transfer_context rrc_ue_impl::get_transfer_context()
   transfer_context.up_ctx                    = cu_cp_notifier.on_up_context_required();
   transfer_context.handover_preparation_info = get_packed_handover_preparation_message();
   transfer_context.ue_cap_rat_container_list = get_packed_ue_capability_rat_container_list();
+  transfer_context.location_meas_info        = get_packed_location_meas_info();
 
   return transfer_context;
 }
@@ -1150,7 +1171,8 @@ rrc_ue_reestablishment_context_response rrc_ue_impl::get_context()
   if (context.capabilities_list.has_value()) {
     rrc_reest_context.capabilities_list = asn1_to_ue_cap_rat_container_list(context.capabilities_list.value());
   }
-  rrc_reest_context.up_ctx = cu_cp_notifier.on_up_context_required();
+  rrc_reest_context.up_ctx             = cu_cp_notifier.on_up_context_required();
+  rrc_reest_context.location_meas_info = get_packed_location_meas_info();
 
   // TODO: Handle scenario with multiple reestablishments for the same UE.
   rrc_reest_context.reestablishment_ongoing = context.reestablishment_ongoing;

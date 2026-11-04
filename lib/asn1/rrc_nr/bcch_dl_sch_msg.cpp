@@ -5,6 +5,7 @@
 
 #include "ocudu/asn1/rrc_nr/bcch_dl_sch_msg.h"
 #include "ocudu/asn1/rrc_nr/sys_info.h"
+
 using namespace asn1;
 using namespace asn1::rrc_nr;
 
@@ -35,6 +36,9 @@ void bcch_dl_sch_msg_type_c::to_json(json_writer& j) const
       c.to_json(j);
       break;
     case types::msg_class_ext:
+      j.write_fieldname("messageClassExtension");
+      j.start_obj();
+      j.end_obj();
       break;
     default:
       log_invalid_choice_id(type_, "bcch_dl_sch_msg_type_c");
@@ -43,7 +47,7 @@ void bcch_dl_sch_msg_type_c::to_json(json_writer& j) const
 }
 OCUDUASN_CODE bcch_dl_sch_msg_type_c::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::c1:
       HANDLE_CODE(c.pack(bref));
@@ -59,7 +63,7 @@ OCUDUASN_CODE bcch_dl_sch_msg_type_c::pack(bit_ref& bref) const
 OCUDUASN_CODE bcch_dl_sch_msg_type_c::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::c1:
@@ -119,7 +123,7 @@ void bcch_dl_sch_msg_type_c::c1_c_::to_json(json_writer& j) const
 }
 OCUDUASN_CODE bcch_dl_sch_msg_type_c::c1_c_::pack(bit_ref& bref) const
 {
-  type_.pack(bref);
+  HANDLE_CODE(type_.pack(bref));
   switch (type_) {
     case types::sys_info:
       HANDLE_CODE(c.get<sys_info_s>().pack(bref));
@@ -136,7 +140,7 @@ OCUDUASN_CODE bcch_dl_sch_msg_type_c::c1_c_::pack(bit_ref& bref) const
 OCUDUASN_CODE bcch_dl_sch_msg_type_c::c1_c_::unpack(cbit_ref& bref)
 {
   types e;
-  e.unpack(bref);
+  HANDLE_CODE(e.unpack(bref));
   set(e);
   switch (type_) {
     case types::sys_info:

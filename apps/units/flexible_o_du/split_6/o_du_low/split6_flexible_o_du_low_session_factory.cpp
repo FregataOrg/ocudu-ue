@@ -9,6 +9,7 @@
 #include "apps/units/flexible_o_du/o_du_low/o_du_low_unit_factory.h"
 #include "apps/units/flexible_o_du/split_7_2/helpers/ru_ofh_config_validator.h"
 #include "apps/units/flexible_o_du/split_7_2/helpers/ru_ofh_factories.h"
+#include "apps/units/flexible_o_du/split_8/helpers/ru_sdr_config_helpers.h"
 #include "apps/units/flexible_o_du/split_8/helpers/ru_sdr_config_validator.h"
 #include "apps/units/flexible_o_du/split_8/helpers/ru_sdr_factories.h"
 #include "apps/units/flexible_o_du/split_helpers/flexible_o_du_configs.h"
@@ -169,6 +170,7 @@ split6_flexible_o_du_low_session_factory::create_o_du_low(const fapi::cell_confi
       .scs                           = config.scs_common,
       .scs_common                    = config.scs_common,
       .carrier_cfg                   = config.carrier_cfg,
+      .tx_ant_topology               = get_tx_antenna_topology(config.carrier_cfg.num_tx_ant),
       .prach_cfg                     = config.prach_cfg,
       .prach_ports                   = prach_ports,
       .dbfs_to_dbm_conversion_factor =
@@ -199,8 +201,10 @@ split6_flexible_o_du_low_session_factory::create_o_du_low(const fapi::cell_confi
   return odu_low_factory.create(odu_low_cfg, odu_low_dependencies);
 }
 
-static flexible_o_du_ru_config
-generate_o_du_ru_config(const fapi::cell_configuration& config, unsigned expected_max_proc_delay, bool uses_ofh)
+static flexible_o_du_ru_config generate_o_du_ru_config(const fapi::cell_configuration& config,
+                                                       unsigned                        expected_max_proc_delay,
+                                                       bool                            uses_ofh,
+                                                       const std::string&              ru_dft_processor_type)
 {
   flexible_o_du_ru_config out_cfg;
   out_cfg.prach_nof_ports = split6_du_low::PRACH_NOF_PORTS;
@@ -211,6 +215,7 @@ generate_o_du_ru_config(const fapi::cell_configuration& config, unsigned expecte
   } else {
     // Split 8 notifies OTA + max_proc_delay + 1ms.
     out_cfg.max_processing_delay = expected_max_proc_delay - get_nof_slots_per_subframe(config.scs_common);
+    out_cfg.dft_processor_type   = ru_dft_processor_type;
   }
 
   // Add one cell.
@@ -270,21 +275,10 @@ get_ru_sdr_validation_dependencies(const fapi::cell_configuration& config)
           ? get_prach_preamble_long_info(prach_info.format)
           : get_prach_preamble_short_info(prach_info.format, to_ra_subcarrier_spacing(config.scs_common), false);
 
+  out_cell.nof_antennas_dl = config.carrier_cfg.num_tx_ant;
+  out_cell.nof_antennas_ul = config.carrier_cfg.num_rx_ant;
+
   return out_cfg;
-}
-
-/// Derives the sampling rate from the frequency.
-static double derive_srate_MHz_from_bandwith(unsigned bandwidth_MHz)
-{
-  if (bandwidth_MHz <= 15) {
-    return 23.04;
-  } else if (bandwidth_MHz <= 30) {
-    return 46.08;
-  } else if (bandwidth_MHz <= 60) {
-    return 92.16;
-  }
-
-  return 184.32;
 }
 
 std::unique_ptr<radio_unit>
@@ -293,7 +287,8 @@ split6_flexible_o_du_low_session_factory::create_radio_unit(split6_flexible_o_du
 {
   auto ru_config = generate_o_du_ru_config(config,
                                            unit_config.du_low_cfg.expert_phy_cfg.max_processing_delay_slots,
-                                           std::holds_alternative<ru_ofh_unit_parsed_config>(unit_config.ru_cfg));
+                                           std::holds_alternative<ru_ofh_unit_parsed_config>(unit_config.ru_cfg),
+                                           unit_config.du_low_cfg.expert_phy_cfg.dft_processor_type);
 
   const auto& ru_cfg = unit_config.ru_cfg;
 
@@ -314,14 +309,21 @@ split6_flexible_o_du_low_session_factory::create_radio_unit(split6_flexible_o_du
 
   if (const auto* cfg = std::get_if<ru_sdr_unit_config>(&ru_cfg)) {
     ru_sdr_unit_config updated_srate_config = *cfg;
+    auto               ru_sdr_dependencies  = get_ru_sdr_validation_dependencies(config);
 
-    // Update the sampling rate.
-    updated_srate_config.srate_MHz = derive_srate_MHz_from_bandwith(config.carrier_cfg.dl_bandwidth);
+    // Derive the sampling rate from the cell configuration unless the user configured it.
+    if (unit_config.derive_sdr_srate) {
+      std::optional<double> srate_MHz = derive_ru_sdr_srate_MHz(ru_sdr_dependencies.front(), split6_du_low::freq_range);
+      if (!srate_MHz) {
+        fmt::println("No standard sampling rate is valid for the cell configuration. Configure 'ru_sdr.srate'.");
+        return nullptr;
+      }
+      updated_srate_config.srate_MHz = *srate_MHz;
+    }
 
     // Update the start time of the radio.
     updated_srate_config.start_time = start_time_calc.calculate_start_time();
 
-    auto ru_sdr_dependencies = get_ru_sdr_validation_dependencies(config);
     if (!validate_ru_sdr_config(updated_srate_config, ru_sdr_dependencies)) {
       return nullptr;
     }

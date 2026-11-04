@@ -96,8 +96,8 @@ struct conditional_ho_cancel_ies_container;
 using conditional_ho_cancel_s = elementary_procedure_option<conditional_ho_cancel_ies_container>;
 struct early_status_transfer_ies_container;
 using early_status_transfer_s = elementary_procedure_option<early_status_transfer_ies_container>;
-struct fail_ind_ies_o;
-using fail_ind_s = elementary_procedure_option<protocol_ie_container_l<fail_ind_ies_o>>;
+struct fail_ind_ies_container;
+using fail_ind_s = elementary_procedure_option<fail_ind_ies_container>;
 struct ho_report_ies_container;
 using ho_report_s = elementary_procedure_option<ho_report_ies_container>;
 struct res_status_upd_ies_container;
@@ -118,8 +118,8 @@ struct retrieve_ue_context_confirm_ies_container;
 using retrieve_ue_context_confirm_s = elementary_procedure_option<retrieve_ue_context_confirm_ies_container>;
 struct cp_c_cancel_ies_container;
 using cp_c_cancel_s = elementary_procedure_option<cp_c_cancel_ies_container>;
-struct rach_ind_ies_o;
-using rach_ind_s = elementary_procedure_option<protocol_ie_container_l<rach_ind_ies_o>>;
+struct rach_ind_ies_container;
+using rach_ind_s = elementary_procedure_option<rach_ind_ies_container>;
 struct data_collection_upd_ies_container;
 using data_collection_upd_s = elementary_procedure_option<data_collection_upd_ies_container>;
 struct ho_request_ack_ies_container;
@@ -1033,7 +1033,7 @@ struct xnap_elem_procs_class_2_o {
 };
 
 // XnAP-PDU ::= CHOICE
-struct xn_ap_pdu_c {
+struct xnap_pdu_c {
   struct types_opts {
     enum options { init_msg, successful_outcome, unsuccessful_outcome, /*...*/ nulltype } value;
 
@@ -1042,10 +1042,10 @@ struct xn_ap_pdu_c {
   using types = enumerated<types_opts, true>;
 
   // choice methods
-  xn_ap_pdu_c() = default;
-  xn_ap_pdu_c(const xn_ap_pdu_c& other);
-  xn_ap_pdu_c& operator=(const xn_ap_pdu_c& other);
-  ~xn_ap_pdu_c() { destroy_(); }
+  xnap_pdu_c() = default;
+  xnap_pdu_c(const xnap_pdu_c& other);
+  xnap_pdu_c& operator=(const xnap_pdu_c& other);
+  ~xnap_pdu_c() { destroy_(); }
   void          set(types::options e = types::nulltype);
   types         type() const { return type_; }
   OCUDUASN_CODE pack(bit_ref& bref) const;

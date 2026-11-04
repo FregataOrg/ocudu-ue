@@ -19,7 +19,6 @@
 #include "ocudu/ran/srs/srs_bandwidth_configuration.h"
 #include "ocudu/ran/ssb/ssb_mapping.h"
 #include "ocudu/scheduler/config/periodic_resource_sched_validator.h"
-#include "ocudu/scheduler/config/pucch_default_resource.h"
 #include "ocudu/scheduler/config/pucch_guardbands.h"
 #include "ocudu/scheduler/config/pucch_resource_generator.h"
 #include "ocudu/scheduler/config/sched_cell_config_helpers.h"
@@ -774,8 +773,10 @@ static check_outcome check_prach_config(const du_cell_config& cell_cfg)
       rach_cfg.rach_cfg_generic.msg1_frequency_start + rach_cfg.rach_cfg_generic.msg1_fdm * prach_nof_prbs;
 
   const unsigned bwp_size                 = cell_cfg.ran.ul_cfg_common.init_ul_bwp.generic_params.crbs.length();
-  const unsigned dedicated_pucch_rb_start = get_pucch_default_nof_edge_prbs(
-      cell_cfg.ran.ul_cfg_common.init_ul_bwp.pucch_cfg_common->pucch_resource_common, bwp_size);
+  const unsigned dedicated_pucch_rb_start = config_helpers::get_dedicated_pucch_rb_start(
+      cell_cfg.ran.init_bwp.pucch.resources,
+      cell_cfg.ran.ul_cfg_common.init_ul_bwp.pucch_cfg_common->pucch_resource_common,
+      bwp_size);
   prb_interval prb_interval_no_pucch = config_helpers::find_largest_prb_interval_without_pucch(
       cell_cfg.ran.init_bwp.pucch.resources, bwp_size, dedicated_pucch_rb_start);
 
@@ -794,28 +795,43 @@ static check_outcome check_prach_config(const du_cell_config& cell_cfg)
   return {};
 }
 
-/// Fails if any dedicated PUCCH resource overlaps the common PUCCH PRBs.
+/// Fails if any dedicated PUCCH resource overlaps the PRBs reserved at the BWP edges, if the number of edge PRBs is
+/// set. Otherwise, fails if any dedicated PUCCH resource overlaps the common PUCCH PRBs.
 static check_outcome check_pucch_common_ded_overlap(const du_cell_config& cell_cfg)
 {
+  const auto&    pucch_params     = cell_cfg.ran.init_bwp.pucch.resources;
   const unsigned bwp_size         = cell_cfg.ran.ul_cfg_common.init_ul_bwp.generic_params.crbs.length();
   const unsigned pucch_res_common = cell_cfg.ran.ul_cfg_common.init_ul_bwp.pucch_cfg_common->pucch_resource_common;
 
-  // The PRBs reserved at the BWP edges cannot rule out the overlap by themselves, as row 15 places the common
-  // resources away from the edges, where the dedicated resources of a crowded edge may reach them.
+  // With nof_edge_prbs set, the dedicated resources can overlap the common resources, but not the edge PRBs.
+  // Without it, check the common PRBs directly. Row 15 puts the common resources away from the BWP edges, where many
+  // dedicated resources can reach them.
+  crb_bitmap  reserved_prbs;
+  std::string reserved_prbs_desc;
+  if (pucch_params.nof_edge_prbs.has_value()) {
+    const unsigned nof_edge_prbs = *pucch_params.nof_edge_prbs;
+    CHECK_BELOW(2 * nof_edge_prbs, bwp_size, "number of PUCCH edge PRBs at both BWP edges");
+    reserved_prbs.resize(bwp_size);
+    reserved_prbs.fill(0, nof_edge_prbs);
+    reserved_prbs.fill(bwp_size - nof_edge_prbs, bwp_size);
+    reserved_prbs_desc = fmt::format("{} PRBs reserved at each BWP edge", nof_edge_prbs);
+  } else {
+    reserved_prbs      = compute_pucch_crbs(crb_interval{0, bwp_size}, pucch_res_common, {});
+    reserved_prbs_desc = fmt::format("common PUCCH resources of pucch-ResourceCommon={}", pucch_res_common);
+  }
+
   const std::vector<pucch_resource> ded_res = config_helpers::generate_cell_pucch_res_list(
-      cell_cfg.ran.init_bwp.pucch.resources, bwp_size, get_pucch_default_nof_edge_prbs(pucch_res_common, bwp_size));
-  const crb_bitmap common_prbs = compute_pucch_crbs(crb_interval{0, bwp_size}, pucch_res_common, {});
+      pucch_params, bwp_size, config_helpers::get_dedicated_pucch_rb_start(pucch_params, pucch_res_common, bwp_size));
   for (const pucch_resource& res : ded_res) {
     const prb_interval hop1 = res.prbs();
     const prb_interval hop2 =
         res.second_hop_prb.has_value() ? prb_interval::start_and_len(*res.second_hop_prb, hop1.length()) : hop1;
-    CHECK_TRUE(not common_prbs.any(hop1.start(), hop1.stop()) and not common_prbs.any(hop2.start(), hop2.stop()),
-               "The dedicated PUCCH resource cell_res_id={} in PRBs={} (second hop {}) overlaps the common PUCCH "
-               "resources of pucch-ResourceCommon={}",
+    CHECK_TRUE(not reserved_prbs.any(hop1.start(), hop1.stop()) and not reserved_prbs.any(hop2.start(), hop2.stop()),
+               "The dedicated PUCCH resource cell_res_id={} in PRBs={} (second hop {}) overlaps the {}",
                res.res_id.ded().cell_res_id,
                hop1,
                hop2,
-               pucch_res_common);
+               reserved_prbs_desc);
   }
   return {};
 }
@@ -1153,6 +1169,27 @@ static check_outcome check_prs_config(const du_cell_config& cell_cfg)
   return {};
 }
 
+static check_outcome check_redcap_config(const du_cell_config& cell_cfg)
+{
+  const auto& ran = cell_cfg.ran;
+  CHECK_TRUE(band_helper::get_freq_range(ran.dl_carrier.band) == frequency_range::FR1 and
+                 band_helper::get_freq_range(ran.ul_carrier.band) == frequency_range::FR1,
+             "RedCap requires FR1");
+  CHECK_TRUE(ran.dl_carrier.carrier_bw <= bs_channel_bandwidth::MHz20 and
+                 ran.ul_carrier.carrier_bw <= bs_channel_bandwidth::MHz20,
+             "RedCap requires DL and UL carriers of at most 20 MHz");
+  const auto& dl = ran.dl_cfg_common.init_dl_bwp.generic_params;
+  const auto& ul = ran.ul_cfg_common.init_ul_bwp.generic_params;
+  CHECK_TRUE(
+      dl.crbs.length() <= band_helper::get_n_rbs_from_bw(bs_channel_bandwidth::MHz20, dl.scs, frequency_range::FR1) and
+          ul.crbs.length() <= band_helper::get_n_rbs_from_bw(bs_channel_bandwidth::MHz20, ul.scs, frequency_range::FR1),
+      "RedCap requires initial DL and UL BWPs of at most 20 MHz");
+  CHECK_TRUE(not band_helper::is_ntn_band(ran.dl_carrier.band) and not band_helper::is_ntn_band(ran.ul_carrier.band) and
+                 not ran.ntn_params.has_value() and not ran.init_bwp.cg_cfg.has_value(),
+             "RedCap does not support NTN or configured grants");
+  return {};
+}
+
 check_outcome odu::is_du_cell_config_valid(const du_cell_config& cell_cfg)
 {
   CHECK_EQ_OR_BELOW(cell_cfg.ran.pci, MAX_PCI, "cell PCI");
@@ -1168,8 +1205,10 @@ check_outcome odu::is_du_cell_config_valid(const du_cell_config& cell_cfg)
   HANDLE_ERROR(config_helpers::pucch_parameters_validator(
       cell_cfg.ran.init_bwp.pucch.resources,
       ul_bwp_size,
-      get_pucch_default_nof_edge_prbs(cell_cfg.ran.ul_cfg_common.init_ul_bwp.pucch_cfg_common->pucch_resource_common,
-                                      ul_bwp_size)));
+      config_helpers::get_dedicated_pucch_rb_start(
+          cell_cfg.ran.init_bwp.pucch.resources,
+          cell_cfg.ran.ul_cfg_common.init_ul_bwp.pucch_cfg_common->pucch_resource_common,
+          ul_bwp_size)));
   HANDLE_ERROR(check_pucch_common_ded_overlap(cell_cfg));
   HANDLE_ERROR(check_prach_config(cell_cfg));
   HANDLE_ERROR(check_srs_config(cell_cfg));
@@ -1183,6 +1222,9 @@ check_outcome odu::is_du_cell_config_valid(const du_cell_config& cell_cfg)
   HANDLE_ERROR(check_tac_list(cell_cfg));
   HANDLE_ERROR(check_prs_config(cell_cfg));
   HANDLE_ERROR(check_periodic_resource_collisions(cell_cfg.ran));
+  if (cell_cfg.redcap.enabled) {
+    HANDLE_ERROR(check_redcap_config(cell_cfg));
+  }
   // TODO: Remaining.
   return {};
 }

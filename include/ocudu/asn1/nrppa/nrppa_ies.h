@@ -35,7 +35,6 @@ using location_uncertainty_ext_ies_container = protocol_ext_container_empty_l;
 
 // LocationUncertainty ::= SEQUENCE
 struct location_uncertainty_s {
-  bool                                   ext                    = false;
   bool                                   ie_exts_present        = false;
   uint16_t                               horizontal_uncertainty = 0;
   uint8_t                                horizontal_confidence  = 0;
@@ -71,7 +70,6 @@ struct relative_geodetic_location_s {
   using height_units_e_ = enumerated<height_units_opts, true>;
 
   // member variables
-  bool                                         ext             = false;
   bool                                         ie_exts_present = false;
   milli_arc_second_units_e_                    milli_arc_second_units;
   height_units_e_                              height_units;
@@ -103,7 +101,6 @@ struct relative_cartesian_location_s {
   using xy_zunit_e_ = enumerated<xy_zunit_opts, true>;
 
   // member variables
-  bool                                          ext             = false;
   bool                                          ie_exts_present = false;
   xy_zunit_e_                                   xy_zunit;
   int32_t                                       xvalue = -65536;
@@ -193,7 +190,6 @@ using arp_location_info_ext_ies_container = protocol_ext_container_empty_l;
 
 // ARPLocationInformation-Item ::= SEQUENCE
 struct arp_location_info_item_s {
-  bool                                ext             = false;
   bool                                ie_exts_present = false;
   uint8_t                             arp_id          = 1;
   arp_location_type_c                 arp_location_type;
@@ -226,7 +222,6 @@ struct scs_specific_carrier_s {
   using subcarrier_spacing_e_ = enumerated<subcarrier_spacing_opts, true, 2>;
 
   // member variables
-  bool                                   ext               = false;
   bool                                   ie_exts_present   = false;
   uint16_t                               offset_to_carrier = 0;
   subcarrier_spacing_e_                  subcarrier_spacing;
@@ -247,7 +242,6 @@ using combined_pos_srs_res_set_item_ext_ies_container = protocol_ext_container_e
 
 // Combined-PosSRSResourceSet-Item ::= SEQUENCE
 struct combined_pos_srs_res_set_item_s {
-  bool                                            ext               = false;
   bool                                            pci_nr_present    = false;
   bool                                            ie_exts_present   = false;
   uint32_t                                        point_a           = 0;
@@ -273,7 +267,6 @@ using pos_srs_res_set_aggregation_item_ext_ies_container = protocol_ext_containe
 
 // PosSRSResourceSet-Aggregation-Item ::= SEQUENCE
 struct pos_srs_res_set_aggregation_item_s {
-  bool                                               ext             = false;
   bool                                               ie_exts_present = false;
   combined_pos_srs_res_set_list_l                    combined_pos_srs_res_set_list;
   pos_srs_res_set_aggregation_item_ext_ies_container ie_exts;
@@ -531,7 +524,6 @@ struct res_type_periodic_s {
   using periodicity_e_ = enumerated<periodicity_opts, true>;
 
   // member variables
-  bool                                ext             = false;
   bool                                ie_exts_present = false;
   periodicity_e_                      periodicity;
   uint16_t                            offset = 0;
@@ -581,7 +573,6 @@ struct res_type_semi_persistent_s {
   using periodicity_e_ = enumerated<periodicity_opts, true>;
 
   // member variables
-  bool                                       ext             = false;
   bool                                       ie_exts_present = false;
   periodicity_e_                             periodicity;
   uint16_t                                   offset = 0;
@@ -609,7 +600,6 @@ struct res_type_aperiodic_s {
   using aperiodic_res_type_e_ = enumerated<aperiodic_res_type_opts, true>;
 
   // member variables
-  bool                                 ext             = false;
   bool                                 ie_exts_present = false;
   aperiodic_res_type_e_                aperiodic_res_type;
   res_type_aperiodic_ext_ies_container ie_exts;
@@ -796,42 +786,10 @@ private:
 
 // SRSResource-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct srs_res_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { nrof_symbols_extended, repeat_factor_extended, start_rb_hop, start_rb_idx, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    ext_c() = default;
-    void          set(types::options e = types::nulltype);
-    types         type() const { return type_; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    nrof_symbols_extended_e&        nrof_symbols_extended();
-    repeat_factor_extended_e&       repeat_factor_extended();
-    start_rb_hop_e&                 start_rb_hop();
-    start_rb_idx_c&                 start_rb_idx();
-    const nrof_symbols_extended_e&  nrof_symbols_extended() const;
-    const repeat_factor_extended_e& repeat_factor_extended() const;
-    const start_rb_hop_e&           start_rb_hop() const;
-    const start_rb_idx_c&           start_rb_idx() const;
-
-  private:
-    types             type_;
-    choice_buffer_ptr c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
 };
 
@@ -885,7 +843,6 @@ struct srs_res_s {
   using group_or_seq_hop_e_ = enumerated<group_or_seq_hop_opts>;
 
   // member variables
-  bool                      ext             = false;
   bool                      ie_exts_present = false;
   uint8_t                   srs_res_id      = 0;
   nrof_srs_ports_e_         nrof_srs_ports;
@@ -1052,42 +1009,29 @@ using srs_pos_periodic_cfg_hyper_sfn_idx_e = enumerated<srs_pos_periodic_cfg_hyp
 
 // ResourceTypePeriodicPos-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct res_type_periodic_pos_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { srs_pos_periodic_cfg_hyper_sfn_idx, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    types         type() const { return types::srs_pos_periodic_cfg_hyper_sfn_idx; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    srs_pos_periodic_cfg_hyper_sfn_idx_e&       srs_pos_periodic_cfg_hyper_sfn_idx() { return c; }
-    const srs_pos_periodic_cfg_hyper_sfn_idx_e& srs_pos_periodic_cfg_hyper_sfn_idx() const { return c; }
-
-  private:
-    srs_pos_periodic_cfg_hyper_sfn_idx_e c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
+};
+
+struct res_type_periodic_pos_ext_ies_container {
+  bool                                 srs_pos_periodic_cfg_hyper_sfn_idx_present = false;
+  srs_pos_periodic_cfg_hyper_sfn_idx_e srs_pos_periodic_cfg_hyper_sfn_idx;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
 };
 
 // ResourceTypePeriodicPos ::= SEQUENCE
 struct res_type_periodic_pos_s {
-  bool                                                      ext = false;
-  srs_periodicity_e                                         srs_periodicity;
-  uint32_t                                                  offset = 0;
-  protocol_ext_container_l<res_type_periodic_pos_ext_ies_o> ie_exts;
+  bool                                    ie_exts_present = false;
+  srs_periodicity_e                       srs_periodicity;
+  uint32_t                                offset = 0;
+  res_type_periodic_pos_ext_ies_container ie_exts;
   // ...
 
   // sequence methods
@@ -1098,42 +1042,29 @@ struct res_type_periodic_pos_s {
 
 // ResourceTypeSemi-persistentPos-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct res_type_semi_persistent_pos_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { srs_pos_periodic_cfg_hyper_sfn_idx, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    types         type() const { return types::srs_pos_periodic_cfg_hyper_sfn_idx; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    srs_pos_periodic_cfg_hyper_sfn_idx_e&       srs_pos_periodic_cfg_hyper_sfn_idx() { return c; }
-    const srs_pos_periodic_cfg_hyper_sfn_idx_e& srs_pos_periodic_cfg_hyper_sfn_idx() const { return c; }
-
-  private:
-    srs_pos_periodic_cfg_hyper_sfn_idx_e c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
+};
+
+struct res_type_semi_persistent_pos_ext_ies_container {
+  bool                                 srs_pos_periodic_cfg_hyper_sfn_idx_present = false;
+  srs_pos_periodic_cfg_hyper_sfn_idx_e srs_pos_periodic_cfg_hyper_sfn_idx;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
 };
 
 // ResourceTypeSemi-persistentPos ::= SEQUENCE
 struct res_type_semi_persistent_pos_s {
-  bool                                                             ext = false;
-  srs_periodicity_e                                                srs_periodicity;
-  uint32_t                                                         offset = 0;
-  protocol_ext_container_l<res_type_semi_persistent_pos_ext_ies_o> ie_exts;
+  bool                                           ie_exts_present = false;
+  srs_periodicity_e                              srs_periodicity;
+  uint32_t                                       offset = 0;
+  res_type_semi_persistent_pos_ext_ies_container ie_exts;
   // ...
 
   // sequence methods
@@ -1149,7 +1080,6 @@ using res_type_aperiodic_pos_ext_ies_container = protocol_ext_container_empty_l;
 
 // ResourceTypeAperiodicPos ::= SEQUENCE
 struct res_type_aperiodic_pos_s {
-  bool                                     ext             = false;
   bool                                     ie_exts_present = false;
   uint8_t                                  slot_offset     = 0;
   res_type_aperiodic_pos_ext_ies_container ie_exts;
@@ -1247,7 +1177,6 @@ using ssb_ext_ies_container = protocol_ext_container_empty_l;
 
 // SSB ::= SEQUENCE
 struct ssb_s {
-  bool                  ext             = false;
   bool                  ssb_idx_present = false;
   bool                  ie_exts_present = false;
   uint16_t              pci_nr          = 0;
@@ -1268,7 +1197,6 @@ using pr_si_nformation_pos_ext_ies_container = protocol_ext_container_empty_l;
 
 // PRSInformationPos ::= SEQUENCE
 struct pr_si_nformation_pos_s {
-  bool                                   ext                    = false;
   bool                                   prs_res_id_pos_present = false;
   bool                                   ie_exts_present        = false;
   uint16_t                               prs_id_pos             = 0;
@@ -1354,7 +1282,6 @@ using slot_offset_remaining_hops_aperiodic_ext_ies_container = protocol_ext_cont
 
 // SlotOffsetRemainingHopsAperiodic ::= SEQUENCE
 struct slot_offset_remaining_hops_aperiodic_s {
-  bool                                                   ext                    = false;
   bool                                                   slot_offset_present    = false;
   bool                                                   start_position_present = false;
   bool                                                   ie_exts_present        = false;
@@ -1376,7 +1303,6 @@ using slot_offset_remaining_hops_semi_persistent_ext_ies_container = protocol_ex
 
 // SlotOffsetRemainingHopsSemiPersistent ::= SEQUENCE
 struct slot_offset_remaining_hops_semi_persistent_s {
-  bool                                                         ext                    = false;
   bool                                                         start_position_present = false;
   bool                                                         ie_exts_present        = false;
   srs_periodicity_e                                            srs_periodicity;
@@ -1398,7 +1324,6 @@ using slot_offset_remaining_hops_semi_periodic_ext_ies_container = protocol_ext_
 
 // SlotOffsetRemainingHopsPeriodic ::= SEQUENCE
 struct slot_offset_remaining_hops_periodic_s {
-  bool                                                       ext                    = false;
   bool                                                       start_position_present = false;
   bool                                                       ie_exts_present        = false;
   srs_periodicity_e                                          srs_periodicity;
@@ -1499,7 +1424,6 @@ using slot_offset_for_remaining_hops_item_ext_ies_container = protocol_ext_conta
 
 // SlotOffsetForRemainingHopsItem ::= SEQUENCE
 struct slot_offset_for_remaining_hops_item_s {
-  bool                                                  ext             = false;
   bool                                                  ie_exts_present = false;
   slot_offset_remaining_hops_c                          slot_offset_remaining_hops;
   slot_offset_for_remaining_hops_item_ext_ies_container ie_exts;
@@ -1531,7 +1455,6 @@ struct tx_hop_cfg_s {
   using overlap_value_e_ = enumerated<overlap_value_opts>;
 
   // member variables
-  bool                                  ext             = false;
   bool                                  ie_exts_present = false;
   overlap_value_e_                      overlap_value;
   uint8_t                               nof_hops = 2;
@@ -1547,34 +1470,21 @@ struct tx_hop_cfg_s {
 
 // PosSRSResource-Item-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct pos_srs_res_item_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { tx_hop_cfg, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    types         type() const { return types::tx_hop_cfg; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    tx_hop_cfg_s&       tx_hop_cfg() { return c; }
-    const tx_hop_cfg_s& tx_hop_cfg() const { return c; }
-
-  private:
-    tx_hop_cfg_s c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
+};
+
+struct pos_srs_res_item_ext_ies_container {
+  bool         tx_hop_cfg_present = false;
+  tx_hop_cfg_s tx_hop_cfg;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
 };
 
 // PosSRSResource-Item ::= SEQUENCE
@@ -1595,19 +1505,19 @@ struct pos_srs_res_item_s {
   using group_or_seq_hop_e_ = enumerated<group_or_seq_hop_opts>;
 
   // member variables
-  bool                                                 ext                          = false;
-  bool                                                 spatial_relation_pos_present = false;
-  uint8_t                                              srs_pos_res_id               = 0;
-  tx_comb_pos_c                                        tx_comb_pos;
-  uint8_t                                              start_position = 0;
-  nrof_symbols_e_                                      nrof_symbols;
-  uint16_t                                             freq_domain_shift = 0;
-  uint8_t                                              c_srs             = 0;
-  group_or_seq_hop_e_                                  group_or_seq_hop;
-  res_type_pos_c                                       res_type_pos;
-  uint32_t                                             seq_id = 0;
-  spatial_relation_pos_c                               spatial_relation_pos;
-  protocol_ext_container_l<pos_srs_res_item_ext_ies_o> ie_exts;
+  bool                               spatial_relation_pos_present = false;
+  bool                               ie_exts_present              = false;
+  uint8_t                            srs_pos_res_id               = 0;
+  tx_comb_pos_c                      tx_comb_pos;
+  uint8_t                            start_position = 0;
+  nrof_symbols_e_                    nrof_symbols;
+  uint16_t                           freq_domain_shift = 0;
+  uint8_t                            c_srs             = 0;
+  group_or_seq_hop_e_                group_or_seq_hop;
+  res_type_pos_c                     res_type_pos;
+  uint32_t                           seq_id = 0;
+  spatial_relation_pos_c             spatial_relation_pos;
+  pos_srs_res_item_ext_ies_container ie_exts;
   // ...
 
   // sequence methods
@@ -1637,7 +1547,6 @@ struct res_set_type_periodic_s {
   using periodic_set_e_ = enumerated<periodic_set_opts, true>;
 
   // member variables
-  bool                                    ext             = false;
   bool                                    ie_exts_present = false;
   periodic_set_e_                         periodic_set;
   res_set_type_periodic_ext_ies_container ie_exts;
@@ -1664,7 +1573,6 @@ struct res_set_type_semi_persistent_s {
   using semi_persistent_set_e_ = enumerated<semi_persistent_set_opts, true>;
 
   // member variables
-  bool                                           ext             = false;
   bool                                           ie_exts_present = false;
   semi_persistent_set_e_                         semi_persistent_set;
   res_set_type_semi_persistent_ext_ies_container ie_exts;
@@ -1683,7 +1591,6 @@ using res_set_type_aperiodic_ext_ies_container = protocol_ext_container_empty_l;
 
 // ResourceSetTypeAperiodic ::= SEQUENCE
 struct res_set_type_aperiodic_s {
-  bool                                     ext             = false;
   bool                                     ie_exts_present = false;
   uint8_t                                  srs_res_trigger = 1;
   uint8_t                                  slotoffset      = 0;
@@ -1782,7 +1689,6 @@ using srs_res_set_ext_ies_container = protocol_ext_container_empty_l;
 
 // SRSResourceSet ::= SEQUENCE
 struct srs_res_set_s {
-  bool                          ext             = false;
   bool                          ie_exts_present = false;
   uint8_t                       srs_res_set_id1 = 0;
   srs_res_id_list_l             srs_res_id_list;
@@ -1817,7 +1723,6 @@ struct pos_res_set_type_periodic_s {
   using posperiodic_set_e_ = enumerated<posperiodic_set_opts, true>;
 
   // member variables
-  bool                                        ext             = false;
   bool                                        ie_exts_present = false;
   posperiodic_set_e_                          posperiodic_set;
   pos_res_set_type_periodic_ext_ies_container ie_exts;
@@ -1844,7 +1749,6 @@ struct pos_res_set_type_semi_persistent_s {
   using possemi_persistent_set_e_ = enumerated<possemi_persistent_set_opts, true>;
 
   // member variables
-  bool                                               ext             = false;
   bool                                               ie_exts_present = false;
   possemi_persistent_set_e_                          possemi_persistent_set;
   pos_res_set_type_semi_persistent_ext_ies_container ie_exts;
@@ -1863,7 +1767,6 @@ using pos_res_set_type_aperiodic_ext_ies_container = protocol_ext_container_empt
 
 // PosResourceSetTypeAperiodic ::= SEQUENCE
 struct pos_res_set_type_aperiodic_s {
-  bool                                         ext             = false;
   bool                                         ie_exts_present = false;
   uint8_t                                      srs_res_trigger = 1;
   pos_res_set_type_aperiodic_ext_ies_container ie_exts;
@@ -1961,7 +1864,6 @@ using pos_srs_res_set_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // PosSRSResourceSet-Item ::= SEQUENCE
 struct pos_srs_res_set_item_s {
-  bool                                   ext               = false;
   bool                                   ie_exts_present   = false;
   uint8_t                                possrs_res_set_id = 0;
   pos_srs_res_id_per_set_list_l          poss_rs_res_id_per_set_list;
@@ -1985,7 +1887,6 @@ using srs_cfg_ext_ies_container = protocol_ext_container_empty_l;
 
 // SRSConfig ::= SEQUENCE
 struct srs_cfg_s {
-  bool                      ext             = false;
   bool                      ie_exts_present = false;
   srs_res_list_l            srs_res_list;
   pos_srs_res_list_l        pos_srs_res_list;
@@ -2029,10 +1930,9 @@ struct active_ul_bwp_s {
   using shift7dot5k_hz_e_ = enumerated<shift7dot5k_hz_opts, true>;
 
   // member variables
-  bool                            ext                    = false;
   bool                            shift7dot5k_hz_present = false;
   bool                            ie_exts_present        = false;
-  uint16_t                        location_and_bw        = 0;
+  uint32_t                        location_and_bw        = 0;
   subcarrier_spacing_e_           subcarrier_spacing;
   cp_e_                           cp;
   uint16_t                        tx_direct_current_location = 0;
@@ -2225,7 +2125,6 @@ struct trp_meas_timing_quality_s {
   using resolution_e_ = enumerated<resolution_opts, true>;
 
   // member variables
-  bool                                      ext             = false;
   bool                                      ie_exts_present = false;
   uint8_t                                   meas_quality    = 0;
   resolution_e_                             resolution;
@@ -2256,7 +2155,6 @@ struct trp_meas_angle_quality_s {
   using resolution_e_ = enumerated<resolution_opts, true>;
 
   // member variables
-  bool                                     ext                    = false;
   bool                                     zenith_quality_present = false;
   bool                                     ie_exts_present        = false;
   uint16_t                                 azimuth_quality        = 0;
@@ -2289,7 +2187,6 @@ struct trp_phase_quality_s {
   using resolution_e_ = enumerated<resolution_opts, true>;
 
   // member variables
-  bool                                ext               = false;
   bool                                ie_exts_present   = false;
   uint8_t                             phase_quality_idx = 0;
   resolution_e_                       resolution;
@@ -2405,7 +2302,6 @@ using lcs_to_gcs_translation_ext_ies_container = protocol_ext_container_empty_l;
 
 // LCS-to-GCS-Translation ::= SEQUENCE
 struct lcs_to_gcs_translation_s {
-  bool                                     ext             = false;
   bool                                     ie_exts_present = false;
   uint16_t                                 alpha           = 0;
   uint16_t                                 beta            = 0;
@@ -2426,7 +2322,6 @@ using ul_ao_a_ext_ies_container = protocol_ext_container_empty_l;
 
 // UL-AoA ::= SEQUENCE
 struct ul_ao_a_s {
-  bool                      ext                            = false;
   bool                      zenith_ao_a_present            = false;
   bool                      lcs_to_gcs_translation_present = false;
   bool                      ie_exts_present                = false;
@@ -2449,7 +2344,6 @@ using zo_a_ext_ies_container = protocol_ext_container_empty_l;
 
 // ZoA ::= SEQUENCE
 struct zo_a_s {
-  bool                     ext                            = false;
   bool                     lcs_to_gcs_translation_present = false;
   bool                     ie_exts_present                = false;
   uint16_t                 zenith_ao_a                    = 0;
@@ -2537,7 +2431,6 @@ using multiple_ul_ao_a_ext_ies_container = protocol_ext_container_empty_l;
 
 // MultipleULAoA ::= SEQUENCE
 struct multiple_ul_ao_a_s {
-  bool                               ext             = false;
   bool                               ie_exts_present = false;
   multiple_ul_ao_a_list_l            multiple_ul_ao_a;
   multiple_ul_ao_a_ext_ies_container ie_exts;
@@ -2556,7 +2449,6 @@ using ul_srs_rsrp_p_ext_ies_container = protocol_ext_container_empty_l;
 
 // UL-SRS-RSRPP ::= SEQUENCE
 struct ul_srs_rsrp_p_s {
-  bool                            ext               = false;
   bool                            ie_exts_present   = false;
   uint8_t                         first_path_rsrp_p = 0;
   ul_srs_rsrp_p_ext_ies_container ie_exts;
@@ -2570,38 +2462,10 @@ struct ul_srs_rsrp_p_s {
 
 // AdditionalPathListItem-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct add_path_list_item_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { multiple_ul_ao_a, path_pwr, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    ext_c() = default;
-    void          set(types::options e = types::nulltype);
-    types         type() const { return type_; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    multiple_ul_ao_a_s&       multiple_ul_ao_a();
-    ul_srs_rsrp_p_s&          path_pwr();
-    const multiple_ul_ao_a_s& multiple_ul_ao_a() const;
-    const ul_srs_rsrp_p_s&    path_pwr() const;
-
-  private:
-    types             type_;
-    choice_buffer_ptr c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
 };
 
@@ -2619,7 +2483,6 @@ struct add_path_list_item_ext_ies_container {
 
 // AdditionalPathListItem ::= SEQUENCE
 struct add_path_list_item_s {
-  bool                                 ext                  = false;
   bool                                 path_quality_present = false;
   bool                                 ie_exts_present      = false;
   relative_path_delay_c                relative_time_of_path;
@@ -2643,7 +2506,6 @@ using dl_prs_res_set_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // DL-PRS-ResourceSet-Item ::= SEQUENCE
 struct dl_prs_res_set_item_s {
-  bool                                  ext                = false;
   bool                                  ie_exts_present    = false;
   uint8_t                               dl_prs_res_set_idx = 1;
   dl_prs_res_set_item_ext_ies_container ie_exts;
@@ -2665,7 +2527,6 @@ using aggr_prs_res_set_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // AggregatedPRSResourceSet-Item ::= SEQUENCE
 struct aggr_prs_res_set_item_s {
-  bool                                    ext             = false;
   bool                                    ie_exts_present = false;
   dl_prs_res_set_list_l                   dl_prs_res_set_list;
   aggr_prs_res_set_item_ext_ies_container ie_exts;
@@ -2682,40 +2543,10 @@ using aggr_prs_res_set_list_l = dyn_array<aggr_prs_res_set_item_s>;
 
 // AggregatedPosSRSResourceID-Item-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct aggr_pos_srs_res_id_item_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { point_a, scs_specific_carrier, nr_pci, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    ext_c() = default;
-    void          set(types::options e = types::nulltype);
-    types         type() const { return type_; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    uint32_t&                     point_a();
-    scs_specific_carrier_s&       scs_specific_carrier();
-    uint16_t&                     nr_pci();
-    const uint32_t&               point_a() const;
-    const scs_specific_carrier_s& scs_specific_carrier() const;
-    const uint16_t&               nr_pci() const;
-
-  private:
-    types             type_;
-    choice_buffer_ptr c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
 };
 
@@ -2733,7 +2564,6 @@ struct aggr_pos_srs_res_id_item_ext_ies_container {
 
 // AggregatedPosSRSResourceID-Item ::= SEQUENCE
 struct aggr_pos_srs_res_id_item_s {
-  bool                                       ext             = false;
   bool                                       ie_exts_present = false;
   uint8_t                                    srs_pos_res_id  = 0;
   aggr_pos_srs_res_id_item_ext_ies_container ie_exts;
@@ -2755,7 +2585,6 @@ using expected_azimuth_ao_a_ext_ies_container = protocol_ext_container_empty_l;
 
 // Expected-Azimuth-AoA ::= SEQUENCE
 struct expected_azimuth_ao_a_s {
-  bool                                    ext                               = false;
   bool                                    ie_exts_present                   = false;
   uint16_t                                expected_azimuth_ao_a_value       = 0;
   uint16_t                                expected_azimuth_ao_a_uncertainty = 0;
@@ -2775,7 +2604,6 @@ using expected_zenith_ao_a_ext_ies_container = protocol_ext_container_empty_l;
 
 // Expected-Zenith-AoA ::= SEQUENCE
 struct expected_zenith_ao_a_s {
-  bool                                   ext                              = false;
   bool                                   ie_exts_present                  = false;
   uint16_t                               expected_zenith_ao_a_value       = 0;
   uint16_t                               expected_zenith_ao_a_uncertainty = 0;
@@ -2795,7 +2623,6 @@ using expected_ul_ao_a_ext_ies_container = protocol_ext_container_empty_l;
 
 // Expected-UL-AoA ::= SEQUENCE
 struct expected_ul_ao_a_s {
-  bool                               ext                          = false;
   bool                               expected_zenith_ao_a_present = false;
   bool                               ie_exts_present              = false;
   expected_azimuth_ao_a_s            expected_azimuth_ao_a;
@@ -2816,7 +2643,6 @@ using expected_zo_a_only_ext_ies_container = protocol_ext_container_empty_l;
 
 // Expected-ZoA-only ::= SEQUENCE
 struct expected_zo_a_only_s {
-  bool                                 ext             = false;
   bool                                 ie_exts_present = false;
   expected_zenith_ao_a_s               expected_zo_a_only;
   expected_zo_a_only_ext_ies_container ie_exts;
@@ -2900,7 +2726,6 @@ using ao_a_assist_info_ext_ies_container = protocol_ext_container_empty_l;
 
 // AoA-AssistanceInfo ::= SEQUENCE
 struct ao_a_assist_info_s {
-  bool                               ext                            = false;
   bool                               lcs_to_gcs_translation_present = false;
   bool                               ie_exts_present                = false;
   angle_meas_type_c                  angle_meas;
@@ -3000,7 +2825,6 @@ using pos_sib_segments_ext_ies_o = protocol_ext_empty_o;
 using pos_sib_segments_ext_ies_container = protocol_ext_container_empty_l;
 
 struct pos_sib_segments_item_s_ {
-  bool                               ext             = false;
   bool                               ie_exts_present = false;
   unbounded_octstring<true>          assist_data_sib_elem;
   pos_sib_segments_ext_ies_container ie_exts;
@@ -3042,7 +2866,6 @@ struct assist_info_meta_data_s {
   using sba_si_d_e_ = enumerated<sba_si_d_opts, true>;
 
   // member variables
-  bool                                    ext               = false;
   bool                                    encrypted_present = false;
   bool                                    gns_si_d_present  = false;
   bool                                    sba_si_d_present  = false;
@@ -3065,7 +2888,6 @@ using pos_sibs_ext_ies_o = protocol_ext_empty_o;
 using pos_sibs_ext_ies_container = protocol_ext_container_empty_l;
 
 struct pos_sibs_item_s_ {
-  bool                       ext                           = false;
   bool                       assist_info_meta_data_present = false;
   bool                       broadcast_prio_present        = false;
   bool                       ie_exts_present               = false;
@@ -3091,7 +2913,6 @@ using sys_info_ext_ies_o = protocol_ext_empty_o;
 using sys_info_ext_ies_container = protocol_ext_container_empty_l;
 
 struct sys_info_item_s_ {
-  bool                       ext             = false;
   bool                       ie_exts_present = false;
   broadcast_periodicity_e    broadcast_periodicity;
   pos_sibs_l                 pos_sibs;
@@ -3114,7 +2935,6 @@ using assist_info_ext_ies_container = protocol_ext_container_empty_l;
 
 // Assistance-Information ::= SEQUENCE
 struct assist_info_s {
-  bool                          ext             = false;
   bool                          ie_exts_present = false;
   sys_info_l                    sys_info;
   assist_info_ext_ies_container ie_exts;
@@ -3140,7 +2960,6 @@ using assist_info_fail_list_ext_ies_o = protocol_ext_empty_o;
 using assist_info_fail_list_ext_ies_container = protocol_ext_container_empty_l;
 
 struct assist_info_fail_list_item_s_ {
-  bool                                    ext             = false;
   bool                                    ie_exts_present = false;
   pos_sib_type_e                          pos_sib_type;
   outcome_e                               outcome;
@@ -3281,7 +3100,6 @@ using cgi_eutra_ext_ies_container = protocol_ext_container_empty_l;
 
 // CGI-EUTRA ::= SEQUENCE
 struct cgi_eutra_s {
-  bool                             ext             = false;
   bool                             ie_exts_present = false;
   fixed_octstring<3, true>         plmn_id;
   fixed_bitstring<28, false, true> eutr_acell_id;
@@ -3301,7 +3119,6 @@ using cgi_nr_ext_ies_container = protocol_ext_container_empty_l;
 
 // CGI-NR ::= SEQUENCE
 struct cgi_nr_s {
-  bool                             ext             = false;
   bool                             ie_exts_present = false;
   fixed_octstring<3, true>         plmn_id;
   fixed_bitstring<36, false, true> nr_cell_id;
@@ -3329,7 +3146,6 @@ using carrier_freq_ext_ies_container = protocol_ext_container_empty_l;
 
 // CarrierFreq ::= SEQUENCE
 struct carrier_freq_s {
-  bool                           ext               = false;
   bool                           ie_exts_present   = false;
   uint32_t                       point_a           = 0;
   uint16_t                       offset_to_carrier = 0;
@@ -3468,7 +3284,6 @@ using trp_beam_pwr_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // TRP-Beam-Power-Item ::= SEQUENCE
 struct trp_beam_pwr_item_s {
-  bool                                ext                       = false;
   bool                                prs_res_set_id_present    = false;
   bool                                relative_pwr_fine_present = false;
   bool                                ie_exts_present           = false;
@@ -3495,7 +3310,6 @@ struct trp_elevation_angle_list_item_s {
   using trp_beam_pwr_list_l_ = dyn_array<trp_beam_pwr_item_s>;
 
   // member variables
-  bool                                            ext                              = false;
   bool                                            trp_elevation_angle_fine_present = false;
   bool                                            ie_exts_present                  = false;
   uint8_t                                         trp_elevation_angle              = 0;
@@ -3520,7 +3334,6 @@ struct trp_beam_ant_angles_list_item_s {
   using trp_elevation_angle_list_l_ = dyn_array<trp_elevation_angle_list_item_s>;
 
   // member variables
-  bool                                            ext                            = false;
   bool                                            trp_azimuth_angle_fine_present = false;
   bool                                            ie_exts_present                = false;
   uint16_t                                        trp_azimuth_angle              = 0;
@@ -3545,7 +3358,6 @@ using trp_beam_ant_explicit_info_ext_ies_container = protocol_ext_container_empt
 
 // TRP-BeamAntennaExplicitInformation ::= SEQUENCE
 struct trp_beam_ant_explicit_info_s {
-  bool                                         ext                            = false;
   bool                                         lcs_to_gcs_translation_present = false;
   bool                                         ie_exts_present                = false;
   trp_beam_ant_angles_l                        trp_beam_ant_angles;
@@ -3565,7 +3377,7 @@ using choice_trp_beam_info_item_ext_ies_o = protocol_ies_empty_o;
 // Choice-TRP-Beam-Antenna-Info-Item ::= CHOICE
 struct choice_trp_beam_ant_info_item_c {
   struct types_opts {
-    enum options { ref, explicit_type, no_change, choice_ext, nulltype } value;
+    enum options { ref, explicit_value, no_change, choice_ext, nulltype } value;
 
     const char* to_string() const;
   };
@@ -3587,9 +3399,9 @@ struct choice_trp_beam_ant_info_item_c {
     assert_choice_type(types::ref, type_, "Choice-TRP-Beam-Antenna-Info-Item");
     return c.get<uint32_t>();
   }
-  trp_beam_ant_explicit_info_s& explicit_type()
+  trp_beam_ant_explicit_info_s& explicit_value()
   {
-    assert_choice_type(types::explicit_type, type_, "Choice-TRP-Beam-Antenna-Info-Item");
+    assert_choice_type(types::explicit_value, type_, "Choice-TRP-Beam-Antenna-Info-Item");
     return c.get<trp_beam_ant_explicit_info_s>();
   }
   protocol_ie_single_container_s<choice_trp_beam_info_item_ext_ies_o>& choice_ext()
@@ -3602,9 +3414,9 @@ struct choice_trp_beam_ant_info_item_c {
     assert_choice_type(types::ref, type_, "Choice-TRP-Beam-Antenna-Info-Item");
     return c.get<uint32_t>();
   }
-  const trp_beam_ant_explicit_info_s& explicit_type() const
+  const trp_beam_ant_explicit_info_s& explicit_value() const
   {
-    assert_choice_type(types::explicit_type, type_, "Choice-TRP-Beam-Antenna-Info-Item");
+    assert_choice_type(types::explicit_value, type_, "Choice-TRP-Beam-Antenna-Info-Item");
     return c.get<trp_beam_ant_explicit_info_s>();
   }
   const protocol_ie_single_container_s<choice_trp_beam_info_item_ext_ies_o>& choice_ext() const
@@ -3613,7 +3425,7 @@ struct choice_trp_beam_ant_info_item_c {
     return c.get<protocol_ie_single_container_s<choice_trp_beam_info_item_ext_ies_o>>();
   }
   uint32_t&                                                            set_ref();
-  trp_beam_ant_explicit_info_s&                                        set_explicit_type();
+  trp_beam_ant_explicit_info_s&                                        set_explicit_value();
   void                                                                 set_no_change();
   protocol_ie_single_container_s<choice_trp_beam_info_item_ext_ies_o>& set_choice_ext();
 
@@ -3631,7 +3443,6 @@ using common_ta_params_ext_ies_container = protocol_ext_container_empty_l;
 
 // CommonTAParameters ::= SEQUENCE
 struct common_ta_params_s {
-  bool                               ext             = false;
   bool                               ie_exts_present = false;
   unbounded_octstring<true>          epoch_time;
   unbounded_octstring<true>          ta_info;
@@ -3658,7 +3469,6 @@ using crit_diagnostics_ie_list_ext_ies_o = protocol_ext_empty_o;
 using crit_diagnostics_ie_list_ext_ies_container = protocol_ext_container_empty_l;
 
 struct crit_diagnostics_ie_list_item_s_ {
-  bool                                       ext             = false;
   bool                                       ie_exts_present = false;
   crit_e                                     ie_crit;
   uint32_t                                   ie_id = 0;
@@ -3682,7 +3492,6 @@ using crit_diagnostics_ext_ies_container = protocol_ext_container_empty_l;
 
 // CriticalityDiagnostics ::= SEQUENCE
 struct crit_diagnostics_s {
-  bool                               ext                         = false;
   bool                               proc_code_present           = false;
   bool                               trigger_msg_present         = false;
   bool                               proc_crit_present           = false;
@@ -3719,7 +3528,6 @@ using dl_prs_ext_ies_container = protocol_ext_container_empty_l;
 
 // DL-PRS ::= SEQUENCE
 struct dl_prs_s {
-  bool                     ext                   = false;
   bool                     dl_prs_res_id_present = false;
   bool                     ie_exts_present       = false;
   uint16_t                 prsid                 = 0;
@@ -3741,7 +3549,6 @@ using dl_prsbw_aggregation_request_info_item_ext_ies_container = protocol_ext_co
 
 // DL-PRSBWAggregationRequestInfo-Item ::= SEQUENCE
 struct dl_prsbw_aggregation_request_info_item_s {
-  bool                                                     ext                = false;
   bool                                                     ie_exts_present    = false;
   uint8_t                                                  dl_prs_res_set_idx = 1;
   dl_prsbw_aggregation_request_info_item_ext_ies_container ie_exts;
@@ -4016,7 +3823,6 @@ using dl_prs_res_arp_ext_ies_container = protocol_ext_container_empty_l;
 
 // DLPRSResourceARP ::= SEQUENCE
 struct dl_prs_res_arp_s {
-  bool                             ext             = false;
   bool                             ie_exts_present = false;
   uint8_t                          dl_prs_res_id   = 0;
   dl_prs_res_arp_location_c        dl_prs_res_arp_location;
@@ -4039,7 +3845,6 @@ struct dl_prs_res_set_arp_s {
   using listof_dl_prs_res_arp_l_ = dyn_array<dl_prs_res_arp_s>;
 
   // member variables
-  bool                                 ext               = false;
   bool                                 ie_exts_present   = false;
   uint8_t                              dl_prs_res_set_id = 0;
   dl_prs_res_set_arp_location_c        dl_prs_res_set_arp_location;
@@ -4063,7 +3868,6 @@ struct dl_prs_res_coordinates_s {
   using listof_dl_prs_res_set_arp_l_ = dyn_array<dl_prs_res_set_arp_s>;
 
   // member variables
-  bool                                     ext             = false;
   bool                                     ie_exts_present = false;
   listof_dl_prs_res_set_arp_l_             listof_dl_prs_res_set_arp;
   dl_prs_res_coordinates_ext_ies_container ie_exts;
@@ -4079,7 +3883,6 @@ using dl_prs_res_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // DLPRSResourceID-Item ::= SEQUENCE
 struct dl_prs_res_id_item_s {
-  bool                              ext             = false;
   bool                              ie_exts_present = false;
   uint8_t                           dl_prs_res_id   = 0;
   dl_prs_res_item_ext_ies_container ie_exts;
@@ -4162,10 +3965,9 @@ using ng_ran_cgi_ext_ies_container = protocol_ext_container_empty_l;
 
 // NG-RAN-CGI ::= SEQUENCE
 struct ng_ran_cgi_s {
-  bool                         ext             = false;
   bool                         ie_exts_present = false;
   fixed_octstring<3, true>     plmn_id;
-  ng_ran_cell_c                ng_ra_ncell;
+  ng_ran_cell_c                ng_ran_cell;
   ng_ran_cgi_ext_ies_container ie_exts;
   // ...
 
@@ -4198,7 +4000,6 @@ struct ng_ran_access_point_position_s {
   using direction_of_altitude_e_ = enumerated<direction_of_altitude_opts>;
 
   // member variables
-  bool                                           ext             = false;
   bool                                           ie_exts_present = false;
   latitude_sign_e_                               latitude_sign;
   uint32_t                                       latitude  = 0;
@@ -4226,13 +4027,12 @@ using result_rsrp_eutra_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // ResultRSRP-EUTRA-Item ::= SEQUENCE
 struct result_rsrp_eutra_item_s {
-  bool                                     ext               = false;
   bool                                     cgi_eutra_present = false;
   bool                                     ie_exts_present   = false;
   uint16_t                                 pci_eutra         = 0;
   uint32_t                                 earfcn            = 0;
   cgi_eutra_s                              cgi_eutra;
-  uint8_t                                  value_rsrp_eutra = 0;
+  uint16_t                                 value_rsrp_eutra = 0;
   result_rsrp_eutra_item_ext_ies_container ie_exts;
   // ...
 
@@ -4252,7 +4052,6 @@ using result_rsrq_eutra_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // ResultRSRQ-EUTRA-Item ::= SEQUENCE
 struct result_rsrq_eutra_item_s {
-  bool                                     ext              = false;
   bool                                     cgi_utra_present = false;
   bool                                     ie_exts_present  = false;
   uint16_t                                 pci_eutra        = 0;
@@ -4278,7 +4077,6 @@ using result_ss_rsrp_per_ssb_item_ext_ies_container = protocol_ext_container_emp
 
 // ResultSS-RSRP-PerSSB-Item ::= SEQUENCE
 struct result_ss_rsrp_per_ssb_item_s {
-  bool                                          ext             = false;
   bool                                          ie_exts_present = false;
   uint8_t                                       ssb_idx         = 0;
   uint8_t                                       value_ss_rsrp   = 0;
@@ -4301,7 +4099,6 @@ using result_ss_rsrp_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // ResultSS-RSRP-Item ::= SEQUENCE
 struct result_ss_rsrp_item_s {
-  bool                                  ext                        = false;
   bool                                  cgi_nr_present             = false;
   bool                                  value_ss_rsrp_cell_present = false;
   bool                                  ie_exts_present            = false;
@@ -4329,7 +4126,6 @@ using result_ss_rsrq_per_ssb_item_ext_ies_container = protocol_ext_container_emp
 
 // ResultSS-RSRQ-PerSSB-Item ::= SEQUENCE
 struct result_ss_rsrq_per_ssb_item_s {
-  bool                                          ext             = false;
   bool                                          ie_exts_present = false;
   uint8_t                                       ssb_idx         = 0;
   uint8_t                                       value_ss_rsrq   = 0;
@@ -4352,7 +4148,6 @@ using result_ss_rsrq_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // ResultSS-RSRQ-Item ::= SEQUENCE
 struct result_ss_rsrq_item_s {
-  bool                                  ext                        = false;
   bool                                  cgi_nr_present             = false;
   bool                                  value_ss_rsrq_cell_present = false;
   bool                                  ie_exts_present            = false;
@@ -4380,7 +4175,6 @@ using result_csi_rsrp_per_csi_rs_item_ext_ies_container = protocol_ext_container
 
 // ResultCSI-RSRP-PerCSI-RS-Item ::= SEQUENCE
 struct result_csi_rsrp_per_csi_rs_item_s {
-  bool                                              ext             = false;
   bool                                              ie_exts_present = false;
   uint8_t                                           csi_rs_idx      = 0;
   uint8_t                                           value_csi_rsrp  = 0;
@@ -4403,7 +4197,6 @@ using result_csi_rsrp_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // ResultCSI-RSRP-Item ::= SEQUENCE
 struct result_csi_rsrp_item_s {
-  bool                                   ext                         = false;
   bool                                   cgi_nr_present              = false;
   bool                                   value_csi_rsrp_cell_present = false;
   bool                                   ie_exts_present             = false;
@@ -4431,7 +4224,6 @@ using result_csi_rsrq_per_csi_rs_item_ext_ies_container = protocol_ext_container
 
 // ResultCSI-RSRQ-PerCSI-RS-Item ::= SEQUENCE
 struct result_csi_rsrq_per_csi_rs_item_s {
-  bool                                              ext             = false;
   bool                                              ie_exts_present = false;
   uint8_t                                           csi_rs_idx      = 0;
   uint8_t                                           value_csi_rsrq  = 0;
@@ -4454,7 +4246,6 @@ using result_csi_rsrq_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // ResultCSI-RSRQ-Item ::= SEQUENCE
 struct result_csi_rsrq_item_s {
-  bool                                   ext                         = false;
   bool                                   cgi_nr_present              = false;
   bool                                   value_csi_rsrq_cell_present = false;
   bool                                   ie_exts_present             = false;
@@ -4648,7 +4439,6 @@ using ngran_high_accuracy_access_point_position_ext_ies_container = protocol_ext
 
 // NGRANHighAccuracyAccessPointPosition ::= SEQUENCE
 struct ngran_high_accuracy_access_point_position_s {
-  bool                                                        ext                       = false;
   bool                                                        ie_exts_present           = false;
   int64_t                                                     latitude                  = -2147483648;
   int64_t                                                     longitude                 = -2147483648;
@@ -4742,7 +4532,6 @@ using trp_position_direct_ext_ies_container = protocol_ext_container_empty_l;
 
 // TRPPositionDirect ::= SEQUENCE
 struct trp_position_direct_s {
-  bool                                  ext             = false;
   bool                                  ie_exts_present = false;
   trp_position_direct_accuracy_c        accuracy;
   trp_position_direct_ext_ies_container ie_exts;
@@ -4761,7 +4550,6 @@ using local_origin_ext_ies_container = protocol_ext_container_empty_l;
 
 // LocalOrigin ::= SEQUENCE
 struct local_origin_s {
-  bool                                        ext                             = false;
   bool                                        ref_point_coordinate_ha_present = false;
   bool                                        ie_exts_present                 = false;
   uint16_t                                    relative_coordinate_id          = 0;
@@ -4957,7 +4745,6 @@ using trp_position_refd_ext_ies_container = protocol_ext_container_empty_l;
 
 // TRPPositionReferenced ::= SEQUENCE
 struct trp_position_refd_s {
-  bool                                ext             = false;
   bool                                ie_exts_present = false;
   ref_point_c                         ref_point;
   trp_ref_point_type_c                ref_point_type;
@@ -5039,43 +4826,30 @@ private:
 
 // GeographicalCoordinates-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct geographical_coordinates_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { arp_location_info, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    types         type() const { return types::arp_location_info; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    arp_location_info_l&       arp_location_info() { return c; }
-    const arp_location_info_l& arp_location_info() const { return c; }
-
-  private:
-    arp_location_info_l c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
+};
+
+struct geographical_coordinates_ext_ies_container {
+  bool                arp_location_info_present = false;
+  arp_location_info_l arp_location_info;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
 };
 
 // GeographicalCoordinates ::= SEQUENCE
 struct geographical_coordinates_s {
-  bool                                                         ext                            = false;
-  bool                                                         dl_prs_res_coordinates_present = false;
-  trp_position_definition_type_c                               trp_position_definition_type;
-  dl_prs_res_coordinates_s                                     dl_prs_res_coordinates;
-  protocol_ext_container_l<geographical_coordinates_ext_ies_o> ie_exts;
+  bool                                       dl_prs_res_coordinates_present = false;
+  bool                                       ie_exts_present                = false;
+  trp_position_definition_type_c             trp_position_definition_type;
+  dl_prs_res_coordinates_s                   dl_prs_res_coordinates;
+  geographical_coordinates_ext_ies_container ie_exts;
   // ...
 
   // sequence methods
@@ -5208,46 +4982,31 @@ private:
 
 // TimeStamp-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct time_stamp_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { symbol_idx, nulltype } value;
-      typedef uint8_t number_type;
-
-      const char* to_string() const;
-      uint8_t     to_number() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    types         type() const { return types::symbol_idx; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    uint8_t&       symbol_idx() { return c; }
-    const uint8_t& symbol_idx() const { return c; }
-
-  private:
-    uint8_t c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
+};
+
+struct time_stamp_ext_ies_container {
+  bool    symbol_idx_present = false;
+  uint8_t symbol_idx;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
 };
 
 // TimeStamp ::= SEQUENCE
 struct time_stamp_s {
-  bool                                           ext               = false;
-  bool                                           meas_time_present = false;
-  uint16_t                                       sys_frame_num     = 0;
-  time_stamp_slot_idx_c                          slot_idx;
-  fixed_bitstring<64, false, true>               meas_time;
-  protocol_ext_container_l<time_stamp_ext_ies_o> ie_ext;
+  bool                             meas_time_present = false;
+  bool                             ie_ext_present    = false;
+  uint16_t                         sys_frame_num     = 0;
+  time_stamp_slot_idx_c            slot_idx;
+  fixed_bitstring<64, false, true> meas_time;
+  time_stamp_ext_ies_container     ie_ext;
   // ...
 
   // sequence methods
@@ -5263,7 +5022,6 @@ using mobile_trp_location_info_ext_ies_container = protocol_ext_container_empty_
 
 // Mobile-TRP-LocationInformation ::= SEQUENCE
 struct mobile_trp_location_info_s {
-  bool                                       ext                         = false;
   bool                                       location_time_stamp_present = false;
   bool                                       ie_exts_present             = false;
   unbounded_octstring<true>                  location_info;
@@ -5280,44 +5038,31 @@ struct mobile_trp_location_info_s {
 
 // MeasuredResultsAssociatedInfoItem-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct measured_results_associated_info_item_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { dl_ref_sig_ue_rx_tx_td, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    types         type() const { return types::dl_ref_sig_ue_rx_tx_td; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    dl_ref_sig_ue_rx_tx_td_e&       dl_ref_sig_ue_rx_tx_td() { return c; }
-    const dl_ref_sig_ue_rx_tx_td_e& dl_ref_sig_ue_rx_tx_td() const { return c; }
-
-  private:
-    dl_ref_sig_ue_rx_tx_td_e c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
+};
+
+struct measured_results_associated_info_item_ext_ies_container {
+  bool                     dl_ref_sig_ue_rx_tx_td_present = false;
+  dl_ref_sig_ue_rx_tx_td_e dl_ref_sig_ue_rx_tx_td;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
 };
 
 // MeasuredResultsAssociatedInfoItem ::= SEQUENCE
 struct measured_results_associated_info_item_s {
-  bool                                                                      ext                  = false;
-  bool                                                                      time_stamp_present   = false;
-  bool                                                                      meas_quality_present = false;
-  time_stamp_s                                                              time_stamp;
-  trp_meas_quality_c                                                        meas_quality;
-  protocol_ext_container_l<measured_results_associated_info_item_ext_ies_o> ie_exts;
+  bool                                                    time_stamp_present   = false;
+  bool                                                    meas_quality_present = false;
+  bool                                                    ie_exts_present      = false;
+  time_stamp_s                                            time_stamp;
+  trp_meas_quality_c                                      meas_quality;
+  measured_results_associated_info_item_ext_ies_container ie_exts;
   // ...
 
   // sequence methods
@@ -5331,45 +5076,10 @@ using measured_results_associated_info_list_l = dyn_array<measured_results_assoc
 
 // E-CID-MeasurementResult-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct e_c_id_meas_result_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options {
-        geographical_coordinates,
-        mobile_access_point_location,
-        measured_results_associated_info_list,
-        nulltype
-      } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    ext_c() = default;
-    void          set(types::options e = types::nulltype);
-    types         type() const { return type_; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    geographical_coordinates_s&                    geographical_coordinates();
-    mobile_trp_location_info_s&                    mobile_access_point_location();
-    measured_results_associated_info_list_l&       measured_results_associated_info_list();
-    const geographical_coordinates_s&              geographical_coordinates() const;
-    const mobile_trp_location_info_s&              mobile_access_point_location() const;
-    const measured_results_associated_info_list_l& measured_results_associated_info_list() const;
-
-  private:
-    types             type_;
-    choice_buffer_ptr c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
 };
 
@@ -5389,7 +5099,6 @@ struct e_c_id_meas_result_ext_ies_container {
 
 // E-CID-MeasurementResult ::= SEQUENCE
 struct e_c_id_meas_result_s {
-  bool                                 ext                                  = false;
   bool                                 ng_ran_access_point_position_present = false;
   bool                                 ie_exts_present                      = false;
   ng_ran_cgi_s                         serving_cell_id;
@@ -5412,7 +5121,6 @@ using extended_add_path_list_item_ext_ies_container = protocol_ext_container_emp
 
 // ExtendedAdditionalPathList-Item ::= SEQUENCE
 struct extended_add_path_list_item_s {
-  bool                                          ext                      = false;
   bool                                          path_quality_present     = false;
   bool                                          multiple_ul_ao_a_present = false;
   bool                                          path_pwr_present         = false;
@@ -5630,7 +5338,6 @@ using trp_rx_tx_teg_info_ext_ies_container = protocol_ext_container_empty_l;
 
 // TRP-RxTx-TEGInformation ::= SEQUENCE
 struct trp_rx_tx_teg_info_s {
-  bool                                 ext              = false;
   bool                                 ie_exts_present  = false;
   uint16_t                             trp_rx_tx_teg_id = 0;
   rx_tx_timing_error_margin_e          trp_rx_tx_timing_error_margin;
@@ -5678,7 +5385,6 @@ using trp_tx_teg_info_ext_ies_container = protocol_ext_container_empty_l;
 
 // TRP-Tx-TEGInformation ::= SEQUENCE
 struct trp_tx_teg_info_s {
-  bool                              ext             = false;
   bool                              ie_exts_present = false;
   uint8_t                           trp_tx_teg_id   = 0;
   timing_error_margin_e             trp_tx_timing_error_margin;
@@ -5698,7 +5404,6 @@ using rx_tx_teg_ext_ies_container = protocol_ext_container_empty_l;
 
 // RxTxTEG ::= SEQUENCE
 struct rx_tx_teg_s {
-  bool                        ext                     = false;
   bool                        trp_tx_teg_info_present = false;
   bool                        ie_exts_present         = false;
   trp_rx_tx_teg_info_s        trp_rx_tx_teg_info;
@@ -5719,7 +5424,6 @@ using trp_rx_teg_info_ext_ies_container = protocol_ext_container_empty_l;
 
 // TRP-Rx-TEGInformation ::= SEQUENCE
 struct trp_rx_teg_info_s {
-  bool                              ext             = false;
   bool                              ie_exts_present = false;
   uint8_t                           trp_rx_teg_id   = 0;
   timing_error_margin_e             trp_rx_timing_error_margin;
@@ -5739,7 +5443,6 @@ using rx_teg_ext_ies_container = protocol_ext_container_empty_l;
 
 // RxTEG ::= SEQUENCE
 struct rx_teg_s {
-  bool                     ext             = false;
   bool                     ie_exts_present = false;
   trp_rx_teg_info_s        trp_rx_teg_info;
   trp_tx_teg_info_s        trp_tx_teg_info;
@@ -5818,38 +5521,10 @@ private:
 
 // GNB-RxTxTimeDiff-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct gnb_rx_tx_time_diff_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { extended_add_path_list, trpteg_info, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    ext_c() = default;
-    void          set(types::options e = types::nulltype);
-    types         type() const { return type_; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    extended_add_path_list_l&       extended_add_path_list();
-    trpteg_info_c&                  trpteg_info();
-    const extended_add_path_list_l& extended_add_path_list() const;
-    const trpteg_info_c&            trpteg_info() const;
-
-  private:
-    types             type_;
-    choice_buffer_ptr c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
 };
 
@@ -5867,7 +5542,6 @@ struct gnb_rx_tx_time_diff_ext_ies_container {
 
 // GNB-RxTxTimeDiff ::= SEQUENCE
 struct gnb_rx_tx_time_diff_s {
-  bool                                  ext             = false;
   bool                                  ie_exts_present = false;
   gnb_rx_tx_time_diff_meas_c            rx_tx_time_diff;
   add_path_list_l                       add_path_list;
@@ -5887,7 +5561,6 @@ using lcs_to_gcs_translation_item_ext_ies_container = protocol_ext_container_emp
 
 // LCS-to-GCS-TranslationItem ::= SEQUENCE
 struct lcs_to_gcs_translation_item_s {
-  bool                                          ext                = false;
   bool                                          alpha_fine_present = false;
   bool                                          beta_fine_present  = false;
   bool                                          gamma_fine_present = false;
@@ -6012,7 +5685,6 @@ using meas_beam_info_ext_ies_container = protocol_ext_container_empty_l;
 
 // MeasurementBeamInfo ::= SEQUENCE
 struct meas_beam_info_s {
-  bool                             ext                    = false;
   bool                             prs_res_id_present     = false;
   bool                             prs_res_set_id_present = false;
   bool                             ssb_idx_present        = false;
@@ -6147,7 +5819,6 @@ using meas_quantities_value_ext_ies_container = protocol_ext_container_empty_l;
 
 // MeasurementQuantities-Item ::= SEQUENCE
 struct meas_quantities_item_s {
-  bool                                    ext             = false;
   bool                                    ie_exts_present = false;
   meas_quantities_value_e                 meas_quantities_value;
   meas_quantities_value_ext_ies_container ie_exts;
@@ -6206,49 +5877,34 @@ using meas_time_occasion_e = enumerated<meas_time_occasion_opts, true>;
 
 // PRSAngleItem-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct prs_angle_item_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { prs_res_id, nulltype } value;
-      typedef uint8_t number_type;
-
-      const char* to_string() const;
-      uint8_t     to_number() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    types         type() const { return types::prs_res_id; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    uint8_t&       prs_res_id() { return c; }
-    const uint8_t& prs_res_id() const { return c; }
-
-  private:
-    uint8_t c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
+};
+
+struct prs_angle_item_ext_ies_container {
+  bool    prs_res_id_present = false;
+  uint8_t prs_res_id;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
 };
 
 // PRSAngleItem ::= SEQUENCE
 struct prs_angle_item_s {
-  bool                                               ext                           = false;
-  bool                                               nr_prs_azimuth_fine_present   = false;
-  bool                                               nr_prs_elevation_present      = false;
-  bool                                               nr_prs_elevation_fine_present = false;
-  uint16_t                                           nr_prs_azimuth                = 0;
-  uint8_t                                            nr_prs_azimuth_fine           = 0;
-  uint8_t                                            nr_prs_elevation              = 0;
-  uint8_t                                            nr_prs_elevation_fine         = 0;
-  protocol_ext_container_l<prs_angle_item_ext_ies_o> ie_exts;
+  bool                             nr_prs_azimuth_fine_present   = false;
+  bool                             nr_prs_elevation_present      = false;
+  bool                             nr_prs_elevation_fine_present = false;
+  bool                             ie_exts_present               = false;
+  uint16_t                         nr_prs_azimuth                = 0;
+  uint8_t                          nr_prs_azimuth_fine           = 0;
+  uint8_t                          nr_prs_elevation              = 0;
+  uint8_t                          nr_prs_elevation_fine         = 0;
+  prs_angle_item_ext_ies_container ie_exts;
   // ...
 
   // sequence methods
@@ -6267,7 +5923,6 @@ struct nr_prs_beam_info_item_s {
   using prs_angle_l_ = dyn_array<prs_angle_item_s>;
 
   // member variables
-  bool                                    ext             = false;
   bool                                    ie_exts_present = false;
   uint8_t                                 pr_sres_set_id  = 0;
   prs_angle_l_                            prs_angle;
@@ -6291,7 +5946,6 @@ struct nr_prs_beam_info_s {
   using lcs_to_gcs_translation_list_l_ = dyn_array<lcs_to_gcs_translation_item_s>;
 
   // member variables
-  bool                           ext             = false;
   bool                           ie_exts_present = false;
   nr_prs_beam_info_list_l_       nr_prs_beam_info_list;
   lcs_to_gcs_translation_list_l_ lcs_to_gcs_translation_list;
@@ -6589,7 +6243,6 @@ struct prs_freq_hop_cfg_eutra_s {
   using band_positions_l_ = bounded_array<uint8_t, 7>;
 
   // member variables
-  bool                                      ext             = false;
   bool                                      ie_exts_present = false;
   nof_freq_hop_bands_e                      no_of_freq_hop_bands;
   band_positions_l_                         band_positions;
@@ -6619,7 +6272,6 @@ struct tdd_cfg_eutra_item_s {
   using sf_assign_e_ = enumerated<sf_assign_opts, true>;
 
   // member variables
-  bool                                      ext             = false;
   bool                                      ie_exts_present = false;
   sf_assign_e_                              sf_assign;
   tdd_cfg_eutra_item_item_ext_ies_container ie_exts;
@@ -6788,10 +6440,10 @@ struct otdoa_cell_info_item_c {
     assert_choice_type(types::tp_type_eutra, type_, "OTDOACell-Information-Item");
     return c.get<tp_type_eutra_e>();
   }
-  uint8_t& nof_dl_frames_extended_eutra()
+  uint16_t& nof_dl_frames_extended_eutra()
   {
     assert_choice_type(types::nof_dl_frames_extended_eutra, type_, "OTDOACell-Information-Item");
-    return c.get<uint8_t>();
+    return c.get<uint16_t>();
   }
   cp_len_eutra_e& crs_cp_len_eutra()
   {
@@ -6893,10 +6545,10 @@ struct otdoa_cell_info_item_c {
     assert_choice_type(types::tp_type_eutra, type_, "OTDOACell-Information-Item");
     return c.get<tp_type_eutra_e>();
   }
-  const uint8_t& nof_dl_frames_extended_eutra() const
+  const uint16_t& nof_dl_frames_extended_eutra() const
   {
     assert_choice_type(types::nof_dl_frames_extended_eutra, type_, "OTDOACell-Information-Item");
-    return c.get<uint8_t>();
+    return c.get<uint16_t>();
   }
   const cp_len_eutra_e& crs_cp_len_eutra() const
   {
@@ -6938,7 +6590,7 @@ struct otdoa_cell_info_item_c {
   uint16_t&                                                      set_prsid_eutra();
   uint16_t&                                                      set_tpid_eutra();
   tp_type_eutra_e&                                               set_tp_type_eutra();
-  uint8_t&                                                       set_nof_dl_frames_extended_eutra();
+  uint16_t&                                                      set_nof_dl_frames_extended_eutra();
   cp_len_eutra_e&                                                set_crs_cp_len_eutra();
   dl_bw_eutra_e&                                                 set_dl_bw_eutra();
   prs_occasion_group_eutra_e&                                    set_prs_occasion_group_eutra();
@@ -6968,7 +6620,6 @@ using otdoa_cells_ext_ies_o = protocol_ext_empty_o;
 using otdoa_cells_ext_ies_container = protocol_ext_container_empty_l;
 
 struct otdoa_cells_item_s_ {
-  bool                          ext             = false;
   bool                          ie_exts_present = false;
   otdoa_cell_info_l             otdoa_cell_info;
   otdoa_cells_ext_ies_container ie_exts;
@@ -6990,7 +6641,6 @@ using on_demand_prs_info_ext_ies_container = protocol_ext_container_empty_l;
 
 // OnDemandPRS-Info ::= SEQUENCE
 struct on_demand_prs_info_s {
-  bool                                 ext                                        = false;
   bool                                 allowed_res_set_periodicity_values_present = false;
   bool                                 allowed_prs_bw_values_present              = false;
   bool                                 allowed_res_repeat_factor_values_present   = false;
@@ -7019,7 +6669,6 @@ using result_geran_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // ResultGERAN-Item ::= SEQUENCE
 struct result_geran_item_s {
-  bool                                ext             = false;
   bool                                ie_exts_present = false;
   uint16_t                            bcch            = 0;
   uint8_t                             pci_geran       = 0;
@@ -7067,23 +6716,23 @@ struct result_utran_item_s {
       assert_choice_type(types::phys_cell_i_du_tra_fdd, type_, "physCellIDUTRAN");
       return c.get<uint16_t>();
     }
-    uint8_t& phys_cell_i_du_tra_tdd()
+    uint16_t& phys_cell_i_du_tra_tdd()
     {
       assert_choice_type(types::phys_cell_i_du_tra_tdd, type_, "physCellIDUTRAN");
-      return c.get<uint8_t>();
+      return c.get<uint16_t>();
     }
     const uint16_t& phys_cell_i_du_tra_fdd() const
     {
       assert_choice_type(types::phys_cell_i_du_tra_fdd, type_, "physCellIDUTRAN");
       return c.get<uint16_t>();
     }
-    const uint8_t& phys_cell_i_du_tra_tdd() const
+    const uint16_t& phys_cell_i_du_tra_tdd() const
     {
       assert_choice_type(types::phys_cell_i_du_tra_tdd, type_, "physCellIDUTRAN");
-      return c.get<uint8_t>();
+      return c.get<uint16_t>();
     }
     uint16_t& set_phys_cell_i_du_tra_fdd();
-    uint8_t&  set_phys_cell_i_du_tra_tdd();
+    uint16_t& set_phys_cell_i_du_tra_tdd();
 
   private:
     types               type_;
@@ -7093,13 +6742,12 @@ struct result_utran_item_s {
   };
 
   // member variables
-  bool                                ext                = false;
   bool                                utra_rs_cp_present = false;
   bool                                utra_ec_n0_present = false;
   bool                                ie_exts_present    = false;
   uint16_t                            uarfcn             = 0;
   pci_utran_c_                        pci_utran;
-  int8_t                              utra_rs_cp = -5;
+  int16_t                             utra_rs_cp = -5;
   uint8_t                             utra_ec_n0 = 0;
   result_utran_item_ext_ies_container ie_exts;
   // ...
@@ -7120,7 +6768,6 @@ using result_nr_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // ResultNR-Item ::= SEQUENCE
 struct result_nr_item_s {
-  bool                             ext                        = false;
   bool                             value_ss_rsrp_cell_present = false;
   bool                             value_ss_rsrq_cell_present = false;
   bool                             cgi_nr_present             = false;
@@ -7151,14 +6798,13 @@ using result_eutra_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // ResultEUTRA-Item ::= SEQUENCE
 struct result_eutra_item_s {
-  bool                                ext                      = false;
   bool                                value_rsrp_eutra_present = false;
   bool                                value_rsrq_eutra_present = false;
   bool                                cgi_eutra_present        = false;
   bool                                ie_exts_present          = false;
   uint16_t                            pci_eutra                = 0;
   uint32_t                            earfcn                   = 0;
-  uint8_t                             value_rsrp_eutra         = 0;
+  uint16_t                            value_rsrp_eutra         = 0;
   uint8_t                             value_rsrq_eutra         = 0;
   cgi_eutra_s                         cgi_eutra;
   result_eutra_item_ext_ies_container ie_exts;
@@ -7289,7 +6935,6 @@ using other_rat_meas_quantities_value_ext_ies_container = protocol_ext_container
 
 // OtherRATMeasurementQuantities-Item ::= SEQUENCE
 struct other_rat_meas_quantities_item_s {
-  bool                                              ext             = false;
   bool                                              ie_exts_present = false;
   other_rat_meas_quantities_value_e                 other_rat_meas_quantities_value;
   other_rat_meas_quantities_value_ext_ies_container ie_exts;
@@ -7365,11 +7010,10 @@ struct prs_meass_info_list_item_s {
   using meas_prs_len_e_ = enumerated<meas_prs_len_opts>;
 
   // member variables
-  bool                                       ext             = false;
   bool                                       ie_exts_present = false;
   uint32_t                                   point_a         = 0;
   meas_prs_periodicity_e_                    meas_prs_periodicity;
-  uint8_t                                    meas_prs_offset = 0;
+  uint16_t                                   meas_prs_offset = 0;
   meas_prs_len_e_                            meas_prs_len;
   prs_meass_info_list_item_ext_ies_container ie_exts;
   // ...
@@ -7390,7 +7034,6 @@ using prsbw_aggregation_request_info_item_ext_ies_container = protocol_ext_conta
 
 // PRSBWAggregationRequestInfo-Item ::= SEQUENCE
 struct prsbw_aggregation_request_info_item_s {
-  bool                                                  ext             = false;
   bool                                                  ie_exts_present = false;
   dl_prsbw_aggregation_request_info_list_l              dl_prsbw_aggregation_request_info_list;
   prsbw_aggregation_request_info_item_ext_ies_container ie_exts;
@@ -7430,7 +7073,6 @@ struct prs_muting_option1_s {
   using muting_bit_repeat_factor_e_ = enumerated<muting_bit_repeat_factor_opts, true>;
 
   // member variables
-  bool                                 ext             = false;
   bool                                 ie_exts_present = false;
   dl_prs_muting_pattern_c              muting_pattern;
   muting_bit_repeat_factor_e_          muting_bit_repeat_factor;
@@ -7450,7 +7092,6 @@ using prs_muting_option2_ext_ies_container = protocol_ext_container_empty_l;
 
 // PRSMutingOption2 ::= SEQUENCE
 struct prs_muting_option2_s {
-  bool                                 ext             = false;
   bool                                 ie_exts_present = false;
   dl_prs_muting_pattern_c              muting_pattern;
   prs_muting_option2_ext_ies_container ie_exts;
@@ -7469,7 +7110,6 @@ using prs_muting_ext_ies_container = protocol_ext_container_empty_l;
 
 // PRSMuting ::= SEQUENCE
 struct prs_muting_s {
-  bool                         ext                        = false;
   bool                         prs_muting_option1_present = false;
   bool                         prs_muting_option2_present = false;
   bool                         ie_exts_present            = false;
@@ -7491,7 +7131,6 @@ using prs_res_qcl_source_ssb_ext_ies_container = protocol_ext_container_empty_l;
 
 // PRSResource-QCLSourceSSB ::= SEQUENCE
 struct prs_res_qcl_source_ssb_s {
-  bool                                     ext             = false;
   bool                                     ssb_idx_present = false;
   bool                                     ie_exts_present = false;
   uint16_t                                 pci_nr          = 0;
@@ -7512,7 +7151,6 @@ using prs_res_qcl_source_prs_ext_ies_container = protocol_ext_container_empty_l;
 
 // PRSResource-QCLSourcePRS ::= SEQUENCE
 struct prs_res_qcl_source_prs_s {
-  bool                                     ext                           = false;
   bool                                     qcl_source_prs_res_id_present = false;
   bool                                     ie_exts_present               = false;
   uint8_t                                  qcl_source_prs_res_set_id     = 0;
@@ -7595,49 +7233,34 @@ private:
 
 // PRSResource-Item-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct prs_res_item_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { extended_res_symbol_offset, nulltype } value;
-      typedef uint8_t number_type;
-
-      const char* to_string() const;
-      uint8_t     to_number() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    types         type() const { return types::extended_res_symbol_offset; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    uint8_t&       extended_res_symbol_offset() { return c; }
-    const uint8_t& extended_res_symbol_offset() const { return c; }
-
-  private:
-    uint8_t c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
+};
+
+struct prs_res_item_ext_ies_container {
+  bool    extended_res_symbol_offset_present = false;
+  uint8_t extended_res_symbol_offset;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
 };
 
 // PRSResource-Item ::= SEQUENCE
 struct prs_res_item_s {
-  bool                                             ext               = false;
-  bool                                             qcl_info_present  = false;
-  uint8_t                                          prs_res_id        = 0;
-  uint16_t                                         seq_id            = 0;
-  uint8_t                                          re_offset         = 0;
-  uint16_t                                         res_slot_offset   = 0;
-  uint8_t                                          res_symbol_offset = 0;
-  prs_res_qcl_info_c                               qcl_info;
-  protocol_ext_container_l<prs_res_item_ext_ies_o> ie_exts;
+  bool                           qcl_info_present  = false;
+  bool                           ie_exts_present   = false;
+  uint8_t                        prs_res_id        = 0;
+  uint16_t                       seq_id            = 0;
+  uint8_t                        re_offset         = 0;
+  uint16_t                       res_slot_offset   = 0;
+  uint8_t                        res_symbol_offset = 0;
+  prs_res_qcl_info_c             qcl_info;
+  prs_res_item_ext_ies_container ie_exts;
   // ...
 
   // sequence methods
@@ -7738,7 +7361,6 @@ struct prs_res_set_item_s {
   using res_numof_symbols_e_ = enumerated<res_numof_symbols_opts, true, 1>;
 
   // member variables
-  bool                               ext                = false;
   bool                               prs_muting_present = false;
   bool                               ie_exts_present    = false;
   uint8_t                            prs_res_set_id     = 0;
@@ -7770,41 +7392,28 @@ using prs_res_set_list_l = dyn_array<prs_res_set_item_s>;
 
 // PRSConfiguration-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct prs_cfg_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { aggr_prs_res_set_list, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    types         type() const { return types::aggr_prs_res_set_list; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    aggr_prs_res_set_list_l&       aggr_prs_res_set_list() { return c; }
-    const aggr_prs_res_set_list_l& aggr_prs_res_set_list() const { return c; }
-
-  private:
-    aggr_prs_res_set_list_l c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
+};
+
+struct prs_cfg_ext_ies_container {
+  bool                    aggr_prs_res_set_list_present = false;
+  aggr_prs_res_set_list_l aggr_prs_res_set_list;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
 };
 
 // PRSConfiguration ::= SEQUENCE
 struct prs_cfg_s {
-  bool                                        ext = false;
-  prs_res_set_list_l                          prs_res_set_list;
-  protocol_ext_container_l<prs_cfg_ext_ies_o> ie_exts;
+  bool                      ie_exts_present = false;
+  prs_res_set_list_l        prs_res_set_list;
+  prs_cfg_ext_ies_container ie_exts;
   // ...
 
   // sequence methods
@@ -7820,7 +7429,6 @@ using requested_dl_prs_res_item_ext_ies_container = protocol_ext_container_empty
 
 // RequestedDLPRSResource-Item ::= SEQUENCE
 struct requested_dl_prs_res_item_s {
-  bool                                        ext              = false;
   bool                                        qcl_info_present = false;
   bool                                        ie_exts_present  = false;
   prs_res_qcl_info_c                          qcl_info;
@@ -7843,7 +7451,6 @@ using start_time_and_dur_ext_ies_container = protocol_ext_container_empty_l;
 
 // StartTimeAndDuration ::= SEQUENCE
 struct start_time_and_dur_s {
-  bool                                 ext                = false;
   bool                                 start_time_present = false;
   bool                                 dur_present        = false;
   bool                                 ie_exts_present    = false;
@@ -7925,7 +7532,6 @@ struct requested_dl_prs_res_set_item_s {
   using res_numof_symbols_e_ = enumerated<res_numof_symbols_opts, true, 1>;
 
   // member variables
-  bool                                            ext                                = false;
   bool                                            pr_sbw_present                     = false;
   bool                                            comb_size_present                  = false;
   bool                                            res_set_periodicity_present        = false;
@@ -7954,45 +7560,32 @@ using requested_dl_prs_res_set_list_l = dyn_array<requested_dl_prs_res_set_item_
 
 // RequestedDLPRSTransmissionCharacteristics-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct requested_dl_prs_tx_characteristics_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { prsbw_aggregation_request_info_list, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    types         type() const { return types::prsbw_aggregation_request_info_list; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    prsbw_aggregation_request_info_list_l&       prsbw_aggregation_request_info_list() { return c; }
-    const prsbw_aggregation_request_info_list_l& prsbw_aggregation_request_info_list() const { return c; }
-
-  private:
-    prsbw_aggregation_request_info_list_l c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
+};
+
+struct requested_dl_prs_tx_characteristics_ext_ies_container {
+  bool                                  prsbw_aggregation_request_info_list_present = false;
+  prsbw_aggregation_request_info_list_l prsbw_aggregation_request_info_list;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
 };
 
 // RequestedDLPRSTransmissionCharacteristics ::= SEQUENCE
 struct requested_dl_prs_tx_characteristics_s {
-  bool                                                                    ext                        = false;
-  bool                                                                    numof_freq_layers_present  = false;
-  bool                                                                    start_time_and_dur_present = false;
-  requested_dl_prs_res_set_list_l                                         requested_dl_prs_res_set_list;
-  uint8_t                                                                 numof_freq_layers = 1;
-  start_time_and_dur_s                                                    start_time_and_dur;
-  protocol_ext_container_l<requested_dl_prs_tx_characteristics_ext_ies_o> ie_exts;
+  bool                                                  numof_freq_layers_present  = false;
+  bool                                                  start_time_and_dur_present = false;
+  bool                                                  ie_exts_present            = false;
+  requested_dl_prs_res_set_list_l                       requested_dl_prs_res_set_list;
+  uint8_t                                               numof_freq_layers = 1;
+  start_time_and_dur_s                                  start_time_and_dur;
+  requested_dl_prs_tx_characteristics_ext_ies_container ie_exts;
   // ...
 
   // sequence methods
@@ -8008,7 +7601,6 @@ using prs_tx_off_per_res_set_item_ext_ies_container = protocol_ext_container_emp
 
 // PRSTransmissionOffPerResourceSet-Item ::= SEQUENCE
 struct prs_tx_off_per_res_set_item_s {
-  bool                                          ext             = false;
   bool                                          ie_exts_present = false;
   uint8_t                                       prs_res_set_id  = 0;
   prs_tx_off_per_res_set_item_ext_ies_container ie_exts;
@@ -8030,7 +7622,6 @@ using prs_tx_off_ind_per_res_item_ext_ies_container = protocol_ext_container_emp
 
 // PRSTransmissionOffIndicationPerResource-Item ::= SEQUENCE
 struct prs_tx_off_ind_per_res_item_s {
-  bool                                          ext             = false;
   bool                                          ie_exts_present = false;
   uint8_t                                       prs_res_id      = 0;
   prs_tx_off_ind_per_res_item_ext_ies_container ie_exts;
@@ -8052,7 +7643,6 @@ struct prs_tx_off_per_res_item_s {
   using prs_tx_off_ind_per_res_list_l_ = dyn_array<prs_tx_off_ind_per_res_item_s>;
 
   // member variables
-  bool                                      ext             = false;
   bool                                      ie_exts_present = false;
   uint8_t                                   prs_res_set_id  = 0;
   prs_tx_off_ind_per_res_list_l_            prs_tx_off_ind_per_res_list;
@@ -8143,7 +7733,6 @@ using prs_tx_off_info_ext_ies_container = protocol_ext_container_empty_l;
 
 // PRSTransmissionOffInformation ::= SEQUENCE
 struct prs_tx_off_info_s {
-  bool                              ext             = false;
   bool                              ie_exts_present = false;
   prs_tx_off_ind_c                  prs_tx_off_ind;
   prs_tx_off_info_ext_ies_container ie_exts;
@@ -8162,7 +7751,6 @@ using prstrp_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // PRSTRPItem ::= SEQUENCE
 struct prstrp_item_s {
-  bool                                  ext                                         = false;
   bool                                  requested_dl_prs_tx_characteristics_present = false;
   bool                                  prs_tx_off_info_present                     = false;
   bool                                  ie_exts_present                             = false;
@@ -8188,7 +7776,6 @@ using prs_tx_trp_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // PRSTransmissionTRPItem ::= SEQUENCE
 struct prs_tx_trp_item_s {
-  bool                              ext             = false;
   bool                              ie_exts_present = false;
   uint32_t                          trp_id          = 1;
   prs_cfg_s                         prs_cfg;
@@ -8275,7 +7862,6 @@ using pathloss_ref_info_ext_ies_container = protocol_ext_container_empty_l;
 
 // PathlossReferenceInformation ::= SEQUENCE
 struct pathloss_ref_info_s {
-  bool                                ext             = false;
   bool                                ie_exts_present = false;
   pathloss_ref_sig_c                  pathloss_ref_sig;
   pathloss_ref_info_ext_ies_container ie_exts;
@@ -8331,7 +7917,6 @@ using periodicity_list_l = bounded_array<periodicity_item_e, 16>;
 
 // PosSRSInfo ::= SEQUENCE
 struct pos_srs_info_s {
-  bool    ext            = false;
   uint8_t pos_srs_res_id = 0;
   // ...
 
@@ -8351,7 +7936,6 @@ using pos_validity_area_cell_item_ext_ies_container = protocol_ext_container_emp
 
 // PosValidityAreaCell-Item ::= SEQUENCE
 struct pos_validity_area_cell_item_s {
-  bool                                          ext             = false;
   bool                                          nr_pci_present  = false;
   bool                                          ie_exts_present = false;
   cgi_nr_s                                      nr_cgi;
@@ -8519,7 +8103,6 @@ using spatial_relationfor_res_id_item_ext_ies_container = protocol_ext_container
 
 // SpatialRelationforResourceIDItem ::= SEQUENCE
 struct spatial_relationfor_res_id_item_s {
-  bool                                              ext             = false;
   bool                                              ie_exts_present = false;
   ref_sig_c                                         ref_sig;
   spatial_relationfor_res_id_item_ext_ies_container ie_exts;
@@ -8541,7 +8124,6 @@ using spatial_relation_info_ext_ies_container = protocol_ext_container_empty_l;
 
 // SpatialRelationInfo ::= SEQUENCE
 struct spatial_relation_info_s {
-  bool                                    ext             = false;
   bool                                    ie_exts_present = false;
   spatial_relationfor_res_id_l            spatial_relationfor_res_id;
   spatial_relation_info_ext_ies_container ie_exts;
@@ -8560,7 +8142,6 @@ using spatial_relation_per_srs_res_item_ext_ies_container = protocol_ext_contain
 
 // SpatialRelationPerSRSResourceItem ::= SEQUENCE
 struct spatial_relation_per_srs_res_item_s {
-  bool                                                ext             = false;
   bool                                                ie_exts_present = false;
   ref_sig_c                                           ref_sig;
   spatial_relation_per_srs_res_item_ext_ies_container ie_exts;
@@ -8582,7 +8163,6 @@ using spatial_relation_per_srs_res_ext_ies_container = protocol_ext_container_em
 
 // SpatialRelationPerSRSResource ::= SEQUENCE
 struct spatial_relation_per_srs_res_s {
-  bool                                           ext             = false;
   bool                                           ie_exts_present = false;
   spatial_relation_per_srs_res_list_l            spatial_relation_per_srs_res_list;
   spatial_relation_per_srs_res_ext_ies_container ie_exts;
@@ -8596,47 +8176,34 @@ struct spatial_relation_per_srs_res_s {
 
 // SRSResourceSet-Item-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct srs_res_set_item_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { srs_spatial_relation_per_srs_res, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    types         type() const { return types::srs_spatial_relation_per_srs_res; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    spatial_relation_per_srs_res_s&       srs_spatial_relation_per_srs_res() { return c; }
-    const spatial_relation_per_srs_res_s& srs_spatial_relation_per_srs_res() const { return c; }
-
-  private:
-    spatial_relation_per_srs_res_s c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
+};
+
+struct srs_res_set_item_ext_ies_container {
+  bool                           srs_spatial_relation_per_srs_res_present = false;
+  spatial_relation_per_srs_res_s srs_spatial_relation_per_srs_res;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
 };
 
 // SRSResourceSet-Item ::= SEQUENCE
 struct srs_res_set_item_s {
-  bool                                                 ext                           = false;
-  bool                                                 nof_srs_res_per_set_present   = false;
-  bool                                                 spatial_relation_info_present = false;
-  bool                                                 pathloss_ref_info_present     = false;
-  uint8_t                                              nof_srs_res_per_set           = 1;
-  periodicity_list_l                                   periodicity_list;
-  spatial_relation_info_s                              spatial_relation_info;
-  pathloss_ref_info_s                                  pathloss_ref_info;
-  protocol_ext_container_l<srs_res_set_item_ext_ies_o> ie_exts;
+  bool                               nof_srs_res_per_set_present   = false;
+  bool                               spatial_relation_info_present = false;
+  bool                               pathloss_ref_info_present     = false;
+  bool                               ie_exts_present               = false;
+  uint8_t                            nof_srs_res_per_set           = 1;
+  periodicity_list_l                 periodicity_list;
+  spatial_relation_info_s            spatial_relation_info;
+  pathloss_ref_info_s                pathloss_ref_info;
+  srs_res_set_item_ext_ies_container ie_exts;
   // ...
 
   // sequence methods
@@ -8745,7 +8312,6 @@ struct tf_cfg_s {
   using ssb_periodicity_e_ = enumerated<ssb_periodicity_opts, true>;
 
   // member variables
-  bool                             ext                          = false;
   bool                             ssb_burst_position_present   = false;
   bool                             sfn_initisation_time_present = false;
   bool                             ie_exts_present              = false;
@@ -8773,7 +8339,6 @@ using ssb_info_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // SSBInfoItem ::= SEQUENCE
 struct ssb_info_item_s {
-  bool                            ext             = false;
   bool                            ie_exts_present = false;
   tf_cfg_s                        ssb_cfg;
   uint16_t                        pci_nr = 0;
@@ -8796,7 +8361,6 @@ struct ssb_info_s {
   using list_of_ssb_info_l_ = dyn_array<ssb_info_item_s>;
 
   // member variables
-  bool                       ext             = false;
   bool                       ie_exts_present = false;
   list_of_ssb_info_l_        list_of_ssb_info;
   ssb_info_ext_ies_container ie_exts;
@@ -8825,7 +8389,6 @@ struct res_map_s {
   using nrof_sumbols_e_ = enumerated<nrof_sumbols_opts>;
 
   // member variables
-  bool                      ext             = false;
   bool                      ie_exts_present = false;
   uint8_t                   start_position  = 0;
   nrof_sumbols_e_           nrof_sumbols;
@@ -8845,7 +8408,6 @@ using validity_area_specific_srs_info_ext_ies_container = protocol_ext_container
 
 // ValidityAreaSpecificSRSInformation ::= SEQUENCE
 struct validity_area_specific_srs_info_s {
-  bool                                              ext                       = false;
   bool                                              tx_comb_pos_present       = false;
   bool                                              res_map_present           = false;
   bool                                              freq_domain_shift_present = false;
@@ -8875,7 +8437,6 @@ using validity_area_specific_srs_info_extended_ext_ies_container = protocol_ext_
 
 // ValidityAreaSpecificSRSInformationExtended ::= SEQUENCE
 struct validity_area_specific_srs_info_extended_s {
-  bool                                                       ext             = false;
   bool                                                       ie_exts_present = false;
   pos_srs_res_list_l                                         pos_srs_res_list;
   pos_srs_res_set_list_l                                     pos_srs_res_set_list;
@@ -8890,53 +8451,10 @@ struct validity_area_specific_srs_info_extended_s {
 
 // RequestedSRSTransmissionCharacteristics-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct requested_srs_tx_characteristics_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options {
-        srs_freq,
-        bw_aggregation_request_ind,
-        pos_validity_area_cell_list,
-        validity_area_specific_srs_info,
-        validity_area_specific_srs_info_extended,
-        nulltype
-      } value;
-      typedef uint8_t number_type;
-
-      const char* to_string() const;
-      uint8_t     to_number() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    ext_c() = default;
-    void          set(types::options e = types::nulltype);
-    types         type() const { return type_; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    uint32_t&                                         srs_freq();
-    bw_aggregation_request_ind_e&                     bw_aggregation_request_ind();
-    pos_validity_area_cell_list_l&                    pos_validity_area_cell_list();
-    validity_area_specific_srs_info_s&                validity_area_specific_srs_info();
-    validity_area_specific_srs_info_extended_s&       validity_area_specific_srs_info_extended();
-    const uint32_t&                                   srs_freq() const;
-    const bw_aggregation_request_ind_e&               bw_aggregation_request_ind() const;
-    const pos_validity_area_cell_list_l&              pos_validity_area_cell_list() const;
-    const validity_area_specific_srs_info_s&          validity_area_specific_srs_info() const;
-    const validity_area_specific_srs_info_extended_s& validity_area_specific_srs_info_extended() const;
-
-  private:
-    types             type_;
-    choice_buffer_ptr c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
 };
 
@@ -8969,7 +8487,6 @@ struct requested_srs_tx_characteristics_s {
   using list_of_srs_res_set_l_ = dyn_array<srs_res_set_item_s>;
 
   // member variables
-  bool                                               ext              = false;
   bool                                               nof_txs_present  = false;
   bool                                               ssb_info_present = false;
   bool                                               ie_exts_present  = false;
@@ -8994,7 +8511,6 @@ using requested_srs_precfg_characteristics_item_ext_ies_container = protocol_ext
 
 // RequestedSRSPreconfigurationCharacteristics-Item ::= SEQUENCE
 struct requested_srs_precfg_characteristics_item_s {
-  bool                                                        ext             = false;
   bool                                                        ie_exts_present = false;
   requested_srs_tx_characteristics_s                          requested_srs_tx_characteristics;
   requested_srs_precfg_characteristics_item_ext_ies_container ie_exts;
@@ -9025,9 +8541,8 @@ struct resp_time_s {
   using time_unit_e_ = enumerated<time_unit_opts, true>;
 
   // member variables
-  bool                        ext             = false;
   bool                        ie_exts_present = false;
-  uint8_t                     time            = 1;
+  uint16_t                    time            = 1;
   time_unit_e_                time_unit;
   resp_time_ext_ies_container ie_exts;
   // ...
@@ -9048,7 +8563,6 @@ using srs_carrier_list_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // SRSCarrier-List-Item ::= SEQUENCE
 struct srs_carrier_list_item_s {
-  bool                                    ext             = false;
   bool                                    pci_nr_present  = false;
   bool                                    ie_exts_present = false;
   uint32_t                                point_a         = 0;
@@ -9067,11 +8581,30 @@ struct srs_carrier_list_item_s {
 // SRSCarrier-List ::= SEQUENCE (SIZE (1..32)) OF SRSCarrier-List-Item
 using srs_carrier_list_l = dyn_array<srs_carrier_list_item_s>;
 
+// SRSConfiguration-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
+struct srs_configuration_ext_ies_o {
+  // members lookup methods
+  static uint32_t   idx_to_id(uint32_t idx);
+  static bool       is_id_valid(const uint32_t& id);
+  static crit_e     get_crit(const uint32_t& id);
+  static presence_e get_presence(const uint32_t& id);
+};
+
+struct srs_configuration_ext_ies_container {
+  bool                               pos_srs_res_set_aggregation_list_present = false;
+  pos_srs_res_set_aggregation_list_l pos_srs_res_set_aggregation_list;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
+};
+
 // SRSConfiguration ::= SEQUENCE
 struct srs_configuration_s {
-  bool                                        ext = false;
-  srs_carrier_list_l                          srs_carrier_list;
-  protocol_ext_container_l<srs_cfg_ext_ies_o> ie_exts;
+  bool                                ie_exts_present = false;
+  srs_carrier_list_l                  srs_carrier_list;
+  srs_configuration_ext_ies_container ie_exts;
   // ...
 
   // sequence methods
@@ -9082,7 +8615,6 @@ struct srs_configuration_s {
 
 // SRSInfo ::= SEQUENCE
 struct srs_info_s {
-  bool    ext     = false;
   uint8_t srs_res = 0;
   // ...
 
@@ -9109,9 +8641,8 @@ using srs_precfg_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // SRSPreconfiguration-Item ::= SEQUENCE
 struct srs_precfg_item_s {
-  bool                              ext             = false;
   bool                              ie_exts_present = false;
-  srs_configuration_s               srs_configuration;
+  srs_configuration_s               srs_cfg;
   pos_validity_area_cell_list_l     pos_validity_area_cell_list;
   srs_precfg_item_ext_ies_container ie_exts;
   // ...
@@ -9140,7 +8671,6 @@ using srs_res_id_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // SRSResourceID-Item ::= SEQUENCE
 struct srs_res_id_item_s {
-  bool                              ext             = false;
   bool                              ie_exts_present = false;
   uint8_t                           srs_res_id      = 0;
   srs_res_id_item_ext_ies_container ie_exts;
@@ -9159,7 +8689,6 @@ using srs_res_trigger_ext_ies_container = protocol_ext_container_empty_l;
 
 // SRSResourceTrigger ::= SEQUENCE
 struct srs_res_trigger_s {
-  bool                              ext             = false;
   bool                              ie_exts_present = false;
   aperiodic_srs_res_trigger_list_l  aperiodic_srs_res_trigger_list;
   srs_res_trigger_ext_ies_container ie_exts;
@@ -9223,41 +8752,28 @@ private:
 
 // SRSResourcetype-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct srs_restype_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { srs_port_idx, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    types         type() const { return types::srs_port_idx; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    srs_port_idx_e&       srs_port_idx() { return c; }
-    const srs_port_idx_e& srs_port_idx() const { return c; }
-
-  private:
-    srs_port_idx_e c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
+};
+
+struct srs_restype_ext_ies_container {
+  bool           srs_port_idx_present = false;
+  srs_port_idx_e srs_port_idx;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
 };
 
 // SRSResourcetype ::= SEQUENCE
 struct srs_restype_s {
-  bool                                            ext = false;
-  srs_res_type_choice_c                           srs_res_type_choice;
-  protocol_ext_container_l<srs_restype_ext_ies_o> ie_exts;
+  bool                          ie_exts_present = false;
+  srs_res_type_choice_c         srs_res_type_choice;
+  srs_restype_ext_ies_container ie_exts;
   // ...
 
   // sequence methods
@@ -9281,10 +8797,9 @@ using search_win_info_ext_ies_container = protocol_ext_container_empty_l;
 
 // Search-window-information ::= SEQUENCE
 struct search_win_info_s {
-  bool                              ext                        = false;
   bool                              ie_exts_present            = false;
   int16_t                           expected_propagation_delay = -3841;
-  uint8_t                           delay_uncertainty          = 1;
+  uint16_t                          delay_uncertainty          = 1;
   search_win_info_ext_ies_container ie_exts;
   // ...
 
@@ -9301,7 +8816,6 @@ using spatial_direction_info_ext_ies_container = protocol_ext_container_empty_l;
 
 // SpatialDirectionInformation ::= SEQUENCE
 struct spatial_direction_info_s {
-  bool                                     ext             = false;
   bool                                     ie_exts_present = false;
   nr_prs_beam_info_s                       nr_prs_beam_info;
   spatial_direction_info_ext_ies_container ie_exts;
@@ -9315,42 +8829,10 @@ struct spatial_direction_info_s {
 
 // TRP-MeasurementRequestItem-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct trp_meas_request_item_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { cell_id, ao_a_search_win, nof_trp_rx_teg, nof_trp_rx_tx_teg, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    ext_c() = default;
-    void          set(types::options e = types::nulltype);
-    types         type() const { return type_; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    cgi_nr_s&                  cell_id();
-    ao_a_assist_info_s&        ao_a_search_win();
-    nof_trp_rx_teg_e&          nof_trp_rx_teg();
-    nof_trp_rx_tx_teg_e&       nof_trp_rx_tx_teg();
-    const cgi_nr_s&            cell_id() const;
-    const ao_a_assist_info_s&  ao_a_search_win() const;
-    const nof_trp_rx_teg_e&    nof_trp_rx_teg() const;
-    const nof_trp_rx_tx_teg_e& nof_trp_rx_tx_teg() const;
-
-  private:
-    types             type_;
-    choice_buffer_ptr c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
 };
 
@@ -9372,7 +8854,6 @@ struct trp_meas_request_item_ext_ies_container {
 
 // TRP-MeasurementRequestItem ::= SEQUENCE
 struct trp_meas_request_item_s {
-  bool                                    ext                     = false;
   bool                                    search_win_info_present = false;
   bool                                    ie_exts_present         = false;
   uint32_t                                trp_id                  = 1;
@@ -9551,38 +9032,10 @@ private:
 
 // UL-RTOAMeasurement-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct ul_rtoa_measurement_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { extended_add_path_list, trp_rx_teg_info, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    ext_c() = default;
-    void          set(types::options e = types::nulltype);
-    types         type() const { return type_; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    extended_add_path_list_l&       extended_add_path_list();
-    trp_rx_teg_info_s&              trp_rx_teg_info();
-    const extended_add_path_list_l& extended_add_path_list() const;
-    const trp_rx_teg_info_s&        trp_rx_teg_info() const;
-
-  private:
-    types             type_;
-    choice_buffer_ptr c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
 };
 
@@ -9600,7 +9053,6 @@ struct ul_rtoa_measurement_ext_ies_container {
 
 // UL-RTOAMeasurement ::= SEQUENCE
 struct ul_rtoa_measurement_s {
-  bool                                  ext             = false;
   bool                                  ie_exts_present = false;
   ul_rtoa_meas_c                        ul_rto_ameas;
   add_path_list_l                       add_path_list;
@@ -9620,7 +9072,6 @@ using ul_rs_cp_meas_ext_ies_container = protocol_ext_container_empty_l;
 
 // UL-RSCPMeas ::= SEQUENCE
 struct ul_rs_cp_meas_s {
-  bool                            ext             = false;
   bool                            ie_exts_present = false;
   uint16_t                        ul_rs_cp        = 0;
   ul_rs_cp_meas_ext_ies_container ie_exts;
@@ -9762,59 +9213,10 @@ private:
 
 // TrpMeasurementResultItem-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct trp_meas_result_item_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options {
-        srs_restype,
-        arp_id,
-        lo_s_n_lo_si_nformation,
-        mobile_trp_location_info,
-        measured_freq_hops,
-        aggr_pos_srs_res_id_list,
-        meas_based_on_aggr_res,
-        nulltype
-      } value;
-      typedef uint8_t number_type;
-
-      const char* to_string() const;
-      uint8_t     to_number() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    ext_c() = default;
-    void          set(types::options e = types::nulltype);
-    types         type() const { return type_; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    srs_restype_s&                    srs_restype();
-    uint8_t&                          arp_id();
-    lo_s_n_lo_si_nformation_c&        lo_s_n_lo_si_nformation();
-    mobile_trp_location_info_s&       mobile_trp_location_info();
-    measured_freq_hops_e&             measured_freq_hops();
-    aggr_pos_srs_res_id_list_l&       aggr_pos_srs_res_id_list();
-    meas_based_on_aggr_res_e&         meas_based_on_aggr_res();
-    const srs_restype_s&              srs_restype() const;
-    const uint8_t&                    arp_id() const;
-    const lo_s_n_lo_si_nformation_c&  lo_s_n_lo_si_nformation() const;
-    const mobile_trp_location_info_s& mobile_trp_location_info() const;
-    const measured_freq_hops_e&       measured_freq_hops() const;
-    const aggr_pos_srs_res_id_list_l& aggr_pos_srs_res_id_list() const;
-    const meas_based_on_aggr_res_e&   meas_based_on_aggr_res() const;
-
-  private:
-    types             type_;
-    choice_buffer_ptr c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
 };
 
@@ -9842,7 +9244,6 @@ struct trp_meas_result_item_ext_ies_container {
 
 // TrpMeasurementResultItem ::= SEQUENCE
 struct trp_meas_result_item_s {
-  bool                                   ext                    = false;
   bool                                   meas_quality_present   = false;
   bool                                   meas_beam_info_present = false;
   bool                                   ie_exts_present        = false;
@@ -9864,42 +9265,29 @@ using trp_meas_result_l = dyn_array<trp_meas_result_item_s>;
 
 // TRP-MeasurementResponseItem-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct trp_meas_resp_item_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { cell_id, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    types         type() const { return types::cell_id; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    cgi_nr_s&       cell_id() { return c; }
-    const cgi_nr_s& cell_id() const { return c; }
-
-  private:
-    cgi_nr_s c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
+};
+
+struct trp_meas_resp_item_ext_ies_container {
+  bool     cell_id_present = false;
+  cgi_nr_s cell_id;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
 };
 
 // TRP-MeasurementResponseItem ::= SEQUENCE
 struct trp_meas_resp_item_s {
-  bool                                                   ext    = false;
-  uint32_t                                               trp_id = 1;
-  trp_meas_result_l                                      meas_result;
-  protocol_ext_container_l<trp_meas_resp_item_ext_ies_o> ie_exts;
+  bool                                 ie_exts_present = false;
+  uint32_t                             trp_id          = 1;
+  trp_meas_result_l                    meas_result;
+  trp_meas_resp_item_ext_ies_container ie_exts;
   // ...
 
   // sequence methods
@@ -9913,38 +9301,10 @@ using trp_meas_resp_list_l = dyn_array<trp_meas_resp_item_s>;
 
 // TRP-MeasurementUpdateItem-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct trp_meas_upd_item_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { nof_trp_rx_teg, nof_trp_rx_tx_teg, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    ext_c() = default;
-    void          set(types::options e = types::nulltype);
-    types         type() const { return type_; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    nof_trp_rx_teg_e&          nof_trp_rx_teg();
-    nof_trp_rx_tx_teg_e&       nof_trp_rx_tx_teg();
-    const nof_trp_rx_teg_e&    nof_trp_rx_teg() const;
-    const nof_trp_rx_tx_teg_e& nof_trp_rx_tx_teg() const;
-
-  private:
-    types             type_;
-    choice_buffer_ptr c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
 };
 
@@ -9962,7 +9322,6 @@ struct trp_meas_upd_item_ext_ies_container {
 
 // TRP-MeasurementUpdateItem ::= SEQUENCE
 struct trp_meas_upd_item_s {
-  bool                                ext                   = false;
   bool                                ao_a_win_info_present = false;
   bool                                ie_exts_present       = false;
   uint32_t                            trp_id                = 1;
@@ -9986,7 +9345,6 @@ using trp_prs_info_list_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // TRP-PRS-Information-List-Item ::= SEQUENCE
 struct trp_prs_info_list_item_s {
-  bool                                     ext             = false;
   bool                                     cgi_nr_present  = false;
   bool                                     ie_exts_present = false;
   uint32_t                                 trp_id          = 1;
@@ -10012,7 +9370,6 @@ using trp_beam_ant_info_ext_ies_container = protocol_ext_container_empty_l;
 
 // TRPBeamAntennaInformation ::= SEQUENCE
 struct trp_beam_ant_info_s {
-  bool                                ext             = false;
   bool                                ie_exts_present = false;
   choice_trp_beam_ant_info_item_c     choice_trp_beam_ant_info_item;
   trp_beam_ant_info_ext_ies_container ie_exts;
@@ -10042,7 +9399,6 @@ struct trpteg_item_s {
   using dl_prs_res_id_list_l_ = dyn_array<dl_prs_res_id_item_s>;
 
   // member variables
-  bool                          ext             = false;
   bool                          ie_exts_present = false;
   trp_tx_teg_info_s             trp_tx_teg_info;
   uint8_t                       dl_prs_res_set_id = 0;
@@ -10262,42 +9618,29 @@ using trp_info_type_resp_list_l = dyn_array<trp_info_type_resp_item_c>;
 
 // TRPInformation-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct trp_info_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { mobile_iab_mt_ue_id, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    types         type() const { return types::mobile_iab_mt_ue_id; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    unbounded_octstring<true>&       mobile_iab_mt_ue_id() { return c; }
-    const unbounded_octstring<true>& mobile_iab_mt_ue_id() const { return c; }
-
-  private:
-    unbounded_octstring<true> c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
+};
+
+struct trp_info_ext_ies_container {
+  bool                      mobile_iab_mt_ue_id_present = false;
+  unbounded_octstring<true> mobile_iab_mt_ue_id;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
 };
 
 // TRPInformation ::= SEQUENCE
 struct trp_info_s {
-  bool                                         ext    = false;
-  uint32_t                                     trp_id = 1;
-  trp_info_type_resp_list_l                    trp_info_type_resp_list;
-  protocol_ext_container_l<trp_info_ext_ies_o> ie_exts;
+  bool                       ie_exts_present = false;
+  uint32_t                   trp_id          = 1;
+  trp_info_type_resp_list_l  trp_info_type_resp_list;
+  trp_info_ext_ies_container ie_exts;
   // ...
 
   // sequence methods
@@ -10312,7 +9655,6 @@ using trp_info_trp_resp_ext_ies_o = protocol_ext_empty_o;
 using trp_info_trp_resp_ext_ies_container = protocol_ext_container_empty_l;
 
 struct trp_info_list_trp_resp_item_s_ {
-  bool                                ext             = false;
   bool                                ie_exts_present = false;
   trp_info_s                          trp_info;
   trp_info_trp_resp_ext_ies_container ie_exts;
@@ -10394,7 +9736,6 @@ using trp_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // TRPItem ::= SEQUENCE
 struct trp_item_s {
-  bool                       ext             = false;
   bool                       ie_exts_present = false;
   uint32_t                   trp_id          = 1;
   trp_item_ext_ies_container ie_exts;
@@ -10429,45 +9770,30 @@ using trp_meas_type_e = enumerated<trp_meas_type_opts, true, 3>;
 
 // TRPMeasurementQuantitiesList-Item-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct trp_meas_quantities_list_item_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { timing_report_granularity_factor_extended, nulltype } value;
-      typedef int8_t number_type;
-
-      const char* to_string() const;
-      int8_t      to_number() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    types         type() const { return types::timing_report_granularity_factor_extended; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    int8_t&       timing_report_granularity_factor_extended() { return c; }
-    const int8_t& timing_report_granularity_factor_extended() const { return c; }
-
-  private:
-    int8_t c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
+};
+
+struct trp_meas_quantities_list_item_ext_ies_container {
+  bool   timing_report_granularity_factor_extended_present = false;
+  int8_t timing_report_granularity_factor_extended;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
 };
 
 // TRPMeasurementQuantitiesList-Item ::= SEQUENCE
 struct trp_meas_quantities_list_item_s {
-  bool                                                              ext                                      = false;
-  bool                                                              timing_report_granularity_factor_present = false;
-  trp_meas_type_e                                                   trp_meas_quantities_item;
-  uint8_t                                                           timing_report_granularity_factor = 0;
-  protocol_ext_container_l<trp_meas_quantities_list_item_ext_ies_o> ie_exts;
+  bool                                            timing_report_granularity_factor_present = false;
+  bool                                            ie_exts_present                          = false;
+  trp_meas_type_e                                 trp_meas_quantities_item;
+  uint8_t                                         timing_report_granularity_factor = 0;
+  trp_meas_quantities_list_item_ext_ies_container ie_exts;
   // ...
 
   // sequence methods
@@ -10654,7 +9980,6 @@ using time_win_start_ext_ies_container = protocol_ext_container_empty_l;
 
 // TimeWindowStart ::= SEQUENCE
 struct time_win_start_s {
-  bool                             ext            = false;
   bool                             ie_ext_present = false;
   uint16_t                         sys_frame_num  = 0;
   uint8_t                          slot_num       = 0;
@@ -10683,7 +10008,6 @@ struct time_win_info_meas_item_s {
   using time_win_type_e_ = enumerated<time_win_type_opts, true>;
 
   // member variables
-  bool                                      ext                               = false;
   bool                                      time_win_periodicity_meas_present = false;
   bool                                      ie_ext_present                    = false;
   time_win_dur_meas_c                       time_win_dur_meas;
@@ -10709,7 +10033,6 @@ using time_win_start_srs_ext_ies_container = protocol_ext_container_empty_l;
 
 // TimeWindowStartSRS ::= SEQUENCE
 struct time_win_start_srs_s {
-  bool                                 ext            = false;
   bool                                 ie_ext_present = false;
   uint16_t                             sys_frame_num  = 0;
   uint8_t                              slot_num       = 0;
@@ -10777,7 +10100,6 @@ struct time_win_info_srs_item_s {
   using time_win_type_e_ = enumerated<time_win_type_opts, true>;
 
   // member variables
-  bool                                     ext                              = false;
   bool                                     time_win_periodicity_srs_present = false;
   bool                                     ie_ext_present                   = false;
   time_win_start_srs_s                     time_win_start_srs;
@@ -10816,36 +10138,21 @@ using ue_teg_report_periodicity_e = enumerated<ue_teg_report_periodicity_opts, t
 
 // UEReportingInformation-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct ue_report_info_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { ue_report_interv_milliseconds, nulltype } value;
-      typedef uint8_t number_type;
-
-      const char* to_string() const;
-      uint8_t     to_number() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    types         type() const { return types::ue_report_interv_milliseconds; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    uint16_t&       ue_report_interv_milliseconds() { return c; }
-    const uint16_t& ue_report_interv_milliseconds() const { return c; }
-
-  private:
-    uint16_t c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
+};
+
+struct ue_report_info_ext_ies_container {
+  bool     ue_report_interv_milliseconds_present = false;
+  uint16_t ue_report_interv_milliseconds;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
 };
 
 // UEReportingInformation ::= SEQUENCE
@@ -10866,10 +10173,10 @@ struct ue_report_info_s {
   using report_interv_e_ = enumerated<report_interv_opts, true>;
 
   // member variables
-  bool                                               ext = false;
-  report_amount_e_                                   report_amount;
-  report_interv_e_                                   report_interv;
-  protocol_ext_container_l<ue_report_info_ext_ies_o> ie_exts;
+  bool                             ie_exts_present = false;
+  report_amount_e_                 report_amount;
+  report_interv_e_                 report_interv;
+  ue_report_info_ext_ies_container ie_exts;
   // ...
 
   // sequence methods
@@ -10880,45 +10187,32 @@ struct ue_report_info_s {
 
 // UETxTEGAssociationItem-ExtIEs ::= OBJECT SET OF NRPPA-PROTOCOL-EXTENSION
 struct ue_tx_teg_assoc_item_ext_ies_o {
-  // Extension ::= OPEN TYPE
-  struct ext_c {
-    struct types_opts {
-      enum options { ue_tx_timing_error_margin, nulltype } value;
-
-      const char* to_string() const;
-    };
-    using types = enumerated<types_opts>;
-
-    // choice methods
-    types         type() const { return types::ue_tx_timing_error_margin; }
-    OCUDUASN_CODE pack(bit_ref& bref) const;
-    OCUDUASN_CODE unpack(cbit_ref& bref);
-    void          to_json(json_writer& j) const;
-    // getters
-    timing_error_margin_e&       ue_tx_timing_error_margin() { return c; }
-    const timing_error_margin_e& ue_tx_timing_error_margin() const { return c; }
-
-  private:
-    timing_error_margin_e c;
-  };
-
   // members lookup methods
   static uint32_t   idx_to_id(uint32_t idx);
   static bool       is_id_valid(const uint32_t& id);
   static crit_e     get_crit(const uint32_t& id);
-  static ext_c      get_ext(const uint32_t& id);
   static presence_e get_presence(const uint32_t& id);
+};
+
+struct ue_tx_teg_assoc_item_ext_ies_container {
+  bool                  ue_tx_timing_error_margin_present = false;
+  timing_error_margin_e ue_tx_timing_error_margin;
+
+  // sequence methods
+  OCUDUASN_CODE pack(bit_ref& bref) const;
+  OCUDUASN_CODE unpack(cbit_ref& bref);
+  void          to_json(json_writer& j) const;
 };
 
 // UETxTEGAssociationItem ::= SEQUENCE
 struct ue_tx_teg_assoc_item_s {
-  bool                                                     ext                  = false;
-  bool                                                     carrier_freq_present = false;
-  uint8_t                                                  ue_tx_teg_id         = 0;
-  pos_srs_res_id_list_l                                    pos_srs_res_id_list;
-  time_stamp_s                                             time_stamp;
-  carrier_freq_s                                           carrier_freq;
-  protocol_ext_container_l<ue_tx_teg_assoc_item_ext_ies_o> ie_exts;
+  bool                                   carrier_freq_present = false;
+  bool                                   ie_exts_present      = false;
+  uint8_t                                ue_tx_teg_id         = 0;
+  pos_srs_res_id_list_l                  pos_srs_res_id_list;
+  time_stamp_s                           time_stamp;
+  carrier_freq_s                         carrier_freq;
+  ue_tx_teg_assoc_item_ext_ies_container ie_exts;
   // ...
 
   // sequence methods
@@ -10967,7 +10261,6 @@ using wlan_meas_quantities_value_ext_ies_container = protocol_ext_container_empt
 
 // WLANMeasurementQuantities-Item ::= SEQUENCE
 struct wlan_meas_quantities_item_s {
-  bool                                         ext             = false;
   bool                                         ie_exts_present = false;
   wlan_meas_quantities_value_e                 wlan_meas_quantities_value;
   wlan_meas_quantities_value_ext_ies_container ie_exts;
@@ -11021,14 +10314,13 @@ using wlan_meas_result_item_ext_ies_container = protocol_ext_container_empty_l;
 
 // WLANMeasurementResult-Item ::= SEQUENCE
 struct wlan_meas_result_item_s {
-  bool                                    ext                     = false;
   bool                                    bs_si_d_present         = false;
   bool                                    hes_si_d_present        = false;
   bool                                    operating_class_present = false;
   bool                                    country_code_present    = false;
   bool                                    wlan_band_present       = false;
   bool                                    ie_exts_present         = false;
-  uint8_t                                 wlan_rssi               = 0;
+  uint16_t                                wlan_rssi               = 0;
   bounded_octstring<1, 32, true>          ssi_d;
   fixed_octstring<6, true>                bs_si_d;
   fixed_octstring<6, true>                hes_si_d;
@@ -11051,13 +10343,134 @@ using wlan_meas_result_l = dyn_array<wlan_meas_result_item_s>;
 } // namespace nrppa
 } // namespace asn1
 
-extern template struct asn1::protocol_ext_field_s<asn1::nrppa::srs_res_ext_ies_o>;
-extern template struct asn1::protocol_ext_field_s<asn1::nrppa::add_path_list_item_ext_ies_o>;
-extern template struct asn1::protocol_ext_field_s<asn1::nrppa::aggr_pos_srs_res_id_item_ext_ies_o>;
-extern template struct asn1::protocol_ext_field_s<asn1::nrppa::e_c_id_meas_result_ext_ies_o>;
-extern template struct asn1::protocol_ext_field_s<asn1::nrppa::gnb_rx_tx_time_diff_ext_ies_o>;
-extern template struct asn1::protocol_ext_field_s<asn1::nrppa::requested_srs_tx_characteristics_ext_ies_o>;
-extern template struct asn1::protocol_ext_field_s<asn1::nrppa::trp_meas_request_item_ext_ies_o>;
-extern template struct asn1::protocol_ext_field_s<asn1::nrppa::ul_rtoa_measurement_ext_ies_o>;
-extern template struct asn1::protocol_ext_field_s<asn1::nrppa::trp_meas_result_item_ext_ies_o>;
-extern template struct asn1::protocol_ext_field_s<asn1::nrppa::trp_meas_upd_item_ext_ies_o>;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::arp_location_info_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::combined_pos_srs_res_set_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::pos_srs_res_set_aggregation_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::srs_res_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::slot_offset_for_remaining_hops_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::pos_srs_res_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::srs_res_set_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::pos_srs_res_set_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::multiple_ul_ao_a_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::add_path_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::dl_prs_res_set_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::aggr_prs_res_set_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::aggr_pos_srs_res_id_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::pos_sib_segments_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::pos_sibs_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::sys_info_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::assist_info_fail_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::trp_elevation_angle_list_item_s::trp_beam_pwr_list_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::trp_beam_ant_angles_list_item_s::trp_elevation_angle_list_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::trp_beam_ant_angles_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::crit_diagnostics_ie_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::dl_prsbw_aggregation_request_info_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::dl_prs_res_set_arp_s::listof_dl_prs_res_arp_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::dl_prs_res_coordinates_s::listof_dl_prs_res_set_arp_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::result_rsrp_eutra_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::result_rsrq_eutra_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::result_ss_rsrp_per_ssb_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::result_ss_rsrp_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::result_ss_rsrq_per_ssb_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::result_ss_rsrq_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::result_csi_rsrp_per_csi_rs_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::result_csi_rsrp_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::result_csi_rsrq_per_csi_rs_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::result_csi_rsrq_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::measured_results_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::measured_results_associated_info_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::extended_add_path_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::meas_quantities_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::nr_prs_beam_info_item_s::prs_angle_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::nr_prs_beam_info_s::nr_prs_beam_info_list_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::nr_prs_beam_info_s::lcs_to_gcs_translation_list_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::otdoa_cell_info_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::otdoa_cells_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::result_geran_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::result_utran_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::result_nr_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::result_eutra_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::other_rat_meas_quantities_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::other_rat_meas_result_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::prs_meass_info_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::prsbw_aggregation_request_info_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::prs_res_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::prs_res_set_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::requested_dl_prs_res_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::requested_dl_prs_res_set_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::prs_tx_off_per_res_set_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::prs_tx_off_per_res_item_s::prs_tx_off_ind_per_res_list_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::prs_tx_off_per_res_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::prstrp_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::prs_tx_trp_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::pos_validity_area_cell_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::positioning_broadcast_cells_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::spatial_relationfor_res_id_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::spatial_relation_per_srs_res_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::requested_srs_tx_characteristics_s::list_of_srs_res_set_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::ssb_info_s::list_of_ssb_info_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::requested_srs_precfg_characteristics_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::ul_ch_bw_per_scs_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::srs_carrier_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::srs_precfg_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::trp_meas_request_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::trp_meas_result_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::trp_meas_resp_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::trp_meas_upd_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::trp_prs_info_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::trpteg_item_s::dl_prs_res_id_list_l_::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::trp_tx_teg_assoc_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::trp_info_type_resp_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::trp_info_list_trp_resp_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::trp_info_type_list_trp_req_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::trp_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::trp_meas_quantities_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::time_win_info_meas_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops
+    asn1::dyn_array<asn1::nrppa::time_win_info_srs_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::ue_tx_teg_assoc_list_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::wlan_meas_quantities_l::value_type>::ops;
+extern template const asn1::detail::dyn_array_ops asn1::dyn_array<asn1::nrppa::wlan_meas_result_l::value_type>::ops;

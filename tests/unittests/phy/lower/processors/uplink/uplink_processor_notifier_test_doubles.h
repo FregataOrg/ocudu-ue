@@ -47,12 +47,12 @@ public:
     baseband_gateway_timestamp        timestamp;
   };
 
-  void process(const baseband_gateway_buffer_reader& buffer, baseband_gateway_timestamp timestamp) override
+  void process(baseband_gateway_buffer_ptr buffer, baseband_gateway_timestamp timestamp) override
   {
     entries.emplace_back();
     entry_t& entry  = entries.back();
     entry.timestamp = timestamp;
-    entry.buffer    = buffer;
+    entry.buffer    = buffer->get_reader();
   }
 
   const std::vector<entry_t>& get_entries() const { return entries; }
@@ -135,7 +135,8 @@ private:
 class lower_phy_uplink_processor_factory_spy : public lower_phy_uplink_processor_factory
 {
 public:
-  std::unique_ptr<lower_phy_uplink_processor> create(const uplink_processor_configuration& config) override
+  std::unique_ptr<lower_phy_uplink_processor> create(const uplink_processor_configuration& config,
+                                                     task_executor& demodulation_executor) override
   {
     std::unique_ptr<lower_phy_uplink_processor_spy> proc = std::make_unique<lower_phy_uplink_processor_spy>(config);
     entries.emplace_back(proc.get());

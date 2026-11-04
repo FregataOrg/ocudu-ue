@@ -345,7 +345,6 @@ static asn1::rrc_nr::plmn_id_info_s make_asn1_plmn_id_info(const plmn_identity& 
     // NTN cells only. TS 38.331: trackingAreaList replaces trackingAreaCode; leave tac absent.
     asn1_plmn_info.tac_present = false;
     // The field sits in an extension group, only packed when the extension marker is set.
-    asn1_plmn_info.ext = true;
     asn1_plmn_info.tracking_area_list_r17.set_present();
     for (tac_t entry : tac_list) {
       asn1::fixed_bitstring<24> asn1_tac;
@@ -564,6 +563,28 @@ static asn1::rrc_nr::sib1_s make_asn1_rrc_cell_sib1(const du_cell_config& du_cfg
     sib1.non_crit_ext.non_crit_ext.non_crit_ext.hyper_sfn_r17_present = true;
     sib1.non_crit_ext.non_crit_ext.non_crit_ext.hyper_sfn_r17.from_number(0);
     sib1.non_crit_ext.non_crit_ext.non_crit_ext.edrx_allowed_idle_r17_present = true;
+  }
+
+  if (du_cfg.redcap.enabled) {
+    sib1.non_crit_ext_present                           = true;
+    sib1.non_crit_ext.non_crit_ext_present              = true;
+    sib1.non_crit_ext.non_crit_ext.non_crit_ext_present = true;
+    auto& redcap                                        = sib1.non_crit_ext.non_crit_ext.non_crit_ext;
+    redcap.intra_freq_resel_red_cap_r17_present         = true;
+    redcap.intra_freq_resel_red_cap_r17 =
+        du_cfg.redcap.intra_freq_reselection
+            ? asn1::rrc_nr::sib1_v1700_ies_s::intra_freq_resel_red_cap_r17_opts::allowed
+            : asn1::rrc_nr::sib1_v1700_ies_s::intra_freq_resel_red_cap_r17_opts::not_allowed;
+    redcap.red_cap_cfg_common_r17_present  = true;
+    auto& common                           = redcap.red_cap_cfg_common_r17;
+    common.cell_barred_red_cap_r17_present = true;
+    using barring                          = asn1::rrc_nr::red_cap_cfg_common_sib_r17_s::cell_barred_red_cap_r17_s_;
+    common.cell_barred_red_cap_r17.cell_barred_red_cap1_rx_r17 =
+        du_cfg.redcap.cell_barred ? barring::cell_barred_red_cap1_rx_r17_opts::barred
+                                  : barring::cell_barred_red_cap1_rx_r17_opts::not_barred;
+    common.cell_barred_red_cap_r17.cell_barred_red_cap2_rx_r17 =
+        du_cfg.redcap.cell_barred ? barring::cell_barred_red_cap2_rx_r17_opts::barred
+                                  : barring::cell_barred_red_cap2_rx_r17_opts::not_barred;
   }
 
   return sib1;
@@ -897,11 +918,12 @@ byte_buffer asn1_packer::pack_sib19(const sib19_info& sib19_params, std::string*
   return buf;
 }
 
-static std::vector<asn1::rrc_nr::sys_info_ies_s::item_c_> make_asn1_rrc_sib_item(const sib_info& sib)
+static std::vector<asn1::rrc_nr::sys_info_ies_s::sib_type_and_info_l_item_c_>
+make_asn1_rrc_sib_item(const sib_info& sib)
 {
   using namespace asn1::rrc_nr;
 
-  std::vector<sys_info_ies_s::item_c_> ret(1);
+  std::vector<sys_info_ies_s::sib_type_and_info_l_item_c_> ret(1);
 
   switch (get_sib_info_type(sib)) {
     case sib_type::sib2: {
@@ -1014,7 +1036,8 @@ static std::string bcch_dl_sch_msg_to_json(const asn1::rrc_nr::bcch_dl_sch_msg_s
 }
 
 /// Packs an SI message from the contents of a single SIB.
-static void pack_si_message(bcch_dl_sch_payload_type& buffer, const asn1::rrc_nr::sys_info_ies_s::item_c_& sib)
+static void pack_si_message(bcch_dl_sch_payload_type&                                        buffer,
+                            const asn1::rrc_nr::sys_info_ies_s::sib_type_and_info_l_item_c_& sib)
 {
   // Fill the SI message with the contents of a single SIB.
   asn1::rrc_nr::bcch_dl_sch_msg_s msg;

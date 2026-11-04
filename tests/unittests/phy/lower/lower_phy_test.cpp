@@ -286,16 +286,17 @@ protected:
     config.system_time_throttling            = 0.1;
     config.max_nof_prach_concurrent_requests = 1;
 
-    lower_phy_dependencies deps = {.logger               = ocudulog::fetch_basic_logger("PHY"),
-                                   .bb_gateway           = bb_gateway_spy,
-                                   .rx_symbol_notifier   = rx_symbol_notifier_spy,
-                                   .timing_notifier      = timing_notifier_spy,
-                                   .error_notifier       = error_notifier_spy,
-                                   .rx_task_executor     = rx_task_executor,
-                                   .tx_task_executor     = tx_task_executor,
-                                   .dl_task_executor     = dl_task_executor,
-                                   .ul_task_executor     = ul_task_executor,
-                                   .prach_async_executor = prach_task_executor};
+    lower_phy_dependencies deps = {.logger                 = ocudulog::fetch_basic_logger("PHY"),
+                                   .bb_gateway             = bb_gateway_spy,
+                                   .rx_symbol_notifier     = rx_symbol_notifier_spy,
+                                   .timing_notifier        = timing_notifier_spy,
+                                   .error_notifier         = error_notifier_spy,
+                                   .rx_task_executor       = rx_task_executor,
+                                   .tx_task_executor       = tx_task_executor,
+                                   .dl_task_executor       = dl_task_executor,
+                                   .ul_task_executor       = ul_task_executor,
+                                   .ul_demod_task_executor = ul_task_executor,
+                                   .prach_async_executor   = prach_task_executor};
 
     // Prepare downlink processor factory.
     std::shared_ptr<lower_phy_downlink_processor_factory_spy> lphy_dl_proc_factory =
@@ -374,7 +375,8 @@ protected:
   static constexpr antenna_topology   tx_ant_topology = antenna_topology::eight_ports;
   static constexpr subcarrier_spacing max_scs         = subcarrier_spacing::kHz30;
   static constexpr unsigned           max_nof_pending_ul_tasks =
-      NOF_SUBFRAMES_PER_FRAME * SUBFRAME_DURATION_MSEC * get_nof_slots_per_subframe(max_scs) + 1;
+      NOF_SUBFRAMES_PER_FRAME * SUBFRAME_DURATION_MSEC * get_nof_slots_per_subframe(max_scs) +
+      puxch_processor::max_nof_concurrent_slots + 1;
 
   subcarrier_spacing scs;
   cyclic_prefix      cp;
@@ -592,8 +594,19 @@ TEST_P(LowerPhyFixture, ErrorNotifiers)
     ASSERT_EQ(context, entries.back());
   }
 
-  // Assert only four error events.
-  ASSERT_EQ(error_notifier_spy.get_nof_errors(), 4);
+  // Notify discarded PUxCH request event.
+  {
+    resource_grid_context context;
+    context.sector = sector_id_dist(rgen);
+    context.slot   = slot_point(to_numerology_value(scs), slot_dist(rgen));
+    puxch_notifier->on_puxch_request_discarded(context, puxch_request_discard_reason::demodulator_busy);
+    auto& entries = error_notifier_spy.get_puxch_request_discarded_errors();
+    ASSERT_EQ(entries.size(), 1);
+    ASSERT_EQ(context, entries.back());
+  }
+
+  // Assert only five error events.
+  ASSERT_EQ(error_notifier_spy.get_nof_errors(), 5);
 
   // No other events.
   ASSERT_EQ(timing_notifier_spy.get_nof_events(), 0);
@@ -887,9 +900,11 @@ TEST_P(LowerPhyFixture, BasebandUplinkNotEnoughBuffers)
   static constexpr unsigned nof_discarded_blocks = 10;
 
   // Derive the number of receive buffers in the pool.
-  unsigned rx_buffer_size = srate.to_kHz() / pow2(to_numerology_value(scs));
-  unsigned nof_rx_buffers =
-      divide_ceil((NOF_SUBFRAMES_PER_FRAME * SUBFRAME_DURATION_MSEC * srate.to_kHz()), rx_buffer_size);
+  unsigned nof_samples_per_slot = srate.to_kHz() / pow2(to_numerology_value(scs));
+  unsigned rx_buffer_size       = nof_samples_per_slot;
+  unsigned nof_rx_buffers       = divide_ceil((NOF_SUBFRAMES_PER_FRAME * SUBFRAME_DURATION_MSEC * srate.to_kHz()) +
+                                            puxch_processor::max_nof_concurrent_slots * nof_samples_per_slot,
+                                        rx_buffer_size);
   ASSERT_LT(nof_rx_buffers, max_nof_pending_ul_tasks) << "The uplink executor queue cannot hold all the buffers.";
 
   // Get lower PHY controller.

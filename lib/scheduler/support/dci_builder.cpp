@@ -201,6 +201,9 @@ void ocudu::build_dci_f1_0_tc_rnti(dci_dl_info&                  dci,
   f1_0.modulation_coding_scheme = mcs_index.value();
 
   // HARQ params.
+  ocudu_assert(h_dl.id() < MAX_NOF_HARQS_FALLBACK_DCI,
+               "HARQ process id={} does not fit the 4-bit field of a fallback DCI",
+               fmt::underlying(h_dl.id()));
   f1_0.harq_process_number = h_dl.id();
   f1_0.new_data_indicator  = h_dl.ndi();
   f1_0.redundancy_version  = rv;
@@ -249,6 +252,9 @@ void ocudu::build_dci_f1_0_c_rnti(dci_dl_info&                  dci,
   f1_0.modulation_coding_scheme = mcs_index.value();
 
   // HARQ params.
+  ocudu_assert(h_dl.id() < MAX_NOF_HARQS_FALLBACK_DCI,
+               "HARQ process id={} does not fit the 4-bit field of a fallback DCI",
+               fmt::underlying(h_dl.id()));
   f1_0.harq_process_number = h_dl.id();
   f1_0.new_data_indicator  = h_dl.ndi();
   f1_0.redundancy_version  = rv;
@@ -425,6 +431,9 @@ void ocudu::build_dci_f0_0_c_rnti(dci_ul_info&                  dci,
   f0_0.modulation_coding_scheme = mcs_index.value();
 
   // HARQ params.
+  ocudu_assert(h_ul.id() < MAX_NOF_HARQS_FALLBACK_DCI,
+               "HARQ process id={} does not fit the 4-bit field of a fallback DCI",
+               fmt::underlying(h_ul.id()));
   f0_0.harq_process_number = h_ul.id();
   f0_0.new_data_indicator  = h_ul.ndi();
   f0_0.redundancy_version  = rv;

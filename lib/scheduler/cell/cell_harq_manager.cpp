@@ -286,7 +286,8 @@ cell_harq_repository<IsDl>::alloc_harq(du_ue_index_t                       ue_id
                                        unsigned                            max_nof_harq_retxs,
                                        std::optional<cg_harq_alloc_params> cg_params,
                                        harq_mode_t                         mode,
-                                       uint8_t                             nof_repetitions)
+                                       uint8_t                             nof_repetitions,
+                                       unsigned                            max_nof_harqs)
 {
   ocudu_sanity_check(ue_idx < ues.size() and ues[ue_idx] != nullptr, "Invalid UE index");
   ue_harq_entity_impl& ue_harq_entity = *ues[ue_idx];
@@ -306,9 +307,10 @@ cell_harq_repository<IsDl>::alloc_harq(du_ue_index_t                       ue_id
 
   // Allocation of free HARQ-id for the UE.
   if (ntn_ul_alloc_delay_slots > 0 && ue_harq_entity.feedback_disabled_or_mode_b_harq_present) {
-    auto rit = std::find_if(ue_harq_entity.free_harq_ids.rbegin(),
-                            ue_harq_entity.free_harq_ids.rend(),
-                            [&](const harq_id_t& h_id) { return ue_harq_entity.harqs[h_id].mode == mode; });
+    auto rit = std::find_if(
+        ue_harq_entity.free_harq_ids.rbegin(), ue_harq_entity.free_harq_ids.rend(), [&](const harq_id_t& h_id) {
+          return ue_harq_entity.harqs[h_id].mode == mode and h_id < max_nof_harqs;
+        });
 
     if (rit == ue_harq_entity.free_harq_ids.rend()) {
       return nullptr;
@@ -336,9 +338,8 @@ cell_harq_repository<IsDl>::alloc_harq(du_ue_index_t                       ue_id
   } else {
     auto rit = std::find_if(ue_harq_entity.free_harq_ids.rbegin(),
                             ue_harq_entity.free_harq_ids.rend(),
-                            [first_usable_h_if = ue_harq_entity.first_non_reserved_harq_id](const harq_id_t& h_id) {
-                              return h_id >= first_usable_h_if;
-                            });
+                            [first_usable_h_if = ue_harq_entity.first_non_reserved_harq_id, max_nof_harqs](
+                                const harq_id_t& h_id) { return h_id >= first_usable_h_if and h_id < max_nof_harqs; });
     if (rit == ue_harq_entity.free_harq_ids.rend()) {
       return nullptr;
     }
@@ -778,7 +779,8 @@ harq_utils::dl_harq_process_impl* cell_harq_manager::new_dl_tx(du_ue_index_t ue_
                                                                unsigned      max_harq_nof_retxs,
                                                                uint8_t       harq_bit_idx,
                                                                harq_mode_t   mode,
-                                                               uint8_t       nof_repetitions)
+                                                               uint8_t       nof_repetitions,
+                                                               unsigned      max_nof_harqs)
 {
   dl_harq_process_impl* h = dl.alloc_harq(ue_idx,
                                           pdcch_slot,
@@ -788,7 +790,8 @@ harq_utils::dl_harq_process_impl* cell_harq_manager::new_dl_tx(du_ue_index_t ue_
                                           max_harq_nof_retxs,
                                           std::nullopt,
                                           mode,
-                                          nof_repetitions);
+                                          nof_repetitions,
+                                          max_nof_harqs);
   if (h == nullptr) {
     return nullptr;
   }
@@ -808,10 +811,19 @@ harq_utils::ul_harq_process_impl* cell_harq_manager::new_ul_tx(du_ue_index_t    
                                                                unsigned                            max_harq_nof_retxs,
                                                                std::optional<cg_harq_alloc_params> cg_params,
                                                                harq_mode_t                         mode,
-                                                               uint8_t                             nof_repetitions)
+                                                               uint8_t                             nof_repetitions,
+                                                               unsigned                            max_nof_harqs)
 {
-  ul_harq_process_impl* h = ul.alloc_harq(
-      ue_idx, pdcch_slot, pusch_slot, pusch_slot, pusch_slot, max_harq_nof_retxs, cg_params, mode, nof_repetitions);
+  ul_harq_process_impl* h = ul.alloc_harq(ue_idx,
+                                          pdcch_slot,
+                                          pusch_slot,
+                                          pusch_slot,
+                                          pusch_slot,
+                                          max_harq_nof_retxs,
+                                          cg_params,
+                                          mode,
+                                          nof_repetitions,
+                                          max_nof_harqs);
   if (h == nullptr) {
     return nullptr;
   }
@@ -1070,48 +1082,57 @@ void unique_ue_harq_entity::reconfigure(unsigned                              ne
   }
 }
 
-bool unique_ue_harq_entity::has_empty_dl_harqs(std::optional<harq_mode_t> mode) const
+bool unique_ue_harq_entity::has_empty_dl_harqs(std::optional<harq_mode_t> mode, unsigned max_nof_harqs) const
 {
   if (mode.has_value() and is_dl_harq_mode_selective()) {
     return std::any_of(get_dl_ue().free_harq_ids.begin(), get_dl_ue().free_harq_ids.end(), [&](auto h_id) {
-      return (get_dl_ue().harqs[h_id].mode == *mode and get_dl_ue().harqs[h_id].status == harq_state_t::empty);
+      return h_id < max_nof_harqs and get_dl_ue().harqs[h_id].mode == *mode and
+             get_dl_ue().harqs[h_id].status == harq_state_t::empty;
     });
   }
-  return not get_dl_ue().free_harq_ids.empty();
+  return std::any_of(get_dl_ue().free_harq_ids.begin(), get_dl_ue().free_harq_ids.end(), [&](auto h_id) {
+    return h_id < max_nof_harqs;
+  });
 }
 
-bool unique_ue_harq_entity::has_empty_ul_harqs(std::optional<harq_mode_t> mode) const
+bool unique_ue_harq_entity::has_empty_ul_harqs(std::optional<harq_mode_t> mode, unsigned max_nof_harqs) const
 {
   if (mode.has_value() and is_ul_harq_mode_selective()) {
     return std::any_of(get_ul_ue().free_harq_ids.begin(), get_ul_ue().free_harq_ids.end(), [&](auto h_id) {
-      return h_id >= first_non_reserved_harq_id and get_ul_ue().harqs[h_id].mode == *mode and
+      return h_id >= first_non_reserved_harq_id and h_id < max_nof_harqs and get_ul_ue().harqs[h_id].mode == *mode and
              get_ul_ue().harqs[h_id].status == harq_state_t::empty;
     });
   }
   return std::any_of(get_ul_ue().free_harq_ids.begin(), get_ul_ue().free_harq_ids.end(), [&](auto h_id) {
-    return h_id >= first_non_reserved_harq_id and get_ul_ue().harqs[h_id].status == harq_state_t::empty;
+    return h_id >= first_non_reserved_harq_id and h_id < max_nof_harqs and
+           get_ul_ue().harqs[h_id].status == harq_state_t::empty;
   });
 }
 
-size_t unique_ue_harq_entity::nof_empty_dl_harqs(std::optional<harq_mode_t> mode) const
+size_t unique_ue_harq_entity::nof_empty_dl_harqs(std::optional<harq_mode_t> mode, unsigned max_nof_harqs) const
 {
   if (mode.has_value() and is_dl_harq_mode_selective()) {
     return std::count_if(get_dl_ue().free_harq_ids.begin(), get_dl_ue().free_harq_ids.end(), [&](auto h_id) {
-      return (get_dl_ue().harqs[h_id].mode == *mode and get_dl_ue().harqs[h_id].status == harq_state_t::empty);
+      return h_id < max_nof_harqs and get_dl_ue().harqs[h_id].mode == *mode and
+             get_dl_ue().harqs[h_id].status == harq_state_t::empty;
     });
   }
-  return get_dl_ue().free_harq_ids.size();
+  return std::count_if(get_dl_ue().free_harq_ids.begin(), get_dl_ue().free_harq_ids.end(), [&](auto h_id) {
+    return h_id < max_nof_harqs;
+  });
 }
 
-size_t unique_ue_harq_entity::nof_empty_ul_harqs(std::optional<harq_mode_t> mode) const
+size_t unique_ue_harq_entity::nof_empty_ul_harqs(std::optional<harq_mode_t> mode, unsigned max_nof_harqs) const
 {
   if (mode.has_value() and is_ul_harq_mode_selective()) {
     return std::count_if(get_ul_ue().free_harq_ids.begin(), get_ul_ue().free_harq_ids.end(), [&](auto h_id) {
-      return h_id >= first_non_reserved_harq_id and get_ul_ue().harqs[h_id].mode == *mode and
+      return h_id >= first_non_reserved_harq_id and h_id < max_nof_harqs and get_ul_ue().harqs[h_id].mode == *mode and
              get_ul_ue().harqs[h_id].status == harq_state_t::empty;
     });
   }
-  return get_ul_ue().free_harq_ids.size();
+  return std::count_if(get_ul_ue().free_harq_ids.begin(), get_ul_ue().free_harq_ids.end(), [&](auto h_id) {
+    return h_id < max_nof_harqs;
+  });
 }
 
 void unique_ue_harq_entity::reset()
@@ -1170,7 +1191,8 @@ std::optional<dl_harq_process_handle> unique_ue_harq_entity::alloc_dl_harq(slot_
                                                                            unsigned                harq_bit_idx,
                                                                            harq_mode_t             mode,
                                                                            uint8_t                 nof_repetitions,
-                                                                           std::optional<unsigned> last_ack_delay)
+                                                                           std::optional<unsigned> last_ack_delay,
+                                                                           unsigned                max_nof_harqs)
 {
   dl_harq_process_impl* h = cell_harq_mgr->new_dl_tx(ue_index,
                                                      crnti,
@@ -1181,7 +1203,8 @@ std::optional<dl_harq_process_handle> unique_ue_harq_entity::alloc_dl_harq(slot_
                                                      max_harq_nof_retxs,
                                                      harq_bit_idx,
                                                      mode,
-                                                     nof_repetitions);
+                                                     nof_repetitions,
+                                                     max_nof_harqs);
   if (h == nullptr) {
     return std::nullopt;
   }
@@ -1194,10 +1217,11 @@ unique_ue_harq_entity::alloc_ul_harq(slot_point                          sl_pdcc
                                      unsigned                            max_harq_nof_retxs,
                                      std::optional<cg_harq_alloc_params> cg_params,
                                      harq_mode_t                         mode,
-                                     uint8_t                             nof_repetitions)
+                                     uint8_t                             nof_repetitions,
+                                     unsigned                            max_nof_harqs)
 {
-  ul_harq_process_impl* h =
-      cell_harq_mgr->new_ul_tx(ue_index, crnti, sl_pdcch, sl_tx, max_harq_nof_retxs, cg_params, mode, nof_repetitions);
+  ul_harq_process_impl* h = cell_harq_mgr->new_ul_tx(
+      ue_index, crnti, sl_pdcch, sl_tx, max_harq_nof_retxs, cg_params, mode, nof_repetitions, max_nof_harqs);
   if (h == nullptr) {
     return std::nullopt;
   }

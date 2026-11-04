@@ -334,6 +334,10 @@ ue_cell_grid_allocator::setup_dl_grant_builder(const slice_ue&                  
   ocudu_sanity_check(not pdsch_alloc.result_builder().dl().ue_grants().full(),
                      "No space available in scheduler PDSCH outputs");
 
+  const unsigned max_nof_harqs = ss_info.get_dl_dci_format() == dci_dl_format::f1_0
+                                     ? MAX_NOF_HARQS_FALLBACK_DCI
+                                     : (1U << ss_info.dci_sz_cfg.dl_harq_process_number_field_size);
+
   // Both the PUCCH below and the HARQ process after it follow this value, so they cannot disagree. Only a new tx still
   // picks a HARQ process; a retx is bound to the mode of the one it already holds.
   harq_utils::harq_mode_t harq_mode = harq_utils::harq_mode_t::normal;
@@ -342,15 +346,15 @@ ue_cell_grid_allocator::setup_dl_grant_builder(const slice_ue&                  
       harq_mode = h_dl->mode();
     } else {
       harq_mode = harq_utils::to_harq_mode(params.restrictions.harq_feedback);
-      // Checked before the PUCCH is booked, as it cannot be given back.
-      if (not ue_cc.harqs.has_empty_dl_harqs(harq_mode)) {
-        logger.debug("ue={} rnti={}: Failed to allocate PDSCH in slot={}. Cause: no free DL HARQ process",
-                     user.ue_index(),
-                     user.crnti(),
-                     pdsch_alloc.slot);
-        return make_unexpected(dl_alloc_failure_cause::other);
-      }
     }
+  }
+  // Checked before the PUCCH is booked, as it cannot be given back.
+  if (not is_retx and not ue_cc.harqs.has_empty_dl_harqs(harq_mode, max_nof_harqs)) {
+    logger.debug("ue={} rnti={}: Failed to allocate PDSCH in slot={}. Cause: no free DL HARQ process",
+                 user.ue_index(),
+                 user.crnti(),
+                 pdsch_alloc.slot);
+    return make_unexpected(dl_alloc_failure_cause::other);
   }
 
   // Allocate PDCCH.
@@ -398,7 +402,8 @@ ue_cell_grid_allocator::setup_dl_grant_builder(const slice_ue&                  
                                      uci.harq_bit_idx,
                                      harq_mode,
                                      nof_repetitions,
-                                     last_ack_delay);
+                                     last_ack_delay,
+                                     max_nof_harqs);
     ocudu_assert(h_dl.has_value(), "Failed to allocate DL HARQ");
   } else {
     // It is a retx.
@@ -1064,18 +1069,22 @@ ue_cell_grid_allocator::setup_ul_grant_builder(const slice_ue&                  
     return make_unexpected(alloc_status::skip_ue);
   }
 
+  const unsigned max_nof_harqs = ss_info.get_ul_dci_format() == dci_ul_format::f0_0
+                                     ? MAX_NOF_HARQS_FALLBACK_DCI
+                                     : (1U << ss_info.dci_sz_cfg.ul_harq_process_number_field_size);
+
   // Only a new tx picks a HARQ process; a retx keeps the one it already holds.
   harq_utils::harq_mode_t harq_mode = harq_utils::harq_mode_t::normal;
   if (not is_retx and ue_cc.harqs.is_ul_harq_mode_selective()) {
     harq_mode = harq_utils::to_harq_mode(params.restrictions.harq_mode);
-    // Checked before the PDCCH is booked, as cancelling one still costs the UL attempt of the slot.
-    if (not ue_cc.harqs.has_empty_ul_harqs(harq_mode)) {
-      logger.debug("ue={} rnti={}: Failed to allocate PUSCH in slot={}. Cause: no free UL HARQ process",
-                   u.ue_index,
-                   u.crnti,
-                   pusch_alloc.slot);
-      return make_unexpected(alloc_status::skip_ue);
-    }
+  }
+  // Checked before the PDCCH is booked, as cancelling one still costs the UL attempt of the slot.
+  if (not is_retx and not ue_cc.harqs.has_empty_ul_harqs(harq_mode, max_nof_harqs)) {
+    logger.debug("ue={} rnti={}: Failed to allocate PUSCH in slot={}. Cause: no free UL HARQ process",
+                 u.ue_index,
+                 u.crnti,
+                 pusch_alloc.slot);
+    return make_unexpected(alloc_status::skip_ue);
   }
 
   // Allocate PDCCH position.
@@ -1106,7 +1115,8 @@ ue_cell_grid_allocator::setup_ul_grant_builder(const slice_ue&                  
                                      expert_cfg.max_nof_ul_harq_retxs,
                                      /* cg_params */ std::nullopt,
                                      harq_mode,
-                                     harq_slot_span);
+                                     harq_slot_span,
+                                     max_nof_harqs);
     ocudu_assert(h_ul.has_value(), "Failed to allocate UL HARQ");
   } else {
     // It is a retx.

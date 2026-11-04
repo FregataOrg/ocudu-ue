@@ -281,6 +281,35 @@ public:
   static constexpr unsigned nof_normal_mode_harqs = 4;
 };
 
+// Test for a UE on an NTN cell whose HARQ pool is larger than the range a fallback DCI can address.
+class ntn_fallback_dci_harq_entity_test : public base_harq_manager_test, public ::testing::Test
+{
+protected:
+  ntn_fallback_dci_harq_entity_test() : base_harq_manager_test(1, NTN_CELL_SPECIFIC_KOFFSET_MAX, true) {}
+
+  /// Puts the UL processes in [mode_a_start, mode_a_stop) in mode A and every other one in mode B.
+  void set_ul_mode_a_range(unsigned mode_a_start, unsigned mode_a_stop)
+  {
+    harq_dl_feedback_disabled_mask dl_feedback_disabled(MAX_NOF_HARQS);
+    dl_feedback_disabled.fill(false);
+    harq_ul_mode_mask ul_mode_mask(MAX_NOF_HARQS);
+    ul_mode_mask.fill(false);
+    ul_mode_mask.fill(mode_a_start, mode_a_stop, true);
+    constexpr unsigned nof_cg_reserved_harq = 0;
+    harq_ent.reconfigure(nof_harqs, nof_harqs, dl_feedback_disabled, ul_mode_mask, nof_cg_reserved_harq);
+  }
+
+  const du_ue_index_t   ue_index  = to_du_ue_index(0);
+  const rnti_t          rnti      = to_rnti(0x4601);
+  const unsigned        nof_harqs = MAX_NOF_HARQS;
+  unique_ue_harq_entity harq_ent  = cell_harqs.add_ue(ue_index, rnti, nof_harqs, nof_harqs);
+
+  const unsigned max_retxs      = 4;
+  const unsigned k1             = 4;
+  const unsigned k2             = 6;
+  const unsigned ntn_cs_koffset = NTN_CELL_SPECIFIC_KOFFSET_MAX;
+};
+
 } // namespace
 
 // HARQ process tests
@@ -1776,4 +1805,126 @@ TEST_F(single_ntn_ue_ul_harq_mode_b_process_test,
   // The one naming no slice counts for both of them, the one naming a slice only for that slice.
   EXPECT_EQ(harq_ent.total_ul_bytes_waiting_ack(slice), unbound_bytes + pusch_info.tb_size_bytes);
   EXPECT_EQ(harq_ent.total_ul_bytes_waiting_ack(other_slice), unbound_bytes);
+}
+
+// Tests for a HARQ pool larger than the HARQ process number field of a fallback DCI (TS 38.212, Sections 7.3.1.1.1
+// and 7.3.1.2.1).
+
+TEST_F(ntn_fallback_dci_harq_entity_test, when_dl_grant_comes_from_a_fallback_dci_then_process_id_fits_its_field)
+{
+  for (unsigned i = 0; i != MAX_NOF_HARQS_FALLBACK_DCI; ++i) {
+    auto h = harq_ent.alloc_dl_harq(current_slot,
+                                    current_slot,
+                                    k1 + ntn_cs_koffset,
+                                    max_retxs,
+                                    0,
+                                    harq_utils::harq_mode_t::normal,
+                                    /* nof_repetitions */ 1,
+                                    /* last_ack_delay */ std::nullopt,
+                                    MAX_NOF_HARQS_FALLBACK_DCI);
+    ASSERT_TRUE(h.has_value());
+    ASSERT_LT(h->id(), MAX_NOF_HARQS_FALLBACK_DCI);
+  }
+
+  // Half the pool is still free, but none of it is addressable by a fallback DCI.
+  ASSERT_TRUE(harq_ent.has_empty_dl_harqs());
+  ASSERT_FALSE(harq_ent.has_empty_dl_harqs(std::nullopt, MAX_NOF_HARQS_FALLBACK_DCI));
+  ASSERT_EQ(harq_ent.nof_empty_dl_harqs(std::nullopt, MAX_NOF_HARQS_FALLBACK_DCI), 0U);
+
+  // The availability check and the allocation agree, so a caller that cleared the former does not trip on the latter.
+  ASSERT_FALSE(harq_ent
+                   .alloc_dl_harq(current_slot,
+                                  current_slot,
+                                  k1 + ntn_cs_koffset,
+                                  max_retxs,
+                                  0,
+                                  harq_utils::harq_mode_t::normal,
+                                  /* nof_repetitions */ 1,
+                                  /* last_ack_delay */ std::nullopt,
+                                  MAX_NOF_HARQS_FALLBACK_DCI)
+                   .has_value());
+
+  // A DCI naming the whole pool still reaches the processes above that range.
+  ASSERT_TRUE(harq_ent.alloc_dl_harq(current_slot, current_slot, k1 + ntn_cs_koffset, max_retxs, 0).has_value());
+}
+
+TEST_F(ntn_fallback_dci_harq_entity_test, when_ul_grant_comes_from_a_fallback_dci_then_process_id_fits_its_field)
+{
+  for (unsigned i = 0; i != MAX_NOF_HARQS_FALLBACK_DCI; ++i) {
+    auto h = harq_ent.alloc_ul_harq(current_slot,
+                                    current_slot + k2 + ntn_cs_koffset,
+                                    max_retxs,
+                                    std::nullopt,
+                                    harq_utils::harq_mode_t::normal,
+                                    /* nof_repetitions */ 1,
+                                    MAX_NOF_HARQS_FALLBACK_DCI);
+    ASSERT_TRUE(h.has_value());
+    ASSERT_LT(h->id(), MAX_NOF_HARQS_FALLBACK_DCI);
+  }
+
+  ASSERT_TRUE(harq_ent.has_empty_ul_harqs());
+  ASSERT_FALSE(harq_ent.has_empty_ul_harqs(std::nullopt, MAX_NOF_HARQS_FALLBACK_DCI));
+  ASSERT_EQ(harq_ent.nof_empty_ul_harqs(std::nullopt, MAX_NOF_HARQS_FALLBACK_DCI), 0U);
+
+  ASSERT_FALSE(harq_ent
+                   .alloc_ul_harq(current_slot,
+                                  current_slot + k2 + ntn_cs_koffset,
+                                  max_retxs,
+                                  std::nullopt,
+                                  harq_utils::harq_mode_t::normal,
+                                  /* nof_repetitions */ 1,
+                                  MAX_NOF_HARQS_FALLBACK_DCI)
+                   .has_value());
+
+  ASSERT_TRUE(harq_ent.alloc_ul_harq(current_slot, current_slot + k2 + ntn_cs_koffset, max_retxs).has_value());
+}
+
+TEST_F(ntn_fallback_dci_harq_entity_test, when_no_mode_a_process_fits_a_fallback_dci_then_no_process_is_allocated)
+{
+  // Mode A lives entirely above the range a fallback DCI can name, so the processes it can name are all in mode B.
+  set_ul_mode_a_range(MAX_NOF_HARQS_FALLBACK_DCI, MAX_NOF_HARQS);
+  ASSERT_TRUE(harq_ent.is_ul_harq_mode_selective());
+
+  // The id range must not override the mode: taking a mode B process here would put the grant on a process whose
+  // feedback is disabled and whose reuse before the RTT elapses is allowed.
+  ASSERT_FALSE(harq_ent
+                   .alloc_ul_harq(current_slot,
+                                  current_slot + k2 + ntn_cs_koffset,
+                                  max_retxs,
+                                  std::nullopt,
+                                  harq_utils::harq_mode_t::normal,
+                                  /* nof_repetitions */ 1,
+                                  MAX_NOF_HARQS_FALLBACK_DCI)
+                   .has_value());
+
+  // The same request without the fallback DCI bound reaches the mode A processes.
+  auto h = harq_ent.alloc_ul_harq(
+      current_slot, current_slot + k2 + ntn_cs_koffset, max_retxs, std::nullopt, harq_utils::harq_mode_t::normal);
+  ASSERT_TRUE(h.has_value());
+  ASSERT_GE(h->id(), MAX_NOF_HARQS_FALLBACK_DCI);
+}
+
+TEST_F(ntn_fallback_dci_harq_entity_test, when_a_mode_a_process_fits_a_fallback_dci_then_it_is_the_one_allocated)
+{
+  // Mode A on both sides of the fallback DCI range, so a mode-matching process exists inside and outside it.
+  harq_dl_feedback_disabled_mask dl_feedback_disabled(MAX_NOF_HARQS);
+  dl_feedback_disabled.fill(false);
+  harq_ul_mode_mask ul_mode_mask(MAX_NOF_HARQS);
+  ul_mode_mask.fill(false);
+  ul_mode_mask.fill(0, 4, true);
+  ul_mode_mask.fill(20, 24, true);
+  constexpr unsigned nof_cg_reserved_harq = 0;
+  harq_ent.reconfigure(nof_harqs, nof_harqs, dl_feedback_disabled, ul_mode_mask, nof_cg_reserved_harq);
+  ASSERT_TRUE(harq_ent.is_ul_harq_mode_selective());
+
+  auto h = harq_ent.alloc_ul_harq(current_slot,
+                                  current_slot + k2 + ntn_cs_koffset,
+                                  max_retxs,
+                                  std::nullopt,
+                                  harq_utils::harq_mode_t::normal,
+                                  /* nof_repetitions */ 1,
+                                  MAX_NOF_HARQS_FALLBACK_DCI);
+  ASSERT_TRUE(h.has_value());
+  ASSERT_LT(h->id(), MAX_NOF_HARQS_FALLBACK_DCI);
+  ASSERT_EQ(h->mode(), harq_utils::harq_mode_t::normal);
 }

@@ -10,6 +10,7 @@
 # UHD_VERSION           UHD version number
 # DPDK_VERSION          DPDK version number
 # ROHC_VERSION          ROHC version number
+# OPENSSL_VERSION       OpenSSL version number, built with SCTP for DTLS
 # MARCH                 gcc/clang compatible arch
 # NUM_JOBS              Number or empty for all
 # EXTRA_CMAKE_ARGS      Extra flags for OCUDU
@@ -23,6 +24,7 @@ ARG OS_VERSION=26.04
 ARG UHD_VERSION=4.9.0.1
 ARG DPDK_VERSION=25.11.2
 ARG ROHC_VERSION=2.3.1
+ARG OPENSSL_VERSION=3.5.9
 ARG MARCH=native
 ARG NUM_JOBS=""
 ARG TARGETARCH
@@ -43,6 +45,13 @@ RUN --mount=type=secret,id=rh_entitlement_cert,target=/etc/pki/entitlement/entit
     --mount=type=secret,id=rh_rhsm_ca,target=/etc/rhsm/ca/redhat-uep.pem \
     /src/docker/scripts/install_dependencies.sh build && \
     /src/docker/scripts/install_docker_dependencies.sh build
+
+# Debian/Ubuntu OpenSSL is built without SCTP, which compiles DTLS over SCTP
+# (F1-C, E1, Xn-C) out of OCUDU. Build it statically here; every builder inherits it.
+ARG OPENSSL_VERSION
+ARG NUM_JOBS
+RUN /src/docker/scripts/build_openssl.sh "${OPENSSL_VERSION}" ${NUM_JOBS}
+ENV OPENSSL_ROOT_DIR=/opt/openssl
 
 #################################
 # Stage 0b: Shared lean base     #

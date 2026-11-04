@@ -168,6 +168,14 @@ public:
                    rlc_drb_am_tx_window_seg_pool&       window_seg_pool,
                    byte_buffer_recycler&                pdu_recycler_);
 
+  virtual ~rlc_tx_am_entity()
+  {
+    size_t tx_window_size = tx_window.size();
+    if (tx_window_size > 0) {
+      logger.log_error("Destroyed bearer with remaining tx_window_size={}", tx_window_size);
+    }
+  }
+
   void stop() final
   {
     // Stop all timers. Any queued handlers of timers that just expired before this call are canceled automatically

@@ -86,6 +86,8 @@ private:
   rlc_bearer_metrics_collector& metrics_coll;
 
 public:
+  virtual ~rlc_tx_entity() = default;
+
   /// \brief Stops all internal timers.
   ///
   /// This function is inteded to be called upon removal of the bearer before destroying it.

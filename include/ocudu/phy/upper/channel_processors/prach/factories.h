@@ -50,12 +50,14 @@ struct prach_detector_cuda_configuration {
   unsigned min_short_preamble_work = 64;
   /// Smallest amount of work offloaded for a long preamble.
   unsigned min_long_preamble_work = 4;
-  /// \brief Executor that builds the detector kernels, away from the thread an occasion arrives on.
+  /// \brief Optional background task executor that builds the detector kernels.
   ///
-  /// Building them costs tens of milliseconds, which a thread that also carries the slot chain
-  /// cannot spend. Setting it serves the first occasion of a shape from the fallback detector and
-  /// builds the kernels of that shape on the executor, so it must not be an executor the slot chain
-  /// is waiting on. Leaving it unset builds them on the thread the occasion arrives on.
+  /// Building a kernel costs tens of milliseconds. That is too long for real-time operation.
+  /// When this field is set, the fallback detector serves the first occasion that needs a new
+  /// kernel, and the executor builds that kernel. Do not use an executor that the slot chain
+  /// waits on.
+  ///
+  /// Set to \c nullptr for building the PRACH detector kernels from the caller thread.
   task_executor* warmup_executor = nullptr;
   /// \brief Directory holding the compiled kernels of the accelerated detector.
   ///

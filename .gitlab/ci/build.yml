@@ -421,6 +421,8 @@ variables:
 
 smoke relwithdeb cached:
   extends: .smoke relwithdeb
+  tags:
+    - canary-1941
   rules:
     - if: $CI_MERGE_REQUEST_LABELS =~ /ci-no-cache/
       when: never

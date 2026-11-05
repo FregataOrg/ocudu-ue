@@ -799,3 +799,18 @@ oss-scanner build:
   script:
     - docker build --progress=plain -f .oss-scanner/Dockerfile -t ocudu-oss-scanner:${CI_COMMIT_SHORT_SHA} .
   dependencies: []
+
+################################################################################
+# canary test for the 19.4.1 new GLR version
+################################################################################
+canary-1941-test:
+  stage: ci
+  image: ubuntu:24.04
+  tags:
+    - canary-1941
+  rules:
+    - when: manual
+  script:
+    - 'echo "Runner: $CI_RUNNER_DESCRIPTION"'
+    - 'echo "Runner version: $CI_RUNNER_VERSION"'
+    - 'echo "Runner tags: $CI_RUNNER_TAGS"'

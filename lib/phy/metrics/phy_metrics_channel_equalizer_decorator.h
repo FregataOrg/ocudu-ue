@@ -31,13 +31,15 @@ public:
                 const re_buffer_reader<cbf16_t>& ch_symbols,
                 const ch_est_list&               ch_estimates,
                 span<const float>                noise_var_estimates,
-                float                            tx_scaling) override
+                float                            tx_scaling,
+                bool                             prb_bundling = false) override
   {
     channel_equalizer_metrics metrics;
     {
       // Use scoped resource usage class to measure CPU usage of this block.
       resource_usage_utils::scoped_resource_usage rusage_tracker(metrics.measurements);
-      base_equalizer->equalize(eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var_estimates, tx_scaling);
+      base_equalizer->equalize(
+          eq_symbols, eq_noise_vars, ch_symbols, ch_estimates, noise_var_estimates, tx_scaling, prb_bundling);
     }
     metrics.nof_re     = ch_estimates.get_nof_re();
     metrics.nof_layers = ch_estimates.get_nof_tx_layers();

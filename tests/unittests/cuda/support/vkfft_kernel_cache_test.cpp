@@ -231,4 +231,25 @@ TEST_F(vkfft_kernel_cache_fixture, takes_the_default_directory_from_the_environm
   ASSERT_EQ(vkfft_kernel_cache::default_directory(), home + "/.cache/ocudu/vkfft");
 }
 
+TEST_F(vkfft_kernel_cache_fixture, resolves_an_unset_location_to_the_default_directory)
+{
+  const std::string xdg_cache = root + "/xdg";
+  ASSERT_EQ(::setenv("XDG_CACHE_HOME", xdg_cache.c_str(), 1), 0);
+
+  ASSERT_EQ(vkfft_kernel_cache::resolve_directory(""), vkfft_kernel_cache::default_directory());
+  ASSERT_EQ(vkfft_kernel_cache::resolve_directory("auto"), vkfft_kernel_cache::default_directory());
+}
+
+TEST_F(vkfft_kernel_cache_fixture, resolves_none_to_a_cache_that_is_turned_off)
+{
+  ASSERT_TRUE(vkfft_kernel_cache::resolve_directory("none").empty());
+  ASSERT_FALSE(vkfft_kernel_cache(vkfft_kernel_cache::resolve_directory("none")).is_enabled());
+}
+
+TEST_F(vkfft_kernel_cache_fixture, resolves_any_other_location_to_the_directory_it_names)
+{
+  const std::string named = root + "/named";
+  ASSERT_EQ(vkfft_kernel_cache::resolve_directory(named), named);
+}
+
 } // namespace

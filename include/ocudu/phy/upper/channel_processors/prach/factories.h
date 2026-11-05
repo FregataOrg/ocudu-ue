@@ -10,7 +10,6 @@
 #include "ocudu/phy/upper/channel_processors/prach/prach_detector.h"
 #include "ocudu/phy/upper/channel_processors/prach/prach_generator.h"
 #include <memory>
-#include <optional>
 #include <string>
 
 namespace ocudu {
@@ -60,9 +59,10 @@ struct prach_detector_cuda_configuration {
   task_executor* warmup_executor = nullptr;
   /// \brief Directory holding the compiled kernels of the accelerated detector.
   ///
-  /// Unset holds them under the cache directory of the user running the process. An empty string
-  /// turns the cache off, and the kernels are compiled on every start.
-  std::optional<std::string> kernel_cache_directory;
+  /// Empty or \c auto holds them under the cache directory of the user running the process. \c none
+  /// turns the cache off, and the kernels are compiled on every start. Any other value names the
+  /// directory itself, so a directory called \c auto or \c none is named by its path.
+  std::string kernel_cache_directory;
 };
 
 /// \brief Creates a PRACH detector factory that searches the preambles on an NVIDIA GPU.

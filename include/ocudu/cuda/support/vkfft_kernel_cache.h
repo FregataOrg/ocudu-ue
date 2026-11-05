@@ -34,6 +34,13 @@ public:
   /// Returns the directory holding the images of a cache that is not given one explicitly.
   static std::string default_directory();
 
+  /// \brief Returns the directory a configured cache location names.
+  ///
+  /// \param[in] configured Empty or \c auto for the directory of the user running the process,
+  /// \c none for no cache, any other value for the directory it names.
+  /// \return The directory to hold the images in, empty when the cache is turned off.
+  static std::string resolve_directory(const std::string& configured);
+
   /// Returns true when the cache has a directory to hold its images in.
   bool is_enabled() const { return !directory.empty(); }
 

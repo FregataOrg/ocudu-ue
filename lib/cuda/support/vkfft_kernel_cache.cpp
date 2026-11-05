@@ -118,6 +118,17 @@ std::string vkfft_kernel_cache::default_directory()
   return {};
 }
 
+std::string vkfft_kernel_cache::resolve_directory(const std::string& configured)
+{
+  if (configured.empty() || (configured == "auto")) {
+    return default_directory();
+  }
+  if (configured == "none") {
+    return {};
+  }
+  return configured;
+}
+
 std::string vkfft_kernel_cache::make_path(const std::string& key) const
 {
   if (directory.empty() || !is_valid_key(key)) {

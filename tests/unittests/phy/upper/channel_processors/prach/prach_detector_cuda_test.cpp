@@ -325,8 +325,7 @@ accelerated_pair create_accelerated(const prach_detector_cuda_configuration& con
     return {};
   }
 
-  cuda::vkfft_kernel_cache kernel_cache(
-      config.kernel_cache_directory.value_or(cuda::vkfft_kernel_cache::default_directory()));
+  cuda::vkfft_kernel_cache kernel_cache(cuda::vkfft_kernel_cache::resolve_directory(config.kernel_cache_directory));
   cuda::cuda_expected<cuda::prach_detector_backend> backend =
       cuda::prach_detector_backend::create(std::move(kernel_cache));
   if (!backend.has_value()) {

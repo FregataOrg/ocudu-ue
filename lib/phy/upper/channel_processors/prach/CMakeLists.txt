@@ -8,6 +8,7 @@ set(OCUDU_PRACH_DETECTOR_SOURCES
         prach_detector_generic_impl.cpp
         prach_detector_generic_thresholds.cpp
         prach_generator_impl.cpp
+        prach_sequence_number.cpp
         prach_detector_phy_validator_impl.cpp
         factories.cpp)
 

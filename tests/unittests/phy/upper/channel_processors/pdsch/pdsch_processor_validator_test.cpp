@@ -227,6 +227,17 @@ const std::vector<test_case_t> pdsch_processor_validator_test_data = {
        return pdu;
      },
      R"(Reserved REs collide with DM-RS\.)"},
+    {[] {
+       // A single OFDM symbol carrying DM-RS on both CDM groups leaves no resource element for data.
+       pdsch_processor::pdu_t pdu = base_pdu;
+       pdu.dmrs_symbol_mask       = bounded_bitset<MAX_NSYMB_PER_SLOT>(MAX_NSYMB_PER_SLOT);
+       pdu.dmrs_symbol_mask.set(2);
+       pdu.start_symbol_index          = 2;
+       pdu.nof_symbols                 = 1;
+       pdu.nof_cdm_groups_without_data = 2;
+       return pdu;
+     },
+     R"(The PDSCH allocation has no data resource elements\.)"},
 };
 
 class pdschProcessorFixture : public ::testing::TestWithParam<test_case_t>

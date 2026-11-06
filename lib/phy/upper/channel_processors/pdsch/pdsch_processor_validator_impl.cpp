@@ -199,5 +199,11 @@ error_type<std::string> pdsch_processor_validator_impl::is_valid(const pdsch_pro
     return make_unexpected("Reserved REs collide with DM-RS.");
   }
 
+  // The allocation must contain at least one data resource element. The DM-RS is within the allocation and does not
+  // collide with the reserved resource elements, so the number of data resource elements does not underflow.
+  if (pdsch_compute_nof_data_re(pdu) == 0) {
+    return make_unexpected("The PDSCH allocation has no data resource elements.");
+  }
+
   return default_success_t();
 }

@@ -187,12 +187,25 @@ bool prach_detector_cuda_impl::request_warmup(const detection_geometry& geometry
 {
   // Reached from the thread the occasions arrive on alone, so the flag and the list of requested
   // plans are read and written without a lock.
-  if (warmup_in_flight.load(std::memory_order_relaxed) ||
-      (std::find(requested_plan_keys.begin(), requested_plan_keys.end(), plan_key) != requested_plan_keys.end())) {
+  if (warmup_in_flight.load(std::memory_order_relaxed)) {
     return false;
   }
 
-  requested_plan_keys.push_back(plan_key);
+  // A build that failed retires its key, so that the plan is requested again rather than left to
+  // the generic detector for as long as this detector lives.
+  if (uint64_t failed = failed_plan_key.exchange(0, std::memory_order_relaxed); failed != 0) {
+    requested_plan_keys.erase(std::remove(requested_plan_keys.begin(), requested_plan_keys.end(), failed),
+                              requested_plan_keys.end());
+  }
+
+  if (std::find(requested_plan_keys.begin(), requested_plan_keys.end(), plan_key) != requested_plan_keys.end()) {
+    return false;
+  }
+
+  // Building replaces the plan the backend holds before it can fail, so no plan is warm from the
+  // moment the build is queued until it succeeds. This thread is the one that reads the key, so
+  // clearing it here leaves no window in which the previous plan still reads as warm.
+  warm_plan_key.store(0, std::memory_order_release);
   warmup_in_flight.store(true, std::memory_order_release);
 
   // The task carries the shape it builds for and a token of the event the destructor waits on, so
@@ -204,6 +217,8 @@ bool prach_detector_cuda_impl::request_warmup(const detection_geometry& geometry
         // from this task alone.
         if (backend.prepare(device_geometry, stream).has_value()) {
           warm_plan_key.store(plan_key, std::memory_order_release);
+        } else {
+          failed_plan_key.store(plan_key, std::memory_order_relaxed);
         }
         warmup_in_flight.store(false, std::memory_order_release);
       });
@@ -213,6 +228,7 @@ bool prach_detector_cuda_impl::request_warmup(const detection_geometry& geometry
     return false;
   }
 
+  requested_plan_keys.push_back(plan_key);
   return true;
 }
 

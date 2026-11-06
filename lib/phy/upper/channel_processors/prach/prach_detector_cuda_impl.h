@@ -139,6 +139,11 @@ private:
 
   /// Builds the plans, or nullptr to build them on the thread the occasion arrives on.
   task_executor* warmup_executor = nullptr;
+  /// \brief Plan a build failed for, or zero when no build has failed.
+  ///
+  /// Written by the build, read by the thread the occasions arrive on, which retires the key.
+  std::atomic<uint64_t> failed_plan_key = {0};
+
   /// \brief Plans that have been requested, whether or not they were built.
   ///
   /// Reached from the thread the occasions arrive on alone, so it needs no protection.

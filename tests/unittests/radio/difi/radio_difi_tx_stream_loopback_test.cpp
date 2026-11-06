@@ -92,7 +92,7 @@ static int16_t read_i16_iq(const uint8_t* p)
 // ---- Test fixture -----------------------------------------------------------
 
 // ctest runs the DIFI test binaries in parallel, so no two of them may share a UDP port. This binary uses 14991,
-// 15006 to 15009 and 15040 to 15045. The receive stream test uses 15001 to 15005, 15010 to 15017, 15030 and 15060 to
+// 15006 to 15009 and 15040 to 15046. The receive stream test uses 15001 to 15005, 15010 to 15017, 15030 and 15060 to
 // 15067. The socket test uses 19981 upwards, and the validator test 15050 to 15055.
 
 /// Creates a tx stream sending to 127.0.0.1:14991 and a matching Rx socket.
@@ -971,6 +971,23 @@ TEST(TxStreamConfig, UnsupportedBitDepthIsRejected)
 
   tx_stream.stop();
   drain_sock.close();
+}
+
+/// An odd number of 8-bit samples would need bit padding, which DIFI forbids in the Basic Data Plane Information Class.
+TEST(TxStreamConfig, OddPacketSizeWith8BitSamplesIsRejected)
+{
+  OCUDU_TEST_REQUIREMENTS("DU-DIFI-2-a");
+
+  radio_difi_tx_stream::stream_description desc;
+  desc.ip            = "127.0.0.1";
+  desc.channels      = {{15046, 0}};
+  desc.bit_depth     = 8;
+  desc.pkt_samples   = DIFI_DEFAULT_PKT_SAMPLES + 1;
+  desc.stream_id_str = "test:oddpkt:tx";
+
+  null_notifier        notifier;
+  radio_difi_tx_stream tx_stream(desc, notifier);
+  EXPECT_FALSE(tx_stream.is_successful()) << "An odd number of 8-bit samples per packet must fail construction";
 }
 
 /// Both documented depths are accepted.

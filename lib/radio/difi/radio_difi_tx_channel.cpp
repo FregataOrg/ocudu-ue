@@ -31,6 +31,14 @@ radio_difi_tx_channel::radio_difi_tx_channel(const channel_description& config_,
                "Invalid number of samples per DIFI packet, i.e., {}.",
                config.pkt_samples);
 
+  // DIFI v1.2.1 Section 4.2.1 forbids bit padding in the Basic Data Plane Information Class, so every packet of 8-bit
+  // samples must fill whole 32-bit words.
+  if ((config.bit_depth == 8) && ((config.pkt_samples % 2) != 0)) {
+    logger_.error("DIFI packets of 8-bit IQ samples need an even number of samples, but {} are configured.",
+                  config.pkt_samples);
+    return;
+  }
+
   ctx_period_samples = std::max<uint64_t>(1, static_cast<uint64_t>(config.sample_rate_Hz / CTX_PACKETS_PER_SECOND));
 
   // Size the packet buffer once for the largest fragment, so that transmit() never allocates on the radio thread.

@@ -294,6 +294,14 @@ const std::vector<test_case_t> radio_difi_validator_test_data = {
        return config;
      },
      "The DIFI pkt_samples device argument must be an integer from 1 to 2236.\n"},
+    // An odd number of 8-bit samples per transmit packet.
+    {[] {
+       radio_configuration::radio config = radio_base_config;
+       config.otw_format                 = radio_configuration::over_the_wire_format::SC8;
+       config.args                       = "pkt_samples=1921";
+       return config;
+     },
+     "The DIFI pkt_samples device argument must be even with 8-bit samples, but it is 1921.\n"},
     // A longer receive lag.
     {[] {
        radio_configuration::radio config = radio_base_config;

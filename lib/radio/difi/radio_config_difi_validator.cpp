@@ -39,12 +39,20 @@ static bool validate_otw_format(radio_configuration::over_the_wire_format otw_fo
   return true;
 }
 
-/// Validates the number of IQ samples per transmitted data packet.
-static bool validate_pkt_samples(const std::string& args)
+/// Validates the number of IQ samples per transmitted data packet for the sample bit depth that \p otw_format selects.
+static bool validate_pkt_samples(const std::string& args, radio_configuration::over_the_wire_format otw_format)
 {
   const std::optional<unsigned> pkt_samples = parse_difi_pkt_samples(args);
   if (!pkt_samples.has_value()) {
     fmt::print("The DIFI pkt_samples device argument must be an integer from 1 to {}.\n", DIFI_MAX_PKT_SAMPLES);
+    return false;
+  }
+
+  // An odd number of 8-bit samples leaves half of the final 32-bit word to pad, and DIFI v1.2.1 Section 4.2.1 forbids
+  // bit padding in the Basic Data Plane Information Class.
+  if ((otw_format == radio_configuration::over_the_wire_format::SC8) && ((pkt_samples.value() % 2) != 0)) {
+    fmt::print("The DIFI pkt_samples device argument must be even with 8-bit samples, but it is {}.\n",
+               pkt_samples.value());
     return false;
   }
 
@@ -122,7 +130,7 @@ bool radio_config_difi_validator::is_configuration_valid(const radio_configurati
     return false;
   }
 
-  if (!validate_pkt_samples(config.args)) {
+  if (!validate_pkt_samples(config.args, config.otw_format)) {
     return false;
   }
 

@@ -140,6 +140,7 @@ bool e2sm_kpm_cu_meas_provider_impl::is_metric_supported(const asn1::e2sm::meas_
 
 bool e2sm_kpm_cu_meas_provider_impl::get_ues_matching_test_conditions(
     const asn1::e2sm::matching_cond_list_l& matching_cond_list,
+    const std::optional<asn1::e2sm::cgi_c>  cell_global_id,
     std::vector<asn1::e2sm::ue_id_c>&       ues)
 {
   return true;
@@ -147,6 +148,7 @@ bool e2sm_kpm_cu_meas_provider_impl::get_ues_matching_test_conditions(
 
 bool e2sm_kpm_cu_meas_provider_impl::get_ues_matching_test_conditions(
     const asn1::e2sm::matching_ue_cond_per_sub_list_l& matching_ue_cond_list,
+    const std::optional<asn1::e2sm::cgi_c>             cell_global_id,
     std::vector<asn1::e2sm::ue_id_c>&                  ues)
 {
   return true;

@@ -89,17 +89,21 @@ public:
 
   /// \brief collected UE ids of the UEs matching the requested conditions
   /// \param[in] matching_cond_list defines the conditions to be satisfied
+  /// \param[in] cell_global_id if present, only the UEs served by that cell are collected
   /// \param[out] ues contains UE ids of the UEs matching the required conditions
   /// \return Returns True if there is at least one UE matching the required conditions
   virtual bool get_ues_matching_test_conditions(const asn1::e2sm::matching_cond_list_l& matching_cond_list,
+                                                const std::optional<asn1::e2sm::cgi_c>  cell_global_id,
                                                 std::vector<asn1::e2sm::ue_id_c>&       ues) = 0;
 
   /// \brief collected UE ids of the UEs matching the requested conditions
   /// \param[in] matching_ue_cond_list defines the conditions to be satisfied
+  /// \param[in] cell_global_id if present, only the UEs served by that cell are collected
   /// \param[out] ues contains UE ids of the UEs matching the required conditions
   /// \return Returns True if there is at least one UE matching the required conditions
   virtual bool
   get_ues_matching_test_conditions(const asn1::e2sm::matching_ue_cond_per_sub_list_l& matching_ue_cond_list,
+                                   const std::optional<asn1::e2sm::cgi_c>             cell_global_id,
                                    std::vector<asn1::e2sm::ue_id_c>&                  ues) = 0;
 
   /// \brief collected measurements for the given metric

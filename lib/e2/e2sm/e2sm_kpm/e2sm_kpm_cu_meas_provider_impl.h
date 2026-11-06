@@ -52,9 +52,11 @@ public:
                            const bool&                      cell_scope) override;
 
   bool get_ues_matching_test_conditions(const asn1::e2sm::matching_cond_list_l& matching_cond_list,
+                                        const std::optional<asn1::e2sm::cgi_c>  cell_global_id,
                                         std::vector<asn1::e2sm::ue_id_c>&       ues) override;
 
   bool get_ues_matching_test_conditions(const asn1::e2sm::matching_ue_cond_per_sub_list_l& matching_ue_cond_list,
+                                        const std::optional<asn1::e2sm::cgi_c>             cell_global_id,
                                         std::vector<asn1::e2sm::ue_id_c>&                  ues) override;
 
   bool get_meas_data(const asn1::e2sm::meas_type_c&               meas_type,

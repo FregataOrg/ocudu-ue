@@ -55,9 +55,11 @@ public:
                            const bool&                      cell_scope) override;
 
   bool get_ues_matching_test_conditions(const asn1::e2sm::matching_cond_list_l& matching_cond_list,
+                                        const std::optional<asn1::e2sm::cgi_c>  cell_global_id,
                                         std::vector<asn1::e2sm::ue_id_c>&       ues) override;
 
   bool get_ues_matching_test_conditions(const asn1::e2sm::matching_ue_cond_per_sub_list_l& matching_ue_cond_list,
+                                        const std::optional<asn1::e2sm::cgi_c>             cell_global_id,
                                         std::vector<asn1::e2sm::ue_id_c>&                  ues) override;
 
   bool get_meas_data(const asn1::e2sm::meas_type_c&               meas_type,
@@ -69,7 +71,7 @@ public:
 private:
   typedef bool(metric_meas_getter_func_t)(const asn1::e2sm::label_info_list_l          label_info_list,
                                           const std::vector<asn1::e2sm::ue_id_c>&      ues,
-                                          const std::optional<asn1::e2sm::cgi_c>       cell_global_id,
+                                          const std::optional<pci_t>                   cell_pci,
                                           std::vector<asn1::e2sm::meas_record_item_c>& items);
 
   typedef metric_meas_getter_func_t(e2sm_kpm_du_meas_provider_impl::* metric_meas_getter_func_ptr);
@@ -81,13 +83,37 @@ private:
     metric_meas_getter_func_ptr func;
   };
 
+  /// Measurements of one cell in the last granularity period.
+  struct cell_meas_context {
+    unsigned                          nof_prbs          = 0;
+    unsigned                          nof_dl_slots      = 0;
+    unsigned                          nof_ul_slots      = 0;
+    unsigned                          nof_ded_preambles = 0;
+    std::vector<scheduler_ue_metrics> ue_metrics;
+  };
+
+  /// Measurements of one UE and of the cell that serves it.
+  struct ue_meas_context {
+    const cell_meas_context*    cell    = nullptr;
+    const scheduler_ue_metrics* ue_meas = nullptr;
+  };
+
   bool check_e2sm_kpm_metrics_definitions(span<const e2sm_kpm_metric_t> metrics_defs);
 
   // Helper functions.
   /// Returns the PCI of the cell with the given NR-CGI, or nullopt if the E2 node does not serve it.
   std::optional<pci_t> resolve_cell(const asn1::e2sm::cgi_c& cell_global_id) const;
+  /// Returns true if no cell in scope holds UE measurements.
+  bool no_ue_meas_available(std::optional<pci_t> cell_pci) const;
+  /// Returns the measurements of the given UE and of its cell, both nullptr if the UE is not served by a cell in scope.
+  ue_meas_context find_ue_meas(uint32_t ue_index, std::optional<pci_t> cell_pci) const;
+  /// Returns true if the last scheduler report that carried the given UE came from a cell in scope.
+  bool ue_in_cell(uint32_t ue_index, std::optional<pci_t> cell_pci) const;
+  /// Sets the C-RNTI and the NR-CGI of the serving cell in the given UE ID.
+  void fill_serving_cell(asn1::e2sm::ue_id_gnb_du_s& ueid, pci_t pci, rnti_t rnti) const;
+  /// Collects the ID of every UE that reported in the last granularity period, of the given cell if there is one.
+  void collect_reporting_ues(std::optional<pci_t> cell_pci, std::vector<asn1::e2sm::ue_id_c>& ues) const;
 
-  // Helper functions.
   double bytes_to_kbits(double value);
   bool   handle_no_meas_data_available(const std::vector<asn1::e2sm::ue_id_c>&        ues,
                                        std::vector<asn1::e2sm::meas_record_item_c>&   items,
@@ -113,11 +139,8 @@ private:
   ocudulog::basic_logger&                            logger;
   odu::f1ap_ue_id_translator&                        f1ap_ue_id_provider;
   std::map<pci_t, nr_cell_global_id_t>               served_cells;
-  unsigned                                           nof_cell_prbs          = 0;
-  unsigned                                           nof_dl_slots           = 0;
-  unsigned                                           nof_ul_slots           = 0;
-  unsigned                                           nof_ded_cell_preambles = 0;
-  std::vector<scheduler_ue_metrics>                  last_ue_metrics;
+  std::map<pci_t, cell_meas_context>                 cell_meas;
+  std::map<uint32_t, pci_t>                          ue_serving_cell;
   std::map<uint16_t, std::deque<rlc_metrics>>        ue_aggr_rlc_metrics;
   std::chrono::system_clock::time_point              last_rlc_metrics_clear_time = std::chrono::system_clock::now();
   size_t                                             max_rlc_metrics             = 1;

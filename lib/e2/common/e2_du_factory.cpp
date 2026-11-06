@@ -36,8 +36,9 @@ std::unique_ptr<e2_agent> ocudu::create_e2_du_agent(const e2ap_config& e2ap_cfg_
     ocudu_assert(dependencies.f1ap_ue_id_translator, "Invalid F1AP UE id translator");
     ocudu_assert(dependencies.e2_metrics_var, "Invalid E2 metrics");
 
-    auto e2sm_kpm_meas_provider = std::make_unique<e2sm_kpm_du_meas_provider_impl>(*dependencies.f1ap_ue_id_translator);
-    auto e2sm_kpm_packer        = std::make_unique<e2sm_kpm_asn1_packer>(*e2sm_kpm_meas_provider);
+    auto e2sm_kpm_meas_provider = std::make_unique<e2sm_kpm_du_meas_provider_impl>(
+        *dependencies.f1ap_ue_id_translator, std::move(dependencies.served_cells));
+    auto e2sm_kpm_packer = std::make_unique<e2sm_kpm_asn1_packer>(*e2sm_kpm_meas_provider);
     auto e2sm_kpm_iface =
         std::make_unique<e2sm_kpm_impl>(dependencies.logger, *e2sm_kpm_packer, *e2sm_kpm_meas_provider);
 

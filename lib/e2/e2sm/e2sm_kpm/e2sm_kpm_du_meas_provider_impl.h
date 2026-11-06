@@ -13,6 +13,7 @@
 #include "ocudu/e2/e2sm/e2sm.h"
 #include "ocudu/e2/e2sm/e2sm_kpm.h"
 #include "ocudu/f1ap/du/f1ap_du.h"
+#include "ocudu/ran/nr_cgi.h"
 #include <deque>
 #include <map>
 #include <numeric>
@@ -23,9 +24,12 @@ class e2sm_kpm_du_meas_provider_impl : public e2sm_kpm_meas_provider, public e2_
 {
 public:
   // constructor takes logger as argument
-  e2sm_kpm_du_meas_provider_impl(odu::f1ap_ue_id_translator& f1ap_ue_id_translator);
+  e2sm_kpm_du_meas_provider_impl(odu::f1ap_ue_id_translator&          f1ap_ue_id_translator,
+                                 std::map<pci_t, nr_cell_global_id_t> served_cells_ = {});
 
-  e2sm_kpm_du_meas_provider_impl(odu::f1ap_ue_id_translator& f1ap_ue_id_translator, int max_rlc_metrics_);
+  e2sm_kpm_du_meas_provider_impl(odu::f1ap_ue_id_translator&          f1ap_ue_id_translator,
+                                 int                                  max_rlc_metrics_,
+                                 std::map<pci_t, nr_cell_global_id_t> served_cells_ = {});
 
   ~e2sm_kpm_du_meas_provider_impl() = default;
 
@@ -80,6 +84,10 @@ private:
   bool check_e2sm_kpm_metrics_definitions(span<const e2sm_kpm_metric_t> metrics_defs);
 
   // Helper functions.
+  /// Returns the PCI of the cell with the given NR-CGI, or nullopt if the E2 node does not serve it.
+  std::optional<pci_t> resolve_cell(const asn1::e2sm::cgi_c& cell_global_id) const;
+
+  // Helper functions.
   double bytes_to_kbits(double value);
   bool   handle_no_meas_data_available(const std::vector<asn1::e2sm::ue_id_c>&        ues,
                                        std::vector<asn1::e2sm::meas_record_item_c>&   items,
@@ -104,6 +112,7 @@ private:
 
   ocudulog::basic_logger&                            logger;
   odu::f1ap_ue_id_translator&                        f1ap_ue_id_provider;
+  std::map<pci_t, nr_cell_global_id_t>               served_cells;
   unsigned                                           nof_cell_prbs          = 0;
   unsigned                                           nof_dl_slots           = 0;
   unsigned                                           nof_ul_slots           = 0;

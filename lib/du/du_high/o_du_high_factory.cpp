@@ -190,6 +190,18 @@ std::unique_ptr<o_du_high> ocudu::odu::make_o_du_high(const o_du_high_config&  c
 
   auto du_hi = make_du_high(du_hi_cfg, odu_dependencies.du_hi);
 
+  // The scheduler reports its measurements per PCI, so two cells that share one cannot be told apart. Their reports
+  // overwrite one another and carry the NR-CGI of the first cell that claimed the PCI.
+  std::map<pci_t, nr_cell_global_id_t> served_cells;
+  for (const du_cell_config& cell : du_hi_cfg.ran.cells) {
+    if (not served_cells.emplace(cell.ran.pci, cell.nr_cgi).second) {
+      logger->warning("E2 measurements of the cell with nci={:#x} overwrite those of the first cell with pci={} and "
+                      "are reported with its nr-cgi",
+                      cell.nr_cgi.nci.value(),
+                      cell.ran.pci);
+    }
+  }
+
   auto e2agent = create_e2_du_agent(
       config.e2ap_cfg,
       e2ap_dependencies{.e2_client             = *odu_dependencies.e2_client,
@@ -200,7 +212,8 @@ std::unique_ptr<o_du_high> ocudu::odu::make_o_du_high(const o_du_high_config&  c
                                                 odu_dependencies.du_hi.exec_mapper->du_e2_executor()},
                         .e2_exec               = odu_dependencies.du_hi.exec_mapper->du_e2_executor(),
                         .node_component_config_provider = std::move(collector),
-                        .logger                         = ocudulog::fetch_basic_logger("E2-DU")});
+                        .logger                         = ocudulog::fetch_basic_logger("E2-DU"),
+                        .served_cells                   = std::move(served_cells)});
 
   odu->set_e2_components(std::move(e2agent), std::move(adapter));
   odu->set_du_high(std::move(du_hi));

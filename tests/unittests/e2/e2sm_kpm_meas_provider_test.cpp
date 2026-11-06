@@ -179,16 +179,41 @@ protected:
   ocudulog::basic_logger&                              test_logger = ocudulog::fetch_basic_logger("TEST");
 };
 
+static constexpr pci_t cell1_pci = 1;
+static constexpr pci_t cell2_pci = 2;
+
+static nr_cell_global_id_t make_cgi(uint64_t nci)
+{
+  return nr_cell_global_id_t{plmn_identity::parse("00101").value(), nr_cell_identity::create(nci).value()};
+}
+
+/// NR-CGI of every cell the E2 node of these tests serves, indexed by PCI.
+static std::map<pci_t, nr_cell_global_id_t> generate_served_cells()
+{
+  return {{cell1_pci, make_cgi(0x19b0)}, {cell2_pci, make_cgi(0x19b1)}};
+}
+
+/// Points the action at the given cell.
+static void scope_action_to_cell(asn1::e2sm::e2sm_kpm_action_definition_format1_s& action_def_f1,
+                                 const nr_cell_global_id_t&                        cgi)
+{
+  action_def_f1.cell_global_id_present = true;
+  asn1::e2sm::nr_cgi_s& nr_cgi         = action_def_f1.cell_global_id.set_nr_cgi();
+  nr_cgi.plmn_id                       = cgi.plmn_id.to_bytes();
+  nr_cgi.nr_cell_id.from_number(cgi.nci.value());
+}
+
 class e2sm_kpm_du_meas_provider_test : public e2sm_kpm_meas_provider_test
 {
   void SetUp() override
   {
     e2sm_kpm_meas_provider_test::SetUp();
     f1ap_ue_id_mapper = std::make_unique<dummy_f1ap_ue_id_translator>();
-    du_meas_provider  = std::make_unique<e2sm_kpm_du_meas_provider_impl>(*f1ap_ue_id_mapper, 30);
-    e2sm_packer       = std::make_unique<e2sm_kpm_asn1_packer>(*du_meas_provider);
-    e2sm_iface        = std::make_unique<e2sm_kpm_impl>(test_logger, *e2sm_packer, *du_meas_provider);
-    metrics           = std::make_unique<e2_rlc_metrics_notifier>();
+    du_meas_provider =
+        std::make_unique<e2sm_kpm_du_meas_provider_impl>(*f1ap_ue_id_mapper, 30, generate_served_cells());
+    e2sm_packer = std::make_unique<e2sm_kpm_asn1_packer>(*du_meas_provider);
+    e2sm_iface  = std::make_unique<e2sm_kpm_impl>(test_logger, *e2sm_packer, *du_meas_provider);
+    metrics     = std::make_unique<e2_rlc_metrics_notifier>();
     metrics->connect_e2_du_meas_provider(du_meas_provider.get());
   }
 
@@ -331,8 +356,8 @@ TEST_P(e2sm_kpm_du_meas_provider_test, e2sm_kpm_ind_three_drb_rlc_metrics)
   }
 
   asn1::e2sm::e2sm_kpm_action_definition_format1_s& subscript_info = action_def_f5.sub_info;
-  subscript_info.cell_global_id_present                            = false;
-  subscript_info.granul_period                                     = 100;
+  scope_action_to_cell(subscript_info, generate_served_cells().at(cell1_pci));
+  subscript_info.granul_period = 100;
 
   asn1::e2sm::meas_info_item_s meas_info_item;
   meas_info_item.meas_type.set_meas_name().from_string("DRB.RlcPacketDropRateDl");
@@ -444,8 +469,8 @@ TEST_P(e2sm_kpm_du_meas_provider_test, e2sm_kpm_ind_e2_level_rlc_metrics)
   action_def.ric_style_type = 1;
   asn1::e2sm::e2sm_kpm_action_definition_format1_s& action_def_f1 =
       action_def.action_definition_formats.set_action_definition_format1();
-  action_def_f1.cell_global_id_present = false;
-  action_def_f1.granul_period          = 100;
+  scope_action_to_cell(action_def_f1, generate_served_cells().at(cell1_pci));
+  action_def_f1.granul_period = 100;
 
   asn1::e2sm::meas_info_item_s meas_info_item{};
   meas_info_item.meas_type.set_meas_name().from_string("DRB.RlcPacketDropRateDl"); // Dummy metric not supported.
@@ -547,8 +572,8 @@ TEST_P(e2sm_kpm_du_meas_provider_test, e2sm_kpm_ind_e2_level_prb_metrics)
   action_def.ric_style_type = 1;
   asn1::e2sm::e2sm_kpm_action_definition_format1_s& action_def_f1 =
       action_def.action_definition_formats.set_action_definition_format1();
-  action_def_f1.cell_global_id_present = false;
-  action_def_f1.granul_period          = 100;
+  scope_action_to_cell(action_def_f1, generate_served_cells().at(cell1_pci));
+  action_def_f1.granul_period = 100;
 
   asn1::e2sm::meas_info_item_s  meas_info_item{};
   asn1::e2sm::label_info_item_s label_info_item{};
@@ -615,6 +640,29 @@ TEST_P(e2sm_kpm_du_meas_provider_test, e2sm_kpm_ind_e2_level_prb_metrics)
     e2_message e2_msg = generate_e2_ind_msg(ind_hdr_bytes, ind_msg_bytes);
     packer->handle_message(e2_msg);
   }
+}
+
+TEST_P(e2sm_kpm_du_meas_provider_test, e2sm_kpm_action_naming_an_unserved_cell_is_not_admitted)
+{
+  asn1::e2sm::e2sm_kpm_action_definition_s action_def;
+  action_def.ric_style_type = 1;
+  asn1::e2sm::e2sm_kpm_action_definition_format1_s& action_def_f1 =
+      action_def.action_definition_formats.set_action_definition_format1();
+  action_def_f1.granul_period = 100;
+  // No cell of the E2 node carries this NR-CGI.
+  scope_action_to_cell(action_def_f1, make_cgi(0x19bf));
+
+  asn1::e2sm::meas_info_item_s  meas_info_item{};
+  asn1::e2sm::label_info_item_s label_info_item{};
+  label_info_item.meas_label.no_label_present = true;
+  label_info_item.meas_label.no_label         = asn1::e2sm::meas_label_s::no_label_opts::true_value;
+  meas_info_item.label_info_list.push_back(label_info_item);
+  meas_info_item.meas_type.set_meas_name().from_string("RRU.PrbUsedDl");
+  action_def_f1.meas_info_list.push_back(meas_info_item);
+
+  asn1::e2ap::ric_action_to_be_setup_item_s ric_action = generate_e2sm_kpm_ric_action(action_def);
+
+  ASSERT_FALSE(e2sm_iface->action_supported(ric_action));
 }
 
 INSTANTIATE_TEST_SUITE_P(e2sm_kpm_du_meas_provider_test, e2_entity_test_with_pcap, testing::Values(g_pcap));

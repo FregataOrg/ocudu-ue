@@ -9,8 +9,11 @@ using namespace asn1::e2ap;
 using namespace asn1::e2sm;
 using namespace ocudu;
 
-e2sm_kpm_du_meas_provider_impl::e2sm_kpm_du_meas_provider_impl(odu::f1ap_ue_id_translator& f1ap_ue_id_translator_) :
-  logger(ocudulog::fetch_basic_logger("E2SM-KPM")), f1ap_ue_id_provider(f1ap_ue_id_translator_)
+e2sm_kpm_du_meas_provider_impl::e2sm_kpm_du_meas_provider_impl(odu::f1ap_ue_id_translator& f1ap_ue_id_translator_,
+                                                               std::map<pci_t, nr_cell_global_id_t> served_cells_) :
+  logger(ocudulog::fetch_basic_logger("E2SM-KPM")),
+  f1ap_ue_id_provider(f1ap_ue_id_translator_),
+  served_cells(std::move(served_cells_))
 {
   // Array of supported metrics.
   supported_metrics.emplace(
@@ -88,8 +91,9 @@ e2sm_kpm_du_meas_provider_impl::e2sm_kpm_du_meas_provider_impl(odu::f1ap_ue_id_t
 }
 
 e2sm_kpm_du_meas_provider_impl::e2sm_kpm_du_meas_provider_impl(odu::f1ap_ue_id_translator& f1ap_ue_id_translator_,
-                                                               int                         max_rlc_metrics_) :
-  e2sm_kpm_du_meas_provider_impl(f1ap_ue_id_translator_)
+                                                               int                         max_rlc_metrics_,
+                                                               std::map<pci_t, nr_cell_global_id_t> served_cells_) :
+  e2sm_kpm_du_meas_provider_impl(f1ap_ue_id_translator_, std::move(served_cells_))
 {
   max_rlc_metrics = max_rlc_metrics_;
 }
@@ -184,10 +188,34 @@ std::vector<std::string> e2sm_kpm_du_meas_provider_impl::get_supported_metric_na
   return metrics;
 }
 
+std::optional<pci_t> e2sm_kpm_du_meas_provider_impl::resolve_cell(const asn1::e2sm::cgi_c& cell_global_id) const
+{
+  if (cell_global_id.type() != asn1::e2sm::cgi_c::types_opts::nr_cgi) {
+    return std::nullopt;
+  }
+  const asn1::e2sm::nr_cgi_s& asn1_cgi = cell_global_id.nr_cgi();
+
+  auto plmn = plmn_identity::from_bytes(asn1_cgi.plmn_id.to_bytes());
+  if (not plmn.has_value()) {
+    return std::nullopt;
+  }
+  auto nci = nr_cell_identity::create(asn1_cgi.nr_cell_id.to_number());
+  if (not nci.has_value()) {
+    return std::nullopt;
+  }
+
+  nr_cell_global_id_t cgi{plmn.value(), nci.value()};
+  for (const auto& [pci, served_cgi] : served_cells) {
+    if (served_cgi == cgi) {
+      return pci;
+    }
+  }
+  return std::nullopt;
+}
+
 bool e2sm_kpm_du_meas_provider_impl::is_cell_supported(const asn1::e2sm::cgi_c& cell_global_id)
 {
-  // TODO: check if CELL is supported
-  return true;
+  return resolve_cell(cell_global_id).has_value();
 }
 
 bool e2sm_kpm_du_meas_provider_impl::is_ue_supported(const asn1::e2sm::ue_id_c& ueid)

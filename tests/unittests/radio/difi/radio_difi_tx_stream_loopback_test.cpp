@@ -10,6 +10,7 @@
 #include "radio_difi_data_packet.h"
 #include "radio_difi_tx_stream.h"
 #include "radio_difi_udp_socket.h"
+#include "tests/ocudu_test_requirements.h"
 #include "ocudu/gateways/baseband/buffer/baseband_gateway_buffer_reader.h"
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/radio/radio_event_notifier.h"
@@ -134,14 +135,14 @@ protected:
     rx_sock.close();
   }
 
-  /// Transmits a single sample, which is what makes a pending context packet go out.
-  void transmit_one_sample()
+  /// Transmits a single sample at \p ts, which is what makes a pending context packet go out.
+  void transmit_one_sample(baseband_gateway_timestamp ts = 0)
   {
     const std::vector<ci16_t>             samples = {ci16_t(1, 2)};
     simple_buffer_reader                  buf(samples);
     baseband_gateway_transmitter_metadata meta{};
     meta.is_empty = false;
-    meta.ts       = 0;
+    meta.ts       = ts;
     tx->transmit(buf, meta);
   }
 
@@ -705,6 +706,36 @@ TEST_F(TxStreamLoopback, SetFreqSendsUpdatedContextPacket)
   // rf_ref_freq at offset 52 should reflect the new frequency.
   const int64_t expected = static_cast<int64_t>(new_freq_Hz * (1 << 20));
   EXPECT_EQ(static_cast<int64_t>(read_u64_be(pkt.data() + 52)), expected);
+  EXPECT_EQ(read_u32_be(pkt.data() + 28), 0xfbb98000U) << "CIF0 must flag the change";
+}
+
+// Without a change, the context packet repeats once every tenth of a second of samples, within the 20 periodic packets
+// per second DIFI v1.2.1 Section 4.3.1 permits, and its CIF0 change indicator is clear.
+TEST_F(TxStreamLoopback, PeriodicContextPacketRepeatsWithoutChangeIndicator)
+{
+  OCUDU_TEST_REQUIREMENTS("DU-DIFI-4");
+
+  static constexpr auto PERIOD = static_cast<baseband_gateway_timestamp>(SAMPLE_RATE / 10);
+
+  tx->start(0);
+  std::vector<uint8_t> ctx;
+  ASSERT_GT(recv_packet(ctx), 0);
+  ASSERT_EQ(ctx.size(), DIFI_CONTEXT_PACKET_SIZE.value());
+  EXPECT_EQ(read_u32_be(ctx.data() + 28), 0xfbb98000U) << "The first context packet of a stream announces its context";
+
+  // Within the period only the data packet goes out.
+  ASSERT_NO_FATAL_FAILURE(transmit_one_sample(PERIOD - 1));
+  std::vector<uint8_t> pkt;
+  ASSERT_GT(recv_packet(pkt), 0);
+  EXPECT_NE(pkt.size(), DIFI_CONTEXT_PACKET_SIZE.value()) << "Context packet repeated before the period elapsed";
+
+  // Once the period elapses, the context packet goes out ahead of the data.
+  ASSERT_NO_FATAL_FAILURE(transmit_one_sample(PERIOD));
+  ASSERT_GT(recv_packet(pkt), 0);
+  ASSERT_EQ(pkt.size(), DIFI_CONTEXT_PACKET_SIZE.value()) << "Periodic context packet was not sent";
+  EXPECT_EQ(read_u32_be(pkt.data() + 28), 0x7bb98000U) << "CIF0 must not flag a change that did not happen";
+  ASSERT_GT(recv_packet(pkt), 0);
+  EXPECT_NE(pkt.size(), DIFI_CONTEXT_PACKET_SIZE.value()) << "The data packet must follow the context packet";
 }
 
 TEST_F(TxStreamLoopback, SetGainSendsUpdatedContextPacket)

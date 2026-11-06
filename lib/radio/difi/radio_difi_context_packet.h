@@ -33,6 +33,8 @@ struct difi_context_packet_params {
   double if_gain_dB;
   /// Context packet sequence number (0–15, mod-16 counter).
   uint8_t ctx_pkt_n;
+  /// Set if any context field changed since the previous context packet of the stream, as signalled by CIF0 bit 31.
+  bool context_changed = true;
 };
 
 /// \brief Fills \p buf with a 108-byte DIFI standard context packet, all fields big endian.

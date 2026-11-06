@@ -31,7 +31,9 @@ static constexpr uint32_t PACKET_CLASS_CODE = 1U;
 ///
 /// Fixed for the DIFI standard context packet. Zero here reads as "no fields present", so a
 /// conformant receiver would discard the sample rate and frequencies advertised below.
-static constexpr uint32_t CIF0 = 0xfbb98000U;
+static constexpr uint32_t CIF0 = 0x7bb98000U;
+/// CIF0 bit 31, set when a context field changed since the previous context packet (DIFI v1.2.1 Section 4.3.1).
+static constexpr uint32_t CIF0_CHANGE_INDICATOR = 0x80000000U;
 /// Reference point identifier.
 static constexpr uint32_t REF_POINT = 0x64U;
 /// Default state-and-event word.
@@ -75,7 +77,7 @@ void ocudu::build_difi_context_packet(span<uint8_t> buf, const difi_context_pack
   pack_u64(out + 20, p.frac_ps);
 
   // Offset 28: CIF0 — which context fields are present.
-  pack_u32(out + 28, CIF0);
+  pack_u32(out + 28, p.context_changed ? (CIF0 | CIF0_CHANGE_INDICATOR) : CIF0);
 
   // Offset 32: reference point identifier.
   pack_u32(out + 32, REF_POINT);

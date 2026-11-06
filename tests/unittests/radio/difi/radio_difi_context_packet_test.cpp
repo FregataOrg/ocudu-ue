@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
 #include "radio_difi_context_packet.h"
+#include "tests/ocudu_test_requirements.h"
 #include <cstring>
 #include <gtest/gtest.h>
 
@@ -134,6 +135,20 @@ TEST(DifiContextPacket, Cif0DeclaresTheStandardFieldSet)
   build_difi_context_packet(buf, p);
 
   EXPECT_EQ(read_u32_be(buf + 28), 0xfbb98000U);
+}
+
+// Without a change, CIF0 declares the same fields with bit 31, the change indicator, clear (DIFI v1.2.1 Section 4.3.1).
+TEST(DifiContextPacket, Cif0ClearsTheChangeIndicatorWithoutChange)
+{
+  OCUDU_TEST_REQUIREMENTS("DU-DIFI-4");
+
+  auto p            = make_params();
+  p.context_changed = false;
+
+  uint8_t buf[DIFI_CONTEXT_PACKET_SIZE.value()];
+  build_difi_context_packet(buf, p);
+
+  EXPECT_EQ(read_u32_be(buf + 28), 0x7bb98000U);
 }
 
 TEST(DifiContextPacket, RefPoint)

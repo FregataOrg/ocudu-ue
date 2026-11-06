@@ -511,10 +511,10 @@ TEST_F(TxFragmentation, ShortFinalFragment)
   EXPECT_EQ(recv_packet(extra), 0) << "Unexpected third packet";
 }
 
-// A configured packet size replaces the default: here the slot goes out as three packets of 3840.
+// A configured packet size replaces the default: here the slot goes out as nine packets of 1280.
 TEST_F(TxFragmentation, ConfiguredPacketSize)
 {
-  static constexpr unsigned PKT_SAMPLES = 3840;
+  static constexpr unsigned PKT_SAMPLES = 1280;
   ASSERT_NO_FATAL_FAILURE(open(15045, PKT_SAMPLES));
 
   transmit_ramp(SLOT_LEN, 0);
@@ -528,7 +528,7 @@ TEST_F(TxFragmentation, ConfiguredPacketSize)
   }
 
   std::vector<uint8_t> extra;
-  EXPECT_EQ(recv_packet(extra), 0) << "Unexpected packet beyond the three fragments";
+  EXPECT_EQ(recv_packet(extra), 0) << "Unexpected packet beyond the nine fragments";
 }
 
 TEST_F(TxFragmentation, ExactlyOnePacketIsNotFragmented)

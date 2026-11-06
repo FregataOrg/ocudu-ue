@@ -39,6 +39,18 @@ static bool validate_otw_format(radio_configuration::over_the_wire_format otw_fo
   return true;
 }
 
+/// Validates the number of IQ samples per transmitted data packet.
+static bool validate_pkt_samples(const std::string& args)
+{
+  const std::optional<unsigned> pkt_samples = parse_difi_pkt_samples(args);
+  if (!pkt_samples.has_value()) {
+    fmt::print("The DIFI pkt_samples device argument must be an integer from 1 to {}.\n", DIFI_MAX_PKT_SAMPLES);
+    return false;
+  }
+
+  return true;
+}
+
 /// \brief Validates the streams of one direction and the ports of their channels.
 ///
 /// \p default_ip and \p default_port apply where the stream arguments leave them out. \p direction, "transmit" or
@@ -107,6 +119,10 @@ bool radio_config_difi_validator::is_configuration_valid(const radio_configurati
   }
 
   if (!validate_otw_format(config.otw_format)) {
+    return false;
+  }
+
+  if (!validate_pkt_samples(config.args)) {
     return false;
   }
 

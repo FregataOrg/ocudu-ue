@@ -47,12 +47,15 @@ static bool validate_difi_device_arguments(const std::string&                   
   static constexpr std::string_view rx_lag_key        = "rx_lag_us";
   // The receive lag delays every hybrid ARQ round trip, so it is bounded to a few slots of the slowest numerology.
   static constexpr std::chrono::microseconds max_rx_lag{20000};
-  // A transmitted data packet must fit one UDP datagram: its payload of 65507 bytes holds the 28-byte DIFI header and
-  // 4 bytes per 16-bit IQ sample.
-  static constexpr unsigned max_udp_payload_bytes = 65507;
-  static constexpr unsigned difi_header_bytes     = 28;
-  static constexpr unsigned bytes_per_iq16_sample = 4;
-  static constexpr unsigned max_pkt_samples       = (max_udp_payload_bytes - difi_header_bytes) / bytes_per_iq16_sample;
+  // A transmitted data packet must fit a 9000-octet Ethernet frame payload without IPv4 fragmentation (DIFI v1.2.1
+  // Section 2.1): after the 20-byte IPv4 and 8-byte UDP headers, it holds the 28-byte DIFI header and 4 bytes per
+  // 16-bit IQ sample.
+  static constexpr unsigned max_frame_payload_bytes = 9000;
+  static constexpr unsigned ipv4_udp_header_bytes   = 20 + 8;
+  static constexpr unsigned difi_header_bytes       = 28;
+  static constexpr unsigned bytes_per_iq16_sample   = 4;
+  static constexpr unsigned max_pkt_samples =
+      (max_frame_payload_bytes - ipv4_udp_header_bytes - difi_header_bytes) / bytes_per_iq16_sample;
 
   unsigned nof_tx_addr = 0;
   unsigned nof_rx_addr = 0;

@@ -35,13 +35,21 @@ struct test_case {
 ///
 /// The plan is built on the detecting thread, so that a single occasion already runs on the device.
 /// The warm-up has tests of its own below.
-const prach_detector_cuda_configuration always_offload = {.min_short_preamble_work = 0, .min_long_preamble_work = 0};
+///
+/// \remark The kernel cache is off, so that a test neither reads nor writes the cache of the user
+/// running it and every run compiles the kernels it needs.
+const prach_detector_cuda_configuration always_offload = {.min_short_preamble_work = 0,
+                                                          .min_long_preamble_work  = 0,
+                                                          .kernel_cache_directory  = "none"};
 
 /// \brief Offload limits that send every occasion to the device once the plan of its shape has been
 /// built, with \c warmup_executor building it.
 prach_detector_cuda_configuration always_offload_warmed(task_executor& warmup_executor)
 {
-  return {.min_short_preamble_work = 0, .min_long_preamble_work = 0, .warmup_executor = &warmup_executor};
+  return {.min_short_preamble_work = 0,
+          .min_long_preamble_work  = 0,
+          .warmup_executor         = &warmup_executor,
+          .kernel_cache_directory  = "none"};
 }
 
 std::unique_ptr<prach_buffer> create_test_buffer(const test_case& test)
@@ -264,7 +272,8 @@ TEST(prach_detector_cuda, narrowed_preamble_range_regenerates_the_root_sequences
 TEST(prach_detector_cuda, occasion_below_the_offload_limit_matches_the_generic_detector)
 {
   // Limits no occasion in this test can reach.
-  detector_pair detectors = create_detectors({.min_short_preamble_work = 4096, .min_long_preamble_work = 4096});
+  detector_pair detectors = create_detectors(
+      {.min_short_preamble_work = 4096, .min_long_preamble_work = 4096, .kernel_cache_directory = "none"});
   ASSERT_NE(detectors.gpu, nullptr) << "No CUDA device is available for the PRACH detector";
 
   test_case                     test{prach_format_type::zero, prach_subcarrier_spacing::kHz1_25, 0, 1, 12, 8};

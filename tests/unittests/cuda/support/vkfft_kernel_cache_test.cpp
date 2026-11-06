@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <optional>
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -31,6 +32,9 @@ class vkfft_kernel_cache_fixture : public ::testing::Test
 protected:
   void SetUp() override
   {
+    saved_xdg_cache = captured_env("XDG_CACHE_HOME");
+    saved_home      = captured_env("HOME");
+
     std::string pattern = testing::TempDir() + "ocudu_vkfft_cache_XXXXXX";
     char*       made    = ::mkdtemp(pattern.data());
     ASSERT_NE(made, nullptr) << "Could not create the directory of the test";
@@ -39,9 +43,31 @@ protected:
 
   void TearDown() override
   {
+    // Put the environment back before anything else, so that a test which selected a directory of
+    // its own leaves the next one reading the same values this one started from.
+    restore_env("XDG_CACHE_HOME", saved_xdg_cache);
+    restore_env("HOME", saved_home);
+
     if (!root.empty()) {
       remove_tree(root);
     }
+  }
+
+  /// Returns the value of \c name, or nothing when it is not set.
+  static std::optional<std::string> captured_env(const char* name)
+  {
+    const char* value = std::getenv(name);
+    return (value != nullptr) ? std::optional<std::string>(value) : std::nullopt;
+  }
+
+  /// Puts \c name back to the value captured for it.
+  static void restore_env(const char* name, const std::optional<std::string>& value)
+  {
+    if (value.has_value()) {
+      ::setenv(name, value->c_str(), 1);
+      return;
+    }
+    ::unsetenv(name);
   }
 
   /// Returns the path the cache stores \c key at.
@@ -73,7 +99,9 @@ protected:
     ASSERT_EQ(std::system(command.c_str()), 0) << "Could not remove the directory of the test";
   }
 
-  std::string root;
+  std::string                root;
+  std::optional<std::string> saved_xdg_cache;
+  std::optional<std::string> saved_home;
 };
 
 TEST_F(vkfft_kernel_cache_fixture, stores_and_returns_an_image)

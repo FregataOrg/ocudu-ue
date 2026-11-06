@@ -645,6 +645,10 @@ static auto make_ue_dl_msg_debug_log_entry(const dl_msg_alloc& ue_grant)
       for (const dl_msg_lc_info& lc : lc_grants) {
         fmt::format_to(
             ctx.out(), "{}lcid={}: size={}", (&lc == &lc_grants.front()) ? " grants: " : ", ", lc.lcid, lc.sched_bytes);
+        if (lc.lcid == lcid_dl_sch_t::TA_CMD and std::holds_alternative<ta_cmd_ce_payload>(lc.ce_payload)) {
+          const auto& ce = std::get<ta_cmd_ce_payload>(lc.ce_payload);
+          fmt::format_to(ctx.out(), " tag_id={} ta_cmd={}", ce.tag_id.value(), ce.ta_cmd);
+        }
       }
       if (not lc_grants_cw1.empty()) {
         for (const dl_msg_lc_info& lc : lc_grants_cw1) {

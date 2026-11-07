@@ -481,21 +481,26 @@ TEST(prach_detector_cuda_warmup, detector_is_destroyed_with_a_plan_being_built)
 
 namespace {
 
-/// Executor that refuses the first task it is given and takes the ones after it.
-class refuse_first_executor : public task_executor
+/// Executor that refuses the tasks it is given while it is closed and takes them while it is open.
+class closable_executor : public task_executor
 {
 public:
   bool execute(unique_task task) override { return defer(std::move(task)); }
 
   bool defer(unique_task task) override
   {
-    if (!refused_one) {
-      refused_one = true;
+    if (closed) {
       return false;
     }
     pending.push_back(std::move(task));
     return true;
   }
+
+  /// Refuses every task from here on.
+  void close() { closed = true; }
+
+  /// Takes every task from here on.
+  void open() { closed = false; }
 
   bool run_pending_tasks()
   {
@@ -510,7 +515,7 @@ public:
   }
 
 private:
-  bool                     refused_one = false;
+  bool                     closed = false;
   std::vector<unique_task> pending;
 };
 
@@ -548,8 +553,8 @@ TEST(prach_detector_cuda_warmup, a_queued_build_leaves_no_plan_warm)
 
 TEST(prach_detector_cuda_warmup, a_build_the_executor_refused_is_requested_again)
 {
-  refuse_first_executor warmup_executor;
-  accelerated_pair      detectors = create_accelerated(always_offload_warmed(warmup_executor));
+  closable_executor warmup_executor;
+  accelerated_pair  detectors = create_accelerated(always_offload_warmed(warmup_executor));
   ASSERT_NE(detectors.gpu, nullptr) << "No CUDA device is available for the PRACH detector";
 
   test_case                     test{prach_format_type::zero, prach_subcarrier_spacing::kHz1_25, 0, 1, 12};
@@ -558,12 +563,43 @@ TEST(prach_detector_cuda_warmup, a_build_the_executor_refused_is_requested_again
   prach_detector::configuration config = make_detector_config(test);
 
   // The executor refuses the first request, so nothing is queued and no plan is warm.
+  warmup_executor.close();
   detectors.gpu->detect(*buffer, config);
   ASSERT_FALSE(warmup_executor.run_pending_tasks());
   ASSERT_FALSE(detectors.gpu->is_warm_for(config));
 
   // A refused request leaves the plan requestable, so the next occasion asks for it again.
+  warmup_executor.open();
   detectors.gpu->detect(*buffer, config);
   ASSERT_TRUE(warmup_executor.run_pending_tasks());
   EXPECT_TRUE(detectors.gpu->is_warm_for(config));
+}
+
+TEST(prach_detector_cuda_warmup, a_refused_build_leaves_the_plan_the_backend_holds_warm)
+{
+  closable_executor warmup_executor;
+  accelerated_pair  detectors = create_accelerated(always_offload_warmed(warmup_executor));
+  ASSERT_NE(detectors.gpu, nullptr) << "No CUDA device is available for the PRACH detector";
+
+  test_case                     long_test{prach_format_type::zero, prach_subcarrier_spacing::kHz1_25, 0, 1, 12};
+  std::unique_ptr<prach_buffer> long_buffer = create_test_buffer(long_test);
+  fill_detectable_preamble(*long_buffer, long_test);
+  prach_detector::configuration long_config = make_detector_config(long_test);
+
+  detectors.gpu->detect(*long_buffer, long_config);
+  ASSERT_TRUE(warmup_executor.run_pending_tasks());
+  ASSERT_TRUE(detectors.gpu->is_warm_for(long_config));
+
+  test_case                     short_test{prach_format_type::B4, prach_subcarrier_spacing::kHz30, 14, 4, 20};
+  std::unique_ptr<prach_buffer> short_buffer = create_test_buffer(short_test);
+  fill_detectable_preamble(*short_buffer, short_test);
+  prach_detector::configuration short_config = make_detector_config(short_test);
+
+  // A build the executor refuses never replaces the plan the backend holds, so the first occasion
+  // keeps the detector it had.
+  warmup_executor.close();
+  detectors.gpu->detect(*short_buffer, short_config);
+  ASSERT_FALSE(warmup_executor.run_pending_tasks());
+  EXPECT_TRUE(detectors.gpu->is_warm_for(long_config));
+  EXPECT_FALSE(detectors.gpu->is_warm_for(short_config));
 }

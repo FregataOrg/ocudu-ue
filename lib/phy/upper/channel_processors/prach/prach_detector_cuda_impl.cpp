@@ -203,9 +203,9 @@ bool prach_detector_cuda_impl::request_warmup(const detection_geometry& geometry
   }
 
   // Building replaces the plan the backend holds before it can fail, so no plan is warm from the
-  // moment the build is queued until it succeeds. This thread is the one that reads the key, so
-  // clearing it here leaves no window in which the previous plan still reads as warm.
-  warm_plan_key.store(0, std::memory_order_release);
+  // moment the build is queued until it succeeds. The key the plan had is kept, for the refusal
+  // below to put back.
+  uint64_t previous_plan_key = warm_plan_key.exchange(0, std::memory_order_release);
   warmup_in_flight.store(true, std::memory_order_release);
 
   // The task carries the shape it builds for and a token of the event the destructor waits on, so
@@ -224,6 +224,8 @@ bool prach_detector_cuda_impl::request_warmup(const detection_geometry& geometry
       });
 
   if (!enqueued) {
+    // A build the executor refuses never runs, so the backend still holds the plan it held.
+    warm_plan_key.store(previous_plan_key, std::memory_order_release);
     warmup_in_flight.store(false, std::memory_order_release);
     return false;
   }

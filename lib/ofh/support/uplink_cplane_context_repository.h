@@ -6,6 +6,7 @@
 
 #include "context_repository_helpers.h"
 #include "ocudu/ofh/ofh_constants.h"
+#include "ocudu/ofh/ofh_eaxc.h"
 #include "ocudu/ofh/serdes/ofh_cplane_message_properties.h"
 #include "ocudu/ran/slot_pdu_capacity_constants.h"
 #include <array>
@@ -32,23 +33,23 @@ struct ul_cplane_context {
 /// Uplink Control-Plane context repository.
 class uplink_cplane_context_repository
 {
-  using repo_entry = std::array<std::atomic<uint64_t>, MAX_SUPPORTED_EAXC_ID_VALUE>;
+  using repo_entry = std::array<std::atomic<uint64_t>, MAX_NOF_SUPPORTED_EAXC>;
 
   /// Repository storage.
   std::vector<repo_entry> repo;
 
-  /// Returns the entry of the repository for the given slot and eAxC.
-  std::atomic<uint64_t>& get_entry(slot_point slot, unsigned eaxc)
+  /// Returns the entry of the repository for the given slot and index of the eAxC in the configured eAxC list.
+  std::atomic<uint64_t>& get_entry(slot_point slot, eaxc_index_t eaxc_index)
   {
     unsigned index = calculate_repository_index(slot, repo.size());
-    return repo[index][eaxc];
+    return repo[index][eaxc_index.value()];
   }
 
-  /// Returns the entry of the repository for the given slot and eAxC.
-  const std::atomic<uint64_t>& get_entry(slot_point slot, unsigned eaxc) const
+  /// Returns the entry of the repository for the given slot and index of the eAxC in the configured eAxC list.
+  const std::atomic<uint64_t>& get_entry(slot_point slot, eaxc_index_t eaxc_index) const
   {
     unsigned index = calculate_repository_index(slot, repo.size());
-    return repo[index][eaxc];
+    return repo[index][eaxc_index.value()];
   }
 
   /// Packs the given context.
@@ -81,17 +82,17 @@ public:
                   "Uplink Control-Plane context repository only supports one context per slot and eAxC");
   }
 
-  /// Add the given context to the repo at the given slot and eAxC.
-  void add(slot_point slot, unsigned eaxc, ul_cplane_context new_context)
+  /// Adds the given context to the repository at the given slot and index of the eAxC in the configured eAxC list.
+  void add(slot_point slot, eaxc_index_t eaxc_index, ul_cplane_context new_context)
   {
-    auto& entry = get_entry(slot, eaxc);
+    auto& entry = get_entry(slot, eaxc_index);
     entry.store(pack_context(new_context), std::memory_order_relaxed);
   }
 
-  /// Returns a context that matches the given slot and eAxC.
-  ul_cplane_context get(slot_point slot, unsigned eaxc) const
+  /// Returns a context that matches the given slot and index of the eAxC in the configured eAxC list.
+  ul_cplane_context get(slot_point slot, eaxc_index_t eaxc_index) const
   {
-    const auto& entry = get_entry(slot, eaxc);
+    const auto& entry = get_entry(slot, eaxc_index);
     return unpack_context(entry.load(std::memory_order_relaxed));
   }
 };

@@ -35,8 +35,10 @@ struct receiver_impl_dependencies {
     std::unique_ptr<data_flow_uplane_uplink_data> data_flow_uplink;
     /// User-Plane uplink PRACH data flow.
     std::unique_ptr<data_flow_uplane_uplink_prach> data_flow_prach;
-    /// Sequence id checker.
-    std::unique_ptr<sequence_id_checker> seq_id_checker;
+    /// Sequence id checker of the uplink data eAxCs.
+    std::unique_ptr<sequence_id_checker> ul_seq_id_checker;
+    /// Sequence id checker of the PRACH eAxCs.
+    std::unique_ptr<sequence_id_checker> prach_seq_id_checker;
   };
 
   struct close_rx_window_dependencies {

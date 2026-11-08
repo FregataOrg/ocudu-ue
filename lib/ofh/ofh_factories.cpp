@@ -19,7 +19,7 @@
 using namespace ocudu;
 using namespace ofh;
 
-std::unique_ptr<sequence_id_checker> ofh::create_sequence_id_checker()
+std::unique_ptr<sequence_id_checker> ofh::create_sequence_id_checker(span<const unsigned> eaxc_list)
 {
   return std::make_unique<sequence_id_checker_impl>();
 }

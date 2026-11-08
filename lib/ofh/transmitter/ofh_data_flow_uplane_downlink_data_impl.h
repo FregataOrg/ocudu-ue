@@ -33,10 +33,10 @@ struct data_flow_uplane_downlink_data_impl_config {
   cyclic_prefix cp;
   /// RU bandwidth in PRBs.
   unsigned ru_nof_prbs;
-  /// Downlink eAxCs.
-  static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> dl_eaxc;
   /// Compression parameters.
   ru_compression_params compr_params;
+  /// Number of configured downlink eAxCs, used to name the per-eAxC traces.
+  unsigned nof_dl_eaxcs;
 };
 
 /// Open Fronthaul User-Plane downlink data flow implementation dependencies.
@@ -59,17 +59,17 @@ struct data_flow_uplane_downlink_data_impl_dependencies {
 template <bool Enabled = true>
 class ofh_uplane_trace_names
 {
-  std::array<std::string, MAX_SUPPORTED_EAXC_ID_VALUE> trace_names;
+  std::array<std::string, MAX_NOF_SUPPORTED_EAXC> trace_names;
 
 public:
-  explicit ofh_uplane_trace_names(span<const unsigned> dl_eaxc)
+  explicit ofh_uplane_trace_names(unsigned nof_eaxcs)
   {
-    for (unsigned eaxc : dl_eaxc) {
-      trace_names[eaxc] = fmt::format("ofh_uplane_eaxc_{}", eaxc);
+    for (unsigned eaxc_index = 0; eaxc_index != nof_eaxcs; ++eaxc_index) {
+      trace_names[eaxc_index] = fmt::format("ofh_uplane_eaxc_{}", eaxc_index);
     }
   }
 
-  const std::string& operator[](std::size_t eaxc) const { return trace_names[eaxc]; }
+  const std::string& operator[](std::size_t position) const { return trace_names[position]; }
 };
 
 /// Specialization of ofh_uplane_trace_names used when OFH event tracing is disabled.
@@ -77,9 +77,9 @@ template <>
 class ofh_uplane_trace_names<false>
 {
 public:
-  explicit ofh_uplane_trace_names(span<const unsigned> dl_eaxc) {}
+  explicit ofh_uplane_trace_names(unsigned nof_eaxcs) {}
 
-  const std::string operator[](std::size_t eaxc) const { return ""; }
+  const std::string operator[](std::size_t position) const { return ""; }
 };
 
 /// Open Fronthaul User-Plane downlink data flow implementation.
@@ -99,31 +99,33 @@ public:
 private:
   /// Enqueues an User-Plane message burst.
   void enqueue_section_type_1_message_symbol_burst(const data_flow_uplane_resource_grid_context& context,
-                                                   const shared_resource_grid&                   grid);
+                                                   const shared_resource_grid&                   grid,
+                                                   eaxc_index_t                                  eaxc_index);
 
   /// Enqueues an User-Plane message symbol with the given context and grid.
   unsigned enqueue_section_type_1_message_symbol(span<const cbf16_t>          iq_symbol_data,
                                                  const uplane_message_params& params,
-                                                 unsigned                     eaxc,
+                                                 eaxc_id_t                    eaxc,
+                                                 eaxc_index_t                 eaxc_index,
                                                  span<uint8_t>                buffer);
 
   // See interface for documentation.
   data_flow_message_encoding_metrics_collector* get_metrics_collector() override;
 
 private:
-  ocudulog::basic_logger&                   logger;
-  const unsigned                            nof_symbols_per_slot;
-  const unsigned                            ru_nof_prbs;
-  const unsigned                            sector_id;
-  const ru_compression_params               compr_params;
-  operation_controller_dummy                controller;
-  sequence_identifier_generator             up_seq_gen;
-  std::shared_ptr<ether::eth_frame_pool>    frame_pool;
-  std::unique_ptr<iq_compressor>            compressor_sel;
-  std::unique_ptr<ether::frame_builder>     eth_builder;
-  std::unique_ptr<ecpri::packet_builder>    ecpri_builder;
-  std::unique_ptr<uplane_message_builder>   up_builder;
-  ofh_uplane_trace_names<OFH_TRACE_ENABLED> formatted_trace_names;
+  ocudulog::basic_logger&                               logger;
+  const unsigned                                        nof_symbols_per_slot;
+  const unsigned                                        ru_nof_prbs;
+  const unsigned                                        sector_id;
+  const ru_compression_params                           compr_params;
+  operation_controller_dummy                            controller;
+  sequence_identifier_generator                         up_seq_gen;
+  std::shared_ptr<ether::eth_frame_pool>                frame_pool;
+  std::unique_ptr<iq_compressor>                        compressor_sel;
+  std::unique_ptr<ether::frame_builder>                 eth_builder;
+  std::unique_ptr<ecpri::packet_builder>                ecpri_builder;
+  std::unique_ptr<uplane_message_builder>               up_builder;
+  ofh_uplane_trace_names<OFH_TRACE_ENABLED>             formatted_trace_names;
 };
 
 } // namespace ofh

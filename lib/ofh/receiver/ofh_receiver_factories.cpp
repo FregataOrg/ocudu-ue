@@ -60,7 +60,7 @@ create_uplink_prach_data_flow(const receiver_config&                            
   data_flow_uplane_uplink_prach_impl_config config;
   config.is_prach_cplane_enabled   = receiver_cfg.is_prach_control_plane_enabled;
   config.ignore_prach_start_symbol = receiver_cfg.ignore_prach_start_symbol;
-  config.prach_eaxcs               = receiver_cfg.prach_eaxc;
+  config.nof_prach_eaxcs = receiver_cfg.prach_eaxc.size();
   config.sector                    = receiver_cfg.sector;
   config.are_metrics_enabled       = receiver_cfg.are_metrics_enabled;
 
@@ -82,7 +82,7 @@ create_uplink_data_flow(const receiver_config&                            receiv
                         std::shared_ptr<uplink_cplane_context_repository> ul_cp_context_repo)
 {
   data_flow_uplane_uplink_data_impl_config config;
-  config.ul_eaxc             = receiver_cfg.ul_eaxc;
+  config.nof_ul_eaxcs     = receiver_cfg.ul_eaxc.size();
   config.sector              = receiver_cfg.sector;
   config.are_metrics_enabled = receiver_cfg.are_metrics_enabled;
 
@@ -143,10 +143,13 @@ resolve_receiver_dependencies(const receiver_config&                            
                                                                       std::move(prach_context_repo),
                                                                       std::move(prach_cp_context_repo));
 
-  msg_rx_dependencies.seq_id_checker =
-      (receiver_cfg.ignore_ecpri_seq_id_field)
-          ? static_cast<std::unique_ptr<sequence_id_checker>>(std::make_unique<sequence_id_checker_dummy_impl>())
-          : static_cast<std::unique_ptr<sequence_id_checker>>(std::make_unique<sequence_id_checker_impl>());
+  if (receiver_cfg.ignore_ecpri_seq_id_field) {
+    msg_rx_dependencies.ul_seq_id_checker    = std::make_unique<sequence_id_checker_dummy_impl>();
+    msg_rx_dependencies.prach_seq_id_checker = std::make_unique<sequence_id_checker_dummy_impl>();
+  } else {
+    msg_rx_dependencies.ul_seq_id_checker    = std::make_unique<sequence_id_checker_impl>();
+    msg_rx_dependencies.prach_seq_id_checker = std::make_unique<sequence_id_checker_impl>();
+  }
 
   dependencies.eth_receiver = std::move(eth_receiver);
 

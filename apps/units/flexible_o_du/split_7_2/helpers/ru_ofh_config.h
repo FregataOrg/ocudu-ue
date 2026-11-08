@@ -7,6 +7,7 @@
 
 #include "apps/helpers/metrics/metrics_config.h"
 #include "apps/services/worker_manager/os_sched_affinity_manager.h"
+#include "ocudu/ofh/ofh_eaxc.h"
 #include "ocudu/ofh/receiver/ofh_receiver_configuration.h"
 #include "ocudu/ofh/serdes/ofh_cplane_message_properties.h"
 #include "ocudu/ran/bs_channel_bandwidth.h"
@@ -75,6 +76,18 @@ struct ru_ofh_beamforming_config {
   std::string compression_method = "none";
   /// Beamforming weights compression bitwidth.
   unsigned compression_bitwidth = 16;
+};
+
+/// eAxC identifier composition parameters of a cell.
+struct ru_ofh_unit_eaxc_composition_config {
+  /// Bit widths of the eAxC identifier subfields.
+  ofh::eaxc_id_bit_layout layout = ofh::EAXC_ID_LAYOUT_2_6_4_4;
+  /// DU Port ID subfield value, shared by every eAxC identifier of the cell.
+  unsigned du_port_id = 0;
+  /// BandSector ID subfield value, shared by every eAxC identifier of the cell.
+  unsigned bandsector_id = 0;
+  /// Component Carrier ID subfield value, shared by every eAxC identifier of the cell.
+  unsigned cc_id = 0;
 };
 
 /// gNB app Open Fronthaul base cell configuration.
@@ -183,6 +196,12 @@ struct ru_ofh_unit_cell_config {
   std::optional<uint8_t> vlan_pcp_cp;
   /// VLAN Tag control information Priority code point (PCP) field for U-Plane.
   std::optional<uint8_t> vlan_pcp_up;
+
+  /// \brief Optional eAxC identifier composition parameters.
+  ///
+  /// When set, the RU port identifier lists hold RU Port ID subfield values and the complete eAxC identifiers are
+  /// composed from the configured subfield values and layout.
+  std::optional<ru_ofh_unit_eaxc_composition_config> eaxc_composition;
 
   /// RU PRACH port.
   std::vector<unsigned> ru_prach_port_id = {4};

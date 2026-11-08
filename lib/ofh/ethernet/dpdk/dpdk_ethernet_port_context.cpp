@@ -4,6 +4,7 @@
 
 #include "ocudu/ofh/ethernet/dpdk/dpdk_ethernet_port_context.h"
 #include "ocudu/ofh/ethernet/ethernet_properties.h"
+#include "ocudu/support/ocudu_assert.h"
 #include <charconv>
 #include <memory>
 #include <optional>
@@ -16,12 +17,13 @@ using namespace ether;
 static constexpr unsigned MBUF_CACHE_SIZE = 256;
 static constexpr unsigned RX_RING_SIZE    = 1024;
 static constexpr unsigned TX_RING_SIZE    = 1024;
-static constexpr unsigned NUM_MBUFS       = 9216;
+/// Number of mbufs that the memory pool of a port provides per attached cell.
+static constexpr unsigned NUM_MBUFS_PER_CELL = 9216;
 /// Size of the mbuf data buffers. It fits the largest frame, with the Ethernet header and a VLAN tag.
 static constexpr unsigned MAX_BUFFER_SIZE = MAX_ETH_FRAME_LENGTH + RTE_ETHER_HDR_LEN + RTE_VLAN_HLEN;
 
 /// DPDK port initialization routine.
-static bool port_init(const dpdk_port_config& config, ::rte_mempool* mem_pool, unsigned port_id)
+static bool port_init(const dpdk_port_config& config, ::rte_mempool* mem_pool, unsigned port_id, unsigned nof_tx_queues)
 {
   uint16_t nb_rxd = RX_RING_SIZE;
   uint16_t nb_txd = TX_RING_SIZE;
@@ -43,8 +45,8 @@ static bool port_init(const dpdk_port_config& config, ::rte_mempool* mem_pool, u
     port_conf.txmode.offloads |= RTE_ETH_TX_OFFLOAD_MBUF_FAST_FREE;
   }
 
-  // Configure the Ethernet device.
-  if (::rte_eth_dev_configure(port_id, 1, 1, &port_conf) != 0) {
+  // Configure the Ethernet device with one reception queue and one transmission queue per attached cell.
+  if (::rte_eth_dev_configure(port_id, 1, nof_tx_queues, &port_conf) != 0) {
     fmt::print("DPDK - Error configuring Ethernet device\n");
     return false;
   }
@@ -80,10 +82,13 @@ static bool port_init(const dpdk_port_config& config, ::rte_mempool* mem_pool, u
 
   ::rte_eth_txconf txconf = dev_info.default_txconf;
   txconf.offloads         = port_conf.txmode.offloads;
-  // Allocate and set up 1 TX queue.
-  if (::rte_eth_tx_queue_setup(port_id, 0, nb_txd, ::rte_eth_dev_socket_id(port_id), &txconf) < 0) {
-    fmt::print("DPDK - Error configuring Tx queue\n");
-    return false;
+  // Allocate and set up one TX queue per attached cell, so that transmitters running in different threads do not
+  // share a queue.
+  for (unsigned queue_id = 0; queue_id != nof_tx_queues; ++queue_id) {
+    if (::rte_eth_tx_queue_setup(port_id, queue_id, nb_txd, ::rte_eth_dev_socket_id(port_id), &txconf) < 0) {
+      fmt::print("DPDK - Error configuring Tx queue '{}'\n", queue_id);
+      return false;
+    }
   }
 
   // Start Ethernet port.
@@ -150,13 +155,16 @@ static std::optional<uint16_t> resolve_dpdk_port_id(const std::string& port_id)
 
 /// Creates the mbuf memory pool owned by a single DPDK port context.
 ///
-/// The returned shared pointer carries a custom deleter that frees the pool when the owning port context is destroyed
-/// and before the EAL cleanup.
-static std::shared_ptr<::rte_mempool> create_mem_pool(unsigned dpdk_port_id)
+/// The size of the pool is calculated from the number of cells sharing the port, as every cell allocates and frees
+/// mbufs of the shared port concurrently. The returned shared pointer carries a custom deleter that frees the pool
+/// when the owning port context is destroyed and before the EAL cleanup.
+static std::shared_ptr<::rte_mempool> create_mem_pool(unsigned dpdk_port_id, unsigned nof_cells)
 {
+  const unsigned n_mbufs = nof_cells * NUM_MBUFS_PER_CELL;
+
   ::rte_mempool* pool = ::rte_pktmbuf_pool_create(fmt::format("OFH_MBUF_POOL_{}", dpdk_port_id).c_str(),
-                                                  NUM_MBUFS,
-                                                  MBUF_CACHE_SIZE,
+                                                  n_mbufs,
+                                                  nof_cells * MBUF_CACHE_SIZE,
                                                   0,
                                                   (MAX_BUFFER_SIZE + RTE_PKTMBUF_HEADROOM),
                                                   ::rte_eth_dev_socket_id(dpdk_port_id));
@@ -170,7 +178,7 @@ static std::shared_ptr<::rte_mempool> create_mem_pool(unsigned dpdk_port_id)
   return std::shared_ptr<::rte_mempool>(pool, [](::rte_mempool* pool_) { ::rte_mempool_free(pool_); });
 }
 
-std::shared_ptr<dpdk_port_context> dpdk_port_context::create(const dpdk_port_config& config)
+std::shared_ptr<dpdk_port_context> dpdk_port_context::create(const dpdk_port_config& config, unsigned nof_tx_queues)
 {
   auto opt_port_id = resolve_dpdk_port_id(config.id);
   if (!opt_port_id) {
@@ -182,8 +190,10 @@ std::shared_ptr<dpdk_port_context> dpdk_port_context::create(const dpdk_port_con
 
   uint16_t dpdk_port_id = *opt_port_id;
 
-  auto mem_pool = create_mem_pool(dpdk_port_id);
-  if (!port_init(config, mem_pool.get(), dpdk_port_id)) {
+  // Every cell sharing the port owns one transmission queue, so the number of transmission queues is the number of
+  // cells sharing the port.
+  auto mem_pool = create_mem_pool(dpdk_port_id, nof_tx_queues);
+  if (!port_init(config, mem_pool.get(), dpdk_port_id, nof_tx_queues)) {
     ::rte_exit(EXIT_FAILURE, "DPDK - Unable to initialize Ethernet port '%u'\n", dpdk_port_id);
   }
 
@@ -191,7 +201,8 @@ std::shared_ptr<dpdk_port_context> dpdk_port_context::create(const dpdk_port_con
     print_link_status(dpdk_port_id);
   }
 
-  return std::shared_ptr<dpdk_port_context>(new dpdk_port_context(config.id, dpdk_port_id, std::move(mem_pool)));
+  return std::shared_ptr<dpdk_port_context>(
+      new dpdk_port_context(config.id, dpdk_port_id, std::move(mem_pool), nof_tx_queues));
 }
 
 dpdk_port_context::~dpdk_port_context()

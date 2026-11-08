@@ -7,6 +7,7 @@
 #include "ocudu/ofh/compression/iq_decompressor.h"
 #include "ocudu/ofh/ethernet/vlan_ethernet_frame_decoder.h"
 #include "ocudu/ofh/ofh_constants.h"
+#include "ocudu/ofh/ofh_eaxc.h"
 #include "ocudu/ofh/receiver/ofh_receiver_timing_parameters.h"
 #include "ocudu/ofh/receiver/ofh_receiver_warn_unreceived_frames_parameters.h"
 #include "ocudu/ofh/serdes/ofh_uplane_message_decoder.h"
@@ -26,9 +27,9 @@ struct receiver_config {
   /// Cyclic prefix.
   cyclic_prefix cp;
   /// PRACH eAxC.
-  static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> prach_eaxc;
+  static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> prach_eaxc;
   /// Uplink eAxC.
-  static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> ul_eaxc;
+  static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> ul_eaxc;
   /// Destination MAC address.
   ether::mac_address mac_dst_address;
   /// Source MAC address.

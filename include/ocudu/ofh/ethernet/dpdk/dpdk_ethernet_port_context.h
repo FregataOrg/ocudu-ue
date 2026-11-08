@@ -4,8 +4,10 @@
 
 #pragma once
 
+#include "ocudu/support/ocudu_assert.h"
 #include "ocudu/support/units.h"
 #include <memory>
+#include <string>
 
 struct rte_mempool;
 
@@ -32,14 +34,20 @@ struct dpdk_port_config {
 /// Encapsulates and manages the lifetime of the internal DPDK resources of an Ethernet port.
 class dpdk_port_context
 {
-  dpdk_port_context(const std::string& port_id_, unsigned dpdk_port_id_, std::shared_ptr<::rte_mempool> mem_pool_) :
-    port_id(port_id_), dpdk_port_id(dpdk_port_id_), mem_pool(std::move(mem_pool_))
+  dpdk_port_context(const std::string&             port_id_,
+                    unsigned                       dpdk_port_id_,
+                    std::shared_ptr<::rte_mempool> mem_pool_,
+                    unsigned                       nof_tx_queues_) :
+    port_id(port_id_), dpdk_port_id(dpdk_port_id_), mem_pool(std::move(mem_pool_)), nof_tx_queues(nof_tx_queues_)
   {
   }
 
 public:
-  /// Creates and initializes a new DPDK port context with the given configuration.
-  static std::shared_ptr<dpdk_port_context> create(const dpdk_port_config& config);
+  /// \brief Creates and initializes a new DPDK port context with the given configuration.
+  ///
+  /// The port is configured with one reception queue and the given number of transmission queues, so that every cell
+  /// attached to the port owns a dedicated transmission queue.
+  static std::shared_ptr<dpdk_port_context> create(const dpdk_port_config& config, unsigned nof_tx_queues = 1);
 
   ~dpdk_port_context();
 
@@ -55,10 +63,23 @@ public:
   /// Returns the mbuf memory pool of this context.
   const ::rte_mempool* get_mempool() const { return mem_pool.get(); }
 
+  /// Reserves and returns the identifier of the next unassigned transmission queue of the port.
+  unsigned allocate_tx_queue_id()
+  {
+    ocudu_assert(next_tx_queue_id < nof_tx_queues,
+                 "Port '{}' has no more free transmission queues. Configured number of queues is '{}'",
+                 port_id,
+                 nof_tx_queues);
+
+    return next_tx_queue_id++;
+  }
+
 private:
   const std::string                    port_id;
   const unsigned                       dpdk_port_id;
   const std::shared_ptr<::rte_mempool> mem_pool;
+  const unsigned                       nof_tx_queues;
+  unsigned                             next_tx_queue_id = 0;
 };
 
 } // namespace ether

@@ -6,6 +6,7 @@
 
 #include "../support/prach_context_repository.h"
 #include "ocudu/ocudulog/logger.h"
+#include "ocudu/ofh/ofh_eaxc.h"
 
 namespace ocudu {
 namespace ofh {
@@ -18,11 +19,11 @@ struct uplane_message_decoder_results;
 class uplane_prach_symbol_data_flow_writer
 {
 public:
-  uplane_prach_symbol_data_flow_writer(span<const unsigned>                      prach_eaxc_,
+  uplane_prach_symbol_data_flow_writer(unsigned                                   nof_prach_eaxcs_,
                                        unsigned                                  sector_id_,
                                        ocudulog::basic_logger&                   logger_,
                                        std::shared_ptr<prach_context_repository> prach_context_repo_) :
-    prach_eaxc(prach_eaxc_.begin(), prach_eaxc_.end()),
+    nof_prach_eaxcs(nof_prach_eaxcs_),
     sector_id(sector_id_),
     logger(logger_),
     prach_context_repo(std::move(prach_context_repo_))
@@ -30,11 +31,12 @@ public:
     ocudu_assert(prach_context_repo, "Invalid PRACH context repository");
   }
 
-  /// Writes the given decoder results in the corresponding PRACH buffer. Returns true on success, otherwise false.
-  bool write_to_prach_buffer(unsigned eaxc, const uplane_message_decoder_results& results);
+  /// Writes the given decoder results in the PRACH buffer port with the given index in the PRACH eAxC list.
+  /// Returns true on success, otherwise false.
+  bool write_to_prach_buffer(eaxc_id_t eaxc, eaxc_index_t eaxc_index, const uplane_message_decoder_results& results);
 
 private:
-  const static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> prach_eaxc;
+  const unsigned nof_prach_eaxcs;
   const unsigned                                        sector_id;
   ocudulog::basic_logger&                               logger;
   std::shared_ptr<prach_context_repository>             prach_context_repo;

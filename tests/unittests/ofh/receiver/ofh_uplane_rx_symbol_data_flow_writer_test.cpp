@@ -37,7 +37,7 @@ public:
     rg_reader(nof_ports, symbol_range.stop(), nof_prb),
     grid(rg_reader, rg_writer),
     shared_grid(grid),
-    writer(eaxc, 0, ocudulog::fetch_basic_logger("TEST"), repo)
+    writer(4, 0, ocudulog::fetch_basic_logger("TEST"), repo)
   {
     results.params.slot      = slot;
     results.params.symbol_id = symbol_id;
@@ -47,22 +47,22 @@ public:
 
 TEST_F(ofh_uplane_rx_symbol_data_flow_writer_fixture, empty_context_does_not_write)
 {
-  writer.write_to_resource_grid(eaxc[0], results);
+  writer.write_to_resource_grid(eaxc_id_t{0}, eaxc_index_t{eaxc[0]}, results);
 
   ASSERT_TRUE(repo->get(results.params.slot, results.params.symbol_id).empty());
   ASSERT_FALSE(rg_writer.has_grid_been_written());
 }
 
 #ifdef ASSERTS_ENABLED
-TEST_F(ofh_uplane_rx_symbol_data_flow_writer_fixture, death_test_no_eaxc_found)
+TEST_F(ofh_uplane_rx_symbol_data_flow_writer_fixture, death_test_invalid_eaxc_index)
 {
-  unsigned invalid_eaxc = 4;
+  eaxc_index_t invalid_eaxc_index = eaxc_index_t{eaxc.size()};
 
   repo->add({results.params.slot, sector}, shared_grid.get_grid(), symbol_range, ocudulog::fetch_basic_logger("TEST"));
   repo->process_pending_contexts();
   ASSERT_FALSE(repo->get(results.params.slot, results.params.symbol_id).empty());
 
-  ASSERT_DEATH(writer.write_to_resource_grid(invalid_eaxc, results), "");
+  ASSERT_DEATH(writer.write_to_resource_grid(eaxc_id_t{0}, invalid_eaxc_index, results), "");
 }
 #endif
 
@@ -75,7 +75,7 @@ TEST_F(ofh_uplane_rx_symbol_data_flow_writer_fixture, decoded_prbs_outside_grid_
 
   repo->add({results.params.slot, sector}, shared_grid.get_grid(), symbol_range, ocudulog::fetch_basic_logger("TEST"));
   repo->process_pending_contexts();
-  writer.write_to_resource_grid(eaxc[0], results);
+  writer.write_to_resource_grid(eaxc_id_t{0}, eaxc_index_t{eaxc[0]}, results);
 
   ASSERT_FALSE(repo->get(results.params.slot, results.params.symbol_id).empty());
   ASSERT_FALSE(rg_writer.has_grid_been_written());
@@ -94,7 +94,7 @@ TEST_F(ofh_uplane_rx_symbol_data_flow_writer_fixture, decoded_prbs_match_grid_pr
 
   repo->add({results.params.slot, sector}, shared_grid.get_grid(), symbol_range, ocudulog::fetch_basic_logger("TEST"));
   repo->process_pending_contexts();
-  writer.write_to_resource_grid(eaxc[0], results);
+  writer.write_to_resource_grid(eaxc_id_t{0}, eaxc_index_t{eaxc[0]}, results);
 
   ASSERT_FALSE(repo->get(results.params.slot, results.params.symbol_id).empty());
   ASSERT_TRUE(rg_writer.has_grid_been_written());
@@ -114,7 +114,7 @@ TEST_F(ofh_uplane_rx_symbol_data_flow_writer_fixture, decoded_prbs_bigger_than_g
 
   repo->add({results.params.slot, sector}, shared_grid.get_grid(), symbol_range, ocudulog::fetch_basic_logger("TEST"));
   repo->process_pending_contexts();
-  writer.write_to_resource_grid(eaxc[0], results);
+  writer.write_to_resource_grid(eaxc_id_t{0}, eaxc_index_t{eaxc[0]}, results);
 
   ASSERT_FALSE(repo->get(results.params.slot, results.params.symbol_id).empty());
   ASSERT_TRUE(rg_writer.has_grid_been_written());
@@ -134,7 +134,7 @@ TEST_F(ofh_uplane_rx_symbol_data_flow_writer_fixture, segmented_prbs_inside_the_
 
   repo->add({results.params.slot, sector}, shared_grid.get_grid(), symbol_range, ocudulog::fetch_basic_logger("TEST"));
   repo->process_pending_contexts();
-  writer.write_to_resource_grid(eaxc[0], results);
+  writer.write_to_resource_grid(eaxc_id_t{0}, eaxc_index_t{eaxc[0]}, results);
 
   ASSERT_FALSE(repo->get(results.params.slot, results.params.symbol_id).empty());
   ASSERT_TRUE(rg_writer.has_grid_been_written());
@@ -156,7 +156,7 @@ TEST_F(ofh_uplane_rx_symbol_data_flow_writer_fixture, segmented_prbs_write_the_p
 
   repo->add({results.params.slot, sector}, shared_grid.get_grid(), symbol_range, ocudulog::fetch_basic_logger("TEST"));
   repo->process_pending_contexts();
-  writer.write_to_resource_grid(eaxc[0], results);
+  writer.write_to_resource_grid(eaxc_id_t{0}, eaxc_index_t{eaxc[0]}, results);
 
   ASSERT_FALSE(repo->get(results.params.slot, results.params.symbol_id).empty());
   ASSERT_TRUE(rg_writer.has_grid_been_written());
@@ -178,7 +178,7 @@ TEST_F(ofh_uplane_rx_symbol_data_flow_writer_fixture, segmented_prbs_fill_the_gr
 
   repo->add({results.params.slot, sector}, shared_grid.get_grid(), symbol_range, ocudulog::fetch_basic_logger("TEST"));
   repo->process_pending_contexts();
-  writer.write_to_resource_grid(eaxc[0], results);
+  writer.write_to_resource_grid(eaxc_id_t{0}, eaxc_index_t{eaxc[0]}, results);
   ASSERT_EQ(section.nof_prbs, rg_writer.get_nof_prbs_written());
   {
     const uplink_context& context  = repo->get(slot, symbol_id);
@@ -195,7 +195,7 @@ TEST_F(ofh_uplane_rx_symbol_data_flow_writer_fixture, segmented_prbs_fill_the_gr
   section.iq_samples.resize(section.nof_prbs * NOF_SUBCARRIERS_PER_RB);
   nof_prbs += section.nof_prbs;
 
-  writer.write_to_resource_grid(eaxc[0], results);
+  writer.write_to_resource_grid(eaxc_id_t{0}, eaxc_index_t{eaxc[0]}, results);
 
   ASSERT_FALSE(repo->get(results.params.slot, results.params.symbol_id).empty());
   ASSERT_TRUE(rg_writer.has_grid_been_written());

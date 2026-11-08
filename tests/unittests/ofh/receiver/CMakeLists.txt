@@ -17,6 +17,10 @@ add_executable(ofh_message_receiver_test ofh_message_receiver_test.cpp)
 target_link_libraries(ofh_message_receiver_test ocudu_ofh ocudu_support GTest::gtest GTest::gtest_main)
 gtest_discover_tests(ofh_message_receiver_test)
 
+add_executable(ofh_multi_sector_frame_dispatcher_test ofh_multi_sector_frame_dispatcher_test.cpp)
+target_link_libraries(ofh_multi_sector_frame_dispatcher_test ocudu_ofh_receiver ocudu_support ocudulog GTest::gtest GTest::gtest_main)
+gtest_discover_tests(ofh_multi_sector_frame_dispatcher_test)
+
 add_executable(ofh_rx_window_checker_test ofh_rx_window_checker_test.cpp)
 target_link_libraries(ofh_rx_window_checker_test ocudu_ofh ocudu_support GTest::gtest GTest::gtest_main)
 gtest_discover_tests(ofh_rx_window_checker_test)

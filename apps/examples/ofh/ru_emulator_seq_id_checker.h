@@ -8,20 +8,24 @@
 #include "helpers.h"
 #include "ocudu/adt/circular_map.h"
 #include "ocudu/ofh/ofh_constants.h"
+#include "ocudu/ofh/ofh_eaxc.h"
 #include "ocudu/ofh/receiver/ofh_sequence_id_checker.h"
 
 namespace ocudu {
+
+/// [Implementation defined] Maximum eAxC identifier value tracked by the RU emulator.
+constexpr unsigned EMULATOR_MAX_SUPPORTED_EAXC_ID = 64;
 
 /// RU emulator sequence identifier checker.
 class ru_emulator_seq_id_checker
 {
   using kpi_counter = ru_emu_stats::kpi_counter;
 
-  std::string                                               port_type;
-  ocudulog::basic_logger&                                   logger;
-  std::unique_ptr<ofh::sequence_id_checker>                 seq_id_checker;
-  std::array<kpi_counter, ofh::MAX_SUPPORTED_EAXC_ID_VALUE> counters;
-  ofh::slot_symbol_point                                    last_valid_symbol_point;
+  std::string                                         port_type;
+  ocudulog::basic_logger&                             logger;
+  std::unique_ptr<ofh::sequence_id_checker>           seq_id_checker;
+  std::array<kpi_counter, EMULATOR_MAX_SUPPORTED_EAXC_ID> counters;
+  ofh::slot_symbol_point                              last_valid_symbol_point;
 
 public:
   /// Constructor.
@@ -35,11 +39,11 @@ public:
   {
   }
 
-  void update_statistics(unsigned eaxc, uint8_t seq_id, ofh::slot_symbol_point symbol_point)
+  void update_statistics(ofh::eaxc_id_t eaxc, uint8_t seq_id, ofh::slot_symbol_point symbol_point)
   {
-    int nof_skipped_seq_id = seq_id_checker->update_and_compare_seq_id(eaxc, seq_id);
+    int nof_skipped_seq_id = seq_id_checker->update_and_compare_seq_id(ofh::eaxc_index_t{static_cast<uint8_t>(eaxc.value())}, seq_id);
 
-    auto& counter = counters[eaxc];
+    auto& counter = counters[eaxc.value()];
 
     // The message is from the past.
     if (nof_skipped_seq_id < 0) {
@@ -72,14 +76,14 @@ public:
   }
 
   /// Calculates number of sequence identifier errors accumulated since last call to this function.
-  uint64_t calculate_statistics(unsigned eaxc)
+  uint64_t calculate_statistics(ofh::eaxc_id_t eaxc)
   {
-    ocudu_assert(eaxc < ofh::MAX_SUPPORTED_EAXC_ID_VALUE,
+    ocudu_assert(eaxc.value() < EMULATOR_MAX_SUPPORTED_EAXC_ID,
                  "Invalid eAxC value '{}'. Maximum eAxC value is '{}'",
                  eaxc,
-                 ofh::MAX_SUPPORTED_EAXC_ID_VALUE);
+                 EMULATOR_MAX_SUPPORTED_EAXC_ID);
 
-    return counters[eaxc].calculate_acc_value();
+    return counters[eaxc.value()].calculate_acc_value();
   }
 };
 

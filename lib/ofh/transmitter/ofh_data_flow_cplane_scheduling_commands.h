@@ -5,6 +5,7 @@
 #pragma once
 
 #include "ofh_data_flow_cuplane_encoding_metrics_collector.h"
+#include "ocudu/ofh/ofh_eaxc.h"
 #include "ocudu/ofh/serdes/ofh_message_properties.h"
 #include "ocudu/ran/beamforming/beam_identifier.h"
 #include "ocudu/ran/prach/prach_subcarrier_spacing.h"
@@ -20,8 +21,10 @@ class operation_controller;
 struct data_flow_cplane_scheduling_prach_context {
   /// Slot point.
   slot_point slot;
-  /// eAxC.
-  unsigned eaxc;
+  /// eAxC identifier of the message.
+  ofh::eaxc_id_t eaxc;
+  /// Index of the eAxC in the PRACH eAxC list of the sector.
+  ofh::eaxc_index_t eaxc_index;
   /// Filter type.
   filter_index_type filter_type;
   /// This parameter is the last symbol that starts right at or before the PRACH preamble (after cyclic prefix).
@@ -44,8 +47,10 @@ struct data_flow_cplane_scheduling_prach_context {
 struct data_flow_cplane_type_1_context {
   /// Slot point.
   slot_point slot;
-  /// eAxC.
-  unsigned eaxc;
+  /// eAxC identifier of the message.
+  ofh::eaxc_id_t eaxc;
+  /// Index of the eAxC in the eAxC list of the message direction.
+  ofh::eaxc_index_t eaxc_index;
   /// Filter type.
   filter_index_type filter_type;
   /// Direction.

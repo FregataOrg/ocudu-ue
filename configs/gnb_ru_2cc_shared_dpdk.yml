@@ -1,0 +1,117 @@
+# SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+# This example configuration outlines how to serve a two component carrier (2CC) O-RU over one shared DPDK fronthaul
+# interface with split 7.2. Both cells of the O-RU are served through the same NIC port (PCIe BDF 0000:01:00.1),
+# which is initialized once, and every cell owns a dedicated transmission queue of the port. The frames received on
+# the port are dispatched to the cell they belong to, demultiplexed by RU MAC address and eAxC identifier.
+#
+# The eAxC identifiers are composed from their subfields, as per O-RAN.WG4.IOT: the DU Port, BandSector, CC and RU
+# Port ID subfields with bit widths 2/6/4/4. With the composition below, the first cell (CC ID 0) uses the eAxC
+# identifiers 0x0000 and 0x0001 for the data ports and 0x0004 and 0x0005 for the PRACH ports, while the second cell
+# (CC ID 1) uses 0x0010, 0x0011, 0x0014 and 0x0015. Cells sharing an interface must configure unique eAxC identifiers
+# and a common numerology, MTU size, promiscuous mode and link status checking; up to four cells can share one
+# interface. Omitting the eaxc_composition section configures complete eAxC identifiers directly in the port
+# identifier lists.
+#
+# Replace the MAC addresses and the EAL arguments below with the values of the actual O-RU, DU network card and
+# fronthaul port of the deployment.
+
+# DPDK environment of the fronthaul interface; cells sharing a network interface require DPDK.
+hal:
+  eal_args: "-l 4,5 -a 0000:01:00.1"
+
+cu_cp:
+  amf:
+    addrs: 127.0.1.100
+    port: 38412
+    bind_addrs: 127.0.0.1
+    supported_tracking_areas:
+      - tac: 7
+        plmn_list:
+          - plmn: "00101"
+            tai_slice_support_list:
+              - sst: 1
+
+ru_ofh:
+  t1a_max_cp_dl: 420
+  t1a_min_cp_dl: 250
+  t1a_max_cp_ul: 420
+  t1a_min_cp_ul: 250
+  t1a_max_up: 196
+  t1a_min_up: 80
+  ta4_max: 500
+  ta4_min: 25
+  is_prach_cp_enabled: true
+  ignore_ecpri_payload_size: true
+  compr_method_ul: bfp
+  compr_bitwidth_ul: 9
+  compr_method_dl: bfp
+  compr_bitwidth_dl: 9
+  compr_method_prach: bfp
+  compr_bitwidth_prach: 9
+  enable_ul_static_compr_hdr: false
+  enable_dl_static_compr_hdr: false
+  iq_scaling: 1.0
+  cells:
+    # First component carrier of the O-RU.
+    - network_interface: 0000:01:00.1
+      ru_mac_addr: 6c:ad:ad:00:00:01
+      du_mac_addr: 50:7c:6f:55:00:01
+      vlan_tag_cp: 2
+      vlan_tag_up: 2
+      eaxc_composition:
+        layout: 2/6/4/4
+        du_port_id: 0
+        bandsector_id: 0
+        cc_id: 0
+      prach_port_id: [4, 5]
+      dl_port_id: [0, 1]
+      ul_port_id: [0, 1]
+    # Second component carrier of the O-RU, sharing the same fronthaul port and MAC addresses of the O-RU.
+    - network_interface: 0000:01:00.1
+      ru_mac_addr: 6c:ad:ad:00:00:01
+      du_mac_addr: 50:7c:6f:55:00:01
+      vlan_tag_cp: 2
+      vlan_tag_up: 2
+      eaxc_composition:
+        layout: 2/6/4/4
+        du_port_id: 0
+        bandsector_id: 0
+        cc_id: 1
+      prach_port_id: [4, 5]
+      dl_port_id: [0, 1]
+      ul_port_id: [0, 1]
+
+# Common configuration of the cells; the entries of the cells list override it per cell. Both cells use the same
+# numerology, as required by the single Open Fronthaul timing manager.
+cell_cfg:
+  dl_arfcn: 640000
+  band: 78
+  channel_bandwidth_MHz: 20
+  common_scs: 30
+  plmn: "00101"
+  tac: 7
+  nof_antennas_dl: 2
+  nof_antennas_ul: 2
+  prach:
+    prach_config_index: 159
+    prach_root_sequence_index: 1
+    zero_correlation_zone: 0
+    prach_frequency_start: 15
+  pdsch:
+    mcs_table: qam256
+
+cells:
+  - pci: 1
+  - pci: 2
+
+log:
+  filename: /tmp/gnb.log
+  all_level: warning
+
+pcap:
+  mac_enable: false
+  mac_filename: /tmp/gnb_mac.pcap
+  ngap_enable: false
+  ngap_filename: /tmp/gnb_ngap.pcap

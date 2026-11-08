@@ -89,9 +89,9 @@ create_data_flow_uplane_data(const transmitter_config&              tx_config,
   data_flow_uplane_downlink_data_impl_config config;
   config.ru_nof_prbs  = get_max_Nprb(tx_config.ru_working_bw, tx_config.scs, freq_range);
   config.sector       = tx_config.sector;
-  config.dl_eaxc      = tx_config.dl_eaxc;
   config.compr_params = tx_config.dl_compr_params;
   config.cp           = tx_config.cp;
+  config.nof_dl_eaxcs = tx_config.dl_eaxc.size();
 
   ether::vlan_frame_params ether_params;
   ether_params.eth_type        = ether::ECPRI_ETH_TYPE;

@@ -19,9 +19,10 @@ class dpdk_transmitter_impl : public transmitter
 {
 public:
   dpdk_transmitter_impl(std::shared_ptr<dpdk_port_context> port_ctx_,
+                        unsigned                           tx_queue_id_,
                         ocudulog::basic_logger&            logger_,
                         bool                               are_metrics_enabled) :
-    logger(logger_), port_ctx(std::move(port_ctx_)), metrics_collector(are_metrics_enabled)
+    logger(logger_), port_ctx(std::move(port_ctx_)), tx_queue_id(tx_queue_id_), metrics_collector(are_metrics_enabled)
   {
     ocudu_assert(port_ctx, "Invalid port context");
   }
@@ -35,6 +36,8 @@ public:
 private:
   ocudulog::basic_logger&            logger;
   std::shared_ptr<dpdk_port_context> port_ctx;
+  /// Identifier of the transmission queue of the port used by this transmitter.
+  unsigned                           tx_queue_id;
   transmitter_metrics_collector_impl metrics_collector;
 };
 

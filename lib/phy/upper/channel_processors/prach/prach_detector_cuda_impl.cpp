@@ -185,9 +185,14 @@ uint64_t prach_detector_cuda_impl::make_plan_key(const detection_geometry& geome
 
 bool prach_detector_cuda_impl::request_warmup(const detection_geometry& geometry, uint64_t plan_key)
 {
-  // Reached from the thread the occasions arrive on alone, so the flag and the list of requested
-  // plans are read and written without a lock.
-  if (warmup_in_flight.load(std::memory_order_relaxed)) {
+  // Reached from the thread the occasions arrive on alone, so the list of requested plans is read
+  // and written without a lock.
+  //
+  // The flag is read with acquire. A build releases it as it finishes, so reading it as clear
+  // orders everything that build wrote, the backend and "failed_plan_key" among it, before the
+  // build this call queues. detect() stops at "warm_plan_key" when the plan the occasion needs is
+  // a different one, so nothing on the way here acquires anything.
+  if (warmup_in_flight.load(std::memory_order_acquire)) {
     return false;
   }
 

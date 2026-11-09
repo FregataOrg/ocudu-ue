@@ -39,7 +39,7 @@ main() {
     rm -Rf "${openssl_src}" "${openssl_archive}"
     mkdir -p "${openssl_src}"
 
-    curl -fL --connect-timeout 30 --retry 2 \
+    curl -fL --connect-timeout 30 --max-time 300 --retry 2 \
         "https://github.com/openssl/openssl/releases/download/openssl-${openssl_version}/openssl-${openssl_version}.tar.gz" \
         -o "${openssl_archive}"
     echo "${openssl_sha256}  ${openssl_archive}" | sha256sum -c -

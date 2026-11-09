@@ -76,6 +76,9 @@ public:
   /// \return A reference to the complex symbol buffer of the resource element mapping interface.
   /// \remark An assertion is triggered if the batch exceeds the codeword codeblocks.
   /// \remark An assertion is triggered if the discarded modulation symbols cover the whole first codeblock.
+  /// \remark The last codeblock of the batch must carry at least one of the delivered modulation symbols. The
+  /// hardware-accelerated implementation asserts it, since it only releases the accelerator queue after the last
+  /// codeblock.
   virtual resource_grid_mapper::symbol_buffer& configure_new_transmission(span<const uint8_t>          data,
                                                                           unsigned                     i_cw,
                                                                           const configuration&         config,

@@ -29,6 +29,22 @@ pdsch_block_processor_hw_impl::configure_new_transmission(span<const uint8_t>   
                "The discarded modulation symbols (i.e., {}) cover the whole first codeblock (i.e., {}).",
                batch_config.nof_discarded_modulation_symbols,
                segment_buffer->get_rm_length(batch_config.first_cb) / get_bits_per_symbol(config.modulation));
+  ocudu_assert(
+      [&]() {
+        // The codeblocks before the last one must not hold all the delivered symbols. Otherwise, the last codeblock
+        // is never dequeued and the accelerator queue is never released.
+        unsigned nof_symbols_before_last = 0;
+        for (unsigned i_cb = batch_config.first_cb, i_cb_end = batch_config.first_cb + batch_config.nof_cb;
+             i_cb + 1 < i_cb_end;
+             ++i_cb) {
+          nof_symbols_before_last += segment_buffer->get_rm_length(i_cb) / get_bits_per_symbol(config.modulation);
+        }
+        return nof_symbols_before_last <
+               batch_config.nof_discarded_modulation_symbols + batch_config.nof_modulation_symbols;
+      }(),
+      "The last codeblock of the batch [{}, {}) carries none of the delivered modulation symbols.",
+      batch_config.first_cb,
+      batch_config.first_cb + batch_config.nof_cb);
 
   // Initialize the scrambling state.
   scrambler->init((static_cast<unsigned>(config.rnti) << 15U) + (i_cw << 14U) + config.n_id);

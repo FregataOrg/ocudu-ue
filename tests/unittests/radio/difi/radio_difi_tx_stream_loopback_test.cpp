@@ -738,6 +738,32 @@ TEST_F(TxStreamLoopback, PeriodicContextPacketRepeatsWithoutChangeIndicator)
   EXPECT_NE(pkt.size(), DIFI_CONTEXT_PACKET_SIZE.value()) << "The data packet must follow the context packet";
 }
 
+TEST_F(TxStreamLoopback, BackwardTimestampDoesNotRepeatContextPacket)
+{
+  OCUDU_TEST_REQUIREMENTS("DU-DIFI-4");
+
+  static constexpr auto PERIOD = static_cast<baseband_gateway_timestamp>(SAMPLE_RATE / 10);
+
+  tx->start(PERIOD);
+  std::vector<uint8_t> ctx;
+  ASSERT_GT(recv_packet(ctx), 0);
+  ASSERT_EQ(ctx.size(), DIFI_CONTEXT_PACKET_SIZE.value());
+
+  // A timestamp behind the last context packet is no elapsed period, so only the data packet goes out.
+  ASSERT_NO_FATAL_FAILURE(transmit_one_sample(PERIOD - 1));
+  std::vector<uint8_t> pkt;
+  ASSERT_GT(recv_packet(pkt), 0);
+  EXPECT_NE(pkt.size(), DIFI_CONTEXT_PACKET_SIZE.value()) << "A backward timestamp triggered a context packet";
+
+  // The period restarts from the backward timestamp.
+  ASSERT_NO_FATAL_FAILURE(transmit_one_sample(2 * PERIOD - 2));
+  ASSERT_GT(recv_packet(pkt), 0);
+  EXPECT_NE(pkt.size(), DIFI_CONTEXT_PACKET_SIZE.value()) << "Context packet repeated before the period elapsed";
+  ASSERT_NO_FATAL_FAILURE(transmit_one_sample(2 * PERIOD - 1));
+  ASSERT_GT(recv_packet(pkt), 0);
+  EXPECT_EQ(pkt.size(), DIFI_CONTEXT_PACKET_SIZE.value()) << "Periodic context packet was not sent";
+}
+
 TEST_F(TxStreamLoopback, SetGainSendsUpdatedContextPacket)
 {
   tx->start(0);

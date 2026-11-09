@@ -90,7 +90,8 @@ private:
   /// transmit().
   ///
   /// \p changed tells the receiver that a context field changed since the previous context packet.
-  void send_context_packet(uint32_t full_secs, uint64_t frac_ps, bool changed);
+  /// \return \c true if the packet was sent, \c false otherwise.
+  bool send_context_packet(uint32_t full_secs, uint64_t frac_ps, bool changed);
 
   /// Channel configuration. The frequency and gains it holds are only the initial values; see the atomics below.
   channel_description config;

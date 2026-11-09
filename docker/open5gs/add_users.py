@@ -128,7 +128,7 @@ def read_from_db(db_file):
                 print(f"Error reading subscriber_db.csv: expected at least 8 fields, got {len(fields)}")
                 return None
 
-            name, imsi, key, op_type, op_c, amf, qci, ip_alloc = fields[:8]
+            _name, imsi, key, op_type, op_c, amf, qci, ip_alloc = fields[:8]
             apn = _field(fields, 8, "internet")
             access_restriction_data = _field(fields, 9, "32")
             slice_sst = _field(fields, 10, "1")

@@ -502,6 +502,9 @@ public:
   /// Takes every task from here on.
   void open() { closed = false; }
 
+  /// \brief Runs every task the executor holds, in the order the tasks arrived.
+  ///
+  /// \return True when a task ran, false when the executor held none.
   bool run_pending_tasks()
   {
     if (pending.empty()) {

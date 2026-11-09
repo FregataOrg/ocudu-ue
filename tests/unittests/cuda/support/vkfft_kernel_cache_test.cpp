@@ -43,8 +43,8 @@ protected:
 
   void TearDown() override
   {
-    // Put the environment back before anything else, so that a test which selected a directory of
-    // its own leaves the next one reading the same values this one started from.
+    // Put the environment back before anything else. A test that selected a directory of its own
+    // then leaves every later test reading the values SetUp() saved.
     restore_env("XDG_CACHE_HOME", saved_xdg_cache);
     restore_env("HOME", saved_home);
 

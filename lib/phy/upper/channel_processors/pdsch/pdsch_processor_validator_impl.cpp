@@ -44,6 +44,11 @@ error_type<std::string> pdsch_processor_validator_impl::is_valid(const pdsch_pro
                     pdu.freq_alloc));
   }
 
+  // The frequency allocation must contain at least one resource block.
+  if (pdu.freq_alloc.get_nof_rb() == 0) {
+    return make_unexpected("The PDSCH allocation has no resource blocks.");
+  }
+
   // The size of the DM-RS symbol mask must coincide with the number of symbols in the slot.
   if (pdu.dmrs_symbol_mask.size() != nof_symbols_slot) {
     return make_unexpected(

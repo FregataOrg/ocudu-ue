@@ -238,6 +238,13 @@ const std::vector<test_case_t> pdsch_processor_validator_test_data = {
        return pdu;
      },
      R"(The PDSCH allocation has no data resource elements\.)"},
+    {[] {
+       // An empty frequency allocation leaves no resource block for the transmission.
+       pdsch_processor::pdu_t pdu = base_pdu;
+       pdu.freq_alloc             = rb_allocation::make_type1(0, 0);
+       return pdu;
+     },
+     R"(The PDSCH allocation has no resource blocks\.)"},
 };
 
 class pdschProcessorFixture : public ::testing::TestWithParam<test_case_t>

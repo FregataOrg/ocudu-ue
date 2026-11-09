@@ -228,10 +228,18 @@ bool prach_detector_cuda_impl::request_warmup(const detection_geometry& geometry
 
     // Every occasion goes to the fallback while this is in flight, so the backend is reached
     // from this task alone.
-    if (backend.prepare(device_geometry, stream).has_value()) {
+    cuda::cuda_result prepared = backend.prepare(device_geometry, stream);
+    if (prepared.has_value()) {
       warm_plan_key.store(plan_key, std::memory_order_release);
     } else {
       failed_plan_key.store(plan_key, std::memory_order_relaxed);
+      // Reported on every build that fails, so that a shape left on the generic detector says so
+      // as often as it is asked for.
+      logger.warning("PRACH detector: the plan build for an inverse DFT of {} samples and {} batches failed, so "
+                     "the occasions of that shape go to the generic detector: {}",
+                     device_geometry.dft_size,
+                     cuda::get_nof_idft_batches(device_geometry),
+                     prepared.error());
     }
     warmup_in_flight.store(false, std::memory_order_release);
   });

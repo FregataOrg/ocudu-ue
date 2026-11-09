@@ -7,6 +7,7 @@
 
 #include "ocudu/cuda/adt/cuda_stream.h"
 #include "ocudu/cuda/prach/prach_detector_backend.h"
+#include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/phy/upper/channel_processors/prach/factories.h"
 #include "ocudu/phy/upper/channel_processors/prach/prach_detector.h"
 #include "ocudu/phy/upper/channel_processors/prach/prach_generator.h"
@@ -158,6 +159,9 @@ private:
     std::mutex mutex;
     bool       cancelled = false;
   };
+
+  /// Logger a plan build that failed is reported on.
+  ocudulog::basic_logger& logger = ocudulog::fetch_basic_logger("PHY");
 
   /// Gate the enqueued builds share with the detector.
   std::shared_ptr<warmup_gate> gate = std::make_shared<warmup_gate>();

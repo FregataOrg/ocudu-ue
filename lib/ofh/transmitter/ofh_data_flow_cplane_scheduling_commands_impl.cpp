@@ -35,12 +35,9 @@ static void init_common_section_0_1_3_5_fields(cplane_common_section_0_1_3_5_fie
   section.nof_prb     = nof_prb;
 }
 
-/// \brief Generates and returns the downlink Open Fronthaul control parameters of section type 1 for the given context.
+/// Generates and returns the Open Fronthaul section type 1 message header parameters for the given context.
 static cplane_section_type1_parameters
-generate_section1_control_parameters(const data_flow_cplane_type_1_context& context,
-                                     unsigned                               nof_prb,
-                                     const ru_compression_params&           comp,
-                                     const beamforming_weights_repository*  bf_weights_repo)
+generate_section1_control_parameters(const data_flow_cplane_type_1_context& context, const ru_compression_params& comp)
 {
   cplane_section_type1_parameters msg_params;
 
@@ -49,26 +46,40 @@ generate_section1_control_parameters(const data_flow_cplane_type_1_context& cont
   // Initialize radio application header.
   init_radio_app_header_parameters(
       msg_params.radio_hdr, context.slot, context.symbol_range.start(), context.direction, context.filter_type);
-  // Initialize common fields.
-  init_common_section_0_1_3_5_fields(msg_params.section_fields.common_fields, nof_prb, context.symbol_range.length());
-
-  if (bf_weights_repo != nullptr) {
-    // Offset applied to a beam identifier coming from higher layer to obtain the Open Fronthaul beamId.
-    // Open Fronthaul beamId=0 is reserved to "no beamforming" (see O-RAN.WG4.CUS, 7.5.3.9), so every internal beam
-    // identifier (which starts at 0) is shifted by one.
-    static constexpr uint16_t BEAM_ID_OFFSET = 1;
-
-    msg_params.section_fields.beam_id = static_cast<uint16_t>(to_underlying(context.beam_id) + BEAM_ID_OFFSET);
-    msg_params.section_fields.extensions.emplace_back(cplane_section_extension_1_params{
-        .weights =
-            {
-                .compr_params   = bf_weights_repo->get_compression_params(),
-                .packed_weights = bf_weights_repo->get_weights(context.beam_id),
-            },
-    });
-  }
 
   return msg_params;
+}
+
+/// Generates and returns the Open Fronthaul section type 1 section fields for the given context.
+static cplane_dl_ul_radio_channel_section_fields
+generate_section1_fields(const data_flow_cplane_type_1_context& context,
+                         unsigned                               nof_prb,
+                         const beamforming_weights_repository*  bf_weights_repo)
+{
+  cplane_dl_ul_radio_channel_section_fields section;
+
+  // Initialize common fields.
+  init_common_section_0_1_3_5_fields(section.common_fields, nof_prb, context.symbol_range.length());
+
+  if (bf_weights_repo == nullptr) {
+    return section;
+  }
+
+  // Offset applied to a beam identifier coming from higher layer to obtain the Open Fronthaul beamId.
+  // Open Fronthaul beamId=0 is reserved to "no beamforming" (see O-RAN.WG4.CUS, 7.5.3.9), so every internal beam
+  // identifier (which starts at 0) is shifted by one.
+  static constexpr uint16_t BEAM_ID_OFFSET = 1;
+
+  section.beam_id = static_cast<uint16_t>(to_underlying(context.beam_id) + BEAM_ID_OFFSET);
+  section.extensions.emplace_back(cplane_section_extension_1_params{
+      .weights =
+          {
+              .compr_params   = bf_weights_repo->get_compression_params(),
+              .packed_weights = bf_weights_repo->get_weights(context.beam_id),
+          },
+  });
+
+  return section;
 }
 
 /// Converts PRACH subcarrier spacing numerology to O-RAN specific value.
@@ -193,16 +204,15 @@ void data_flow_cplane_scheduling_commands_impl::enqueue_section_type_1_message(
   span<uint8_t> buffer = scoped_buffer->get_buffer();
 
   // Build the Open Fronthaul control message. Only one port supported.
-  units::bytes                    ether_hdr_size = eth_builder->get_header_size();
-  units::bytes                    ecpri_hdr_size = ecpri_builder->get_header_size(ecpri::message_type::rt_control_data);
-  units::bytes                    offset         = ether_hdr_size + ecpri_hdr_size;
-  span<uint8_t>                   ofh_buffer     = span<uint8_t>(buffer).last(buffer.size() - offset.value());
-  cplane_section_type1_parameters ofh_ctrl_params =
-      generate_section1_control_parameters(context,
-                                           ru_nof_prbs,
-                                           (direction == data_direction::downlink) ? dl_compr_params : ul_compr_params,
-                                           bf_weights_repo.get());
-  unsigned bytes_written = cp_builder->build_dl_ul_radio_channel_message(ofh_buffer, ofh_ctrl_params);
+  units::bytes  ether_hdr_size = eth_builder->get_header_size();
+  units::bytes  ecpri_hdr_size = ecpri_builder->get_header_size(ecpri::message_type::rt_control_data);
+  units::bytes  offset         = ether_hdr_size + ecpri_hdr_size;
+  span<uint8_t> ofh_buffer     = span<uint8_t>(buffer).last(buffer.size() - offset.value());
+  const cplane_section_type1_parameters ofh_ctrl_params = generate_section1_control_parameters(
+      context, (direction == data_direction::downlink) ? dl_compr_params : ul_compr_params);
+  const cplane_dl_ul_radio_channel_section_fields section =
+      generate_section1_fields(context, ru_nof_prbs, bf_weights_repo.get());
+  unsigned bytes_written = cp_builder->build_dl_ul_radio_channel_message(ofh_buffer, ofh_ctrl_params, {&section, 1});
 
   unsigned eaxc = context.eaxc;
   // Register the Control-Plane parameters for uplink messages.
@@ -211,9 +221,9 @@ void data_flow_cplane_scheduling_commands_impl::enqueue_section_type_1_message(
                                 eaxc,
                                 {ofh_ctrl_params.radio_hdr.filter_index,
                                  ofh_ctrl_params.radio_hdr.start_symbol,
-                                 ofh_ctrl_params.section_fields.common_fields.prb_start,
-                                 ofh_ctrl_params.section_fields.common_fields.nof_prb,
-                                 ofh_ctrl_params.section_fields.common_fields.nof_symbols});
+                                 section.common_fields.prb_start,
+                                 section.common_fields.nof_prb,
+                                 section.common_fields.nof_symbols});
   }
 
   // Add eCPRI header.

@@ -10,6 +10,7 @@
 #include "ocudu/ofh/serdes/ofh_message_properties.h"
 #include "ocudu/ran/cyclic_prefix.h"
 #include "ocudu/ran/slot_point.h"
+#include "ocudu/support/units.h"
 #include <variant>
 
 namespace ocudu {
@@ -93,12 +94,17 @@ struct cplane_radio_application_header {
   slot_point slot;
 };
 
-/// Open Fronthaul Control-Plane section type 1 parameters.
+/// [Implementation defined] Maximum number of sections in a Control-Plane message.
+///
+/// \note the O-RAN.WG4.CUS, 7.5.2.8, allows up to 255 sections, as the numberOfSections is 8 bit wide.
+constexpr unsigned MAX_NOF_CPLANE_SECTIONS_PER_MESSAGE = 64;
+
+/// \brief Open Fronthaul Control-Plane section type 1 message header parameters.
+///
+/// All sections of the message share the start symbol of the radio application header.
 struct cplane_section_type1_parameters {
   /// Control-Plane radio application header.
   cplane_radio_application_header radio_hdr;
-  /// Control-Plane DL/UL radio channel section fields.
-  cplane_dl_ul_radio_channel_section_fields section_fields;
   /// Compression parameters.
   ru_compression_params compr_params;
 };
@@ -174,6 +180,26 @@ struct cplane_section_type3_parameters {
   /// preamble depending on \c cpLength parameter value, see O-RAN.WG4.CUS, 4.4.3
   uint16_t time_offset;
 };
+
+/// Size that every section extension is aligned to, see O-RAN.WG4.CUS, 7.3.2.
+constexpr units::bytes CPLANE_SECTION_EXTENSION_ALIGNMENT_SIZE{4};
+
+/// \brief Size of the section extension 1 fields that precede the beamforming weights.
+///
+/// Comprised by the extension flag and type, the extension length and the bfwCompHdr fields, see O-RAN.WG4.CUS,
+/// Table 7.7.1.1-1.
+constexpr units::bytes CPLANE_SE1_FIXED_FIELDS_SIZE{3};
+
+/// \brief Returns the size of a section extension 1 including the zero padding.
+///
+/// \param[in] packed_bfw_size Size of the packed beamforming weights, including the optional bfwCompParam field.
+constexpr units::bytes get_cplane_section_extension_1_size(units::bytes packed_bfw_size)
+{
+  unsigned alignment = CPLANE_SECTION_EXTENSION_ALIGNMENT_SIZE.value();
+  unsigned nof_bytes = (CPLANE_SE1_FIXED_FIELDS_SIZE + packed_bfw_size).value();
+
+  return units::bytes((nof_bytes + alignment - 1) / alignment * alignment);
+}
 
 } // namespace ofh
 } // namespace ocudu

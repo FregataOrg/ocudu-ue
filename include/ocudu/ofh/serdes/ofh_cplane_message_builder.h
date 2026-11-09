@@ -19,16 +19,18 @@ public:
   /// Default destructor.
   virtual ~cplane_message_builder() = default;
 
-  /// \brief Builds a DL/UL radio channel Control-Plane message into the given buffer using the given
-  /// \c parameters.
+  /// \brief Builds a DL/UL radio channel Control-Plane message with the given sections into the given buffer.
   ///
   /// This Control-Plane message is used for most DL/UL radio channels.
   ///
-  /// \param[out] buffer Buffer where the message will be built.
-  /// \param[in] msg_params Control-Plane parameters.
+  /// \param[out] buffer    Buffer where the message will be built.
+  /// \param[in] msg_params Control-Plane message header parameters.
+  /// \param[in] sections   Control-Plane sections.
   /// \return Number of bytes serialized in the buffer.
-  virtual unsigned build_dl_ul_radio_channel_message(span<uint8_t>                          buffer,
-                                                     const cplane_section_type1_parameters& msg_params) = 0;
+  virtual unsigned
+  build_dl_ul_radio_channel_message(span<uint8_t>                                         buffer,
+                                    const cplane_section_type1_parameters&                msg_params,
+                                    span<const cplane_dl_ul_radio_channel_section_fields> sections) = 0;
 
   /// \brief Builds Control-Plane message aimed at idle or guard periods indication from O-DU to O-RU.
   ///

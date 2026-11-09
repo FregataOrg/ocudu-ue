@@ -17,17 +17,20 @@ namespace {
 /// Control-Plane message builder spy implementation.
 class cplane_message_builder_spy : public cplane_message_builder
 {
-  bool                            has_build_dl_ul_message_function_been_called = false;
-  bool                            has_build_prach_message_function_been_called = false;
-  cplane_section_type1_parameters type1_params;
-  cplane_section_type3_parameters type3_params;
+  bool                                                   has_build_dl_ul_message_function_been_called = false;
+  bool                                                   has_build_prach_message_function_been_called = false;
+  cplane_section_type1_parameters                        type1_params;
+  std::vector<cplane_dl_ul_radio_channel_section_fields> type1_sections;
+  cplane_section_type3_parameters                        type3_params;
 
 public:
-  unsigned build_dl_ul_radio_channel_message(span<uint8_t>                          buffer,
-                                             const cplane_section_type1_parameters& msg_params) override
+  unsigned build_dl_ul_radio_channel_message(span<uint8_t>                                         buffer,
+                                             const cplane_section_type1_parameters&                msg_params,
+                                             span<const cplane_dl_ul_radio_channel_section_fields> sections) override
   {
     has_build_dl_ul_message_function_been_called = true;
     type1_params                                 = msg_params;
+    type1_sections.assign(sections.begin(), sections.end());
 
     return 0;
   }
@@ -61,6 +64,9 @@ public:
 
   /// Returns the type 1 parameters.
   const cplane_section_type1_parameters& get_type1_param() const { return type1_params; }
+
+  /// Returns the type 1 sections.
+  span<const cplane_dl_ul_radio_channel_section_fields> get_type1_sections() const { return type1_sections; }
 
   /// Returns the type 3 parameters.
   const cplane_section_type3_parameters& get_type3_param() const { return type3_params; }
@@ -205,7 +211,9 @@ TEST_F(data_flow_cplane_scheduling_commands_impl_fixture, calling_enqueue_sectio
   ASSERT_EQ(radio_hdr.start_symbol, context.symbol_range.start());
 
   // Check common section 0/1/3/5 fields.
-  const cplane_common_section_0_1_3_5_fields& common_fields = cplane_params.section_fields.common_fields;
+  span<const cplane_dl_ul_radio_channel_section_fields> sections = cplane_builder->get_type1_sections();
+  ASSERT_EQ(sections.size(), 1);
+  const cplane_common_section_0_1_3_5_fields& common_fields = sections.front().common_fields;
   // Always use section identifier 0.
   ASSERT_EQ(common_fields.section_id, 0);
   // Always start at PRB 0.
@@ -245,7 +253,9 @@ TEST_F(data_flow_cplane_scheduling_commands_impl_fixture, calling_enqueue_sectio
   ASSERT_EQ(radio_hdr.start_symbol, context.symbol_range.start());
 
   // Check common section 0/1/3/5 fields.
-  const cplane_common_section_0_1_3_5_fields& common_fields = cplane_params.section_fields.common_fields;
+  span<const cplane_dl_ul_radio_channel_section_fields> sections = cplane_builder->get_type1_sections();
+  ASSERT_EQ(sections.size(), 1);
+  const cplane_common_section_0_1_3_5_fields& common_fields = sections.front().common_fields;
   // Always use section identifier 0.
   ASSERT_EQ(common_fields.section_id, 0);
   // Always start at PRB 0.

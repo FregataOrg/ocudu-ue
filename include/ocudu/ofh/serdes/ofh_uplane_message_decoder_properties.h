@@ -18,19 +18,8 @@ constexpr unsigned MAX_NOF_SUPPORTED_SECTIONS = 1U;
 
 /// Open Fronthaul User-Plane section parameters.
 struct uplane_section_params {
-  /// Section identifier.
-  unsigned section_id;
-  /// Resource block indicator.
-  bool is_every_rb_used;
-  /// Symbol number increment command.
-  bool use_current_symbol_number;
-  /// Start PRB.
-  unsigned start_prb;
-  /// Number of PRBs (though a value of 0 signals more than 255 PRBs in the OFH specification, this field always
-  /// contains the real amount of PRBs).
-  unsigned nof_prbs;
-  /// User data compression header.
-  ru_compression_params ud_comp_hdr;
+  /// Section header.
+  uplane_section_header header;
   /// User data compression length.
   std::optional<unsigned> ud_comp_len;
   /// User data compression parameter.

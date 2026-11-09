@@ -40,7 +40,7 @@ bool uplane_rx_symbol_data_flow_writer::write_to_resource_grid(unsigned         
   for (const auto& section : results.sections) {
     // Drop the whole section when all PRBs are outside the range of the DU bandwidth and the operating bandwidth of the
     // RU is larger.
-    if (section.start_prb >= du_nof_prbs) {
+    if (section.header.start_prb >= du_nof_prbs) {
       continue;
     }
 
@@ -49,10 +49,10 @@ bool uplane_rx_symbol_data_flow_writer::write_to_resource_grid(unsigned         
     //   b) The last PRB of the section falls inside the range of the DU cell bandwidth.
 
     // Take care of case (a), takes the first N PRBs inside the section.
-    unsigned nof_prbs_to_write = du_nof_prbs - section.start_prb;
+    unsigned nof_prbs_to_write = du_nof_prbs - section.header.start_prb;
     // Take care of case (b), takes all the PRBs inside the section.
-    if (section.start_prb + section.nof_prbs < du_nof_prbs) {
-      nof_prbs_to_write = section.nof_prbs;
+    if (section.header.start_prb + section.header.nof_prbs < du_nof_prbs) {
+      nof_prbs_to_write = section.header.nof_prbs;
     }
 
     trace_point write_rg_tp = ofh_tracer.now();
@@ -61,7 +61,7 @@ bool uplane_rx_symbol_data_flow_writer::write_to_resource_grid(unsigned         
         slot,
         rg_port,
         symbol,
-        section.start_prb * NOF_SUBCARRIERS_PER_RB,
+        section.header.start_prb * NOF_SUBCARRIERS_PER_RB,
         span<const cbf16_t>(section.iq_samples).first(nof_prbs_to_write * NOF_SUBCARRIERS_PER_RB));
 
     ofh_tracer << trace_event("ofh_receiver_write_rg", write_rg_tp);
@@ -70,8 +70,8 @@ bool uplane_rx_symbol_data_flow_writer::write_to_resource_grid(unsigned         
       logger.debug("Sector#{}: written IQ data into UL resource grid PRB range [{},{}), for slot '{}', symbol '{}' and "
                    "port '{}'",
                    sector_id,
-                   section.start_prb,
-                   section.start_prb + nof_prbs_to_write,
+                   section.header.start_prb,
+                   section.header.start_prb + nof_prbs_to_write,
                    slot,
                    symbol,
                    rg_port);

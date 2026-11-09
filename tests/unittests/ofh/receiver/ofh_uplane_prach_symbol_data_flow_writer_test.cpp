@@ -125,9 +125,9 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, no_eaxc_found_does_not_
 
 TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, decoded_prbs_outside_prach_prbs_do_not_write)
 {
-  auto& section     = results.sections.back();
-  section.nof_prbs  = 50;
-  section.start_prb = 100;
+  auto& section            = results.sections.back();
+  section.header.nof_prbs  = 50;
+  section.header.start_prb = 100;
 
   writer.write_to_prach_buffer(prach_eaxc[0], results);
 
@@ -149,9 +149,9 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, decoded_prbs_before_pra
   repo->add(buffer_context, prach_pool->get(), ocudulog::fetch_basic_logger("TEST"), std::nullopt);
   repo->process_pending_contexts();
 
-  auto& section     = results.sections.back();
-  section.nof_prbs  = 11;
-  section.start_prb = 0;
+  auto& section            = results.sections.back();
+  section.header.nof_prbs  = 11;
+  section.header.start_prb = 0;
 
   writer.write_to_prach_buffer(prach_eaxc[0], results);
 
@@ -173,9 +173,9 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, prbs_at_the_beginning_w
   repo->add(buffer_context, prach_pool->get(), ocudulog::fetch_basic_logger("TEST"), std::nullopt);
   repo->process_pending_contexts();
 
-  auto& section     = results.sections.back();
-  section.nof_prbs  = 1;
-  section.start_prb = 11;
+  auto& section            = results.sections.back();
+  section.header.nof_prbs  = 1;
+  section.header.start_prb = 11;
 
   writer.write_to_prach_buffer(prach_eaxc[0], results);
 
@@ -202,9 +202,9 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, 60kHz_long_format_one_m
   repo->add(buffer_context, buffer.clone(), ocudulog::fetch_basic_logger("TEST"), std::nullopt);
   repo->process_pending_contexts();
 
-  auto& section     = results.sections.back();
-  section.nof_prbs  = 81;
-  section.start_prb = 0;
+  auto& section            = results.sections.back();
+  section.header.nof_prbs  = 81;
+  section.header.start_prb = 0;
 
   writer.write_to_prach_buffer(prach_eaxc[0], results);
 
@@ -229,9 +229,9 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, 60kHz_long_format_one_m
   repo->add(buffer_context, custom_prach_pool->get(), ocudulog::fetch_basic_logger("TEST"), std::nullopt);
   repo->process_pending_contexts();
 
-  auto& section     = results.sections.back();
-  section.nof_prbs  = 96;
-  section.start_prb = 0;
+  auto& section            = results.sections.back();
+  section.header.nof_prbs  = 96;
+  section.header.start_prb = 0;
 
   writer.write_to_prach_buffer(prach_eaxc[0], results);
 
@@ -246,9 +246,9 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, 60kHz_long_format_one_m
 
 TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, decoded_prbs_in_one_packet_passes)
 {
-  auto& section     = results.sections.back();
-  section.nof_prbs  = (format == prach_format_type::zero) ? 72 : 12;
-  section.start_prb = 0;
+  auto& section            = results.sections.back();
+  section.header.nof_prbs  = (format == prach_format_type::zero) ? 72 : 12;
+  section.header.start_prb = 0;
 
   for (unsigned symbol_id = 0; symbol_id != nof_symbols; ++symbol_id) {
     results.params.symbol_id = symbol_id;
@@ -276,9 +276,9 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, decoded_prbs_with_start
   repo->add(buffer_context, buffer.clone(), ocudulog::fetch_basic_logger("TEST"), std::nullopt);
   repo->process_pending_contexts();
 
-  auto& section     = results.sections.back();
-  section.nof_prbs  = (format == prach_format_type::zero) ? 72 : 12;
-  section.start_prb = 0;
+  auto& section            = results.sections.back();
+  section.header.nof_prbs  = (format == prach_format_type::zero) ? 72 : 12;
+  section.header.start_prb = 0;
 
   for (unsigned symbol_id = 0; symbol_id != nof_symbols; ++symbol_id) {
     results.params.symbol_id = symbol_id + buffer_context.start_symbol;
@@ -300,9 +300,9 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, prach_in_three_message_
   auto           results_cp   = results;
   const unsigned nof_symbols_ = nof_symbols;
 
-  auto& section     = results_cp.sections.back();
-  section.nof_prbs  = (format == prach_format_type::zero) ? 72 / 3 : 12 / 3;
-  section.start_prb = 0;
+  auto& section            = results_cp.sections.back();
+  section.header.nof_prbs  = (format == prach_format_type::zero) ? 72 / 3 : 12 / 3;
+  section.header.start_prb = 0;
 
   for (unsigned symbol_id = 0, symbol_end = nof_symbols; symbol_id != symbol_end; ++symbol_id) {
     results_cp.params.symbol_id = symbol_id;
@@ -325,9 +325,9 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, prach_in_three_message_
   auto           results_cp   = results;
   const unsigned nof_symbols_ = nof_symbols;
 
-  auto& section     = results_cp.sections.back();
-  section.nof_prbs  = (format == prach_format_type::zero) ? 72 / 3 : 12 / 3;
-  section.start_prb = (format == prach_format_type::zero) ? 72 / 3 : 12 / 3;
+  auto& section            = results_cp.sections.back();
+  section.header.nof_prbs  = (format == prach_format_type::zero) ? 72 / 3 : 12 / 3;
+  section.header.start_prb = (format == prach_format_type::zero) ? 72 / 3 : 12 / 3;
 
   for (unsigned symbol_id = 0, symbol_end = nof_symbols; symbol_id != symbol_end; ++symbol_id) {
     results_cp.params.symbol_id = symbol_id;
@@ -351,9 +351,9 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, prach_in_three_message_
   auto           results_cp   = results;
   const unsigned nof_symbols_ = nof_symbols;
 
-  auto& section     = results_cp.sections.back();
-  section.nof_prbs  = (format == prach_format_type::zero) ? 72 / 3 : 12 / 3;
-  section.start_prb = (format == prach_format_type::zero) ? 72 / 3 * 2 : 12 / 3 * 2;
+  auto& section            = results_cp.sections.back();
+  section.header.nof_prbs  = (format == prach_format_type::zero) ? 72 / 3 : 12 / 3;
+  section.header.start_prb = (format == prach_format_type::zero) ? 72 / 3 * 2 : 12 / 3 * 2;
 
   for (unsigned symbol_id = 0, symbol_end = nof_symbols; symbol_id != symbol_end; ++symbol_id) {
     results_cp.params.symbol_id = symbol_id;
@@ -384,9 +384,9 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, symbol_outside_of_prach
   repo->add(buffer_context, custom_prach_pool->get(), ocudulog::fetch_basic_logger("TEST"), std::nullopt);
   repo->process_pending_contexts();
 
-  auto& section     = results.sections.back();
-  section.nof_prbs  = (format == prach_format_type::zero) ? 72 : 12;
-  section.start_prb = 0;
+  auto& section            = results.sections.back();
+  section.header.nof_prbs  = (format == prach_format_type::zero) ? 72 : 12;
+  section.header.start_prb = 0;
 
   // The symbol right after the PRACH occasion is outside of it for every format.
   std::vector<unsigned> invalid_symbols = {buffer_context.start_symbol + nof_symbols};
@@ -424,8 +424,8 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, long_preamble_symbol_ze
   repo->process_pending_contexts();
 
   auto& section            = results.sections.back();
-  section.nof_prbs         = 72;
-  section.start_prb        = 0;
+  section.header.nof_prbs  = 72;
+  section.header.start_prb = 0;
   results.params.symbol_id = 0;
   ASSERT_TRUE(writer.write_to_prach_buffer(prach_eaxc[0], results));
 
@@ -488,8 +488,8 @@ TEST(ofh_uplane_prach_symbol_data_flow_writer, short_preamble_with_several_td_oc
   results.params.symbol_id = 0;
   auto& section            = results.sections.emplace_back();
   section.iq_samples.resize(MAX_NOF_SUBCARRIERS);
-  section.nof_prbs  = 12;
-  section.start_prb = 0;
+  section.header.nof_prbs  = 12;
+  section.header.start_prb = 0;
 
   ASSERT_TRUE(writer.write_to_prach_buffer(prach_eaxc[0], results));
   ASSERT_EQ(spy.last_td_occasion, 0);

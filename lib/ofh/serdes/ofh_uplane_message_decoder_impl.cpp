@@ -183,14 +183,9 @@ bool uplane_message_decoder_impl::decode_all_sections(uplane_message_decoder_res
 static void fill_results_from_decoder_section(uplane_section_params&               results,
                                               const decoder_uplane_section_params& decoded_results)
 {
-  results.section_id                = decoded_results.section_id;
-  results.is_every_rb_used          = decoded_results.is_every_rb_used;
-  results.use_current_symbol_number = decoded_results.use_current_symbol_number;
-  results.start_prb                 = decoded_results.start_prb;
-  results.nof_prbs                  = decoded_results.nof_prbs;
-  results.ud_comp_hdr               = decoded_results.ud_comp_hdr;
-  results.ud_comp_len               = decoded_results.ud_comp_len;
-  results.ud_comp_param             = decoded_results.ud_comp_param;
+  results.header        = decoded_results.header;
+  results.ud_comp_len   = decoded_results.ud_comp_len;
+  results.ud_comp_param = decoded_results.ud_comp_param;
 }
 
 /// \brief Returns true when the given deserializer contains enough bytes to decode the IQ samples defined by PRB IQ
@@ -246,14 +241,17 @@ uplane_message_decoder_impl::decode_section(uplane_message_decoder_results&    r
     return status;
   }
 
-  status = decode_compression_length(decoder_ofh_up_section, deserializer, decoder_ofh_up_section.ud_comp_hdr);
+  status = decode_compression_length(decoder_ofh_up_section, deserializer, decoder_ofh_up_section.header.ud_comp_hdr);
   if (status != decoded_section_status::ok) {
     return status;
   }
 
   // Check the message contains the required IQ data.
-  if (!check_iq_data_size(
-          decoder_ofh_up_section.nof_prbs, deserializer, decoder_ofh_up_section.ud_comp_hdr, logger, sector_id)) {
+  if (!check_iq_data_size(decoder_ofh_up_section.header.nof_prbs,
+                          deserializer,
+                          decoder_ofh_up_section.header.ud_comp_hdr,
+                          logger,
+                          sector_id)) {
     return decoded_section_status::incomplete;
   }
 
@@ -262,11 +260,11 @@ uplane_message_decoder_impl::decode_section(uplane_message_decoder_results&    r
   fill_results_from_decoder_section(section, decoder_ofh_up_section);
 
   // Consider IQ data that cannot be decompressed as a malformed message.
-  if (OCUDU_UNLIKELY(!decode_iq_data(section, deserializer, section.ud_comp_hdr))) {
+  if (OCUDU_UNLIKELY(!decode_iq_data(section, deserializer, section.header.ud_comp_hdr))) {
     logger.info("Sector#{}: detected malformed Open Fronthaul message as the IQ data of compression type '{}' could "
                 "not be decompressed",
                 sector_id,
-                to_string(section.ud_comp_hdr.type));
+                to_string(section.header.ud_comp_hdr.type));
 
     return decoded_section_status::malformed;
   }
@@ -287,19 +285,19 @@ uplane_message_decoder_impl::decode_section_header(decoder_uplane_section_params
     return decoded_section_status::incomplete;
   }
 
-  results.section_id = 0;
-  results.section_id |= unsigned(deserializer.read<uint8_t>()) << 4;
+  results.header.section_id = 0;
+  results.header.section_id |= unsigned(deserializer.read<uint8_t>()) << 4;
   uint8_t section_and_rest = deserializer.read<uint8_t>();
-  results.section_id |= section_and_rest >> 4;
-  results.is_every_rb_used          = ((section_and_rest >> 3) & 1U) == 0;
-  results.use_current_symbol_number = ((section_and_rest >> 2) & 1U) == 0;
+  results.header.section_id |= section_and_rest >> 4;
+  results.header.is_every_rb_used          = ((section_and_rest >> 3) & 1U) == 0;
+  results.header.use_current_symbol_number = ((section_and_rest >> 2) & 1U) == 0;
 
-  unsigned& start_prb = results.start_prb;
+  unsigned& start_prb = results.header.start_prb;
   start_prb           = 0;
   start_prb |= unsigned(section_and_rest & 0x03) << 8;
   start_prb |= unsigned(deserializer.read<uint8_t>());
 
-  unsigned& nof_prb = results.nof_prbs;
+  unsigned& nof_prb = results.header.nof_prbs;
   nof_prb           = deserializer.read<uint8_t>();
   if (nof_prb == 0) {
     nof_prb = ru_nof_prbs;
@@ -351,10 +349,10 @@ bool uplane_message_decoder_impl::decode_iq_data(uplane_section_params&         
     prb_iq_data_size_bits += units::bits(8);
   }
   span<const uint8_t> compressed_data =
-      deserializer.get_view_and_advance(results.nof_prbs * prb_iq_data_size_bits.round_up_to_bytes().value());
+      deserializer.get_view_and_advance(results.header.nof_prbs * prb_iq_data_size_bits.round_up_to_bytes().value());
 
   // Decompress the samples.
-  results.iq_samples.resize(results.nof_prbs * NOF_SUBCARRIERS_PER_RB);
+  results.iq_samples.resize(results.header.nof_prbs * NOF_SUBCARRIERS_PER_RB);
 
   return decompressor->decompress(results.iq_samples, compressed_data, compression_params);
 }

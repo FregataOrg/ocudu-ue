@@ -22,11 +22,11 @@ uplane_message_decoder_dynamic_compression_impl::decode_compression_header(
     return uplane_message_decoder_impl::decoded_section_status::incomplete;
   }
 
-  uint8_t value            = deserializer.read<uint8_t>();
-  results.ud_comp_hdr.type = to_compression_type(value & 0x0f);
+  uint8_t value                   = deserializer.read<uint8_t>();
+  results.header.ud_comp_hdr.type = to_compression_type(value & 0x0f);
 
   // Consider a reserved value as malformed message.
-  if (OCUDU_UNLIKELY(results.ud_comp_hdr.type == compression_type::reserved)) {
+  if (OCUDU_UNLIKELY(results.header.ud_comp_hdr.type == compression_type::reserved)) {
     logger.info("Sector#{}: detected malformed Open Fronthaul message as the decoded compression type '{}' is invalid",
                 sector_id,
                 value & 0x0f);
@@ -34,8 +34,8 @@ uplane_message_decoder_dynamic_compression_impl::decode_compression_header(
     return uplane_message_decoder_impl::decoded_section_status::malformed;
   }
 
-  unsigned data_width            = value >> 4U;
-  results.ud_comp_hdr.data_width = (data_width == 0) ? MAX_IQ_WIDTH : data_width;
+  unsigned data_width                   = value >> 4U;
+  results.header.ud_comp_hdr.data_width = (data_width == 0) ? MAX_IQ_WIDTH : data_width;
 
   // Advance the reserved byte.
   deserializer.advance(1U);

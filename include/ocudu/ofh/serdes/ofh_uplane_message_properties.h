@@ -11,6 +11,23 @@
 namespace ocudu {
 namespace ofh {
 
+/// Open Fronthaul User-Plane section header, shared by the encoder and the decoder.
+struct uplane_section_header {
+  /// Section identifier.
+  unsigned section_id;
+  /// Resource block indicator.
+  bool is_every_rb_used;
+  /// Symbol number increment command.
+  bool use_current_symbol_number;
+  /// Start PRB.
+  unsigned start_prb;
+  /// Number of PRBs (though a value of 0 signals more than 255 PRBs in the OFH specification, this field always
+  /// contains the real amount of PRBs).
+  unsigned nof_prbs;
+  /// User data compression header.
+  ru_compression_params ud_comp_hdr;
+};
+
 /// Open Fronthaul User-Plane message parameters.
 struct uplane_message_params {
   /// Data direction.

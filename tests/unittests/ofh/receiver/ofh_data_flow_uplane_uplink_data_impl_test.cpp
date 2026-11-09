@@ -109,7 +109,8 @@ public:
                      .filter_index = filter_index_type::standard_channel_filter,
                      .symbol_id    = 0},
         .sections = {
-            {.is_every_rb_used = true, .use_current_symbol_number = true, .start_prb = 0, .nof_prbs = nof_prbs}}};
+            {.header = {
+                 .is_every_rb_used = true, .use_current_symbol_number = true, .start_prb = 0, .nof_prbs = nof_prbs}}}};
     deco_results.sections.back().iq_samples.resize(MAX_NOF_SUBCARRIERS);
 
     return deco_results;
@@ -141,8 +142,8 @@ TEST_F(data_flow_uplane_uplink_data_impl_fixture, invalid_filter_index_does_not_
 
 TEST_F(data_flow_uplane_uplink_data_impl_fixture, invalid_prb_range_does_not_write_grid)
 {
-  uplane_message_decoder_results deco_results = build_valid_decoder_results();
-  deco_results.sections.front().start_prb     = 51;
+  uplane_message_decoder_results deco_results    = build_valid_decoder_results();
+  deco_results.sections.front().header.start_prb = 51;
   uplane_decoder->set_results(deco_results);
   data_flow.decode_type1_message(eaxc, {}, true);
 
@@ -153,9 +154,9 @@ TEST_F(data_flow_uplane_uplink_data_impl_fixture, invalid_prb_range_does_not_wri
 
 TEST_F(data_flow_uplane_uplink_data_impl_fixture, partial_prb_falling_outside_cplane_prbs_does_not_write_grid)
 {
-  uplane_message_decoder_results deco_results = build_valid_decoder_results();
-  deco_results.sections.front().start_prb     = 41;
-  deco_results.sections.front().nof_prbs      = 51;
+  uplane_message_decoder_results deco_results    = build_valid_decoder_results();
+  deco_results.sections.front().header.start_prb = 41;
+  deco_results.sections.front().header.nof_prbs  = 51;
   uplane_decoder->set_results(deco_results);
   data_flow.decode_type1_message(eaxc, {}, true);
 
@@ -166,10 +167,10 @@ TEST_F(data_flow_uplane_uplink_data_impl_fixture, partial_prb_falling_outside_cp
 
 TEST_F(data_flow_uplane_uplink_data_impl_fixture, partial_prb_inside_cplane_prbs_write_grid)
 {
-  uplane_message_decoder_results deco_results = build_valid_decoder_results();
-  unsigned                       num_prbs     = 23;
-  deco_results.sections.front().start_prb     = 10;
-  deco_results.sections.front().nof_prbs      = num_prbs;
+  uplane_message_decoder_results deco_results    = build_valid_decoder_results();
+  unsigned                       num_prbs        = 23;
+  deco_results.sections.front().header.start_prb = 10;
+  deco_results.sections.front().header.nof_prbs  = num_prbs;
   uplane_decoder->set_results(deco_results);
   data_flow.decode_type1_message(eaxc, {}, true);
 

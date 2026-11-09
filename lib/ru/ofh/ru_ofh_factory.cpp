@@ -43,6 +43,11 @@ std::unique_ptr<radio_unit> ocudu::create_ofh_ru(const ru_ofh_configuration& con
   auto ru_ofh = std::make_unique<ru_ofh_impl>(ru_config, std::move(ofh_dependencies));
 
   std::vector<std::unique_ptr<ofh::sector>> sectors;
+
+  // Create the shared Ethernet connections of the cells that use the same DPDK port before creating the sectors.
+  ofh::create_shared_dpdk_ethernet_connections(
+      config.sector_configs, dependencies.sector_dependencies, *dependencies.logger);
+
   // Create sectors.
   for (unsigned i = 0, e = config.sector_configs.size(); i != e; ++i) {
     const auto& sector_cfg = config.sector_configs[i];

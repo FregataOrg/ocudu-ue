@@ -17,8 +17,9 @@ class task_executor;
 
 namespace ofh {
 
-/// Creates an Open Fronthaul sequence identifier checker.
-std::unique_ptr<sequence_id_checker> create_sequence_id_checker();
+/// \brief Creates a sequence identifier checker that tracks the expected sequence identifier of every eAxC of the
+/// given reception eAxC list.
+std::unique_ptr<sequence_id_checker> create_sequence_id_checker(span<const unsigned> eaxc_list);
 
 /// Open Fronthaul controller config.
 struct controller_config {
@@ -42,6 +43,18 @@ create_ofh_timing_manager(const controller_config& config, ocudulog::basic_logge
 
 /// Creates an Open Fronthaul sector.
 std::unique_ptr<sector> create_ofh_sector(const sector_configuration& sector_cfg, sector_dependencies&& sector_deps);
+
+/// \brief Creates and injects the Ethernet connections of the cells sharing one DPDK port.
+///
+/// Cells that use DPDK and reference the same interface are grouped: the port is initialized once with one
+/// transmission queue per cell, every cell receives a transmitter bound to its own queue, and the frames received on
+/// the port are dispatched to the cell they belong to. The receive polling loop of the port runs on the txrx executor
+/// of the first cell of the group. Cells that do not share their interface with any other cell, cells that do not use
+/// DPDK and cells with Ethernet connections already provided in the dependencies keep the per-cell Ethernet
+/// connections. The call has no effect when DPDK is not available or no interface is shared.
+void create_shared_dpdk_ethernet_connections(const std::vector<sector_configuration>& sector_configs,
+                                             std::vector<sector_dependencies>&        sector_dependencies,
+                                             ocudulog::basic_logger&                  logger);
 
 } // namespace ofh
 } // namespace ocudu

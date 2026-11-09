@@ -51,6 +51,9 @@ using namespace ocudu;
 using namespace ofh;
 using namespace std::chrono_literals;
 
+/// Maximum eAxC identifier value tracked by the non-real-time RU of this test. Implementation defined.
+static constexpr unsigned TEST_MAX_EAXC_ID_VALUE = 64;
+
 /// Random generator.
 static std::mt19937 rgen(0);
 
@@ -78,9 +81,9 @@ static std::atomic<unsigned> nof_malformed_packets{0};
 static std::atomic<unsigned> nof_missing_dl_packets{0};
 
 /// Message counters indexed by eAxC, updated concurrently during the test.
-using eaxc_counters = std::array<std::atomic<unsigned>, MAX_SUPPORTED_EAXC_ID_VALUE>;
+using eaxc_counters = std::array<std::atomic<unsigned>, TEST_MAX_EAXC_ID_VALUE>;
 /// Number of messages expected per eAxC, indexed by eAxC.
-using eaxc_expected_counters = std::array<unsigned, MAX_SUPPORTED_EAXC_ID_VALUE>;
+using eaxc_expected_counters = std::array<unsigned, TEST_MAX_EAXC_ID_VALUE>;
 
 namespace {
 
@@ -305,7 +308,7 @@ public:
     ul_eaxc.assign(test_params.ul_port_id.begin(), test_params.ul_port_id.end());
     prepare_test_data();
 
-    for (unsigned K = 0; K != MAX_SUPPORTED_EAXC_ID_VALUE; ++K) {
+    for (unsigned K = 0; K != TEST_MAX_EAXC_ID_VALUE; ++K) {
       seq_counters.emplace(K, 0);
     }
   }
@@ -499,9 +502,9 @@ private:
   const unsigned              nof_prb;
   units::bytes                prb_size;
   /// Stores byte arrays for each antenna.
-  std::vector<std::vector<std::vector<uint8_t>>>                     test_data;
-  static_circular_map<uint8_t, uint8_t, MAX_SUPPORTED_EAXC_ID_VALUE> seq_counters;
-  static_vector<unsigned, ofh::MAX_NOF_SUPPORTED_EAXC>               ul_eaxc;
+  std::vector<std::vector<std::vector<uint8_t>>>                test_data;
+  static_circular_map<uint8_t, uint8_t, TEST_MAX_EAXC_ID_VALUE> seq_counters;
+  static_vector<unsigned, ofh::MAX_NOF_SUPPORTED_EAXC>          ul_eaxc;
 };
 
 /// \brief DU emulator that pushes resource grids to the OFH RU implementation.
@@ -741,9 +744,9 @@ public:
   test_gateway() :
     scs(test_params.scs),
     nof_symbols(get_nsymb_per_slot(cyclic_prefix::NORMAL)),
-    seq_counter_initialized(MAX_SUPPORTED_EAXC_ID_VALUE)
+    seq_counter_initialized(TEST_MAX_EAXC_ID_VALUE)
   {
-    for (unsigned K = 0; K != MAX_SUPPORTED_EAXC_ID_VALUE; ++K) {
+    for (unsigned K = 0; K != TEST_MAX_EAXC_ID_VALUE; ++K) {
       seq_counters.insert(K, 0);
     }
   }
@@ -766,7 +769,7 @@ public:
       }
 
       unsigned eaxc = peek_eaxc(frame);
-      ocudu_assert(eaxc < MAX_SUPPORTED_EAXC_ID_VALUE, "Invalid eAxC={} detected", eaxc);
+      ocudu_assert(eaxc < TEST_MAX_EAXC_ID_VALUE, "Invalid eAxC={} detected", eaxc);
       bool is_uplane = (peek_message_type(frame) == ecpri::message_type::iq_data);
 
       // For DL messages check seq id and make sure packets for all antennas were transmitted.
@@ -819,7 +822,7 @@ private:
     unsigned seq_id = message[24];
     unsigned eaxc   = peek_eaxc(message);
 
-    ocudu_assert(eaxc < MAX_SUPPORTED_EAXC_ID_VALUE, "Invalid eAxC={} detected", eaxc);
+    ocudu_assert(eaxc < TEST_MAX_EAXC_ID_VALUE, "Invalid eAxC={} detected", eaxc);
 
     if (!seq_counter_initialized.test(eaxc)) {
       seq_counter_initialized.set(eaxc);
@@ -875,13 +878,13 @@ private:
   }
 
 private:
-  const subcarrier_spacing                                           scs;
-  const unsigned                                                     nof_symbols;
-  static_circular_map<uint8_t, uint8_t, MAX_SUPPORTED_EAXC_ID_VALUE> seq_counters;
-  bounded_bitset<MAX_SUPPORTED_EAXC_ID_VALUE>                        seq_counter_initialized;
-  test_ru_emulator*                                                  ru_emulator;
-  test::dl_cplane_checker*                                           dl_checker = nullptr;
-  std::atomic<uint64_t>                                              nof_tx_bytes{0};
+  const subcarrier_spacing                                      scs;
+  const unsigned                                                nof_symbols;
+  static_circular_map<uint8_t, uint8_t, TEST_MAX_EAXC_ID_VALUE> seq_counters;
+  bounded_bitset<TEST_MAX_EAXC_ID_VALUE>                        seq_counter_initialized;
+  test_ru_emulator*                                             ru_emulator;
+  test::dl_cplane_checker*                                      dl_checker = nullptr;
+  std::atomic<uint64_t>                                         nof_tx_bytes{0};
   /// Last uplink slot requested to the RU emulator, only accessed from the transmitter thread.
   slot_point last_ul_slot;
 };
@@ -1306,7 +1309,7 @@ static bool check_eaxc_counters(std::string_view              name,
   unsigned total          = 0;
   unsigned total_expected = 0;
 
-  for (unsigned eaxc = 0; eaxc != MAX_SUPPORTED_EAXC_ID_VALUE; ++eaxc) {
+  for (unsigned eaxc = 0; eaxc != TEST_MAX_EAXC_ID_VALUE; ++eaxc) {
     unsigned value = counters[eaxc].load(std::memory_order_relaxed);
     total += value;
     total_expected += nof_expected[eaxc];
@@ -1392,7 +1395,7 @@ static bool check_message_counters(const sector_metrics&           metrics,
   eaxc_expected_counters nof_expected_dl_cp = {};
   eaxc_expected_counters nof_expected_dl_up = {};
   eaxc_expected_counters nof_expected_ul_cp = {};
-  for (unsigned eaxc = 0; eaxc != MAX_SUPPORTED_EAXC_ID_VALUE; ++eaxc) {
+  for (unsigned eaxc = 0; eaxc != TEST_MAX_EAXC_ID_VALUE; ++eaxc) {
     nof_expected_dl_cp[eaxc] = du_emulator.nof_expected_dl_cplane_messages[eaxc];
     nof_expected_dl_up[eaxc] = nof_expected_dl_cp[eaxc] * nof_uplane_per_eaxc_slot;
   }

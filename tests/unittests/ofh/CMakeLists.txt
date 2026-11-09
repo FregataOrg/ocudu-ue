@@ -16,3 +16,11 @@ add_subdirectory(transmitter)
 add_executable(slot_symbol_point_test slot_symbol_point_test.cpp)
 target_link_libraries(slot_symbol_point_test ocudulog GTest::gtest GTest::gtest_main)
 gtest_discover_tests(slot_symbol_point_test)
+
+add_executable(ofh_eaxc_test ofh_eaxc_test.cpp)
+target_link_libraries(ofh_eaxc_test ocudulog GTest::gtest GTest::gtest_main)
+gtest_discover_tests(ofh_eaxc_test)
+
+add_executable(ru_ofh_config_validator_test ru_ofh_config_validator_test.cpp)
+target_link_libraries(ru_ofh_config_validator_test ocudu_ru_ofh ocudu_ofh GTest::gtest GTest::gtest_main)
+gtest_discover_tests(ru_ofh_config_validator_test)

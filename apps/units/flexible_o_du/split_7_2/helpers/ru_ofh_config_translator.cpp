@@ -7,6 +7,9 @@
 #include "apps/services/worker_manager/worker_manager_config.h"
 #include "ru_ofh_config.h"
 #include "ocudu/adt/format.h"
+#include "ocudu/adt/static_vector.h"
+#include "ocudu/ofh/ofh_constants.h"
+#include "ocudu/ofh/ofh_eaxc.h"
 
 using namespace ocudu;
 
@@ -57,6 +60,33 @@ tx_timing_window_params_us_to_symbols(std::chrono::microseconds                T
   tx_window_timing_params.sym_up_dl_end   = std::ceil(T1a_min_up / symbol_duration);
 
   return tx_window_timing_params;
+}
+
+/// \brief Returns the complete eAxC identifiers of a cell for the given RU port identifier list.
+///
+/// When the cell configures an eAxC composition, the port identifier list holds RU Port ID subfield values and the
+/// complete identifiers are composed; otherwise the list already carries complete eAxC identifiers.
+static static_vector<ofh::eaxc_id_t, ofh::MAX_NOF_SUPPORTED_EAXC>
+generate_cell_eaxc_ids(const ru_ofh_unit_cell_config& cell, const std::vector<unsigned>& ru_port_ids)
+{
+  static_vector<ofh::eaxc_id_t, ofh::MAX_NOF_SUPPORTED_EAXC> eaxc_ids;
+
+  // Without an eAxC composition the port identifier list already carries complete eAxC identifiers: the identity
+  // layout, with all identifier bits assigned to the RU Port ID subfield, composes them unchanged.
+  const ru_ofh_unit_eaxc_composition_config composition =
+      cell.eaxc_composition.value_or(ru_ofh_unit_eaxc_composition_config{
+          .layout = {.du_port_id_bits = 0, .bandsector_id_bits = 0, .cc_id_bits = 0, .ru_port_id_bits = 16}});
+
+  for (unsigned ru_port_id : ru_port_ids) {
+    eaxc_ids.push_back(ofh::eaxc_id_t{ofh::to_eaxc_id(composition.layout,
+                                                     ofh::eaxc_id_composition{.du_port_id    = composition.du_port_id,
+                                                                              .bandsector_id = composition.bandsector_id,
+                                                                              .cc_id         = composition.cc_id,
+                                                                              .ru_port_id    = ru_port_id})
+                                             .value()});
+  }
+
+  return eaxc_ids;
 }
 
 static void generate_config(ru_ofh_configuration&                            out_cfg,
@@ -135,9 +165,9 @@ static void generate_config(ru_ofh_configuration&                            out
       sector_cfg.vlan_cfg_up =
           ether::vlan_parameters{.tci_vid = *ofh_cell_cfg.vlan_tag_up, .tci_pcp = ofh_cell_cfg.vlan_pcp_up.value_or(0)};
     }
-    sector_cfg.prach_eaxc.assign(ofh_cell_cfg.ru_prach_port_id.begin(), ofh_cell_cfg.ru_prach_port_id.end());
-    sector_cfg.dl_eaxc.assign(ofh_cell_cfg.ru_dl_port_id.begin(), ofh_cell_cfg.ru_dl_port_id.end());
-    sector_cfg.ul_eaxc.assign(ofh_cell_cfg.ru_ul_port_id.begin(), ofh_cell_cfg.ru_ul_port_id.end());
+    sector_cfg.prach_eaxc = generate_cell_eaxc_ids(ofh_cell_cfg, ofh_cell_cfg.ru_prach_port_id);
+    sector_cfg.dl_eaxc    = generate_cell_eaxc_ids(ofh_cell_cfg, ofh_cell_cfg.ru_dl_port_id);
+    sector_cfg.ul_eaxc    = generate_cell_eaxc_ids(ofh_cell_cfg, ofh_cell_cfg.ru_ul_port_id);
 
     // TDD UL DL config.
     sector_cfg.tdd_config = cell.tdd_config;
@@ -203,7 +233,10 @@ void ocudu::fill_ofh_worker_manager_config(worker_manager_config& config, const 
   // Provide the downlink eAxC identifiers per cell, used to create one serialization strand per eAxC.
   ofh_cfg.dl_eaxc_per_sector.reserve(ru_cfg.cells.size());
   for (const auto& cell : ru_cfg.cells) {
-    ofh_cfg.dl_eaxc_per_sector.push_back(cell.ru_dl_port_id);
+    auto& dl_eaxc = ofh_cfg.dl_eaxc_per_sector.emplace_back();
+    for (auto eaxc : generate_cell_eaxc_ids(cell, cell.ru_dl_port_id)) {
+      dl_eaxc.push_back(eaxc.value());
+    }
   }
 
   // If ru_txrx_cpus parameters are not specified, use the affinities of ru_cpus parameters of the cells.

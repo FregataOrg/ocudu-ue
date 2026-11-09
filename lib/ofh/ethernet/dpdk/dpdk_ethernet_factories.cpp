@@ -29,6 +29,15 @@ ocudu::ether::create_dpdk_txrx(const transmitter_config& config,
 {
   auto ctx = create_dpdk_port_context(config);
 
-  return {std::make_unique<dpdk_transmitter_impl>(ctx, logger, config.are_metrics_enabled),
+  return {std::make_unique<dpdk_transmitter_impl>(ctx, ctx->allocate_tx_queue_id(), logger, config.are_metrics_enabled),
           std::make_unique<dpdk_receiver_impl>(rx_executor, ctx, logger, config.are_metrics_enabled)};
+}
+
+std::unique_ptr<transmitter> ocudu::ether::create_dpdk_port_transmitter(std::shared_ptr<dpdk_port_context> port_ctx,
+                                                                        bool                    are_metrics_enabled,
+                                                                        ocudulog::basic_logger& logger)
+{
+  unsigned queue_id = port_ctx->allocate_tx_queue_id();
+
+  return std::make_unique<dpdk_transmitter_impl>(std::move(port_ctx), queue_id, logger, are_metrics_enabled);
 }

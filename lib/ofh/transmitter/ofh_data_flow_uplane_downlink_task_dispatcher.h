@@ -58,7 +58,7 @@ public:
     }
 
     if (OCUDU_UNLIKELY(
-            !exec_mapper.get_dl_up_executor(context.eaxc)
+            !exec_mapper.get_dl_up_executor(context.eaxc_index)
                  .defer([this, context, rg = grid.copy(), tk = std::move(token)]() noexcept OCUDU_RTSAN_NONBLOCKING {
                    data_flow_uplane->enqueue_section_type_1_message(context, rg);
                  }))) {

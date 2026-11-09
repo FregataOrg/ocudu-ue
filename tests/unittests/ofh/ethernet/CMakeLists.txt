@@ -21,3 +21,7 @@ gtest_discover_tests(ethernet_frame_pool_test)
 if (DPDK_FOUND)
     add_subdirectory(dpdk)
 endif (DPDK_FOUND)
+
+add_executable(ethernet_shared_receiver_hub_test ethernet_shared_receiver_hub_test.cpp)
+target_link_libraries(ethernet_shared_receiver_hub_test ocudu_support ocudulog GTest::gtest GTest::gtest_main)
+gtest_discover_tests(ethernet_shared_receiver_hub_test)

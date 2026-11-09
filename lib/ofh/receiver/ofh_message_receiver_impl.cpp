@@ -6,6 +6,7 @@
 #include "ofh_rx_window_checker.h"
 #include "ocudu/adt/format.h"
 #include "ocudu/instrumentation/traces/ofh_traces.h"
+#include "ocudu/ofh/ofh_eaxc.h"
 
 using namespace ocudu;
 using namespace ofh;
@@ -23,7 +24,8 @@ message_receiver_impl::message_receiver_impl(const message_receiver_config&  con
                                              warn_unreceived_ru_frames::after_traffic_detection),
   window_checker(*dependencies.window_checker),
   window_handler(*dependencies.window_handler),
-  seq_id_checker(std::move(dependencies.seq_id_checker)),
+  ul_seq_id_checker(std::move(dependencies.ul_seq_id_checker)),
+  prach_seq_id_checker(std::move(dependencies.prach_seq_id_checker)),
   vlan_decoder(std::move(dependencies.eth_frame_decoder)),
   ecpri_decoder(std::move(dependencies.ecpri_decoder)),
   data_flow_uplink(std::move(dependencies.data_flow_uplink)),
@@ -36,7 +38,8 @@ message_receiver_impl::message_receiver_impl(const message_receiver_config&  con
   ocudu_assert(ecpri_decoder, "Invalid eCPRI decoder");
   ocudu_assert(data_flow_uplink, "Invalid uplink IQ data flow");
   ocudu_assert(data_flow_prach, "Invalid uplink PRACH IQ data flow");
-  ocudu_assert(seq_id_checker, "Invalid sequence id checker");
+  ocudu_assert(ul_seq_id_checker, "Invalid uplink sequence id checker");
+  ocudu_assert(prach_seq_id_checker, "Invalid PRACH sequence id checker");
 }
 
 void message_receiver_impl::on_new_frame(ether::unique_rx_buffer buffer)
@@ -70,29 +73,8 @@ void message_receiver_impl::process_new_frame(ether::unique_rx_buffer buffer)
     warn_unreceived_frames_on_first_rx_message = false;
   }
 
-  // Verify the sequence identifier.
   const ecpri::iq_data_parameters& ecpri_iq_params = std::get<ecpri::iq_data_parameters>(ecpri_params.type_params);
-  unsigned                         eaxc            = ecpri_iq_params.pc_id;
-  int nof_skipped_seq_id = seq_id_checker->update_and_compare_seq_id(eaxc, (ecpri_iq_params.seq_id >> 8));
-  // A message is from the past. It is not dropped, as it may have been delivered out of order and still fall inside the
-  // reception window.
-  if (OCUDU_UNLIKELY(nof_skipped_seq_id < 0)) {
-    metrics_collector.increase_past_seq_id_messages();
-
-    logger.info("Sector#{}: Open Fronthaul receiver detected User-Plane packet for eAxC value '{}' with an eCPRI "
-                "sequence identifier from the past",
-                sector_id,
-                eaxc);
-  } else if (OCUDU_UNLIKELY(nof_skipped_seq_id > 0)) {
-    metrics_collector.update_future_seq_id_messages(nof_skipped_seq_id);
-
-    // A jump in sequence identifiers can be a result of out of order delivery, meaning that the skipped identifiers are
-    // only potentially lost - they can be received later on.
-    logger.info("Sector#{}: potentially lost '{}' Open Fronthaul User-Plane packets sent by the RU for eAxC value '{}'",
-                sector_id,
-                nof_skipped_seq_id,
-                eaxc);
-  }
+  const eaxc_id_t                  eaxc            = eaxc_id_t{ecpri_iq_params.pc_id};
 
   std::optional<slot_symbol_point> slot_point = uplane_peeker::peek_slot_symbol_point(ofh_pdu, nof_symbols, scs);
   if (OCUDU_UNLIKELY(!slot_point)) {
@@ -114,15 +96,73 @@ void message_receiver_impl::process_new_frame(ether::unique_rx_buffer buffer)
 
   trace_point decode_tp = ofh_tracer.now();
   if (is_a_prach_message(*filter_type)) {
-    data_flow_prach->decode_type1_message(eaxc, ofh_pdu, nof_skipped_seq_id == 0);
+    // The index of the eAxC in the PRACH reception list selects the PRACH buffer port the received data belongs to.
+    std::optional<eaxc_index_t> prach_eaxc_index = position_of_eaxc_in_list(ul_prach_eaxc, eaxc);
+    if (OCUDU_UNLIKELY(!prach_eaxc_index.has_value())) {
+      metrics_collector.increase_prach_dropped_messages();
+      logger.info(
+          "Sector#{}: dropped received Open Fronthaul User-Plane packet as the decoded filter index is for PRACH "
+          "but the eAxC value '{}' is not configured in the PRACH reception list",
+          sector_id,
+          eaxc);
+      return;
+    }
+
+    int nof_skipped_seq_id = verify_sequence_identifier(*prach_seq_id_checker, eaxc, *prach_eaxc_index, (ecpri_iq_params.seq_id >> 8));
+
+    data_flow_prach->decode_type1_message(eaxc, *prach_eaxc_index, ofh_pdu, nof_skipped_seq_id == 0);
     metrics_collector.update_prach_stats(meas.stop());
     ofh_tracer << trace_event("ofh_receiver_decode_prach", decode_tp);
     return;
   }
 
-  data_flow_uplink->decode_type1_message(eaxc, ofh_pdu, nof_skipped_seq_id == 0);
+  // The index of the eAxC in the uplink reception list selects the resource grid port the received data belongs to.
+  std::optional<eaxc_index_t> ul_eaxc_index = position_of_eaxc_in_list(ul_eaxc, eaxc);
+  if (OCUDU_UNLIKELY(!ul_eaxc_index.has_value())) {
+    metrics_collector.increase_uplink_dropped_messages();
+    logger.info(
+        "Sector#{}: dropped received Open Fronthaul User-Plane packet as the decoded filter index is for uplink "
+        "data but the eAxC value '{}' is not configured in the uplink reception list",
+        sector_id,
+        eaxc);
+    return;
+  }
+
+  int nof_skipped_seq_id = verify_sequence_identifier(*ul_seq_id_checker, eaxc, *ul_eaxc_index, (ecpri_iq_params.seq_id >> 8));
+
+  data_flow_uplink->decode_type1_message(eaxc, *ul_eaxc_index, ofh_pdu, nof_skipped_seq_id == 0);
   metrics_collector.update_uplink_stats(meas.stop());
   ofh_tracer << trace_event("ofh_receiver_decode_data", decode_tp);
+}
+
+int message_receiver_impl::verify_sequence_identifier(sequence_id_checker& checker,
+                                                                eaxc_id_t     eaxc,
+                                                                eaxc_index_t  eaxc_index,
+                                                                uint8_t      seq_id)
+{
+  int nof_skipped_seq_id = checker.update_and_compare_seq_id(eaxc_index, seq_id);
+
+  // A message is from the past. It is not dropped, as it may have been delivered out of order and still fall inside
+  // the reception window.
+  if (OCUDU_UNLIKELY(nof_skipped_seq_id < 0)) {
+    metrics_collector.increase_past_seq_id_messages();
+
+    logger.info("Sector#{}: Open Fronthaul receiver detected User-Plane packet for eAxC value '{}' with an eCPRI "
+                "sequence identifier from the past",
+                sector_id,
+                eaxc);
+  } else if (OCUDU_UNLIKELY(nof_skipped_seq_id > 0)) {
+    metrics_collector.update_future_seq_id_messages(nof_skipped_seq_id);
+
+    // A jump in sequence identifiers can be a result of out of order delivery, meaning that the skipped identifiers
+    // are only potentially lost - they can be received later on.
+    logger.info("Sector#{}: potentially lost '{}' Open Fronthaul User-Plane packets sent by the RU for eAxC value '{}'",
+                sector_id,
+                nof_skipped_seq_id,
+                eaxc);
+  }
+
+  return nof_skipped_seq_id;
 }
 
 bool message_receiver_impl::should_ecpri_packet_be_filtered(const ecpri::packet_parameters& ecpri_params) const

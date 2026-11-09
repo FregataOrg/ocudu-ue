@@ -108,3 +108,59 @@ TEST(ru_ofh_config_cli11_schema_test, beamforming_yaml_output_round_trips)
     EXPECT_EQ(cell.cell.dl_beamforming->compression_bitwidth, 9);
   }
 }
+
+const std::string cell_eaxc_composition = "      eaxc_composition:\n"
+                                          "        layout: 4/2/4/6\n"
+                                          "        du_port_id: 1\n"
+                                          "        bandsector_id: 2\n"
+                                          "        cc_id: 3\n";
+
+TEST(ru_ofh_config_cli11_schema_test, eaxc_composition_is_disabled_by_default)
+{
+  ru_ofh_unit_config cfg = parse_ru_ofh_config(make_ru_ofh_yaml("", "", ""));
+
+  ASSERT_EQ(cfg.cells.size(), 2);
+  EXPECT_FALSE(cfg.cells[0].eaxc_composition.has_value());
+  EXPECT_FALSE(cfg.cells[1].eaxc_composition.has_value());
+}
+
+TEST(ru_ofh_config_cli11_schema_test, eaxc_composition_in_a_single_cell)
+{
+  ru_ofh_unit_config cfg = parse_ru_ofh_config(make_ru_ofh_yaml("", cell_eaxc_composition, ""));
+
+  ASSERT_EQ(cfg.cells.size(), 2);
+  ASSERT_TRUE(cfg.cells[0].eaxc_composition.has_value());
+  EXPECT_EQ(cfg.cells[0].eaxc_composition->layout.du_port_id_bits, 4U);
+  EXPECT_EQ(cfg.cells[0].eaxc_composition->layout.bandsector_id_bits, 2U);
+  EXPECT_EQ(cfg.cells[0].eaxc_composition->layout.cc_id_bits, 4U);
+  EXPECT_EQ(cfg.cells[0].eaxc_composition->layout.ru_port_id_bits, 6U);
+  EXPECT_EQ(cfg.cells[0].eaxc_composition->du_port_id, 1U);
+  EXPECT_EQ(cfg.cells[0].eaxc_composition->bandsector_id, 2U);
+  EXPECT_EQ(cfg.cells[0].eaxc_composition->cc_id, 3U);
+  EXPECT_FALSE(cfg.cells[1].eaxc_composition.has_value());
+}
+
+TEST(ru_ofh_config_cli11_schema_test, invalid_eaxc_composition_layout_is_rejected)
+{
+  EXPECT_THROW(parse_ru_ofh_config(
+                   make_ru_ofh_yaml("", "      eaxc_composition:\n        layout: 2/6/4/5\n        cc_id: 0\n", "")),
+               CLI::ParseError);
+}
+
+TEST(ru_ofh_config_cli11_schema_test, eaxc_composition_yaml_output_round_trips)
+{
+  ru_ofh_unit_config cfg = parse_ru_ofh_config(make_ru_ofh_yaml("", cell_eaxc_composition, ""));
+
+  YAML::Node node;
+  fill_ru_ofh_config_in_yaml_schema(node, cfg);
+  ru_ofh_unit_config reparsed = parse_ru_ofh_config(YAML::Dump(node));
+
+  ASSERT_EQ(reparsed.cells.size(), 2);
+  ASSERT_TRUE(reparsed.cells[0].eaxc_composition.has_value());
+  EXPECT_EQ(reparsed.cells[0].eaxc_composition->layout.du_port_id_bits, 4U);
+  EXPECT_EQ(reparsed.cells[0].eaxc_composition->layout.ru_port_id_bits, 6U);
+  EXPECT_EQ(reparsed.cells[0].eaxc_composition->du_port_id, 1U);
+  EXPECT_EQ(reparsed.cells[0].eaxc_composition->bandsector_id, 2U);
+  EXPECT_EQ(reparsed.cells[0].eaxc_composition->cc_id, 3U);
+  EXPECT_FALSE(reparsed.cells[1].eaxc_composition.has_value());
+}

@@ -52,7 +52,8 @@ void dpdk_transmitter_impl::send(span<span<const uint8_t>> frames)
       std::memcpy(data, frame.data(), frame.size());
     }
 
-    unsigned nof_sent_packets = ::rte_eth_tx_burst(port_ctx->get_dpdk_port_id(), 0, mbufs.data(), mbufs.size());
+    unsigned nof_sent_packets =
+        ::rte_eth_tx_burst(port_ctx->get_dpdk_port_id(), tx_queue_id, mbufs.data(), mbufs.size());
 
     if (OCUDU_UNLIKELY(nof_sent_packets < mbufs.size())) {
       logger.warning(

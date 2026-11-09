@@ -5,8 +5,9 @@
 
 #include "ocudu/ru/ofh/ru_ofh_executor_mapper.h"
 #include "ocudu/adt/mpmc_queue.h"
-#include "ocudu/adt/slotted_array.h"
+#include "ocudu/adt/static_vector.h"
 #include "ocudu/ofh/ofh_constants.h"
+#include "ocudu/ofh/ofh_eaxc.h"
 #include "ocudu/ru/ofh/ru_ofh_executor_mapper_factory.h"
 #include "ocudu/support/error_handling.h"
 #include "ocudu/support/executors/strand_executor.h"
@@ -25,17 +26,18 @@ class ru_ofh_sector_executor_mapper_impl : public ofh::ofh_sector_executor_mappe
   /// Size of each per-eAxC strand task queue. Limit it to 8 slots (a strand receives a single task per slot).
   static constexpr unsigned strand_queue_size = 8u;
 
-  /// Storage type for the strand executors allocated for configured eAxCs.
-  using eaxc_task_strand_map =
-      slotted_id_table<unsigned, std::unique_ptr<task_executor>, ofh::MAX_SUPPORTED_EAXC_ID_VALUE>;
+  /// Storage type for the strand executors allocated for the configured eAxCs, indexed by eAxC position.
+  using eaxc_task_strand_storage = static_vector<std::unique_ptr<task_executor>, ofh::MAX_NOF_SUPPORTED_EAXC>;
 
 public:
   ru_ofh_sector_executor_mapper_impl(unsigned                       sector_id_,
                                      task_executor&                 txrx_exec_,
                                      task_executor&                 downlink_exec,
                                      std::unique_ptr<task_executor> uplink_exec_,
-                                     const std::vector<unsigned>&   eaxcs) :
-    sector_id(sector_id_), txrx_exec(txrx_exec_), uplink_exec(std::move(uplink_exec_))
+                                     unsigned                       nof_dl_eaxcs) :
+    sector_id(sector_id_),
+    txrx_exec(txrx_exec_),
+    uplink_exec(std::move(uplink_exec_))
   {
     ocudu_assert(uplink_exec, "Invalid OFH uplink executor");
 
@@ -46,16 +48,16 @@ public:
     //
     // The serialization strands are grouped by the type of the task they are aimed for: DL C-Plane, DL U-Plane and UL
     // C-Plane messages generation.
-    for (auto eaxc : eaxcs) {
-      dl_cp_strands.emplace(
-          eaxc, make_task_strand_ptr<concurrent_queue_policy::lockfree_mpmc>(downlink_exec, strand_queue_size));
-      ocudu_assert(dl_cp_strands[eaxc], "Failed to create a strand for downlink C-Plane tasks execution");
+    for (unsigned eaxc_index = 0; eaxc_index != nof_dl_eaxcs; ++eaxc_index) {
+      dl_cp_strands.emplace_back(
+          make_task_strand_ptr<concurrent_queue_policy::lockfree_mpmc>(downlink_exec, strand_queue_size));
+      ocudu_assert(dl_cp_strands[eaxc_index], "Failed to create a strand for downlink C-Plane tasks execution");
     }
 
-    for (auto eaxc : eaxcs) {
-      dl_up_strands.emplace(
-          eaxc, make_task_strand_ptr<concurrent_queue_policy::lockfree_mpmc>(downlink_exec, strand_queue_size));
-      ocudu_assert(dl_up_strands[eaxc], "Failed to create a strand for downlink U-Plane tasks execution");
+    for (unsigned eaxc_index = 0; eaxc_index != nof_dl_eaxcs; ++eaxc_index) {
+      dl_up_strands.emplace_back(
+          make_task_strand_ptr<concurrent_queue_policy::lockfree_mpmc>(downlink_exec, strand_queue_size));
+      ocudu_assert(dl_up_strands[eaxc_index], "Failed to create a strand for downlink U-Plane tasks execution");
     }
 
     // Uplink and PRACH C-Plane messages are not dispatched per eAxC, so the tasks are serialized through a single
@@ -69,25 +71,25 @@ public:
   task_executor& get_txrx_executor() const override { return txrx_exec; }
 
   // See interface for documentation.
-  task_executor& get_dl_cp_executor(unsigned eaxc) const override
+  task_executor& get_dl_cp_executor(ofh::eaxc_index_t eaxc_index) const override
   {
-    ocudu_assert(dl_cp_strands.contains(eaxc) && dl_cp_strands[eaxc] != nullptr,
-                 "No OFH executor found for sector '{}' eAxC '{}' downlink C-Plane processing",
+    ocudu_assert(dl_cp_strands[eaxc_index.value()],
+                 "No OFH executor found for sector '{}' eAxC index '{}' downlink C-Plane processing",
                  sector_id,
-                 eaxc);
+                 eaxc_index.value());
 
-    return *dl_cp_strands[eaxc];
+    return *dl_cp_strands[eaxc_index.value()];
   }
 
   // See interface for documentation.
-  task_executor& get_dl_up_executor(unsigned eaxc) const override
+  task_executor& get_dl_up_executor(ofh::eaxc_index_t eaxc_index) const override
   {
-    ocudu_assert(dl_up_strands.contains(eaxc) && dl_up_strands[eaxc] != nullptr,
-                 "No OFH executor found for sector '{}' eAxC '{}' downlink U-Plane processing",
+    ocudu_assert(dl_up_strands[eaxc_index.value()],
+                 "No OFH executor found for sector '{}' eAxC index '{}' downlink U-Plane processing",
                  sector_id,
-                 eaxc);
+                 eaxc_index.value());
 
-    return *dl_up_strands[eaxc];
+    return *dl_up_strands[eaxc_index.value()];
   }
 
   task_executor& get_ul_cp_executor() const override { return *ul_cp_strand; }
@@ -96,12 +98,12 @@ public:
   task_executor& get_uplink_executor() const override { return *uplink_exec; }
 
 private:
-  unsigned                       sector_id;
-  task_executor&                 txrx_exec;
-  std::unique_ptr<task_executor> uplink_exec;
-  eaxc_task_strand_map           dl_cp_strands;
-  eaxc_task_strand_map           dl_up_strands;
-  std::unique_ptr<task_executor> ul_cp_strand;
+  unsigned                        sector_id;
+  task_executor&                  txrx_exec;
+  std::unique_ptr<task_executor>  uplink_exec;
+  eaxc_task_strand_storage        dl_cp_strands;
+  eaxc_task_strand_storage        dl_up_strands;
+  std::unique_ptr<task_executor>  ul_cp_strand;
 };
 
 /// Open Fronthaul RU executor mapper implementation managing executor mappers of the configured sectors.
@@ -138,7 +140,7 @@ public:
           *config.txrx_executors[i / nof_sectors_per_txrx_thread],
           *config.downlink_executor,
           make_task_strand_ptr<concurrent_queue_policy::lockfree_mpmc>(*config.uplink_executor, default_queue_size),
-          config.dl_eaxc_per_sector[i]);
+          static_cast<unsigned>(config.dl_eaxc_per_sector[i].size()));
     }
   }
 

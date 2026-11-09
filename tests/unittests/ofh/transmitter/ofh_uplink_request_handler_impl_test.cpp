@@ -21,8 +21,8 @@ using namespace ocudu;
 using namespace ofh;
 using namespace ocudu::ofh::testing;
 
-static const static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> eaxc            = {2};
-static const static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> prach_eaxc      = {4};
+static const static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> eaxc            = {eaxc_id_t{2}};
+static const static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> prach_eaxc      = {eaxc_id_t{4}};
 static constexpr unsigned                                    REPOSITORY_SIZE = 20U;
 static constexpr units::bytes                                mtu_size{9000};
 

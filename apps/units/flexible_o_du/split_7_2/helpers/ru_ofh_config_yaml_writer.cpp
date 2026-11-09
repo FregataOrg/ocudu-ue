@@ -145,6 +145,14 @@ static YAML::Node build_ru_ofh_cell_section(const ru_ofh_unit_cell_config& confi
     node["vlan_pcp_up"] = static_cast<unsigned>(*config.vlan_pcp_up);
   }
 
+  if (config.eaxc_composition.has_value()) {
+    YAML::Node eaxc_node       = node["eaxc_composition"];
+    eaxc_node["layout"]        = fmt::format("{}", config.eaxc_composition->layout);
+    eaxc_node["du_port_id"]    = config.eaxc_composition->du_port_id;
+    eaxc_node["bandsector_id"] = config.eaxc_composition->bandsector_id;
+    eaxc_node["cc_id"]         = config.eaxc_composition->cc_id;
+  }
+
   node["prach_port_id"] = config.ru_prach_port_id;
   node["prach_port_id"].SetStyle(YAML::EmitterStyle::Flow);
 

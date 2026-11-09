@@ -27,7 +27,7 @@ struct downlink_handler_impl_config {
   /// Radio sector identifier.
   unsigned sector;
   /// Downlink eAxCs.
-  static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> dl_eaxc;
+  static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> dl_eaxc;
   /// Optional TDD configuration.
   std::optional<tdd_ul_dl_config_common> tdd_config;
   /// Cyclic prefix.
@@ -87,7 +87,7 @@ private:
   const cyclic_prefix                                   cp;
   const bool                                            is_cat_b_enabled;
   const std::optional<tdd_ul_dl_config_common>          tdd_config;
-  const static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> dl_eaxc;
+  const static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> dl_eaxc;
   tx_window_checker                                     window_checker;
   std::unique_ptr<data_flow_cplane_scheduling_commands> data_flow_cplane;
   std::unique_ptr<data_flow_uplane_downlink_data>       data_flow_uplane;

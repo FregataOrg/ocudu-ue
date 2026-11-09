@@ -606,3 +606,24 @@ TEST(prach_detector_cuda_warmup, a_refused_build_leaves_the_plan_the_backend_hol
   EXPECT_TRUE(detectors.gpu->is_warm_for(long_config));
   EXPECT_FALSE(detectors.gpu->is_warm_for(short_config));
 }
+
+TEST(prach_detector_cuda_warmup, a_detector_goes_away_with_a_plan_build_left_in_the_executor)
+{
+  // Declared before the detector, so that the executor still holds the build when the detector is
+  // destroyed, which is the order a stopped worker leaves behind.
+  closable_executor warmup_executor;
+  accelerated_pair  detectors = create_accelerated(always_offload_warmed(warmup_executor));
+  ASSERT_NE(detectors.gpu, nullptr) << "No CUDA device is available for the PRACH detector";
+
+  test_case                     test{prach_format_type::zero, prach_subcarrier_spacing::kHz1_25, 0, 1, 12};
+  std::unique_ptr<prach_buffer> buffer = create_test_buffer(test);
+  fill_detectable_preamble(*buffer, test);
+  prach_detector::configuration config = make_detector_config(test);
+
+  // The occasion asks for the shape to be prepared, and the build stays in the executor.
+  detectors.gpu->detect(*buffer, config);
+  detectors.gpu.reset();
+
+  // The build the executor still holds runs against a detector that is gone, and leaves it alone.
+  EXPECT_TRUE(warmup_executor.run_pending_tasks());
+}

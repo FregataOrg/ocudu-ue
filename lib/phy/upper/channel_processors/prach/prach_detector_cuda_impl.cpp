@@ -12,6 +12,7 @@
 #include "ocudu/support/math/math_utils.h"
 #include <algorithm>
 #include <cmath>
+#include <mutex>
 #include <utility>
 
 using namespace ocudu;
@@ -34,9 +35,11 @@ prach_detector_cuda_impl::prach_detector_cuda_impl(std::unique_ptr<prach_generat
 
 prach_detector_cuda_impl::~prach_detector_cuda_impl()
 {
-  // Waited on before any member is destroyed, so that a plan still being built cannot outlive the
-  // backend it is built on.
-  warmup_signal.wait();
+  // Set before any member is destroyed, so that a plan still being built cannot outlive the
+  // backend it is built on. A build that holds the gate keeps this call waiting until it is done,
+  // and a build the executor has not started yet reads the flag and leaves the detector alone.
+  std::lock_guard<std::mutex> lock(gate->mutex);
+  gate->cancelled = true;
 }
 
 prach_detector_cuda_impl::detection_geometry
@@ -213,20 +216,25 @@ bool prach_detector_cuda_impl::request_warmup(const detection_geometry& geometry
   uint64_t previous_plan_key = warm_plan_key.exchange(0, std::memory_order_release);
   warmup_in_flight.store(true, std::memory_order_release);
 
-  // The task carries the shape it builds for and a token of the event the destructor waits on, so
-  // the detector holds nothing the build reads through.
+  // The task carries the shape it builds for and the gate the destructor closes, so the detector
+  // holds nothing the build reads through.
   cuda::prach_detector_geometry device_geometry = geometry.device;
-  bool                          enqueued =
-      warmup_executor->defer([this, device_geometry, plan_key, token = warmup_signal.get_token()]() mutable {
-        // Every occasion goes to the fallback while this is in flight, so the backend is reached
-        // from this task alone.
-        if (backend.prepare(device_geometry, stream).has_value()) {
-          warm_plan_key.store(plan_key, std::memory_order_release);
-        } else {
-          failed_plan_key.store(plan_key, std::memory_order_relaxed);
-        }
-        warmup_in_flight.store(false, std::memory_order_release);
-      });
+  bool enqueued = warmup_executor->defer([this, device_geometry, plan_key, build_gate = gate]() mutable {
+    std::lock_guard<std::mutex> lock(build_gate->mutex);
+    if (build_gate->cancelled) {
+      // The detector is gone, and so is everything this task would write.
+      return;
+    }
+
+    // Every occasion goes to the fallback while this is in flight, so the backend is reached
+    // from this task alone.
+    if (backend.prepare(device_geometry, stream).has_value()) {
+      warm_plan_key.store(plan_key, std::memory_order_release);
+    } else {
+      failed_plan_key.store(plan_key, std::memory_order_relaxed);
+    }
+    warmup_in_flight.store(false, std::memory_order_release);
+  });
 
   if (!enqueued) {
     // A build the executor refuses never runs, so the backend still holds the plan it held.

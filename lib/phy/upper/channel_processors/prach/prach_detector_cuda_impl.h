@@ -12,10 +12,10 @@
 #include "ocudu/phy/upper/channel_processors/prach/prach_generator.h"
 #include "ocudu/ran/prach/prach_preamble_information.h"
 #include "ocudu/support/executors/task_executor.h"
-#include "ocudu/support/synchronization/sync_event.h"
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 namespace ocudu {
@@ -148,10 +148,19 @@ private:
   ///
   /// Reached from the thread the occasions arrive on alone, so it needs no protection.
   std::vector<uint64_t> requested_plan_keys;
-  /// \brief Holds a token for as long as a build is enqueued or running.
+  /// \brief Keeps a build that outlives the detector away from it.
   ///
-  /// The destructor waits on it, so that a build cannot outlive the backend it is built on.
-  sync_event warmup_signal;
+  /// A build takes the mutex and leaves when \c cancelled is set. The destructor sets that flag
+  /// under the same mutex, so it waits for a build that is running and returns at once for a build
+  /// that is still queued. The build holds the gate through a pointer of its own, so the gate
+  /// outlives the detector whenever a build does.
+  struct warmup_gate {
+    std::mutex mutex;
+    bool       cancelled = false;
+  };
+
+  /// Gate the enqueued builds share with the detector.
+  std::shared_ptr<warmup_gate> gate = std::make_shared<warmup_gate>();
 };
 
 } // namespace ocudu

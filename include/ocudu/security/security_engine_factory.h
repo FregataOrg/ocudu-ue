@@ -6,6 +6,7 @@
 #pragma once
 
 #include "ocudu/security/security.h"
+#include "ocudu/security/security_backend_context.h"
 #include "ocudu/security/security_engine.h"
 #include <memory>
 
@@ -14,11 +15,12 @@
 namespace ocudu {
 
 struct security_engine_creation_message {
-  security::sec_128_as_config  sec_cfg;
-  uint8_t                      bearer_id;
-  security::security_direction direction;
-  security::integrity_enabled  integrity_enabled;
-  security::ciphering_enabled  ciphering_enabled;
+  security::sec_128_as_config         sec_cfg;
+  uint8_t                             bearer_id;
+  security::security_direction        direction;
+  security::integrity_enabled         integrity_enabled;
+  security::ciphering_enabled         ciphering_enabled;
+  security::security_backend_context& context;
 };
 
 /// Creates an instance of a TX security engine.

@@ -423,6 +423,28 @@ TEST(mac_ul_processor, decode_invalid_long_bsr)
   ASSERT_TRUE(t_bench.verify_no_bsr_notification(ue1_rnti));
 }
 
+// Test UL MAC processing of RX indication message with MAC PDU and a Long BSR or Long Truncated BSR MAC CE without
+// payload.
+TEST(mac_ul_processor, decode_zero_length_long_bsr)
+{
+  // Define UE.
+  rnti_t          ue1_rnti = to_rnti(0x4601);
+  du_ue_index_t   ue1_idx  = to_du_ue_index(1U);
+  du_cell_index_t cell_idx = to_du_cell_index(1U);
+
+  for (uint8_t lcid : {0x3e, 0x3c}) {
+    // R/F/LCID/L MAC subheader with F=1 and L=0 ending the PDU, and with F=0 and L=0 followed by a padding subPDU.
+    for (const std::vector<uint8_t>& pdu_bytes : {std::vector<uint8_t>{static_cast<uint8_t>(0x40U | lcid), 0x00, 0x00},
+                                                  std::vector<uint8_t>{lcid, 0x00, 0x3f}}) {
+      // The test bench resends all the PDUs it was given, so each PDU gets its own.
+      test_bench  t_bench(ue1_rnti, ue1_idx, cell_idx);
+      byte_buffer pdu = byte_buffer::create(pdu_bytes).value();
+      t_bench.send_rx_indication_msg(ue1_rnti, pdu);
+      ASSERT_TRUE(t_bench.verify_no_bsr_notification(ue1_rnti)) << "lcid=" << unsigned(lcid);
+    }
+  }
+}
+
 // Test UL MAC processing of RX indication message with MAC PDU for MAC CE C-RNTI.
 TEST(mac_ul_processor, decode_crnti_ce)
 {

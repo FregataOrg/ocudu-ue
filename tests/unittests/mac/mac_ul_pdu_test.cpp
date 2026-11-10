@@ -296,6 +296,25 @@ TEST(mac_ul_subpdu, decode_long_trunc_bsr)
   fmt::print("subPDU: {}\n", subpdu);
 }
 
+// Test that a Long BSR or Long Truncated BSR MAC CE without the LCG bitmap octet is rejected.
+TEST(mac_ul_subpdu, decode_zero_length_long_bsr_is_rejected)
+{
+  for (lcid_ul_sch_t lcid : {lcid_ul_sch_t::LONG_BSR, lcid_ul_sch_t::LONG_TRUNC_BSR}) {
+    const bsr_format format = lcid == lcid_ul_sch_t::LONG_BSR ? bsr_format::LONG_BSR : bsr_format::LONG_TRUNC_BSR;
+
+    // R/F/LCID/L MAC subheader with F=0 and L=0, without any MAC CE payload.
+    mac_ul_sch_subpdu subpdu;
+    byte_buffer       msg = byte_buffer::create({static_cast<uint8_t>(lcid.value()), 0x00}).value();
+    ASSERT_TRUE(subpdu.unpack(msg));
+    ASSERT_EQ(0, subpdu.sdu_length());
+
+    ASSERT_FALSE(decode_lbsr(format, subpdu.payload()).has_value()) << "lcid=" << lcid.value();
+
+    // The subPDU formatter decodes the Long BSR too, so it must not read the missing bitmap either.
+    fmt::print("subPDU: {}\n", subpdu);
+  }
+}
+
 // Test the unpacking function for MAC subPDU with MAC CE (C-RNTI).
 TEST(mac_ul_subpdu, decode_crnti_ce)
 {

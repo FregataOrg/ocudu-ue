@@ -84,6 +84,13 @@ expected<long_bsr_report> ocudu::decode_lbsr(bsr_format format, byte_buffer_view
                                                         {uint_to_lcg_id(7), 0},
                                                     }};
 
+  // As per TS 38.321, clause 6.1.3.1, a Long BSR and a Long Truncated BSR always carry the LCG bitmap octet. The
+  // subheader length is set by the UE, so an empty payload must be rejected before reading it. The callers report the
+  // discarded MAC CE with the UE context.
+  if (payload.empty()) {
+    return make_unexpected(default_error_t{});
+  }
+
   byte_buffer_reader reader = payload;
 
   // read LCG bitmap

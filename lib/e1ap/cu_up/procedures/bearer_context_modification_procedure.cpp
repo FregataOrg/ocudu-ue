@@ -40,7 +40,11 @@ void bearer_context_modification_procedure::operator()(coro_context<async_task<v
     CORO_EARLY_RETURN();
   }
 
-  if (!fill_e1ap_bearer_context_modification_request(bearer_context_mod, request, ue_ctxt.ue_ids.ue_index)) {
+  if (std::optional<e1ap_bearer_context_modification_request> converted_request =
+          asn1_to_e1ap_bearer_context_modification_request(request, ue_ctxt.ue_ids.ue_index);
+      converted_request.has_value()) {
+    bearer_context_mod = std::move(*converted_request);
+  } else {
     ue_ctxt.logger.log_error(
         "Sending BearerContextModificationFailure. Cause: Invalid BearerContextModificationRequest");
     pdu_notifier.on_new_message(e1ap_msg);
@@ -81,9 +85,8 @@ void bearer_context_modification_procedure::operator()(coro_context<async_task<v
   e1ap_msg.pdu.successful_outcome().value.bearer_context_mod_resp()->gnb_cu_up_ue_e1ap_id =
       request->gnb_cu_up_ue_e1ap_id;
   e1ap_msg.pdu.successful_outcome().value.bearer_context_mod_resp()->sys_bearer_context_mod_resp_present = true;
-  fill_asn1_bearer_context_modification_response(
-      e1ap_msg.pdu.successful_outcome().value.bearer_context_mod_resp()->sys_bearer_context_mod_resp,
-      bearer_context_mod_response_msg);
+  e1ap_msg.pdu.successful_outcome().value.bearer_context_mod_resp()->sys_bearer_context_mod_resp =
+      e1ap_bearer_context_modification_response_to_asn1(bearer_context_mod_response_msg);
   ue_ctxt.logger.log_debug("Sending BearerContextModificationResponse");
   pdu_notifier.on_new_message(e1ap_msg);
   CORO_RETURN();

@@ -229,13 +229,12 @@ protected:
     e1ap_message asn1_bearer_context_setup_msg = generate_bearer_context_setup_request(9);
 
     // Convert to common type
-    e1ap_bearer_context_setup_request bearer_context_setup;
-    bearer_context_setup.e1_index = cu_up_e1_index_t{0};
-    fill_e1ap_bearer_context_setup_request(
-        bearer_context_setup, asn1_bearer_context_setup_msg.pdu.init_msg().value.bearer_context_setup_request());
+    std::optional<e1ap_bearer_context_setup_request> bearer_context_setup = asn1_to_e1ap_bearer_context_setup_request(
+        asn1_bearer_context_setup_msg.pdu.init_msg().value.bearer_context_setup_request(), cu_up_e1_index_t{0});
+    ASSERT_TRUE(bearer_context_setup.has_value());
 
     // Setup bearer
-    cu_up->get_cu_up_manager()->handle_bearer_context_setup_request(bearer_context_setup);
+    cu_up->get_cu_up_manager()->handle_bearer_context_setup_request(*bearer_context_setup);
   }
 
   struct upf_info_t {

@@ -191,8 +191,8 @@ inline void fill_asn1_drb_to_setup_item(asn1::e1ap::drb_to_setup_item_ng_ran_s& 
   // Fill DRB data forwarding info request.
   if (drb_to_setup_item.drb_data_forwarding_info_request.has_value()) {
     asn1_drb_to_setup_item.drb_data_forwarding_info_request_present = true;
-    e1ap_data_forwarding_info_request_to_asn1(asn1_drb_to_setup_item.drb_data_forwarding_info_request,
-                                              drb_to_setup_item.drb_data_forwarding_info_request.value());
+    asn1_drb_to_setup_item.drb_data_forwarding_info_request =
+        e1ap_data_forwarding_info_request_to_asn1(*drb_to_setup_item.drb_data_forwarding_info_request);
   }
 
   // Fill DRB inactivity timer.
@@ -292,7 +292,7 @@ inline void fill_asn1_bearer_context_setup_request(asn1::e1ap::bearer_context_se
                                     pdu_session_res_item.ng_ul_up_tnl_info);
 
     // Fill security indication.
-    security_indication_to_asn1(asn1_pdu_session_res_item.security_ind, pdu_session_res_item.security_ind);
+    asn1_pdu_session_res_item.security_ind = security_indication_to_asn1(pdu_session_res_item.security_ind);
 
     // Fill DRB to setup list NG RAN.
     for (const auto& drb_to_setup_item : pdu_session_res_item.drb_to_setup_list_ng_ran) {
@@ -310,8 +310,8 @@ inline void fill_asn1_bearer_context_setup_request(asn1::e1ap::bearer_context_se
     // Fill PDU session data forwarding info request.
     if (pdu_session_res_item.pdu_session_data_forwarding_info_request.has_value()) {
       asn1_pdu_session_res_item.pdu_session_data_forwarding_info_request_present = true;
-      e1ap_data_forwarding_info_request_to_asn1(asn1_pdu_session_res_item.pdu_session_data_forwarding_info_request,
-                                                pdu_session_res_item.pdu_session_data_forwarding_info_request.value());
+      asn1_pdu_session_res_item.pdu_session_data_forwarding_info_request =
+          e1ap_data_forwarding_info_request_to_asn1(*pdu_session_res_item.pdu_session_data_forwarding_info_request);
     }
 
     // Fill PDU session inactivity timer.
@@ -444,8 +444,7 @@ fill_e1ap_bearer_context_setup_response(e1ap_bearer_context_setup_response&     
 
       // Fill security result.
       if (asn1_res_setup_item.security_result_present) {
-        res_setup_item.security_result = security_result_t{};
-        asn1_to_security_result(res_setup_item.security_result.value(), asn1_res_setup_item.security_result);
+        res_setup_item.security_result = asn1_to_security_result(asn1_res_setup_item.security_result);
       }
 
       // Fill PDU session data forwarding info response.
@@ -534,8 +533,8 @@ inline void fill_asn1_bearer_context_modification_request(asn1::e1ap::bearer_con
 
         if (res_to_mod_item.pdu_session_data_forwarding_info.has_value()) {
           asn1_res_to_mod_item.pdu_session_data_forwarding_info_present = true;
-          e1ap_data_forwarding_info_to_asn1(asn1_res_to_mod_item.pdu_session_data_forwarding_info,
-                                            res_to_mod_item.pdu_session_data_forwarding_info.value());
+          asn1_res_to_mod_item.pdu_session_data_forwarding_info =
+              e1ap_data_forwarding_info_to_asn1(*res_to_mod_item.pdu_session_data_forwarding_info);
         }
 
         for (const auto& drb_to_setup_item : res_to_mod_item.drb_to_setup_list_ng_ran) {
@@ -551,8 +550,8 @@ inline void fill_asn1_bearer_context_modification_request(asn1::e1ap::bearer_con
 
           if (drb_to_mod_item.drb_data_forwarding_info.has_value()) {
             asn1_drb_to_mod_item.drb_data_forwarding_info_present = true;
-            e1ap_data_forwarding_info_to_asn1(asn1_drb_to_mod_item.drb_data_forwarding_info,
-                                              drb_to_mod_item.drb_data_forwarding_info.value());
+            asn1_drb_to_mod_item.drb_data_forwarding_info =
+                e1ap_data_forwarding_info_to_asn1(*drb_to_mod_item.drb_data_forwarding_info);
           }
 
           for (const auto& dl_up_param : drb_to_mod_item.dl_up_params) {
@@ -615,7 +614,7 @@ inline void fill_asn1_bearer_context_modification_request(asn1::e1ap::bearer_con
                                         res_to_setup_mod_item.ng_ul_up_tnl_info);
 
         // Fill security indication.
-        security_indication_to_asn1(asn1_res_to_setup_mod_item.security_ind, res_to_setup_mod_item.security_ind);
+        asn1_res_to_setup_mod_item.security_ind = security_indication_to_asn1(res_to_setup_mod_item.security_ind);
 
         for (const auto& drb_to_setup_mod_item : res_to_setup_mod_item.drb_to_setup_list_ng_ran) {
           asn1::e1ap::drb_to_setup_mod_item_ng_ran_s asn1_drb_to_setup_mod_item;
@@ -782,8 +781,7 @@ inline void fill_e1ap_bearer_context_modification_response(
 
           // Fill security result.
           if (asn1_res_mod_item.security_result_present) {
-            res_mod_item.security_result = security_result_t{};
-            asn1_to_security_result(res_mod_item.security_result.value(), asn1_res_mod_item.security_result);
+            res_mod_item.security_result = asn1_to_security_result(asn1_res_mod_item.security_result);
           }
 
           // Fill PDU session data forwarding info response.
@@ -932,8 +930,7 @@ inline void fill_e1ap_bearer_context_modification_response(
 
           // Fill security result.
           if (asn1_res_mod_item.security_result_present) {
-            res_mod_item.security_result = security_result_t{};
-            asn1_to_security_result(res_mod_item.security_result.value(), asn1_res_mod_item.security_result);
+            res_mod_item.security_result = asn1_to_security_result(asn1_res_mod_item.security_result);
           }
 
           // Fill PDU session data forwarding info response.

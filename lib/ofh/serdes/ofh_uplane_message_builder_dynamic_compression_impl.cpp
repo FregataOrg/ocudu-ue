@@ -22,14 +22,3 @@ void ofh_uplane_message_builder_dynamic_compression_impl::serialize_compression_
   // Serialize reserved byte.
   serializer.write(uint8_t(0));
 }
-
-units::bytes
-ofh_uplane_message_builder_dynamic_compression_impl::get_header_size(const ru_compression_params& params) const
-{
-  units::bytes hdr_size(10);
-  if (params.type == compression_type::bfp_selective || params.type == compression_type::mod_selective) {
-    hdr_size += units::bytes(2);
-  }
-
-  return hdr_size;
-}

@@ -4,7 +4,6 @@
 
 #pragma once
 
-#include "ocudu/adt/complex.h"
 #include "ocudu/adt/span.h"
 #include "ocudu/ofh/serdes/ofh_uplane_message_properties.h"
 #include "ocudu/support/units.h"
@@ -21,17 +20,21 @@ public:
   /// Default destructor.
   virtual ~uplane_message_builder() = default;
 
-  /// Returns the Open Fronthaul User-Plane header size in bytes.
+  /// Returns the size of the User-Plane common header plus one section header, in bytes.
   virtual units::bytes get_header_size(const ru_compression_params& params) const = 0;
 
-  /// \brief Builds a User Plane message given the \c config parameters, places result in \c buffer.
+  /// Returns the size of one User-Plane section header (including udCompHdr and udCompLen when present), in bytes.
+  virtual units::bytes get_section_header_size(const ru_compression_params& params) const = 0;
+
+  /// \brief Builds a User-Plane message with the given sections and places the result in \c buffer.
   ///
-  /// \param[out] buffer Buffer where the message will be built.
-  /// \param[in] iq_data IQ samples.
-  /// \param[in] config  User plane message parameters.
+  /// \param[out] buffer   Buffer where the message will be built.
+  /// \param[in]  params   User-Plane message header parameters.
+  /// \param[in]  sections User-Plane sections, serialized in the given order.
   /// \return Number of bytes serialized in the buffer.
-  virtual unsigned
-  build_message(span<uint8_t> buffer, span<const cbf16_t> iq_data, const uplane_message_params& params) = 0;
+  virtual unsigned build_message(span<uint8_t>                        buffer,
+                                 const uplane_message_params&         params,
+                                 span<const uplane_section_tx_params> sections) = 0;
 };
 
 } // namespace ofh

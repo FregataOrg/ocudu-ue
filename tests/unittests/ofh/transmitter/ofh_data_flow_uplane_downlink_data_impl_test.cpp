@@ -20,11 +20,21 @@ using namespace ofh;
 
 namespace {
 
+/// User-Plane message recorded by the spy builder.
+struct built_uplane_message {
+  /// Message header parameters.
+  uplane_message_params params;
+  /// Number of sections in the message.
+  unsigned nof_sections;
+  /// Header of the first section.
+  uplane_section_header section;
+};
+
 /// Spy OFH User-Plane packet builder.
 class ofh_uplane_packet_builder_spy : public uplane_message_builder
 {
-  static_vector<uplane_message_params, MAX_NSYMB_PER_SLOT> uplane_msg_params;
-  std::vector<std::vector<cbf16_t>>                        iq_data;
+  std::vector<built_uplane_message> built_messages;
+  std::vector<std::vector<cbf16_t>> iq_data;
 
 public:
   ofh_uplane_packet_builder_spy()
@@ -37,19 +47,27 @@ public:
 
   units::bytes get_header_size(const ru_compression_params& params) const override { return units::bytes(8); }
 
-  unsigned build_message(span<uint8_t> buffer, span<const cbf16_t> grid, const uplane_message_params& params) override
+  units::bytes get_section_header_size(const ru_compression_params& params) const override { return units::bytes(4); }
+
+  unsigned build_message(span<uint8_t>                        buffer,
+                         const uplane_message_params&         params,
+                         span<const uplane_section_tx_params> sections) override
   {
-    std::copy(grid.begin(), grid.end(), iq_data[params.symbol_id].begin() + params.start_prb * NOF_SUBCARRIERS_PER_RB);
-    uplane_msg_params.push_back(params);
+    for (const uplane_section_tx_params& section : sections) {
+      std::copy(section.iq.begin(),
+                section.iq.end(),
+                iq_data[params.symbol_id].begin() + section.header.start_prb * NOF_SUBCARRIERS_PER_RB);
+    }
+    built_messages.push_back({params, static_cast<unsigned>(sections.size()), sections.front().header});
 
     return 0;
   }
 
   /// Returns the number of built packets.
-  unsigned nof_built_packets() const { return uplane_msg_params.size(); }
+  unsigned nof_built_packets() const { return built_messages.size(); }
 
-  /// Retuns a span of the User-Plane message parameters processed by this builder.
-  span<const uplane_message_params> get_uplane_params() const { return uplane_msg_params; }
+  /// Retuns a span of the User-Plane messages processed by this builder.
+  span<const built_uplane_message> get_built_messages() const { return built_messages; }
 
   /// Returns a pointer to the resource grid reader processed by this builder.
   span<const cbf16_t> get_iq_data(unsigned symbol) const { return iq_data[symbol]; }
@@ -177,30 +195,33 @@ TEST_P(ofh_data_flow_uplane_downlink_data_impl_fixture, calling_enqueue_section_
   }
 
   // Assert Open Fronthaul parameters.
-  span<const uplane_message_params>      uplane_params = uplane_builder->get_uplane_params();
-  const std::vector<interval<unsigned>>& seg_prbs      = segmented_prbs[static_cast<unsigned>(compr_params.type)];
+  span<const built_uplane_message>       uplane_msgs = uplane_builder->get_built_messages();
+  const std::vector<interval<unsigned>>& seg_prbs    = segmented_prbs[static_cast<unsigned>(compr_params.type)];
   ASSERT_EQ(uplane_builder->nof_built_packets(), nof_symbols * seg_prbs.size());
 
   unsigned symbol_id = 0;
   unsigned prb_index = 0;
-  for (const auto& param : uplane_params) {
+  for (const auto& msg : uplane_msgs) {
+    const uplane_message_params& param   = msg.params;
+    const uplane_section_header& section = msg.section;
     ASSERT_EQ(param.direction, data_direction::downlink);
     ASSERT_EQ(param.slot, context.slot);
     ASSERT_EQ(param.filter_index, filter_index_type::standard_channel_filter);
-    ASSERT_EQ(param.start_prb, seg_prbs[prb_index].start());
-    ASSERT_EQ(param.nof_prb, seg_prbs[prb_index].length());
     ASSERT_EQ(param.symbol_id, symbol_id);
-    ASSERT_EQ(param.sect_type, section_type::type_1);
-    ASSERT_EQ(param.compression_params.data_width, compr_params.data_width);
-    ASSERT_EQ(param.compression_params.type, compr_params.type);
+    ASSERT_EQ(msg.nof_sections, 1);
+    ASSERT_EQ(section.section_id, 0);
+    ASSERT_EQ(section.start_prb, seg_prbs[prb_index].start());
+    ASSERT_EQ(section.nof_prbs, seg_prbs[prb_index].length());
+    ASSERT_EQ(section.ud_comp_hdr.data_width, compr_params.data_width);
+    ASSERT_EQ(section.ud_comp_hdr.type, compr_params.type);
 
     // Check the symbols.
-    std::vector<cbf16_t> iq_symbols(param.nof_prb * NOF_SUBCARRIERS_PER_RB, 0);
-    rg_reader_spy.get(iq_symbols, 0, symbol_id, param.start_prb * NOF_SUBCARRIERS_PER_RB);
+    std::vector<cbf16_t> iq_symbols(section.nof_prbs * NOF_SUBCARRIERS_PER_RB, 0);
+    rg_reader_spy.get(iq_symbols, 0, symbol_id, section.start_prb * NOF_SUBCARRIERS_PER_RB);
 
     ASSERT_EQ(span<const cbf16_t>(iq_symbols),
-              uplane_builder->get_iq_data(symbol_id).subspan(param.start_prb * NOF_SUBCARRIERS_PER_RB,
-                                                             param.nof_prb * NOF_SUBCARRIERS_PER_RB));
+              uplane_builder->get_iq_data(symbol_id).subspan(section.start_prb * NOF_SUBCARRIERS_PER_RB,
+                                                             section.nof_prbs * NOF_SUBCARRIERS_PER_RB));
 
     // Increase the segmented PRB index.
     prb_index = (prb_index + 1) % seg_prbs.size();

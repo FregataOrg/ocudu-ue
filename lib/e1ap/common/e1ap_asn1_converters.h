@@ -15,17 +15,49 @@
 #include "ocudu/ran/qos/qos_prio_level.h"
 #include "ocudu/ran/s_nssai.h"
 #include "ocudu/ran/sdap/sdap_config.h"
+#include "ocudu/ran/up_transport_layer_info.h"
 #include "ocudu/security/security.h"
 #include "ocudu/support/enum_utils.h"
 #include "ocudu/support/error_handling.h"
 #include "ocudu/support/ocudu_assert.h"
 #include <optional>
-#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
 
 namespace ocudu {
+
+/// Returns the value produced by \c convert if an optional IE is present, or std::nullopt otherwise.
+template <typename Converter>
+inline auto make_optional_if_present(bool is_present, Converter convert) -> std::optional<decltype(convert())>
+{
+  if (!is_present) {
+    return std::nullopt;
+  }
+
+  return convert();
+}
+
+/// Converts an UP transport layer info to its E1AP ASN.1 representation.
+inline asn1::e1ap::up_tnl_info_c up_tnl_info_to_asn1(const up_transport_layer_info& up_tnl_info)
+{
+  asn1::e1ap::up_tnl_info_c asn1_up_tnl_info;
+  up_transport_layer_info_to_asn1(asn1_up_tnl_info, up_tnl_info);
+  return asn1_up_tnl_info;
+}
+
+/// \brief Converts an optional flag to an ASN.1 enumerated type with a single \c true_value enumerator.
+///
+/// A \c true flag is mapped to \c true_value, a \c false flag to \c nulltype, and an absent flag to the default value.
+template <typename Asn1Opts>
+inline asn1::enumerated<Asn1Opts, true> optional_flag_to_e1ap_asn1(const std::optional<bool>& flag)
+{
+  asn1::enumerated<Asn1Opts, true> asn1_flag;
+  if (flag.has_value()) {
+    asn1_flag.value = *flag ? Asn1Opts::options::true_value : Asn1Opts::options::nulltype;
+  }
+  return asn1_flag;
+}
 
 /// \brief Converts type \c ciphering_algorithm to an E1AP ASN.1 type.
 /// \param[in] ciph_algo Cyphering Algorithm object.
@@ -33,27 +65,18 @@ namespace ocudu {
 inline asn1::e1ap::ciphering_algorithm_e
 ciphering_algorithm_to_e1ap_asn1(const ocudu::security::ciphering_algorithm& ciph_algo)
 {
-  asn1::e1ap::ciphering_algorithm_e asn1_ciph_algo;
-
   switch (ciph_algo) {
     case ocudu::security::ciphering_algorithm::nea0:
-      asn1_ciph_algo = asn1::e1ap::ciphering_algorithm_opts::nea0;
-      break;
+      return asn1::e1ap::ciphering_algorithm_opts::nea0;
     case ocudu::security::ciphering_algorithm::nea1:
-      asn1_ciph_algo = asn1::e1ap::ciphering_algorithm_opts::c_neg128_nea1;
-      break;
+      return asn1::e1ap::ciphering_algorithm_opts::c_neg128_nea1;
     case ocudu::security::ciphering_algorithm::nea2:
-      asn1_ciph_algo = asn1::e1ap::ciphering_algorithm_opts::c_neg128_nea2;
-      break;
+      return asn1::e1ap::ciphering_algorithm_opts::c_neg128_nea2;
     case ocudu::security::ciphering_algorithm::nea3:
-      asn1_ciph_algo = asn1::e1ap::ciphering_algorithm_opts::c_neg128_nea3;
-      break;
+      return asn1::e1ap::ciphering_algorithm_opts::c_neg128_nea3;
     default:
       report_fatal_error("Invalid ciphering algorithm ({})", ciph_algo);
-      break;
   }
-
-  return asn1_ciph_algo;
 }
 
 /// \brief Converts E1AP ASN.1 type to type and \c ciphering_algorithm type.
@@ -200,11 +223,11 @@ inline asn1::e1ap::sdap_cfg_s sdap_config_to_e1ap_asn1(const sdap_config_t& sdap
   sdap_hdr_ul.value = sdap_hdr_ul_cfg_to_e1ap_asn1(sdap_cfg.sdap_hdr_ul);
   sdap_hdr_dl.value = sdap_hdr_dl_cfg_to_e1ap_asn1(sdap_cfg.sdap_hdr_dl);
 
-  return {.ie_exts_present = false,
-          .default_drb     = default_drb,
-          .sdap_hdr_ul     = sdap_hdr_ul,
-          .sdap_hdr_dl     = sdap_hdr_dl,
-          .ie_exts         = {}};
+  return asn1::e1ap::sdap_cfg_s{.ie_exts_present = false,
+                                .default_drb     = default_drb,
+                                .sdap_hdr_ul     = sdap_hdr_ul,
+                                .sdap_hdr_dl     = sdap_hdr_dl,
+                                .ie_exts         = {}};
 }
 
 /// Converts an E1AP ASN.1 SDAP UL header option to a \c sdap_hdr_ul_cfg.
@@ -560,113 +583,79 @@ inline asn1::e1ap::t_reordering_e pdcp_t_reordering_to_asn1(pdcp_t_reordering t_
 /// \return The E1AP ASN.1 object where the result of the conversion is stored.
 inline asn1::e1ap::pdcp_cfg_s pdcp_config_to_e1ap_asn1(const e1ap_pdcp_config& pdcp_cfg)
 {
-  asn1::e1ap::pdcp_cfg_s asn1_pdcp_cfg;
+  // ASN.1 choice types are only set through their set_*() methods.
+  auto create_rohc_params = [](const std::optional<e1ap_rohc_config>& rohc_config) {
+    asn1::e1ap::rohc_params_c asn1_rohc_params;
+    if (!rohc_config.has_value()) {
+      return asn1_rohc_params;
+    }
 
-  // Fill PDCP SN size DL.
-  asn1_pdcp_cfg.pdcp_sn_size_dl = pdcp_sn_size_to_asn1(pdcp_cfg.pdcp_sn_size_dl);
-
-  // Fill PDCP SN size UL.
-  asn1_pdcp_cfg.pdcp_sn_size_ul = pdcp_sn_size_to_asn1(pdcp_cfg.pdcp_sn_size_ul);
-
-  // Fill RLC mode.
-  asn1_pdcp_cfg.rlc_mode = rlc_mode_to_asn1(pdcp_cfg.rlc_mod);
-
-  // Fill ROHC params.
-  if (pdcp_cfg.rohc_config.has_value()) {
-    const auto& rohc_config           = *pdcp_cfg.rohc_config;
-    asn1_pdcp_cfg.rohc_params_present = true;
-    switch (rohc_config.rohc_type) {
+    switch (rohc_config->rohc_type) {
       case e1ap_rohc_type::rohc: {
-        asn1_pdcp_cfg.rohc_params.set_rohc();
-        auto& e1ap_rohc         = asn1_pdcp_cfg.rohc_params.rohc();
-        e1ap_rohc.max_c_id      = rohc_config.rohc_params.max_cid;
-        e1ap_rohc.rohc_profiles = rohc_config.rohc_params.rohc_profiles;
-        if (rohc_config.rohc_params.continue_rohc) {
+        auto& e1ap_rohc         = asn1_rohc_params.set_rohc();
+        e1ap_rohc.max_c_id      = rohc_config->rohc_params.max_cid;
+        e1ap_rohc.rohc_profiles = rohc_config->rohc_params.rohc_profiles;
+        if (rohc_config->rohc_params.continue_rohc) {
           e1ap_rohc.continue_rohc_present = true;
           e1ap_rohc.continue_rohc         = asn1::e1ap::rohc_s::continue_rohc_opts::options::true_value;
         }
       } break;
       case e1ap_rohc_type::uplink_only_rohc: {
-        asn1_pdcp_cfg.rohc_params.set_ul_only_rohc();
-        auto& e1ap_rohc         = asn1_pdcp_cfg.rohc_params.ul_only_rohc();
-        e1ap_rohc.max_c_id      = rohc_config.rohc_params.max_cid;
-        e1ap_rohc.rohc_profiles = rohc_config.rohc_params.rohc_profiles;
-        if (rohc_config.rohc_params.continue_rohc) {
+        auto& e1ap_rohc         = asn1_rohc_params.set_ul_only_rohc();
+        e1ap_rohc.max_c_id      = rohc_config->rohc_params.max_cid;
+        e1ap_rohc.rohc_profiles = rohc_config->rohc_params.rohc_profiles;
+        if (rohc_config->rohc_params.continue_rohc) {
           e1ap_rohc.continue_rohc_present = true;
           e1ap_rohc.continue_rohc         = asn1::e1ap::ul_only_rohc_s::continue_rohc_opts::options::true_value;
         }
       } break;
     }
-  } else {
-    asn1_pdcp_cfg.rohc_params_present = false;
-  }
+    return asn1_rohc_params;
+  };
 
-  // Fill t reordering timer.
-  if (pdcp_cfg.t_reordering_timer.has_value()) {
-    asn1_pdcp_cfg.t_reordering_timer_present      = true;
-    asn1_pdcp_cfg.t_reordering_timer.t_reordering = pdcp_t_reordering_to_asn1(*pdcp_cfg.t_reordering_timer);
-  }
-
-  // Fill discard timer.
-  if (pdcp_cfg.discard_timer.has_value()) {
-    asn1_pdcp_cfg.discard_timer_present = true;
-    asn1_pdcp_cfg.discard_timer         = pdcp_discard_timer_to_asn1(*pdcp_cfg.discard_timer);
-  }
-
-  // Fill UL data split thres.
-  if (pdcp_cfg.ul_data_split_thres.has_value()) {
-    asn1_pdcp_cfg.ul_data_split_thres_present = true;
-    asn1::number_to_enum(asn1_pdcp_cfg.ul_data_split_thres, *pdcp_cfg.ul_data_split_thres);
-  }
-
-  // Fill PDCP dupl.
-  if (pdcp_cfg.pdcp_dupl.has_value()) {
-    asn1_pdcp_cfg.pdcp_dupl_present = true;
-    if (*pdcp_cfg.pdcp_dupl) {
-      asn1_pdcp_cfg.pdcp_dupl = asn1::e1ap::pdcp_dupl_opts::options::true_value;
-    } else {
-      asn1_pdcp_cfg.pdcp_dupl = asn1::e1ap::pdcp_dupl_opts::options::nulltype;
+  auto create_ul_data_split_thres = [](const std::optional<int32_t>& ul_data_split_thres) {
+    asn1::e1ap::ul_data_split_thres_e asn1_ul_data_split_thres;
+    if (ul_data_split_thres.has_value()) {
+      asn1::number_to_enum(asn1_ul_data_split_thres, *ul_data_split_thres);
     }
-  }
+    return asn1_ul_data_split_thres;
+  };
 
-  // Fill PDCP reest.
-  if (pdcp_cfg.pdcp_reest.has_value()) {
-    asn1_pdcp_cfg.pdcp_reest_present = true;
-    if (*pdcp_cfg.pdcp_reest) {
-      asn1_pdcp_cfg.pdcp_reest = asn1::e1ap::pdcp_reest_opts::options::true_value;
-    } else {
-      asn1_pdcp_cfg.pdcp_reest = asn1::e1ap::pdcp_reest_opts::options::nulltype;
-    }
-  }
-
-  // Fill PDCP data recovery.
-  if (pdcp_cfg.pdcp_data_recovery.has_value()) {
-    asn1_pdcp_cfg.pdcp_data_recovery_present = true;
-    if (*pdcp_cfg.pdcp_data_recovery) {
-      asn1_pdcp_cfg.pdcp_data_recovery = asn1::e1ap::pdcp_data_recovery_opts::options::true_value;
-    } else {
-      asn1_pdcp_cfg.pdcp_data_recovery = asn1::e1ap::pdcp_data_recovery_opts::options::nulltype;
-    }
-  }
-
-  // Fill dupl activation.
-  if (pdcp_cfg.dupl_activation.has_value()) {
-    asn1_pdcp_cfg.dupl_activation_present = true;
-    asn1_pdcp_cfg.dupl_activation =
-        static_cast<asn1::e1ap::dupl_activation_opts::options>(static_cast<int>(*pdcp_cfg.dupl_activation));
-  }
-
-  // Fill out of order delivery.
-  if (pdcp_cfg.out_of_order_delivery.has_value()) {
-    asn1_pdcp_cfg.out_of_order_delivery_present = true;
-    if (*pdcp_cfg.out_of_order_delivery) {
-      asn1_pdcp_cfg.out_of_order_delivery = asn1::e1ap::out_of_order_delivery_opts::options::true_value;
-    } else {
-      asn1_pdcp_cfg.out_of_order_delivery = asn1::e1ap::out_of_order_delivery_opts::options::nulltype;
-    }
-  }
-
-  return asn1_pdcp_cfg;
+  return asn1::e1ap::pdcp_cfg_s{
+      .rohc_params_present           = pdcp_cfg.rohc_config.has_value(),
+      .t_reordering_timer_present    = pdcp_cfg.t_reordering_timer.has_value(),
+      .discard_timer_present         = pdcp_cfg.discard_timer.has_value(),
+      .ul_data_split_thres_present   = pdcp_cfg.ul_data_split_thres.has_value(),
+      .pdcp_dupl_present             = pdcp_cfg.pdcp_dupl.has_value(),
+      .pdcp_reest_present            = pdcp_cfg.pdcp_reest.has_value(),
+      .pdcp_data_recovery_present    = pdcp_cfg.pdcp_data_recovery.has_value(),
+      .dupl_activation_present       = pdcp_cfg.dupl_activation.has_value(),
+      .out_of_order_delivery_present = pdcp_cfg.out_of_order_delivery.has_value(),
+      .ie_exts_present               = false,
+      .pdcp_sn_size_ul               = pdcp_sn_size_to_asn1(pdcp_cfg.pdcp_sn_size_ul),
+      .pdcp_sn_size_dl               = pdcp_sn_size_to_asn1(pdcp_cfg.pdcp_sn_size_dl),
+      .rlc_mode                      = rlc_mode_to_asn1(pdcp_cfg.rlc_mod),
+      .rohc_params                   = create_rohc_params(pdcp_cfg.rohc_config),
+      .t_reordering_timer            = pdcp_cfg.t_reordering_timer.has_value()
+                                           ? asn1::e1ap::t_reordering_timer_s{.ie_exts_present = false,
+                                                                              .t_reordering    = pdcp_t_reordering_to_asn1(
+                                                                       *pdcp_cfg.t_reordering_timer),
+                                                                              .ie_exts = {}}
+                                           : asn1::e1ap::t_reordering_timer_s{},
+      .discard_timer       = pdcp_cfg.discard_timer.has_value() ? pdcp_discard_timer_to_asn1(*pdcp_cfg.discard_timer)
+                                                                : asn1::e1ap::discard_timer_e{},
+      .ul_data_split_thres = create_ul_data_split_thres(pdcp_cfg.ul_data_split_thres),
+      .pdcp_dupl           = optional_flag_to_e1ap_asn1<asn1::e1ap::pdcp_dupl_opts>(pdcp_cfg.pdcp_dupl),
+      .pdcp_reest          = optional_flag_to_e1ap_asn1<asn1::e1ap::pdcp_reest_opts>(pdcp_cfg.pdcp_reest),
+      .pdcp_data_recovery =
+          optional_flag_to_e1ap_asn1<asn1::e1ap::pdcp_data_recovery_opts>(pdcp_cfg.pdcp_data_recovery),
+      .dupl_activation = pdcp_cfg.dupl_activation.has_value()
+                             ? asn1::e1ap::dupl_activation_e{static_cast<asn1::e1ap::dupl_activation_opts::options>(
+                                   static_cast<int>(*pdcp_cfg.dupl_activation))}
+                             : asn1::e1ap::dupl_activation_e{},
+      .out_of_order_delivery =
+          optional_flag_to_e1ap_asn1<asn1::e1ap::out_of_order_delivery_opts>(pdcp_cfg.out_of_order_delivery),
+      .ie_exts = {}};
 }
 
 /// \brief Converts E1AP ASN.1 type to an \c e1ap_pdcp_config type.
@@ -674,108 +663,76 @@ inline asn1::e1ap::pdcp_cfg_s pdcp_config_to_e1ap_asn1(const e1ap_pdcp_config& p
 /// \return The pdcp config object where the result of the conversion is stored.
 inline e1ap_pdcp_config e1ap_asn1_to_pdcp_config(const asn1::e1ap::pdcp_cfg_s& asn1_pdcp_cfg)
 {
-  // Fill ROHC params.
-  std::optional<e1ap_rohc_config> rohc_config;
-  if (asn1_pdcp_cfg.rohc_params_present) {
+  auto create_rohc_config = [&asn1_pdcp_cfg]() {
     switch (asn1_pdcp_cfg.rohc_params.type().value) {
       case asn1::e1ap::rohc_params_c::types_opts::rohc: {
-        const auto&         asn1_rohc = asn1_pdcp_cfg.rohc_params.rohc();
-        std::optional<bool> continue_rohc;
-        if (asn1_rohc.continue_rohc_present) {
-          continue_rohc = asn1_rohc.continue_rohc == asn1::e1ap::rohc_s::continue_rohc_opts::options::true_value;
-        }
-        rohc_config = e1ap_rohc_config{.rohc_type   = e1ap_rohc_type::rohc,
-                                       .rohc_params = {.max_cid       = asn1_rohc.max_c_id,
-                                                       .rohc_profiles = asn1_rohc.rohc_profiles,
-                                                       .continue_rohc = continue_rohc}};
-        break;
+        const auto& asn1_rohc = asn1_pdcp_cfg.rohc_params.rohc();
+        return e1ap_rohc_config{
+            .rohc_type   = e1ap_rohc_type::rohc,
+            .rohc_params = e1ap_rohc_params{
+                .max_cid       = asn1_rohc.max_c_id,
+                .rohc_profiles = asn1_rohc.rohc_profiles,
+                .continue_rohc = make_optional_if_present(asn1_rohc.continue_rohc_present, [&asn1_rohc]() {
+                  return asn1_rohc.continue_rohc == asn1::e1ap::rohc_s::continue_rohc_opts::options::true_value;
+                })}};
       }
       case asn1::e1ap::rohc_params_c::types_opts::ul_only_rohc: {
-        const auto&         asn1_rohc = asn1_pdcp_cfg.rohc_params.ul_only_rohc();
-        std::optional<bool> continue_rohc;
-        if (asn1_rohc.continue_rohc_present) {
-          continue_rohc =
-              asn1_rohc.continue_rohc == asn1::e1ap::ul_only_rohc_s::continue_rohc_opts::options::true_value;
-        }
-        rohc_config = e1ap_rohc_config{.rohc_type   = e1ap_rohc_type::uplink_only_rohc,
-                                       .rohc_params = {.max_cid       = asn1_rohc.max_c_id,
-                                                       .rohc_profiles = asn1_rohc.rohc_profiles,
-                                                       .continue_rohc = continue_rohc}};
-        break;
+        const auto& asn1_rohc = asn1_pdcp_cfg.rohc_params.ul_only_rohc();
+        return e1ap_rohc_config{
+            .rohc_type   = e1ap_rohc_type::uplink_only_rohc,
+            .rohc_params = e1ap_rohc_params{
+                .max_cid       = asn1_rohc.max_c_id,
+                .rohc_profiles = asn1_rohc.rohc_profiles,
+                .continue_rohc = make_optional_if_present(asn1_rohc.continue_rohc_present, [&asn1_rohc]() {
+                  return asn1_rohc.continue_rohc == asn1::e1ap::ul_only_rohc_s::continue_rohc_opts::options::true_value;
+                })}};
       }
       default:
         report_fatal_error("Cannot convert E1AP ASN.1 ROHC type {} to common type",
                            fmt::underlying(asn1_pdcp_cfg.rohc_params.type().value));
     }
-  }
+  };
 
-  // Fill t reordering timer.
-  std::optional<pdcp_t_reordering> t_reordering_timer;
-  if (asn1_pdcp_cfg.t_reordering_timer_present) {
-    t_reordering_timer = asn1_to_pdcp_t_reordering(asn1_pdcp_cfg.t_reordering_timer.t_reordering);
-  }
-
-  // Fill discard timer.
-  std::optional<pdcp_discard_timer> discard_timer;
-  if (asn1_pdcp_cfg.discard_timer_present) {
-    discard_timer = asn1_to_pdcp_discard_timer(asn1_pdcp_cfg.discard_timer);
-  }
-
-  // Fill UL data split thres.
-  std::optional<int32_t> ul_data_split_thres;
-  if (asn1_pdcp_cfg.ul_data_split_thres_present) {
-    ul_data_split_thres = asn1_pdcp_cfg.ul_data_split_thres.to_number();
-  }
-
-  // Fill PDCP dupl.
-  std::optional<bool> pdcp_dupl;
-  if (asn1_pdcp_cfg.pdcp_dupl_present) {
-    pdcp_dupl = asn1_pdcp_cfg.pdcp_dupl == asn1::e1ap::pdcp_dupl_opts::options::true_value;
-  }
-
-  // Fill PDCP reest.
-  std::optional<bool> pdcp_reest;
-  if (asn1_pdcp_cfg.pdcp_reest_present) {
-    pdcp_reest = asn1_pdcp_cfg.pdcp_reest == asn1::e1ap::pdcp_reest_opts::options::true_value;
-  }
-
-  // Fill PDCP data recovery.
-  std::optional<bool> pdcp_data_recovery;
-  if (asn1_pdcp_cfg.pdcp_data_recovery_present) {
-    pdcp_data_recovery = asn1_pdcp_cfg.pdcp_data_recovery == asn1::e1ap::pdcp_data_recovery_opts::options::true_value;
-  }
-
-  // Fill dupl activation.
-  std::optional<e1ap_dupl_activation> dupl_activation;
-  if (asn1_pdcp_cfg.dupl_activation_present) {
-    dupl_activation = static_cast<e1ap_dupl_activation>(static_cast<int>(asn1_pdcp_cfg.dupl_activation));
-  }
-
-  // Fill out of order delivery.
-  std::optional<bool> out_of_order_delivery;
-  if (asn1_pdcp_cfg.out_of_order_delivery_present) {
-    out_of_order_delivery =
-        asn1_pdcp_cfg.out_of_order_delivery == asn1::e1ap::out_of_order_delivery_opts::options::true_value;
-  }
-
-  return e1ap_pdcp_config{.pdcp_sn_size_ul       = asn1_to_pdcp_sn_size(asn1_pdcp_cfg.pdcp_sn_size_ul),
-                          .pdcp_sn_size_dl       = asn1_to_pdcp_sn_size(asn1_pdcp_cfg.pdcp_sn_size_dl),
-                          .rlc_mod               = asn1_to_rlc_mode(asn1_pdcp_cfg.rlc_mode),
-                          .rohc_config           = rohc_config,
-                          .t_reordering_timer    = t_reordering_timer,
-                          .discard_timer         = discard_timer,
-                          .ul_data_split_thres   = ul_data_split_thres,
-                          .pdcp_dupl             = pdcp_dupl,
-                          .pdcp_reest            = pdcp_reest,
-                          .pdcp_data_recovery    = pdcp_data_recovery,
-                          .dupl_activation       = dupl_activation,
-                          .out_of_order_delivery = out_of_order_delivery};
+  return e1ap_pdcp_config{
+      .pdcp_sn_size_ul    = asn1_to_pdcp_sn_size(asn1_pdcp_cfg.pdcp_sn_size_ul),
+      .pdcp_sn_size_dl    = asn1_to_pdcp_sn_size(asn1_pdcp_cfg.pdcp_sn_size_dl),
+      .rlc_mod            = asn1_to_rlc_mode(asn1_pdcp_cfg.rlc_mode),
+      .rohc_config        = make_optional_if_present(asn1_pdcp_cfg.rohc_params_present, create_rohc_config),
+      .t_reordering_timer = make_optional_if_present(
+          asn1_pdcp_cfg.t_reordering_timer_present,
+          [&asn1_pdcp_cfg]() { return asn1_to_pdcp_t_reordering(asn1_pdcp_cfg.t_reordering_timer.t_reordering); }),
+      .discard_timer = make_optional_if_present(
+          asn1_pdcp_cfg.discard_timer_present,
+          [&asn1_pdcp_cfg]() { return asn1_to_pdcp_discard_timer(asn1_pdcp_cfg.discard_timer); }),
+      .ul_data_split_thres =
+          make_optional_if_present(asn1_pdcp_cfg.ul_data_split_thres_present,
+                                   [&asn1_pdcp_cfg]() { return asn1_pdcp_cfg.ul_data_split_thres.to_number(); }),
+      .pdcp_dupl = make_optional_if_present(
+          asn1_pdcp_cfg.pdcp_dupl_present,
+          [&asn1_pdcp_cfg]() { return asn1_pdcp_cfg.pdcp_dupl == asn1::e1ap::pdcp_dupl_opts::options::true_value; }),
+      .pdcp_reest = make_optional_if_present(
+          asn1_pdcp_cfg.pdcp_reest_present,
+          [&asn1_pdcp_cfg]() { return asn1_pdcp_cfg.pdcp_reest == asn1::e1ap::pdcp_reest_opts::options::true_value; }),
+      .pdcp_data_recovery = make_optional_if_present(asn1_pdcp_cfg.pdcp_data_recovery_present,
+                                                     [&asn1_pdcp_cfg]() {
+                                                       return asn1_pdcp_cfg.pdcp_data_recovery ==
+                                                              asn1::e1ap::pdcp_data_recovery_opts::options::true_value;
+                                                     }),
+      .dupl_activation    = make_optional_if_present(asn1_pdcp_cfg.dupl_activation_present,
+                                                  [&asn1_pdcp_cfg]() {
+                                                    return static_cast<e1ap_dupl_activation>(
+                                                        static_cast<int>(asn1_pdcp_cfg.dupl_activation));
+                                                  }),
+      .out_of_order_delivery =
+          make_optional_if_present(asn1_pdcp_cfg.out_of_order_delivery_present, [&asn1_pdcp_cfg]() {
+            return asn1_pdcp_cfg.out_of_order_delivery == asn1::e1ap::out_of_order_delivery_opts::options::true_value;
+          })};
 }
 
 /// \brief Convert E1AP Cause to \c e1ap_cause_t type.
 /// \param e1ap_cause The E1AP Cause.
 /// \return The cause type.
-inline e1ap_cause_t asn1_to_cause(asn1::e1ap::cause_c e1ap_cause)
+inline e1ap_cause_t asn1_to_cause(const asn1::e1ap::cause_c& e1ap_cause)
 {
   switch (e1ap_cause.type()) {
     case asn1::e1ap::cause_c::types_opts::radio_network:
@@ -847,13 +804,12 @@ inline nr_cell_global_id_t e1ap_asn1_to_cgi(const asn1::e1ap::nr_cgi_s& asn1_cgi
 inline e1ap_qos_flow_map_item
 asn1_e1ap_to_qos_flow_map_item(const asn1::e1ap::qos_flow_map_item_s& asn1_qos_flow_map_item)
 {
-  std::optional<e1ap_qos_flow_map_ind> qos_flow_map_ind;
-  if (asn1_qos_flow_map_item.qos_flow_map_ind_present) {
-    qos_flow_map_ind = static_cast<e1ap_qos_flow_map_ind>(static_cast<int>(asn1_qos_flow_map_item.qos_flow_map_ind));
-  }
-
-  return e1ap_qos_flow_map_item{.qos_flow_id      = uint_to_qos_flow_id(asn1_qos_flow_map_item.qos_flow_id),
-                                .qos_flow_map_ind = qos_flow_map_ind};
+  return e1ap_qos_flow_map_item{
+      .qos_flow_id = uint_to_qos_flow_id(asn1_qos_flow_map_item.qos_flow_id),
+      .qos_flow_map_ind =
+          make_optional_if_present(asn1_qos_flow_map_item.qos_flow_map_ind_present, [&asn1_qos_flow_map_item]() {
+            return static_cast<e1ap_qos_flow_map_ind>(static_cast<int>(asn1_qos_flow_map_item.qos_flow_map_ind));
+          })};
 }
 
 /// \brief Convert E1AP ASN.1 Cell Group Info to \c std::vector<e1ap_cell_group_info_item> type.
@@ -863,25 +819,22 @@ e1ap_asn1_to_cell_group_info(const asn1::e1ap::cell_group_info_l& asn1_cell_grou
   std::vector<e1ap_cell_group_info_item> cell_group_info;
 
   for (const auto& asn1_cell_group_info_item : asn1_cell_group_info) {
-    std::optional<e1ap_ul_cfg> ul_cfg;
-    if (asn1_cell_group_info_item.ul_cfg_present) {
-      ul_cfg = static_cast<e1ap_ul_cfg>(static_cast<int>(asn1_cell_group_info_item.ul_cfg));
-    }
-
-    std::optional<e1ap_dl_tx_stop> dl_tx_stop;
-    if (asn1_cell_group_info_item.dl_tx_stop_present) {
-      dl_tx_stop = static_cast<e1ap_dl_tx_stop>(static_cast<int>(asn1_cell_group_info_item.dl_tx_stop));
-    }
-
-    std::optional<e1ap_rat_type> rat_type;
-    if (asn1_cell_group_info_item.rat_type_present) {
-      rat_type = static_cast<e1ap_rat_type>(static_cast<int>(asn1_cell_group_info_item.rat_type));
-    }
-
-    cell_group_info.push_back(e1ap_cell_group_info_item{.cell_group_id = asn1_cell_group_info_item.cell_group_id,
-                                                        .ul_cfg        = ul_cfg,
-                                                        .dl_tx_stop    = dl_tx_stop,
-                                                        .rat_type      = rat_type});
+    cell_group_info.push_back(e1ap_cell_group_info_item{
+        .cell_group_id = asn1_cell_group_info_item.cell_group_id,
+        .ul_cfg        = make_optional_if_present(asn1_cell_group_info_item.ul_cfg_present,
+                                           [&asn1_cell_group_info_item]() {
+                                             return static_cast<e1ap_ul_cfg>(
+                                                 static_cast<int>(asn1_cell_group_info_item.ul_cfg));
+                                           }),
+        .dl_tx_stop    = make_optional_if_present(asn1_cell_group_info_item.dl_tx_stop_present,
+                                               [&asn1_cell_group_info_item]() {
+                                                 return static_cast<e1ap_dl_tx_stop>(
+                                                     static_cast<int>(asn1_cell_group_info_item.dl_tx_stop));
+                                               }),
+        .rat_type =
+            make_optional_if_present(asn1_cell_group_info_item.rat_type_present, [&asn1_cell_group_info_item]() {
+              return static_cast<e1ap_rat_type>(static_cast<int>(asn1_cell_group_info_item.rat_type));
+            })});
   }
 
   return cell_group_info;
@@ -894,53 +847,40 @@ e1ap_asn1_to_qos_characteristics(const asn1::e1ap::qos_characteristics_c& asn1_q
   if (asn1_qos_characteristics.type() == asn1::e1ap::qos_characteristics_c::types_opts::dyn_5qi) {
     const auto& asn1_dyn_5qi = asn1_qos_characteristics.dyn_5qi();
 
-    std::optional<five_qi_t> five_qi;
-    if (asn1_dyn_5qi.five_qi_present) {
-      five_qi = uint_to_five_qi(asn1_dyn_5qi.five_qi);
-    }
-    std::optional<bool> is_delay_critical;
-    if (asn1_dyn_5qi.delay_crit_present) {
-      is_delay_critical =
-          asn1_dyn_5qi.delay_crit.value == asn1::e1ap::dyn_5qi_descriptor_s::delay_crit_opts::delay_crit;
-    }
-    std::optional<uint16_t> averaging_win;
-    if (asn1_dyn_5qi.averaging_win_present) {
-      averaging_win = asn1_dyn_5qi.averaging_win;
-    }
-    std::optional<uint16_t> max_data_burst_volume;
-    if (asn1_dyn_5qi.max_data_burst_volume_present) {
-      max_data_burst_volume = asn1_dyn_5qi.max_data_burst_volume;
-    }
-
     return dyn_5qi_descriptor{
         .qos_prio_level      = qos_prio_level_t{static_cast<uint8_t>(asn1_dyn_5qi.qos_prio_level)},
         .packet_delay_budget = asn1_dyn_5qi.packet_delay_budget,
         .per                 = {asn1_dyn_5qi.packet_error_rate.per_scalar, asn1_dyn_5qi.packet_error_rate.per_exponent},
-        .five_qi             = five_qi,
-        .is_delay_critical   = is_delay_critical,
-        .averaging_win       = averaging_win,
-        .max_data_burst_volume = max_data_burst_volume};
+        .five_qi             = make_optional_if_present(asn1_dyn_5qi.five_qi_present,
+                                            [&asn1_dyn_5qi]() { return uint_to_five_qi(asn1_dyn_5qi.five_qi); }),
+        .is_delay_critical   = make_optional_if_present(
+            asn1_dyn_5qi.delay_crit_present,
+            [&asn1_dyn_5qi]() {
+              return asn1_dyn_5qi.delay_crit.value == asn1::e1ap::dyn_5qi_descriptor_s::delay_crit_opts::delay_crit;
+            }),
+        .averaging_win =
+            make_optional_if_present(asn1_dyn_5qi.averaging_win_present,
+                                     [&asn1_dyn_5qi]() { return static_cast<uint16_t>(asn1_dyn_5qi.averaging_win); }),
+        .max_data_burst_volume =
+            make_optional_if_present(asn1_dyn_5qi.max_data_burst_volume_present, [&asn1_dyn_5qi]() {
+              return static_cast<uint16_t>(asn1_dyn_5qi.max_data_burst_volume);
+            })};
   }
 
   const auto& asn1_non_dyn_5qi = asn1_qos_characteristics.non_dyn_5qi();
 
-  std::optional<qos_prio_level_t> qos_prio_level;
-  if (asn1_non_dyn_5qi.qos_prio_level_present) {
-    qos_prio_level = qos_prio_level_t{static_cast<uint8_t>(asn1_non_dyn_5qi.qos_prio_level)};
-  }
-  std::optional<uint16_t> averaging_win;
-  if (asn1_non_dyn_5qi.averaging_win_present) {
-    averaging_win = asn1_non_dyn_5qi.averaging_win;
-  }
-  std::optional<uint16_t> max_data_burst_volume;
-  if (asn1_non_dyn_5qi.max_data_burst_volume_present) {
-    max_data_burst_volume = asn1_non_dyn_5qi.max_data_burst_volume;
-  }
-
-  return non_dyn_5qi_descriptor{.five_qi               = uint_to_five_qi(asn1_non_dyn_5qi.five_qi),
-                                .qos_prio_level        = qos_prio_level,
-                                .averaging_win         = averaging_win,
-                                .max_data_burst_volume = max_data_burst_volume};
+  return non_dyn_5qi_descriptor{
+      .five_qi        = uint_to_five_qi(asn1_non_dyn_5qi.five_qi),
+      .qos_prio_level = make_optional_if_present(
+          asn1_non_dyn_5qi.qos_prio_level_present,
+          [&asn1_non_dyn_5qi]() { return qos_prio_level_t{static_cast<uint8_t>(asn1_non_dyn_5qi.qos_prio_level)}; }),
+      .averaging_win = make_optional_if_present(
+          asn1_non_dyn_5qi.averaging_win_present,
+          [&asn1_non_dyn_5qi]() { return static_cast<uint16_t>(asn1_non_dyn_5qi.averaging_win); }),
+      .max_data_burst_volume =
+          make_optional_if_present(asn1_non_dyn_5qi.max_data_burst_volume_present, [&asn1_non_dyn_5qi]() {
+            return static_cast<uint16_t>(asn1_non_dyn_5qi.max_data_burst_volume);
+          })};
 }
 
 /// \brief Convert E1AP ASN.1 QoS Flow Map Info to \c slotted_id_vector<qos_flow_id_t, e1ap_qos_flow_qos_param_item>
@@ -951,84 +891,56 @@ e1ap_asn1_to_flow_map_info(const asn1::e1ap::qos_flow_qos_param_list_l& ans1_flo
   slotted_id_vector<qos_flow_id_t, e1ap_qos_flow_qos_param_item> flow_map_info;
 
   for (const auto& asn1_flow_map_item : ans1_flow_map_list) {
-    const auto& asn1_qos_params = asn1_flow_map_item.qos_flow_level_qos_params;
-
-    // Fill QoS characteristics.
-    qos_characteristics qos_desc = e1ap_asn1_to_qos_characteristics(asn1_qos_params.qos_characteristics);
-
-    // Fill GBR QoS flow info.
-    std::optional<gbr_qos_flow_information> gbr_qos_flow_info;
-    if (asn1_qos_params.gbr_qos_flow_info_present) {
-      const auto& asn1_gbr = asn1_qos_params.gbr_qos_flow_info;
-
-      std::optional<uint16_t> max_packet_loss_rate_dl;
-      if (asn1_gbr.max_packet_loss_rate_dl_present) {
-        max_packet_loss_rate_dl = asn1_gbr.max_packet_loss_rate_dl;
-      }
-      std::optional<uint16_t> max_packet_loss_rate_ul;
-      if (asn1_gbr.max_packet_loss_rate_ul_present) {
-        max_packet_loss_rate_ul = asn1_gbr.max_packet_loss_rate_ul;
-      }
-
-      gbr_qos_flow_info = gbr_qos_flow_information{.max_br_dl               = asn1_gbr.max_flow_bit_rate_dl,
-                                                   .max_br_ul               = asn1_gbr.max_flow_bit_rate_ul,
-                                                   .gbr_dl                  = asn1_gbr.guaranteed_flow_bit_rate_dl,
-                                                   .gbr_ul                  = asn1_gbr.guaranteed_flow_bit_rate_ul,
-                                                   .max_packet_loss_rate_dl = max_packet_loss_rate_dl,
-                                                   .max_packet_loss_rate_ul = max_packet_loss_rate_ul};
-    }
-
-    // Fill reflective QoS attribute.
-    std::optional<bool> reflective_qos_attribute;
-    if (asn1_qos_params.reflective_qos_attribute_present) {
-      reflective_qos_attribute = asn1::enum_to_bool(asn1_qos_params.reflective_qos_attribute);
-    }
-
-    // Fill add QoS info.
-    std::optional<bool> add_qos_info;
-    if (asn1_qos_params.add_qos_info_present) {
-      add_qos_info = asn1::enum_to_bool(asn1_qos_params.add_qos_info);
-    }
-
-    // Fill paging policy indication.
-    std::optional<uint8_t> paging_policy_ind;
-    if (asn1_qos_params.paging_policy_idx_present) {
-      paging_policy_ind = asn1_qos_params.paging_policy_idx;
-    }
-
-    // Fill reflective QoS indication.
-    std::optional<bool> reflective_qos_ind;
-    if (asn1_qos_params.reflective_qos_ind_present) {
-      reflective_qos_ind = asn1::enum_to_bool(asn1_qos_params.reflective_qos_ind);
-    }
-
-    // Fill QoS flow map indication.
-    std::optional<e1ap_qos_flow_map_ind> qos_flow_map_ind;
-    if (asn1_flow_map_item.qos_flow_map_ind_present) {
-      qos_flow_map_ind = static_cast<e1ap_qos_flow_map_ind>(static_cast<int>(asn1_flow_map_item.qos_flow_map_ind));
-    }
-
-    // Fill NR RAN alloc retention prio.
+    const auto& asn1_qos_params      = asn1_flow_map_item.qos_flow_level_qos_params;
     const auto& asn1_alloc_retention = asn1_qos_params.ngran_alloc_retention_prio;
+    const auto& asn1_gbr             = asn1_qos_params.gbr_qos_flow_info;
 
     flow_map_info.emplace(
         uint_to_qos_flow_id(asn1_flow_map_item.qos_flow_id),
         e1ap_qos_flow_qos_param_item{
             .qos_flow_id = uint_to_qos_flow_id(asn1_flow_map_item.qos_flow_id),
             .qos_flow_level_qos_params =
-                {.qos_desc                 = qos_desc,
-                 .ng_ran_alloc_retention   = {.prio_level_arp = asn1_alloc_retention.prio_level,
-                                              .may_trigger_preemption =
-                                                  asn1_alloc_retention.pre_emption_cap.value ==
-                                                  asn1::e1ap::pre_emption_cap_opts::may_trigger_pre_emption,
-                                              .is_preemptable = asn1_alloc_retention.pre_emption_vulnerability.value ==
-                                                                asn1::e1ap::pre_emption_vulnerability_opts::pre_emptable},
-                 .gbr_qos_flow_info        = gbr_qos_flow_info,
-                 .reflective_qos_attribute = reflective_qos_attribute,
-                 .add_qos_info             = add_qos_info,
-                 .paging_policy_ind        = paging_policy_ind,
-                 .reflective_qos_ind       = reflective_qos_ind},
-            .qos_flow_map_ind = qos_flow_map_ind});
+                e1ap_qos_flow_level_qos_params{
+                    .qos_desc = e1ap_asn1_to_qos_characteristics(asn1_qos_params.qos_characteristics),
+                    .ng_ran_alloc_retention =
+                        alloc_and_retention_priority{
+                            .prio_level_arp         = asn1_alloc_retention.prio_level,
+                            .may_trigger_preemption = asn1_alloc_retention.pre_emption_cap.value ==
+                                                      asn1::e1ap::pre_emption_cap_opts::may_trigger_pre_emption,
+                            .is_preemptable = asn1_alloc_retention.pre_emption_vulnerability.value ==
+                                              asn1::e1ap::pre_emption_vulnerability_opts::pre_emptable},
+                    .gbr_qos_flow_info = make_optional_if_present(
+                        asn1_qos_params.gbr_qos_flow_info_present,
+                        [&asn1_gbr]() {
+                          return gbr_qos_flow_information{
+                              .max_br_dl               = asn1_gbr.max_flow_bit_rate_dl,
+                              .max_br_ul               = asn1_gbr.max_flow_bit_rate_ul,
+                              .gbr_dl                  = asn1_gbr.guaranteed_flow_bit_rate_dl,
+                              .gbr_ul                  = asn1_gbr.guaranteed_flow_bit_rate_ul,
+                              .max_packet_loss_rate_dl = make_optional_if_present(
+                                  asn1_gbr.max_packet_loss_rate_dl_present,
+                                  [&asn1_gbr]() { return static_cast<uint16_t>(asn1_gbr.max_packet_loss_rate_dl); }),
+                              .max_packet_loss_rate_ul =
+                                  make_optional_if_present(asn1_gbr.max_packet_loss_rate_ul_present, [&asn1_gbr]() {
+                                    return static_cast<uint16_t>(asn1_gbr.max_packet_loss_rate_ul);
+                                  })};
+                        }),
+                    .reflective_qos_attribute = make_optional_if_present(
+                        asn1_qos_params.reflective_qos_attribute_present,
+                        [&asn1_qos_params]() { return asn1::enum_to_bool(asn1_qos_params.reflective_qos_attribute); }),
+                    .add_qos_info = make_optional_if_present(
+                        asn1_qos_params.add_qos_info_present,
+                        [&asn1_qos_params]() { return asn1::enum_to_bool(asn1_qos_params.add_qos_info); }),
+                    .paging_policy_ind = make_optional_if_present(
+                        asn1_qos_params.paging_policy_idx_present,
+                        [&asn1_qos_params]() { return static_cast<uint8_t>(asn1_qos_params.paging_policy_idx); }),
+                    .reflective_qos_ind = make_optional_if_present(
+                        asn1_qos_params.reflective_qos_ind_present,
+                        [&asn1_qos_params]() { return asn1::enum_to_bool(asn1_qos_params.reflective_qos_ind); })},
+            .qos_flow_map_ind =
+                make_optional_if_present(asn1_flow_map_item.qos_flow_map_ind_present, [&asn1_flow_map_item]() {
+                  return static_cast<e1ap_qos_flow_map_ind>(static_cast<int>(asn1_flow_map_item.qos_flow_map_ind));
+                })});
   }
 
   return flow_map_info;
@@ -1066,107 +978,114 @@ e1ap_data_forwarding_request_to_asn1(e1ap_data_forwarding_request data_forwardin
 inline e1ap_data_forwarding_info_request e1ap_asn1_to_data_forwarding_info_request(
     const asn1::e1ap::data_forwarding_info_request_s& asn1_data_forwarding_info_request)
 {
-  slotted_id_vector<qos_flow_id_t, e1ap_qos_flow_map_item> qos_flows_forwarded_on_fwd_tunnels;
-  for (const auto& asn1_qos_flows_forwarded_item :
-       asn1_data_forwarding_info_request.qos_flows_forwarded_on_fwd_tunnels) {
-    qos_flows_forwarded_on_fwd_tunnels.emplace(uint_to_qos_flow_id(asn1_qos_flows_forwarded_item.qos_flow_id),
-                                               asn1_e1ap_to_qos_flow_map_item(asn1_qos_flows_forwarded_item));
-  }
+  auto create_qos_flows_forwarded_on_fwd_tunnels = [](const auto& asn1_qos_flows_forwarded_list) {
+    slotted_id_vector<qos_flow_id_t, e1ap_qos_flow_map_item> qos_flows_forwarded_on_fwd_tunnels;
+    for (const auto& asn1_qos_flows_forwarded_item : asn1_qos_flows_forwarded_list) {
+      qos_flows_forwarded_on_fwd_tunnels.emplace(uint_to_qos_flow_id(asn1_qos_flows_forwarded_item.qos_flow_id),
+                                                 asn1_e1ap_to_qos_flow_map_item(asn1_qos_flows_forwarded_item));
+    }
+    return qos_flows_forwarded_on_fwd_tunnels;
+  };
 
   return e1ap_data_forwarding_info_request{
       .data_forwarding_request =
           e1ap_asn1_to_data_forwarding_request(asn1_data_forwarding_info_request.data_forwarding_request),
-      .qos_flows_forwarded_on_fwd_tunnels = std::move(qos_flows_forwarded_on_fwd_tunnels)};
+      .qos_flows_forwarded_on_fwd_tunnels = create_qos_flows_forwarded_on_fwd_tunnels(
+          asn1_data_forwarding_info_request.qos_flows_forwarded_on_fwd_tunnels)};
 }
 
 /// \brief Convert \c e1ap_data_forwarding_info_request type to E1AP ASN.1 Data Forwarding Info Request.
 inline asn1::e1ap::data_forwarding_info_request_s
 e1ap_data_forwarding_info_request_to_asn1(const e1ap_data_forwarding_info_request& data_forwarding_info_request)
 {
-  asn1::e1ap::qos_flow_map_list_l asn1_qos_flows_forwarded_on_fwd_tunnels;
-  for (const auto& qos_flow_map_item : data_forwarding_info_request.qos_flows_forwarded_on_fwd_tunnels) {
-    // Enumerated wrappers can only be set through their enumerators.
-    asn1::e1ap::qos_flow_map_ind_e asn1_qos_flow_map_ind;
-    if (qos_flow_map_item.qos_flow_map_ind.has_value()) {
-      asn1_qos_flow_map_ind = static_cast<asn1::e1ap::qos_flow_map_ind_opts::options>(
-          static_cast<int>(*qos_flow_map_item.qos_flow_map_ind));
-    }
+  auto create_qos_flows_forwarded_on_fwd_tunnels = [](const auto& qos_flows_forwarded_on_fwd_tunnels) {
+    asn1::e1ap::qos_flow_map_list_l asn1_qos_flows_forwarded_on_fwd_tunnels;
+    for (const auto& qos_flow_map_item : qos_flows_forwarded_on_fwd_tunnels) {
+      // Enumerated wrappers can only be set through their enumerators.
+      asn1::e1ap::qos_flow_map_ind_e asn1_qos_flow_map_ind;
+      if (qos_flow_map_item.qos_flow_map_ind.has_value()) {
+        asn1_qos_flow_map_ind = static_cast<asn1::e1ap::qos_flow_map_ind_opts::options>(
+            static_cast<int>(*qos_flow_map_item.qos_flow_map_ind));
+      }
 
-    asn1_qos_flows_forwarded_on_fwd_tunnels.push_back(
-        asn1::e1ap::qos_flow_map_item_s{.qos_flow_map_ind_present = qos_flow_map_item.qos_flow_map_ind.has_value(),
-                                        .ie_exts_present          = false,
-                                        .qos_flow_id              = to_underlying(qos_flow_map_item.qos_flow_id),
-                                        .qos_flow_map_ind         = asn1_qos_flow_map_ind,
-                                        .ie_exts                  = {}});
-  }
+      asn1_qos_flows_forwarded_on_fwd_tunnels.push_back(
+          asn1::e1ap::qos_flow_map_item_s{.qos_flow_map_ind_present = qos_flow_map_item.qos_flow_map_ind.has_value(),
+                                          .ie_exts_present          = false,
+                                          .qos_flow_id              = to_underlying(qos_flow_map_item.qos_flow_id),
+                                          .qos_flow_map_ind         = asn1_qos_flow_map_ind,
+                                          .ie_exts                  = {}});
+    }
+    return asn1_qos_flows_forwarded_on_fwd_tunnels;
+  };
 
   return asn1::e1ap::data_forwarding_info_request_s{
       .ie_exts_present = false,
       .data_forwarding_request =
           e1ap_data_forwarding_request_to_asn1(data_forwarding_info_request.data_forwarding_request),
-      .qos_flows_forwarded_on_fwd_tunnels = std::move(asn1_qos_flows_forwarded_on_fwd_tunnels),
-      .ie_exts                            = {}};
+      .qos_flows_forwarded_on_fwd_tunnels =
+          create_qos_flows_forwarded_on_fwd_tunnels(data_forwarding_info_request.qos_flows_forwarded_on_fwd_tunnels),
+      .ie_exts = {}};
 }
 
 /// \brief Convert E1AP ASN.1 Data Forwarding Information to \c e1ap_data_forwarding_info type.
 inline e1ap_data_forwarding_info
 e1ap_asn1_to_data_forwarding_info(const asn1::e1ap::data_forwarding_info_s& asn1_data_forwarding_info)
 {
-  std::optional<up_transport_layer_info> ul_data_forwarding;
-  if (asn1_data_forwarding_info.ul_data_forwarding_present) {
-    ul_data_forwarding = asn1_to_up_transport_layer_info(asn1_data_forwarding_info.ul_data_forwarding);
-  }
-
-  std::optional<up_transport_layer_info> dl_data_forwarding;
-  if (asn1_data_forwarding_info.dl_data_forwarding_present) {
-    dl_data_forwarding = asn1_to_up_transport_layer_info(asn1_data_forwarding_info.dl_data_forwarding);
-  }
-
-  std::vector<qos_flow_id_t> data_forwarding_to_ng_ran_qos_flow_info_list;
-  if (asn1_data_forwarding_info.ie_exts.data_forwardingto_ng_ran_qos_flow_info_list_present) {
-    for (const auto& asn1_qos_flow : asn1_data_forwarding_info.ie_exts.data_forwardingto_ng_ran_qos_flow_info_list) {
-      data_forwarding_to_ng_ran_qos_flow_info_list.push_back(uint_to_qos_flow_id(asn1_qos_flow.qos_flow_id));
+  auto create_data_forwarding_to_ng_ran_qos_flow_info_list = [&asn1_data_forwarding_info]() {
+    std::vector<qos_flow_id_t> data_forwarding_to_ng_ran_qos_flow_info_list;
+    if (asn1_data_forwarding_info.ie_exts.data_forwardingto_ng_ran_qos_flow_info_list_present) {
+      for (const auto& asn1_qos_flow : asn1_data_forwarding_info.ie_exts.data_forwardingto_ng_ran_qos_flow_info_list) {
+        data_forwarding_to_ng_ran_qos_flow_info_list.push_back(uint_to_qos_flow_id(asn1_qos_flow.qos_flow_id));
+      }
     }
-  }
+    return data_forwarding_to_ng_ran_qos_flow_info_list;
+  };
 
-  return e1ap_data_forwarding_info{.ul_data_forwarding = std::move(ul_data_forwarding),
-                                   .dl_data_forwarding = std::move(dl_data_forwarding),
-                                   .data_forwarding_to_ng_ran_qos_flow_info_list =
-                                       std::move(data_forwarding_to_ng_ran_qos_flow_info_list)};
+  return e1ap_data_forwarding_info{
+      .ul_data_forwarding = make_optional_if_present(asn1_data_forwarding_info.ul_data_forwarding_present,
+                                                     [&asn1_data_forwarding_info]() {
+                                                       return asn1_to_up_transport_layer_info(
+                                                           asn1_data_forwarding_info.ul_data_forwarding);
+                                                     }),
+      .dl_data_forwarding = make_optional_if_present(asn1_data_forwarding_info.dl_data_forwarding_present,
+                                                     [&asn1_data_forwarding_info]() {
+                                                       return asn1_to_up_transport_layer_info(
+                                                           asn1_data_forwarding_info.dl_data_forwarding);
+                                                     }),
+      .data_forwarding_to_ng_ran_qos_flow_info_list = create_data_forwarding_to_ng_ran_qos_flow_info_list()};
 }
 
 /// \brief Convert \c e1ap_data_forwarding_info type to E1AP ASN.1 Data Forwarding Information.
 inline asn1::e1ap::data_forwarding_info_s
 e1ap_data_forwarding_info_to_asn1(const e1ap_data_forwarding_info& data_forwarding_info)
 {
-  asn1::e1ap::up_tnl_info_c asn1_ul_data_forwarding;
-  if (data_forwarding_info.ul_data_forwarding.has_value()) {
-    up_transport_layer_info_to_asn1(asn1_ul_data_forwarding, *data_forwarding_info.ul_data_forwarding);
-  }
+  auto create_qos_flow_info_list = [](const std::vector<qos_flow_id_t>& qos_flow_ids) {
+    asn1::e1ap::data_forwardingto_ng_ran_qos_flow_info_list_l asn1_qos_flow_info_list;
+    for (qos_flow_id_t qos_flow_id : qos_flow_ids) {
+      asn1_qos_flow_info_list.push_back(asn1::e1ap::data_forwardingto_ng_ran_qos_flow_info_list_item_s{
+          .ie_exts_present = false, .qos_flow_id = to_underlying(qos_flow_id), .ie_exts = {}});
+    }
+    return asn1_qos_flow_info_list;
+  };
 
-  asn1::e1ap::up_tnl_info_c asn1_dl_data_forwarding;
-  if (data_forwarding_info.dl_data_forwarding.has_value()) {
-    up_transport_layer_info_to_asn1(asn1_dl_data_forwarding, *data_forwarding_info.dl_data_forwarding);
-  }
-
-  const bool has_qos_flow_info_list = !data_forwarding_info.data_forwarding_to_ng_ran_qos_flow_info_list.empty();
-
-  asn1::e1ap::data_forwardingto_ng_ran_qos_flow_info_list_l asn1_qos_flow_info_list;
-  for (qos_flow_id_t qos_flow_id : data_forwarding_info.data_forwarding_to_ng_ran_qos_flow_info_list) {
-    asn1_qos_flow_info_list.push_back(asn1::e1ap::data_forwardingto_ng_ran_qos_flow_info_list_item_s{
-        .ie_exts_present = false, .qos_flow_id = to_underlying(qos_flow_id), .ie_exts = {}});
-  }
+  bool has_qos_flow_info_list = !data_forwarding_info.data_forwarding_to_ng_ran_qos_flow_info_list.empty();
 
   return asn1::e1ap::data_forwarding_info_s{
       .ul_data_forwarding_present = data_forwarding_info.ul_data_forwarding.has_value(),
       .dl_data_forwarding_present = data_forwarding_info.dl_data_forwarding.has_value(),
       .ie_exts_present            = has_qos_flow_info_list,
-      .ul_data_forwarding         = asn1_ul_data_forwarding,
-      .dl_data_forwarding         = asn1_dl_data_forwarding,
-      .ie_exts                    = {.data_forwardingto_ng_ran_qos_flow_info_list_present = has_qos_flow_info_list,
-                                     .pdu_setbased_handling_ind_present                   = false,
-                                     .data_forwardingto_ng_ran_qos_flow_info_list         = std::move(asn1_qos_flow_info_list),
-                                     .pdu_setbased_handling_ind                           = {}}};
+      .ul_data_forwarding         = data_forwarding_info.ul_data_forwarding.has_value()
+                                        ? up_tnl_info_to_asn1(*data_forwarding_info.ul_data_forwarding)
+                                        : asn1::e1ap::up_tnl_info_c{},
+      .dl_data_forwarding         = data_forwarding_info.dl_data_forwarding.has_value()
+                                        ? up_tnl_info_to_asn1(*data_forwarding_info.dl_data_forwarding)
+                                        : asn1::e1ap::up_tnl_info_c{},
+      .ie_exts                    = asn1::e1ap::data_forwarding_info_ext_ies_container{
+                             .data_forwardingto_ng_ran_qos_flow_info_list_present = has_qos_flow_info_list,
+                             .pdu_setbased_handling_ind_present                   = false,
+                             .data_forwardingto_ng_ran_qos_flow_info_list =
+              create_qos_flow_info_list(data_forwarding_info.data_forwarding_to_ng_ran_qos_flow_info_list),
+                             .pdu_setbased_handling_ind = asn1::e1ap::pdu_setbased_handling_ind_e{}}};
 }
 
 /// \brief Convert E1AP ASN.1 PDCP SN Status Info to \c e1ap_pdcp_sn_status_info type.
@@ -1176,74 +1095,79 @@ e1ap_asn1_to_pdcp_sn_status_info(const asn1::e1ap::pdcp_sn_status_info_s& asn1_p
   const auto& asn1_status_transfer_ul = asn1_pdcp_sn_status_info.pdcp_status_transfer_ul;
   const auto& asn1_status_transfer_dl = asn1_pdcp_sn_status_info.pdcp_status_transfer_dl;
 
-  std::optional<uint64_t> receive_status_of_pdcp_sdu;
-  if (asn1_status_transfer_ul.receive_statusof_pdcp_sdu_present) {
-    receive_status_of_pdcp_sdu = asn1_status_transfer_ul.receive_statusof_pdcp_sdu.to_number();
-  }
-
   return e1ap_pdcp_sn_status_info{
-      .pdcp_status_transfer_ul = {.count_value                = {.pdcp_sn = asn1_status_transfer_ul.count_value.pdcp_sn,
-                                                                 .hfn     = asn1_status_transfer_ul.count_value.hfn},
-                                  .receive_status_of_pdcp_sdu = receive_status_of_pdcp_sdu},
-      .pdcp_status_transfer_dl = {.pdcp_sn = asn1_status_transfer_dl.pdcp_sn, .hfn = asn1_status_transfer_dl.hfn}};
+      .pdcp_status_transfer_ul =
+          e1ap_drb_status_transfer{
+              .count_value                = e1ap_pdcp_count{.pdcp_sn = asn1_status_transfer_ul.count_value.pdcp_sn,
+                                                            .hfn     = asn1_status_transfer_ul.count_value.hfn},
+              .receive_status_of_pdcp_sdu = make_optional_if_present(
+                  asn1_status_transfer_ul.receive_statusof_pdcp_sdu_present,
+                  [&asn1_status_transfer_ul]() {
+                    return static_cast<uint64_t>(asn1_status_transfer_ul.receive_statusof_pdcp_sdu.to_number());
+                  })},
+      .pdcp_status_transfer_dl =
+          e1ap_pdcp_count{.pdcp_sn = asn1_status_transfer_dl.pdcp_sn, .hfn = asn1_status_transfer_dl.hfn}};
 }
 
 /// \brief Convert a list of E1AP DRB setup items to an ASN.1 list of type \c template_asn1_item.
-///
-/// The ASN.1 item types the template is instantiated with do not share the same set of members, so the items are
-/// filled through their members instead of designated initializers.
 template <typename template_asn1_item>
 inline asn1::dyn_array<template_asn1_item>
 e1ap_drb_item_list_to_asn1(const slotted_id_vector<drb_id_t, e1ap_drb_setup_item_ng_ran>& drb_setup_list_ng_ran)
 {
+  auto create_ul_up_transport_params = [](const std::vector<e1ap_up_params_item>& ul_up_transport_params) {
+    asn1::e1ap::up_params_l asn1_ul_up_transport_params;
+    for (const auto& ul_up_transport_param : ul_up_transport_params) {
+      asn1_ul_up_transport_params.push_back(
+          asn1::e1ap::up_params_item_s{.ie_exts_present = false,
+                                       .up_tnl_info     = up_tnl_info_to_asn1(ul_up_transport_param.up_tnl_info),
+                                       .cell_group_id   = 0,
+                                       .ie_exts         = {}});
+    }
+    return asn1_ul_up_transport_params;
+  };
+
+  auto create_flow_setup_list = [](const auto& flow_setup_list) {
+    asn1::e1ap::qos_flow_list_l asn1_flow_setup_list;
+    for (const auto& qos_flow_item : flow_setup_list) {
+      asn1_flow_setup_list.push_back(asn1::e1ap::qos_flow_item_s{
+          .ie_exts_present = false, .qos_flow_id = to_underlying(qos_flow_item.qos_flow_id), .ie_exts = {}});
+    }
+    return asn1_flow_setup_list;
+  };
+
+  auto create_flow_failed_list = [](const auto& flow_failed_list) {
+    asn1::e1ap::qos_flow_failed_list_l asn1_flow_failed_list;
+    for (const auto& flow_failed_item : flow_failed_list) {
+      asn1_flow_failed_list.push_back(
+          asn1::e1ap::qos_flow_failed_item_s{.ie_exts_present = false,
+                                             .qos_flow_id     = to_underlying(flow_failed_item.qos_flow_id),
+                                             .cause           = asn1::e1ap::cause_c{},
+                                             .ie_exts         = {}});
+    }
+    return asn1_flow_failed_list;
+  };
+
   asn1::dyn_array<template_asn1_item> asn1_drb_item_list;
 
   for (const auto& drb_setup_item_ng_ran : drb_setup_list_ng_ran) {
-    template_asn1_item asn1_drb_setup_item;
-
-    // Fill DRB ID.
-    asn1_drb_setup_item.drb_id = to_underlying(drb_setup_item_ng_ran.drb_id);
-
-    // Fill UL UP transport params.
-    for (const auto& ul_up_transport_param : drb_setup_item_ng_ran.ul_up_transport_params) {
-      asn1::e1ap::up_tnl_info_c asn1_up_tnl_info;
-      up_transport_layer_info_to_asn1(asn1_up_tnl_info, ul_up_transport_param.up_tnl_info);
-      asn1_drb_setup_item.ul_up_transport_params.push_back(asn1::e1ap::up_params_item_s{
-          .ie_exts_present = false, .up_tnl_info = asn1_up_tnl_info, .cell_group_id = 0, .ie_exts = {}});
-    }
-
-    // Fill flow setup list.
-    for (const auto& qos_flow_item : drb_setup_item_ng_ran.flow_setup_list) {
-      asn1_drb_setup_item.flow_setup_list.push_back(asn1::e1ap::qos_flow_item_s{
-          .ie_exts_present = false, .qos_flow_id = to_underlying(qos_flow_item.qos_flow_id), .ie_exts = {}});
-    }
-
-    // Fill flow failed list.
-    for (const auto& flow_failed_item : drb_setup_item_ng_ran.flow_failed_list) {
-      asn1_drb_setup_item.flow_failed_list.push_back(
-          asn1::e1ap::qos_flow_failed_item_s{.ie_exts_present = false,
-                                             .qos_flow_id     = to_underlying(flow_failed_item.qos_flow_id),
-                                             .cause           = {},
-                                             .ie_exts         = {}});
-    }
-
-    // Fill DRB data forwarding info response.
-    if (drb_setup_item_ng_ran.drb_data_forwarding_info_resp.has_value()) {
-      asn1_drb_setup_item.drb_data_forwarding_info_resp_present = true;
-      asn1_drb_setup_item.drb_data_forwarding_info_resp =
-          e1ap_data_forwarding_info_to_asn1(*drb_setup_item_ng_ran.drb_data_forwarding_info_resp);
-    }
-
-    asn1_drb_item_list.push_back(asn1_drb_setup_item);
+    asn1_drb_item_list.push_back(template_asn1_item{
+        .drb_data_forwarding_info_resp_present = drb_setup_item_ng_ran.drb_data_forwarding_info_resp.has_value(),
+        .ie_exts_present                       = false,
+        .drb_id                                = to_underlying(drb_setup_item_ng_ran.drb_id),
+        .drb_data_forwarding_info_resp =
+            drb_setup_item_ng_ran.drb_data_forwarding_info_resp.has_value()
+                ? e1ap_data_forwarding_info_to_asn1(*drb_setup_item_ng_ran.drb_data_forwarding_info_resp)
+                : asn1::e1ap::data_forwarding_info_s{},
+        .ul_up_transport_params = create_ul_up_transport_params(drb_setup_item_ng_ran.ul_up_transport_params),
+        .flow_setup_list        = create_flow_setup_list(drb_setup_item_ng_ran.flow_setup_list),
+        .flow_failed_list       = create_flow_failed_list(drb_setup_item_ng_ran.flow_failed_list),
+        .ie_exts                = {}});
   }
 
   return asn1_drb_item_list;
 }
 
 /// \brief Convert a list of E1AP DRB failed items to an ASN.1 list of type \c template_asn1_item.
-///
-/// The ASN.1 item types the template is instantiated with do not share the same set of members, so the items are
-/// filled through their members instead of designated initializers.
 template <typename template_asn1_item>
 inline asn1::dyn_array<template_asn1_item> e1ap_drb_failed_item_list_to_asn1(
     const slotted_id_vector<drb_id_t, e1ap_drb_failed_item_ng_ran>& drb_failed_list_ng_ran)
@@ -1251,17 +1175,17 @@ inline asn1::dyn_array<template_asn1_item> e1ap_drb_failed_item_list_to_asn1(
   asn1::dyn_array<template_asn1_item> asn1_drb_item_list;
 
   for (const auto& drb_failed_item : drb_failed_list_ng_ran) {
-    template_asn1_item asn1_drb_failed_item;
-    // Fill DRB ID.
-    asn1_drb_failed_item.drb_id = to_underlying(drb_failed_item.drb_id);
-    // Fill cause.
-    asn1_drb_failed_item.cause = cause_to_asn1(drb_failed_item.cause);
-    asn1_drb_item_list.push_back(asn1_drb_failed_item);
+    asn1_drb_item_list.push_back(template_asn1_item{.ie_exts_present = false,
+                                                    .drb_id          = to_underlying(drb_failed_item.drb_id),
+                                                    .cause           = cause_to_asn1(drb_failed_item.cause),
+                                                    .ie_exts         = {}});
   }
 
   return asn1_drb_item_list;
 }
 
+/// \brief Converts ASN.1 activity notification level to \c activity_notification_level_t.
+/// \return The activity notification level, or \c activity_notification_level_t::invalid for an unknown value.
 inline activity_notification_level_t
 asn1_to_activity_notification_level(const asn1::e1ap::activity_notif_level_e& asn1_activity_notification)
 {
@@ -1282,34 +1206,36 @@ asn1_to_activity_notification_level(const asn1::e1ap::activity_notif_level_e& as
 /// \return The ASN.1 object where the result of the conversion is stored.
 inline asn1::e1ap::security_result_s security_result_to_asn1(const security_result_t& security_result)
 {
-  // Enumerated wrappers can only be set through their enumerators.
-  asn1::e1ap::integrity_protection_result_e asn1_integrity_protection_result;
-  switch (security_result.integrity_protection_result) {
-    case integrity_protection_result_t::performed:
-    case integrity_protection_result_t::not_performed:
-      asn1_integrity_protection_result.value = static_cast<asn1::e1ap::integrity_protection_result_opts::options>(
-          security_result.integrity_protection_result);
-      break;
-    default:
-      report_fatal_error("Cannot convert security result to E1AP type");
-  }
+  auto create_integrity_protection_result =
+      [](integrity_protection_result_t result) -> asn1::e1ap::integrity_protection_result_e {
+    switch (result) {
+      case integrity_protection_result_t::performed:
+        return asn1::e1ap::integrity_protection_result_opts::performed;
+      case integrity_protection_result_t::not_performed:
+        return asn1::e1ap::integrity_protection_result_opts::not_performed;
+      default:
+        report_fatal_error("Cannot convert security result to E1AP type");
+    }
+  };
 
-  asn1::e1ap::confidentiality_protection_result_e asn1_confidentiality_protection_result;
-  switch (security_result.confidentiality_protection_result) {
-    case confidentiality_protection_result_t::performed:
-    case confidentiality_protection_result_t::not_performed:
-      asn1_confidentiality_protection_result.value =
-          static_cast<asn1::e1ap::confidentiality_protection_result_opts::options>(
-              security_result.confidentiality_protection_result);
-      break;
-    default:
-      report_fatal_error("Cannot convert security result to E1AP type");
-  }
+  auto create_confidentiality_protection_result =
+      [](confidentiality_protection_result_t result) -> asn1::e1ap::confidentiality_protection_result_e {
+    switch (result) {
+      case confidentiality_protection_result_t::performed:
+        return asn1::e1ap::confidentiality_protection_result_opts::performed;
+      case confidentiality_protection_result_t::not_performed:
+        return asn1::e1ap::confidentiality_protection_result_opts::not_performed;
+      default:
+        report_fatal_error("Cannot convert security result to E1AP type");
+    }
+  };
 
-  return asn1::e1ap::security_result_s{.ie_exts_present                   = false,
-                                       .integrity_protection_result       = asn1_integrity_protection_result,
-                                       .confidentiality_protection_result = asn1_confidentiality_protection_result,
-                                       .ie_exts                           = {}};
+  return asn1::e1ap::security_result_s{
+      .ie_exts_present             = false,
+      .integrity_protection_result = create_integrity_protection_result(security_result.integrity_protection_result),
+      .confidentiality_protection_result =
+          create_confidentiality_protection_result(security_result.confidentiality_protection_result),
+      .ie_exts = {}};
 }
 
 /// \brief Converts ASN.1 type to \c security_result_t.
@@ -1317,30 +1243,44 @@ inline asn1::e1ap::security_result_s security_result_to_asn1(const security_resu
 /// \return The security result, or std::nullopt if the ASN.1 object holds an unsupported value.
 inline std::optional<security_result_t> asn1_to_security_result(const asn1::e1ap::security_result_s& asn1obj)
 {
-  integrity_protection_result_t integrity_protection_result;
-  switch (asn1obj.integrity_protection_result) {
-    case asn1::e1ap::integrity_protection_result_opts::performed:
-    case asn1::e1ap::integrity_protection_result_opts::not_performed:
-      integrity_protection_result =
-          static_cast<integrity_protection_result_t>(asn1obj.integrity_protection_result.value);
-      break;
-    default:
-      return std::nullopt;
+  auto to_integrity_protection_result =
+      [](const asn1::e1ap::integrity_protection_result_e& asn1_result) -> std::optional<integrity_protection_result_t> {
+    switch (asn1_result) {
+      case asn1::e1ap::integrity_protection_result_opts::performed:
+        return integrity_protection_result_t::performed;
+      case asn1::e1ap::integrity_protection_result_opts::not_performed:
+        return integrity_protection_result_t::not_performed;
+      default:
+        return std::nullopt;
+    }
+  };
+
+  auto to_confidentiality_protection_result = [](const asn1::e1ap::confidentiality_protection_result_e& asn1_result)
+      -> std::optional<confidentiality_protection_result_t> {
+    switch (asn1_result) {
+      case asn1::e1ap::confidentiality_protection_result_opts::performed:
+        return confidentiality_protection_result_t::performed;
+      case asn1::e1ap::confidentiality_protection_result_opts::not_performed:
+        return confidentiality_protection_result_t::not_performed;
+      default:
+        return std::nullopt;
+    }
+  };
+
+  std::optional<integrity_protection_result_t> integrity_protection_result =
+      to_integrity_protection_result(asn1obj.integrity_protection_result);
+  if (!integrity_protection_result.has_value()) {
+    return std::nullopt;
   }
 
-  confidentiality_protection_result_t confidentiality_protection_result;
-  switch (asn1obj.confidentiality_protection_result) {
-    case asn1::e1ap::confidentiality_protection_result_opts::performed:
-    case asn1::e1ap::confidentiality_protection_result_opts::not_performed:
-      confidentiality_protection_result =
-          static_cast<confidentiality_protection_result_t>(asn1obj.confidentiality_protection_result.value);
-      break;
-    default:
-      return std::nullopt;
+  std::optional<confidentiality_protection_result_t> confidentiality_protection_result =
+      to_confidentiality_protection_result(asn1obj.confidentiality_protection_result);
+  if (!confidentiality_protection_result.has_value()) {
+    return std::nullopt;
   }
 
-  return security_result_t{.integrity_protection_result       = integrity_protection_result,
-                           .confidentiality_protection_result = confidentiality_protection_result};
+  return security_result_t{.integrity_protection_result       = *integrity_protection_result,
+                           .confidentiality_protection_result = *confidentiality_protection_result};
 }
 
 /// \brief Converts type \c security_indication to an ASN.1 type.
@@ -1348,37 +1288,42 @@ inline std::optional<security_result_t> asn1_to_security_result(const asn1::e1ap
 /// \return The ASN.1 object where the result of the conversion is stored.
 inline asn1::e1ap::security_ind_s security_indication_to_asn1(const security_indication_t& security_ind)
 {
-  // Enumerated wrappers can only be set through their enumerators.
-  asn1::e1ap::integrity_protection_ind_e asn1_integrity_protection_ind;
-  switch (security_ind.integrity_protection_ind) {
-    case integrity_protection_indication_t::not_needed:
-    case integrity_protection_indication_t::preferred:
-    case integrity_protection_indication_t::required:
-      asn1_integrity_protection_ind.value =
-          static_cast<asn1::e1ap::integrity_protection_ind_opts::options>(security_ind.integrity_protection_ind);
-      break;
-    default:
-      report_fatal_error("Cannot convert security indication to E1AP type");
-  }
+  auto create_integrity_protection_ind =
+      [](integrity_protection_indication_t ind) -> asn1::e1ap::integrity_protection_ind_e {
+    switch (ind) {
+      case integrity_protection_indication_t::not_needed:
+        return asn1::e1ap::integrity_protection_ind_opts::not_needed;
+      case integrity_protection_indication_t::preferred:
+        return asn1::e1ap::integrity_protection_ind_opts::preferred;
+      case integrity_protection_indication_t::required:
+        return asn1::e1ap::integrity_protection_ind_opts::required;
+      default:
+        report_fatal_error("Cannot convert security indication to E1AP type");
+    }
+  };
 
-  asn1::e1ap::confidentiality_protection_ind_e asn1_confidentiality_protection_ind;
-  switch (security_ind.confidentiality_protection_ind) {
-    case confidentiality_protection_indication_t::not_needed:
-    case confidentiality_protection_indication_t::preferred:
-    case confidentiality_protection_indication_t::required:
-      asn1_confidentiality_protection_ind.value = static_cast<asn1::e1ap::confidentiality_protection_ind_opts::options>(
-          security_ind.confidentiality_protection_ind);
-      break;
-    default:
-      report_fatal_error("Cannot convert security indication to E1AP type");
-  }
+  auto create_confidentiality_protection_ind =
+      [](confidentiality_protection_indication_t ind) -> asn1::e1ap::confidentiality_protection_ind_e {
+    switch (ind) {
+      case confidentiality_protection_indication_t::not_needed:
+        return asn1::e1ap::confidentiality_protection_ind_opts::not_needed;
+      case confidentiality_protection_indication_t::preferred:
+        return asn1::e1ap::confidentiality_protection_ind_opts::preferred;
+      case confidentiality_protection_indication_t::required:
+        return asn1::e1ap::confidentiality_protection_ind_opts::required;
+      default:
+        report_fatal_error("Cannot convert security indication to E1AP type");
+    }
+  };
 
-  return asn1::e1ap::security_ind_s{.max_ip_datarate_present        = false,
-                                    .ie_exts_present                = false,
-                                    .integrity_protection_ind       = asn1_integrity_protection_ind,
-                                    .confidentiality_protection_ind = asn1_confidentiality_protection_ind,
-                                    .max_ip_datarate                = {},
-                                    .ie_exts                        = {}};
+  return asn1::e1ap::security_ind_s{
+      .max_ip_datarate_present  = false,
+      .ie_exts_present          = false,
+      .integrity_protection_ind = create_integrity_protection_ind(security_ind.integrity_protection_ind),
+      .confidentiality_protection_ind =
+          create_confidentiality_protection_ind(security_ind.confidentiality_protection_ind),
+      .max_ip_datarate = asn1::e1ap::max_ip_datarate_s{},
+      .ie_exts         = {}};
 }
 
 /// \brief Converts ASN.1 security indication to \c security_indication_t.
@@ -1386,31 +1331,48 @@ inline asn1::e1ap::security_ind_s security_indication_to_asn1(const security_ind
 /// \return The security indication, or std::nullopt if the ASN.1 object holds an unsupported value.
 inline std::optional<security_indication_t> asn1_to_security_indication(const asn1::e1ap::security_ind_s& asn1obj)
 {
-  integrity_protection_indication_t integrity_protection_ind;
-  switch (asn1obj.integrity_protection_ind) {
-    case asn1::e1ap::integrity_protection_ind_opts::not_needed:
-    case asn1::e1ap::integrity_protection_ind_opts::preferred:
-    case asn1::e1ap::integrity_protection_ind_opts::required:
-      integrity_protection_ind = static_cast<integrity_protection_indication_t>(asn1obj.integrity_protection_ind.value);
-      break;
-    default:
-      return std::nullopt;
+  auto to_integrity_protection_ind =
+      [](const asn1::e1ap::integrity_protection_ind_e& asn1_ind) -> std::optional<integrity_protection_indication_t> {
+    switch (asn1_ind) {
+      case asn1::e1ap::integrity_protection_ind_opts::not_needed:
+        return integrity_protection_indication_t::not_needed;
+      case asn1::e1ap::integrity_protection_ind_opts::preferred:
+        return integrity_protection_indication_t::preferred;
+      case asn1::e1ap::integrity_protection_ind_opts::required:
+        return integrity_protection_indication_t::required;
+      default:
+        return std::nullopt;
+    }
+  };
+
+  auto to_confidentiality_protection_ind = [](const asn1::e1ap::confidentiality_protection_ind_e& asn1_ind)
+      -> std::optional<confidentiality_protection_indication_t> {
+    switch (asn1_ind) {
+      case asn1::e1ap::confidentiality_protection_ind_opts::not_needed:
+        return confidentiality_protection_indication_t::not_needed;
+      case asn1::e1ap::confidentiality_protection_ind_opts::preferred:
+        return confidentiality_protection_indication_t::preferred;
+      case asn1::e1ap::confidentiality_protection_ind_opts::required:
+        return confidentiality_protection_indication_t::required;
+      default:
+        return std::nullopt;
+    }
+  };
+
+  std::optional<integrity_protection_indication_t> integrity_protection_ind =
+      to_integrity_protection_ind(asn1obj.integrity_protection_ind);
+  if (!integrity_protection_ind.has_value()) {
+    return std::nullopt;
   }
 
-  confidentiality_protection_indication_t confidentiality_protection_ind;
-  switch (asn1obj.confidentiality_protection_ind) {
-    case asn1::e1ap::confidentiality_protection_ind_opts::not_needed:
-    case asn1::e1ap::confidentiality_protection_ind_opts::preferred:
-    case asn1::e1ap::confidentiality_protection_ind_opts::required:
-      confidentiality_protection_ind =
-          static_cast<confidentiality_protection_indication_t>(asn1obj.confidentiality_protection_ind.value);
-      break;
-    default:
-      return std::nullopt;
+  std::optional<confidentiality_protection_indication_t> confidentiality_protection_ind =
+      to_confidentiality_protection_ind(asn1obj.confidentiality_protection_ind);
+  if (!confidentiality_protection_ind.has_value()) {
+    return std::nullopt;
   }
 
-  return security_indication_t{.integrity_protection_ind       = integrity_protection_ind,
-                               .confidentiality_protection_ind = confidentiality_protection_ind};
+  return security_indication_t{.integrity_protection_ind       = *integrity_protection_ind,
+                               .confidentiality_protection_ind = *confidentiality_protection_ind};
 }
 
 /// \brief Converts ASN.1 PDU session type to \c pdu_session_type_t.

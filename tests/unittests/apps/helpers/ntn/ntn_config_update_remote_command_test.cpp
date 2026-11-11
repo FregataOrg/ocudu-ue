@@ -51,14 +51,14 @@ static int64_t to_ms(std::chrono::system_clock::time_point t)
 static nlohmann::json make_satellite(unsigned satellite_idx, int64_t epoch_ms)
 {
   nlohmann::json sat;
-  sat["satellite_idx"]                         = satellite_idx;
-  sat["epoch_timestamp"]                       = static_cast<uint64_t>(epoch_ms);
-  sat["ephemeris_info"]["ecef"]["position_x"]  = 3578630.0;
-  sat["ephemeris_info"]["ecef"]["position_y"]  = 1234567.0;
-  sat["ephemeris_info"]["ecef"]["position_z"]  = 5432109.0;
-  sat["ephemeris_info"]["ecef"]["velocity_vx"] = 1500.0;
-  sat["ephemeris_info"]["ecef"]["velocity_vy"] = 3073.0;
-  sat["ephemeris_info"]["ecef"]["velocity_vz"] = -2500.0;
+  sat["satellite_idx"]                                      = satellite_idx;
+  sat["epoch_timestamp"]                                    = static_cast<uint64_t>(epoch_ms);
+  sat["ephemeris_info"]["position_velocity"]["position_x"]  = 3578630.0;
+  sat["ephemeris_info"]["position_velocity"]["position_y"]  = 1234567.0;
+  sat["ephemeris_info"]["position_velocity"]["position_z"]  = 5432109.0;
+  sat["ephemeris_info"]["position_velocity"]["velocity_vx"] = 1500.0;
+  sat["ephemeris_info"]["position_velocity"]["velocity_vy"] = 3073.0;
+  sat["ephemeris_info"]["position_velocity"]["velocity_vz"] = -2500.0;
   return sat;
 }
 
@@ -334,7 +334,7 @@ TEST_F(ntn_config_update_remote_command_test, single_cell_update_from_json_strin
       "satellite_idx": 2,
       "epoch_timestamp": {0},
       "ephemeris_info": {{
-        "ecef": {{
+        "position_velocity": {{
           "position_x": 1.0, "position_y": 2.0, "position_z": 3.0,
           "velocity_vx": 4.0, "velocity_vy": 5.0, "velocity_vz": 6.0
         }}
@@ -583,7 +583,31 @@ TEST_F(ntn_config_update_remote_command_test, when_ephemeris_info_has_no_known_s
   sat["ephemeris_info"] = {{"unknown", {{"x", 1.0}}}};
   nlohmann::json req;
   req["satellites"] = nlohmann::json::array({sat});
-  expect_error(req, "Invalid ephemeris_info");
+  expect_error(req, "'ephemeris_info' must hold exactly one of 'position_velocity' and 'orbital'");
+}
+
+TEST_F(ntn_config_update_remote_command_test, when_ephemeris_info_uses_the_former_ecef_key_then_error_is_returned)
+{
+  nlohmann::json sat            = make_satellite(1, future_ms);
+  sat["ephemeris_info"]["ecef"] = sat["ephemeris_info"]["position_velocity"];
+  sat["ephemeris_info"].erase("position_velocity");
+  nlohmann::json req;
+  req["satellites"] = nlohmann::json::array({sat});
+  expect_error(req, "'ephemeris_info' must hold exactly one of 'position_velocity' and 'orbital'");
+}
+
+TEST_F(ntn_config_update_remote_command_test, when_ephemeris_info_holds_both_formats_then_error_is_returned)
+{
+  nlohmann::json sat                                  = make_satellite(1, future_ms);
+  sat["ephemeris_info"]["orbital"]["semi_major_axis"] = 7000000.0;
+  sat["ephemeris_info"]["orbital"]["eccentricity"]    = 0.001;
+  sat["ephemeris_info"]["orbital"]["periapsis"]       = 1.0;
+  sat["ephemeris_info"]["orbital"]["longitude"]       = 2.0;
+  sat["ephemeris_info"]["orbital"]["inclination"]     = 0.9;
+  sat["ephemeris_info"]["orbital"]["mean_anomaly"]    = 0.5;
+  nlohmann::json req;
+  req["satellites"] = nlohmann::json::array({sat});
+  expect_error(req, "'ephemeris_info' must hold exactly one of 'position_velocity' and 'orbital'");
 }
 
 TEST_F(ntn_config_update_remote_command_test, when_sat_switch_with_resync_has_no_ntn_cfg_then_error_is_returned)
@@ -755,8 +779,8 @@ TEST_F(ntn_config_update_remote_command_test, when_sat_switch_lacks_satellite_id
 
 TEST_F(ntn_config_update_remote_command_test, when_cell_carries_an_unknown_field_then_error_is_returned)
 {
-  nlohmann::json cell                          = make_cell();
-  cell["ephemeris_info"]["ecef"]["position_x"] = 1.0;
+  nlohmann::json cell                                       = make_cell();
+  cell["ephemeris_info"]["position_velocity"]["position_x"] = 1.0;
   expect_error(make_request(cell), "'cells[0].ephemeris_info' is not a supported field");
 }
 
@@ -785,9 +809,9 @@ TEST_F(ntn_config_update_remote_command_test, when_sat_switch_carries_an_unknown
 
 TEST_F(ntn_config_update_remote_command_test, when_sat_switch_ntn_cfg_carries_an_unknown_field_then_error_is_returned)
 {
-  nlohmann::json cell                                                               = make_cell();
-  cell["sat_switch_with_resync"]["satellite_idx"]                                   = 2U;
-  cell["sat_switch_with_resync"]["ntn_cfg"]["ephemeris_info"]["ecef"]["position_x"] = 1.0;
+  nlohmann::json cell                                                                            = make_cell();
+  cell["sat_switch_with_resync"]["satellite_idx"]                                                = 2U;
+  cell["sat_switch_with_resync"]["ntn_cfg"]["ephemeris_info"]["position_velocity"]["position_x"] = 1.0;
   expect_error(make_request(cell), "'sat_switch_with_resync.ntn_cfg.ephemeris_info' is not a supported field");
 }
 
@@ -798,6 +822,15 @@ TEST_F(ntn_config_update_remote_command_test, when_satellite_carries_an_unknown_
   nlohmann::json req;
   req["satellites"] = nlohmann::json::array({sat});
   expect_error(req, "'satellites[0].ntn_gateway_location' is not a supported field");
+}
+
+TEST_F(ntn_config_update_remote_command_test, when_ephemeris_info_carries_an_unknown_field_then_error_is_returned)
+{
+  nlohmann::json sat                    = make_satellite(1, future_ms);
+  sat["ephemeris_info"]["state_vector"] = nlohmann::json::object();
+  nlohmann::json req;
+  req["satellites"] = nlohmann::json::array({sat});
+  expect_error(req, "'ephemeris_info.state_vector' is not a supported field");
 }
 
 TEST_F(ntn_config_update_remote_command_test, when_the_request_carries_an_unknown_field_then_error_is_returned)

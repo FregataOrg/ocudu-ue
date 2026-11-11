@@ -24,10 +24,9 @@ class rlc_tx_am_test_frame : public rlc_tx_upper_layer_data_notifier,
 public:
   rlc_am_sn_size    sn_size;
   rlc_am_status_pdu status;
-  bool              status_required = false;
-  uint32_t          bsr             = 0;
-  uint32_t          bsr_count       = 0;
-  uint32_t          max_retx_count  = 0;
+  uint32_t          bsr            = 0;
+  uint32_t          bsr_count      = 0;
+  uint32_t          max_retx_count = 0;
 
   rlc_tx_am_test_frame(rlc_am_sn_size sn_size_) : sn_size(sn_size_), status(sn_size_) {}
 
@@ -46,8 +45,6 @@ public:
 
   // rlc_rx_am_status_provider interface
   rlc_am_status_pdu& get_status_pdu() override { return status; }
-  uint32_t           get_status_pdu_length() override { return status.get_packed_size(); }
-  bool               status_report_required() override { return status_required; }
 
   // rlc_metrics_notifier
   void report_metrics(const rlc_metrics& metrics) override {}

@@ -31,7 +31,6 @@ public:
   std::list<uint32_t> desired_buf_size_list;
   rlc_am_sn_size      sn_size;
   rlc_am_status_pdu   status;
-  bool                status_required = false;
   rlc_buffer_state    bsr             = {};
   uint32_t            bsr_count       = 0;
   uint32_t            max_retx_count  = 0;
@@ -82,8 +81,6 @@ public:
 
   // rlc_rx_am_status_provider interface
   rlc_am_status_pdu& get_status_pdu() override { return status; }
-  uint32_t           get_status_pdu_length() override { return status.get_packed_size(); }
-  bool               status_report_required() override { return status_required; }
 
   // rlc_metrics_notifier
   void report_metrics(const rlc_metrics& metrics) override {}
@@ -1838,8 +1835,7 @@ TEST_P(rlc_tx_am_test, buffer_state_considers_status_report)
   EXPECT_EQ(tester->highest_transmitted_pdcp_sn_list.size(), 0);
   EXPECT_EQ(tester->desired_buf_size_list.size(), 0);
 
-  // Setting status_required without calling on_status_report_changed does not update the cached buffer state
-  tester->status_required = true;
+  // The cached buffer state is zero until on_status_report_changed() is called
   EXPECT_EQ(rlc->get_buffer_state().pending_bytes, 0);
   EXPECT_EQ(tester->bsr.pending_bytes, 0); // unchanged
   EXPECT_EQ(tester->bsr_count, 0);         // unchanged
@@ -1883,9 +1879,8 @@ TEST_P(rlc_tx_am_test, status_report_priority)
   EXPECT_EQ(tester->bsr.pending_bytes, pdu_size);
   EXPECT_EQ(tester->bsr_count, 1);
 
-  // Set status report required
-  tester->status_required = true;
-  uint32_t status_size    = tester->status.get_packed_size();
+  // Notify of pending status report
+  uint32_t status_size = tester->status.get_packed_size();
   rlc->on_status_report_changed(status_size);
   pcell_worker.run_pending_tasks();
   EXPECT_EQ(rlc->get_buffer_state().pending_bytes, status_size + pdu_size);
@@ -1923,8 +1918,7 @@ TEST_P(rlc_tx_am_test, status_report_trim)
 {
   EXPECT_EQ(rlc->get_buffer_state().pending_bytes, 0);
 
-  // Set status report required
-  tester->status_required = true;
+  // Notify of pending status report
   rlc->on_status_report_changed(tester->status.get_packed_size());
   pcell_worker.run_pending_tasks();
   EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size());
@@ -1959,20 +1953,21 @@ TEST_P(rlc_tx_am_test, status_report_trim)
   pdu_buf.resize(rlc_am_nr_status_pdu_sizeof_header_ack_sn - 1);
   pdu_len = rlc->pull_pdu(pdu_buf);
   EXPECT_EQ(pdu_len, 0);
+  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size());
 
   // Read trimmed status PDU (short by 1 byte, i.e. last NACK will be trimmed)
   pdu_buf.resize(tester->status.get_packed_size() - 1);
   pdu_len = rlc->pull_pdu(pdu_buf);
   EXPECT_EQ(pdu_len, trimmed_size);
+  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, 0);
 
-  // The status report shall be marked as invalid and further retransmissions shall be rejected.
+  // The status is consumed (tx_bs.status_rep cleared), so no retransmission attempt is made.
   pdu_buf.resize(tester->status.get_packed_size());
   pdu_len = rlc->pull_pdu(pdu_buf);
   EXPECT_EQ(pdu_len, 0);
 
-  // Error shall be logged.
   EXPECT_EQ(test_spy.get_warning_counter(), 0);
-  EXPECT_EQ(test_spy.get_error_counter(), 1);
+  EXPECT_EQ(test_spy.get_error_counter(), 0);
 }
 
 // Expired poll retransmit timer should trigger a ReTx if no fresh SDUs or ReTx are available.

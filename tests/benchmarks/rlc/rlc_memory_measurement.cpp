@@ -84,9 +84,7 @@ class rlc_tx_am_test_frame : public rlc_tx_upper_layer_data_notifier,
                              public rlc_metrics_notifier
 {
 public:
-  rlc_am_status_pdu status;
-  bool              status_required = false;
-
+  rlc_am_status_pdu                             status;
   std::unique_ptr<rlc_bearer_metrics_collector> metrics_collector;
 
   rlc_tx_am_test_frame(rlc_am_sn_size sn_size_, task_executor& ue_executor) :
@@ -115,8 +113,6 @@ public:
 
   // rlc_rx_am_status_provider interface
   rlc_am_status_pdu& get_status_pdu() override { return status; }
-  uint32_t           get_status_pdu_length() override { return status.get_packed_size(); }
-  bool               status_report_required() override { return status_required; }
 
   // rlc_metrics_notifier
   void report_metrics(const rlc_metrics& metrics) override {}

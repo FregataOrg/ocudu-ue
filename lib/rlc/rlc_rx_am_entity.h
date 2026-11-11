@@ -167,8 +167,6 @@ public:
 
   // Status provider for Tx entity
   rlc_am_status_pdu& get_status_pdu() override;
-  uint32_t           get_status_pdu_length() override;
-  bool               status_report_required() override;
 
   /// Inform the Tx entity that a status report is triggered (whenever do_status is set to true and t-statusProhibit is
   /// not running), or its size has changed (e.g. further PDUs have been received)
@@ -235,6 +233,18 @@ public:
   ///
   /// \return true is t-Reassembly is running
   bool is_t_reassembly_running() { return reassembly_timer.is_running(); }
+
+  /// Returns true if there is an unconsumed status report and t-StatusProhibit is not running.
+  /// Note: This function should only be used for testing
+  bool status_report_required() const
+  {
+    return !status_prohibit_timer_is_running.load(std::memory_order_acquire) &&
+           (status_request_id != status_report_id.load(std::memory_order_acquire));
+  }
+
+  /// Returns the packed size of the most recently committed status PDU (0 if none committed yet).
+  /// Note: This function should only be used for testing
+  uint32_t get_status_pdu_length() const { return last_status_pdu_len; }
 
 private:
   /// Handles a received control PDU. The PDU is unpacked and forwarded to the Rx entity

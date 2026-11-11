@@ -166,16 +166,17 @@ size_t rlc_tx_am_entity::pull_pdu(span<uint8_t> rlc_pdu_buf) noexcept OCUDU_RTSA
   const size_t grant_len = rlc_pdu_buf.size();
   logger.log_debug("MAC opportunity. grant_len={} tx_window_size={}", grant_len, tx_window.size());
 
-  // TX STATUS if requested
-  if (status_provider->status_report_required()) {
+  // TX STATUS if pending
+  if (tx_bs.status_rep.num_bytes.load(std::memory_order_acquire) != 0) {
     if (grant_len < rlc_am_nr_status_pdu_sizeof_header_ack_sn) {
       logger.log_debug("Cannot fit status PDU into small grant_len={}.", grant_len);
       return 0;
     }
     size_t pdu_len = 0;
     {
-      rlc_am_status_pdu& status_pdu       = status_provider->get_status_pdu(); // Restarts status prohibit timer.
-      auto               on_function_exit = make_scope_exit([&]() { status_pdu.reset(); });
+      rlc_am_status_pdu& status_pdu = status_provider->get_status_pdu(); // Starts t-StatusProhibit timer.
+      tx_bs.status_rep.num_bytes.store(0, std::memory_order_release);    // Clear: prohibit timer now running.
+      auto on_function_exit = make_scope_exit([&]() { status_pdu.reset(); });
 
       if (!status_pdu.is_valid()) {
         logger.log_error("Status report required but no valid report provided.");
@@ -212,7 +213,6 @@ size_t rlc_tx_am_entity::pull_pdu(span<uint8_t> rlc_pdu_buf) noexcept OCUDU_RTSA
           std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - pull_begin);
       metrics_low.metrics_add_pdu_latency_ns(pdu_latency.count());
     }
-    tx_bs.status_rep.num_bytes.store(0, std::memory_order_release);
     return pdu_len;
   }
 

@@ -84,7 +84,7 @@ install_uhd_dependencies_debian_ubuntu() {
     fi
 
     if [[ "$mode" == "all" || "$mode" == "run" ]]; then
-        uhd_images_downloader
+        download_uhd_images
     fi
 }
 
@@ -124,11 +124,11 @@ install_uhd_dependencies_arch() {
     install_arch_pkgs "${pkgs[@]}"
 
     if [[ "$mode" == "all" || "$mode" == "run" ]]; then
-        uhd_images_downloader
+        download_uhd_images
     fi
 }
 
-# Shared package lists for Fedora, CentOS Stream, and UBI 10 / RHEL 10.
+# Shared package lists for Fedora, CentOS Stream, Hummingbird, and UBI 10 / RHEL 10.
 install_uhd_dependencies_rpm() {
     local mode="${1:?}"
     local -a pkgs=()
@@ -137,10 +137,11 @@ install_uhd_dependencies_rpm() {
         curl-minimal ca-certificates xz tar gzip cmake make boost-devel libusb1-devel
         python3-mako python3-numpy python3-setuptools python3-requests
     )
+    # Firmware is downloaded in build_uhd.sh; runtime only needs the shared libraries.
     local -a run_pkgs=(
         boost-atomic boost-chrono boost-container boost-date-time
         boost-filesystem boost-serialization boost-thread
-        libusb1 python3-requests
+        libusb1
     )
     local -a extra_pkgs=(
         kernel-tools iputils ncurses-devel libusb1-devel python3-devel
@@ -162,18 +163,23 @@ install_uhd_dependencies_rpm() {
             ;;
     esac
 
-    # ID=rhel (UBI 10 images): CRB/EPEL via install_redhat_pkgs; Fedora/CentOS use install_rpm_pkgs.
+    # ID=rhel (UBI 10 images): CRB/EPEL via install_redhat_pkgs; Fedora/CentOS/Hummingbird use install_rpm_pkgs.
     if [[ "${ID:-}" == rhel ]]; then
         install_redhat_pkgs "${pkgs[@]}"
     else
         install_rpm_pkgs "${pkgs[@]}"
     fi
 
-    if [[ "$mode" == "all" || "$mode" == "run" ]]; then
-        if command -v uhd_images_downloader >/dev/null 2>&1; then
-            uhd_images_downloader
-        fi
+    # "all" covers non-Docker installs. Docker images bake firmware in build_uhd.sh.
+    if [[ "$mode" == "all" ]]; then
+        download_uhd_images
     fi
+}
+
+install_uhd_dependencies_hummingbird() {
+    hummingbird_enable_fedora_repos
+    hummingbird_prepare_dnf
+    install_uhd_dependencies_rpm "$@"
 }
 
 main() {
@@ -197,6 +203,9 @@ main() {
         # rhel: UBI 10 / RHEL 10 images; fedora and centos use their own /etc/os-release IDs.
         fedora|centos|rhel)
             install_uhd_dependencies_rpm "$mode"
+            ;;
+        hummingbird)
+            install_uhd_dependencies_hummingbird "$mode"
             ;;
         arch)
             install_uhd_dependencies_arch "$mode"

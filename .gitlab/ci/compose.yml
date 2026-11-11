@@ -28,6 +28,10 @@ gnb docker compose:
         CPU_JOBS=1
       fi
       export CPU_JOBS
+    - export RUNTIME_OS="${RUNTIME_OS:-${OS}}"
+    - export RUNTIME_OS_VERSION="${RUNTIME_OS_VERSION:-${OS_VERSION}}"
+    - export RUNTIME_INSTALL_MODE="${RUNTIME_INSTALL_MODE:-install}"
+    - export RUNTIME_USER="${RUNTIME_USER:-1001}"
     - docker compose -f docker/docker-compose.yml build --build-arg NUM_JOBS=${CPU_JOBS} --build-arg UHD_VERSION=${DOCKER_UHD_VERSION} --build-arg DPDK_VERSION=${DOCKER_DPDK_VERSION} gnb
     - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v ocu'"
     - sh -c "docker compose -f docker/docker-compose.yml run --no-deps --entrypoint sh gnb -c 'command -v ocucp'"
@@ -60,6 +64,27 @@ gnb docker compose fedora 44:
           - docker/Dockerfile
           - docker/docker-compose.yml
       allow_failure: true
+    - if: $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Weekly/
+
+# validates gNB image on Hummingbird core-runtime (builder + minimal runtime base).
+gnb docker compose hummingbird:
+  extends: gnb docker compose
+  variables:
+    OS: registry.access.redhat.com/hi/core-runtime
+    OS_VERSION: latest-builder
+    RUNTIME_OS: registry.access.redhat.com/hi/core-runtime
+    RUNTIME_OS_VERSION: latest
+    RUNTIME_INSTALL_MODE: copy
+    RUNTIME_USER: "65532"
+  rules:
+    - if: $CI_MERGE_REQUEST_LABELS =~ /ci-no-docker/
+      when: never
+    - if: $ON_MR
+      changes:
+        paths:
+          - docker/scripts/**/*
+          - docker/Dockerfile
+          - docker/docker-compose.yml
     - if: $CI_PIPELINE_SCHEDULE_DESCRIPTION =~ /Weekly/
 
 # Manual only: validates gNB image on quay.io/centos/centos:stream10 (dnf, EPEL/CRB). Run from the child pipeline when docker CI is included.

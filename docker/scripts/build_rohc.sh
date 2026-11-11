@@ -46,8 +46,14 @@ main() {
     rm -f "${rohc_archive}"
 
     pushd "${rohc_src}"
+    # shellcheck source=/dev/null
+    . /etc/os-release
     export PATH="/usr/bin:/bin:${PATH}"
-    ./autogen.sh
+    if [[ "${ID:-}" == "hummingbird" ]]; then
+        autoreconf -vif
+    else
+        ./autogen.sh
+    fi
     ./configure --prefix=/opt/rohc
     make all -j"${ncores}"
     make install

@@ -41,7 +41,7 @@ install_rohc_dependencies_fedora() {
 
     local -a build_pkgs=(
         curl ca-certificates gcc gcc-c++ make which xz gzip
-        autoconf automake libtool libpcap-devel libcmocka-devel
+        autoconf automake libtool libpcap-devel libcmocka-devel gawk
     )
     local -a run_pkgs=()
 
@@ -152,6 +152,12 @@ install_rohc_dependencies_redhat() {
     fi
 }
 
+install_rohc_dependencies_hummingbird() {
+    hummingbird_enable_fedora_repos
+    hummingbird_prepare_dnf
+    install_rohc_dependencies_fedora "$@"
+}
+
 install_rohc_dependencies_arch() {
     local mode="${1:?}"
     local -a pkgs=()
@@ -204,6 +210,9 @@ main() {
             ;;
         centos)
             install_rohc_dependencies_centos "$mode"
+            ;;
+        hummingbird)
+            install_rohc_dependencies_hummingbird "$mode"
             ;;
         arch)
             install_rohc_dependencies_arch "$mode"

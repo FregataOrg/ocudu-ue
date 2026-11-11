@@ -33,18 +33,23 @@ public:
 class data_flow_uplane_uplink_data_impl_fixture : public ::testing::Test
 {
 protected:
-  const static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> ul_eaxc = {5, 1, 2, 3};
-  slot_point                                            slot;
-  unsigned                                              symbol   = 0;
-  unsigned                                              nof_prbs = 51;
-  unsigned                                              sector   = 0;
-  unsigned                                              eaxc     = 5;
-  resource_grid_writer_bool_spy                         rg_writer;
-  resource_grid_reader_spy                              rg_reader;
-  resource_grid_spy                                     grid;
-  shared_resource_grid_spy                              shared_grid;
-  uplane_rx_symbol_notifier_spy*                        notifier;
-  std::shared_ptr<uplink_cplane_context_repository>     ul_cplane_context_repo_ptr =
+  const static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> ul_eaxc = {eaxc_id_t{5},
+                                                                    eaxc_id_t{1},
+                                                                    eaxc_id_t{2},
+                                                                    eaxc_id_t{3}};
+  slot_point                                             slot;
+  unsigned                                               symbol   = 0;
+  unsigned                                               nof_prbs = 51;
+  unsigned                                               sector   = 0;
+  unsigned                                               eaxc     = 5;
+  /// Position of \c eaxc in \c ul_eaxc.
+  eaxc_index_t                                      eaxc_index = eaxc_index_t{0};
+  resource_grid_writer_bool_spy                     rg_writer;
+  resource_grid_reader_spy                          rg_reader;
+  resource_grid_spy                                 grid;
+  shared_resource_grid_spy                          shared_grid;
+  uplane_rx_symbol_notifier_spy*                    notifier;
+  std::shared_ptr<uplink_cplane_context_repository> ul_cplane_context_repo_ptr =
       std::make_shared<uplink_cplane_context_repository>(1);
   std::shared_ptr<uplink_context_repository> ul_context_repo = std::make_shared<uplink_context_repository>(1);
   uplane_message_decoder_spy*                uplane_decoder;
@@ -66,7 +71,7 @@ public:
                                  .nof_symbols  = 14};
 
     // Fill the contexts
-    ul_cplane_context_repo_ptr->add(slot, eaxc, context);
+    ul_cplane_context_repo_ptr->add(slot, eaxc_index, context);
     ul_context_repo->add(resource_grid_context{.slot = slot, .sector = sector},
                          shared_grid.get_grid(),
                          ofdm_symbol_range{context.start_symbol, context.nof_symbols},
@@ -76,7 +81,8 @@ public:
 
   data_flow_uplane_uplink_data_impl_config get_config()
   {
-    return data_flow_uplane_uplink_data_impl_config{.sector = 0, .are_metrics_enabled = false, .ul_eaxc = ul_eaxc};
+    return data_flow_uplane_uplink_data_impl_config{
+        .sector = 0, .are_metrics_enabled = false, .nof_ul_eaxcs = static_cast<unsigned>(ul_eaxc.size())};
   }
 
   data_flow_uplane_uplink_data_impl_dependencies get_dependencies()
@@ -120,7 +126,7 @@ TEST_F(data_flow_uplane_uplink_data_impl_fixture, valid_message_containing_all_s
 {
   uplane_message_decoder_results deco_results = build_valid_decoder_results();
   uplane_decoder->set_results(deco_results);
-  data_flow.decode_type1_message(eaxc, {}, true);
+  data_flow.decode_type1_message(ul_eaxc[eaxc_index.value()], eaxc_index, {}, true);
 
   ASSERT_TRUE(notifier->has_new_uplink_symbol_function_been_called());
   ASSERT_FALSE(notifier->has_new_prach_function_been_called());
@@ -132,7 +138,7 @@ TEST_F(data_flow_uplane_uplink_data_impl_fixture, invalid_filter_index_does_not_
   uplane_message_decoder_results deco_results = build_valid_decoder_results();
   deco_results.params.filter_index            = ocudu::ofh::filter_index_type::ul_prach_preamble_1p25khz;
   uplane_decoder->set_results(deco_results);
-  data_flow.decode_type1_message(eaxc, {}, true);
+  data_flow.decode_type1_message(ul_eaxc[eaxc_index.value()], eaxc_index, {}, true);
 
   ASSERT_FALSE(notifier->has_new_uplink_symbol_function_been_called());
   ASSERT_FALSE(notifier->has_new_prach_function_been_called());
@@ -144,7 +150,7 @@ TEST_F(data_flow_uplane_uplink_data_impl_fixture, invalid_prb_range_does_not_wri
   uplane_message_decoder_results deco_results = build_valid_decoder_results();
   deco_results.sections.front().start_prb     = 51;
   uplane_decoder->set_results(deco_results);
-  data_flow.decode_type1_message(eaxc, {}, true);
+  data_flow.decode_type1_message(ul_eaxc[eaxc_index.value()], eaxc_index, {}, true);
 
   ASSERT_FALSE(notifier->has_new_uplink_symbol_function_been_called());
   ASSERT_FALSE(notifier->has_new_prach_function_been_called());
@@ -157,7 +163,7 @@ TEST_F(data_flow_uplane_uplink_data_impl_fixture, partial_prb_falling_outside_cp
   deco_results.sections.front().start_prb     = 41;
   deco_results.sections.front().nof_prbs      = 51;
   uplane_decoder->set_results(deco_results);
-  data_flow.decode_type1_message(eaxc, {}, true);
+  data_flow.decode_type1_message(ul_eaxc[eaxc_index.value()], eaxc_index, {}, true);
 
   ASSERT_FALSE(notifier->has_new_uplink_symbol_function_been_called());
   ASSERT_FALSE(notifier->has_new_prach_function_been_called());
@@ -171,7 +177,7 @@ TEST_F(data_flow_uplane_uplink_data_impl_fixture, partial_prb_inside_cplane_prbs
   deco_results.sections.front().start_prb     = 10;
   deco_results.sections.front().nof_prbs      = num_prbs;
   uplane_decoder->set_results(deco_results);
-  data_flow.decode_type1_message(eaxc, {}, true);
+  data_flow.decode_type1_message(ul_eaxc[eaxc_index.value()], eaxc_index, {}, true);
 
   ASSERT_FALSE(notifier->has_new_uplink_symbol_function_been_called());
   ASSERT_FALSE(notifier->has_new_prach_function_been_called());

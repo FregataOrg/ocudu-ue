@@ -21,6 +21,7 @@
 #include "ocudu/ofh/ecpri/ecpri_packet_properties.h"
 #include "ocudu/ofh/ethernet/dpdk/dpdk_ethernet_factories.h"
 #include "ocudu/ofh/ofh_constants.h"
+#include "ocudu/ofh/ofh_eaxc_formatters.h"
 #include "ocudu/ofh/ofh_factories.h"
 #include "ocudu/ofh/serdes/ofh_message_properties.h"
 #include "ocudu/ofh/timing/ofh_ota_symbol_boundary_notifier.h"
@@ -121,7 +122,6 @@ struct ru_emulator_dependencies {
   std::unique_ptr<ru_emulator_seq_id_checker> dl_up_seq_id_checker;
   std::unique_ptr<ru_emulator_seq_id_checker> dl_cp_seq_id_checker;
   std::unique_ptr<ru_emulator_seq_id_checker> ul_cp_seq_id_checker;
-  std::unique_ptr<ru_emulator_seq_id_checker> prach_seq_id_checker;
 };
 
 /// Helper structure used to group OFH header parameters.
@@ -157,23 +157,33 @@ using prach_eaxc_buffers = static_vector<std::vector<uint8_t>, MAX_NOF_SYMBOLS>;
 } // namespace
 
 /// Returns structure with RU emulators dependencies.
-static ru_emulator_dependencies resolve_ru_emulator_dependencies(ocudulog::basic_logger&  logger,
-                                                                 task_executor&           executor,
-                                                                 ru_emulator_transceiver& transceiver)
+static ru_emulator_dependencies resolve_ru_emulator_dependencies(ocudulog::basic_logger&   logger,
+                                                                 task_executor&            executor,
+                                                                 ru_emulator_transceiver&  transceiver,
+                                                                 const ru_emulator_config& cfg)
 {
   ru_emulator_dependencies dependencies;
 
   dependencies.logger      = &logger;
   dependencies.executor    = &executor;
   dependencies.transceiver = &transceiver;
+  std::vector<ofh::eaxc_id_t> dl_eaxc_list(cfg.dl_eaxc.begin(), cfg.dl_eaxc.end());
+  std::vector<ofh::eaxc_id_t> ul_eaxc_list(cfg.ul_eaxc.begin(), cfg.ul_eaxc.end());
+  std::vector<ofh::eaxc_id_t> prach_eaxc_list(cfg.prach_eaxc.begin(), cfg.prach_eaxc.end());
+  // The uplink data and PRACH Control-Plane messages of a shared eAxC identifier form one eCPRI message stream, see
+  // O-RAN.WG4.CUS, clause 5.1.3.2.7, so a single checker validates the combined uplink/PRACH reception list.
+  std::vector<ofh::eaxc_id_t> ul_prach_eaxc_list = ul_eaxc_list;
+  for (const auto& eaxc : prach_eaxc_list) {
+    if (std::find(ul_prach_eaxc_list.begin(), ul_prach_eaxc_list.end(), eaxc) == ul_prach_eaxc_list.end()) {
+      ul_prach_eaxc_list.push_back(eaxc);
+    }
+  }
   dependencies.dl_cp_seq_id_checker =
-      std::make_unique<ru_emulator_seq_id_checker>("DL CP", logger, ofh::create_sequence_id_checker());
+      std::make_unique<ru_emulator_seq_id_checker>("DL CP", logger, ofh::create_sequence_id_checker(), dl_eaxc_list);
   dependencies.dl_up_seq_id_checker =
-      std::make_unique<ru_emulator_seq_id_checker>("DL UP", logger, ofh::create_sequence_id_checker());
-  dependencies.ul_cp_seq_id_checker =
-      std::make_unique<ru_emulator_seq_id_checker>("UL CP", logger, ofh::create_sequence_id_checker());
-  dependencies.prach_seq_id_checker =
-      std::make_unique<ru_emulator_seq_id_checker>("PRACH", logger, ofh::create_sequence_id_checker());
+      std::make_unique<ru_emulator_seq_id_checker>("DL UP", logger, ofh::create_sequence_id_checker(), dl_eaxc_list);
+  dependencies.ul_cp_seq_id_checker = std::make_unique<ru_emulator_seq_id_checker>(
+      "UL CP", logger, ofh::create_sequence_id_checker(), ul_prach_eaxc_list);
 
   return dependencies;
 }
@@ -482,9 +492,9 @@ class ru_emulator : public frame_notifier
   std::vector<prach_eaxc_buffers> test_prach;
   // Number of OFDM symbols comprising PRACH U-Plane transmission.
   unsigned nof_prach_symbols;
-  // Keeps track of last used seq_id for each eAxC.
-  static_circular_map<uint8_t, uint8_t, MAX_SUPPORTED_EAXC_ID_VALUE> seq_counters;
-  static_circular_map<uint8_t, uint8_t, MAX_SUPPORTED_EAXC_ID_VALUE> prach_seq_counters;
+  // Keeps track of last used seq_id for each uplink eAxC. The uplink data and PRACH U-Plane messages of a shared
+  // eAxC identifier form one sequence identifier stream, see O-RAN.WG4.CUS, clauses 5.1.3.2.7 and 5.1.3.2.8.
+  static_circular_map<uint8_t, uint8_t, EMULATOR_MAX_SUPPORTED_EAXC_ID> seq_counters;
   // Stores the list of configured eAxC for uplink, downlink and PRACH.
   static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> ul_eaxc;
   static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> dl_eaxc;
@@ -500,7 +510,6 @@ class ru_emulator : public frame_notifier
   std::unique_ptr<ru_emulator_seq_id_checker> dl_up_seq_id_checker;
   std::unique_ptr<ru_emulator_seq_id_checker> dl_cp_seq_id_checker;
   std::unique_ptr<ru_emulator_seq_id_checker> ul_cp_seq_id_checker;
-  std::unique_ptr<ru_emulator_seq_id_checker> prach_seq_id_checker;
 
 public:
   ru_emulator(ru_emulator_dependencies&& dependencies, ru_emulator_config cfg_) :
@@ -514,24 +523,26 @@ public:
 
     dl_up_seq_id_checker(std::move(dependencies.dl_up_seq_id_checker)),
     dl_cp_seq_id_checker(std::move(dependencies.dl_cp_seq_id_checker)),
-    ul_cp_seq_id_checker(std::move(dependencies.ul_cp_seq_id_checker)),
-    prach_seq_id_checker(std::move(dependencies.prach_seq_id_checker))
+    ul_cp_seq_id_checker(std::move(dependencies.ul_cp_seq_id_checker))
   {
     for (auto eaxc : cfg.dl_eaxc) {
-      ocudu_assert(eaxc <= MAX_SUPPORTED_EAXC_ID_VALUE, "Unsupported DL eAxC value requested");
+      ocudu_assert(eaxc < EMULATOR_MAX_SUPPORTED_EAXC_ID, "Unsupported DL eAxC value requested");
       dl_eaxc.push_back(eaxc);
     }
 
     for (auto eaxc : cfg.ul_eaxc) {
-      ocudu_assert(eaxc <= MAX_SUPPORTED_EAXC_ID_VALUE, "Unsupported UL eAxC value requested");
+      ocudu_assert(eaxc < EMULATOR_MAX_SUPPORTED_EAXC_ID, "Unsupported UL eAxC value requested");
       ul_eaxc.push_back(eaxc);
       seq_counters.insert(eaxc, 0);
     }
 
     for (auto eaxc : cfg.prach_eaxc) {
-      ocudu_assert(eaxc <= MAX_SUPPORTED_EAXC_ID_VALUE, "Unsupported DL eAxC value requested");
+      ocudu_assert(eaxc < EMULATOR_MAX_SUPPORTED_EAXC_ID, "Unsupported PRACH eAxC value requested");
       prach_eaxc.push_back(eaxc);
-      prach_seq_counters.insert(eaxc, 0);
+      // The uplink data and PRACH messages of a shared eAxC identifier draw from one sequence identifier stream.
+      if (!seq_counters.contains(eaxc)) {
+        seq_counters.insert(eaxc, 0);
+      }
     }
 
     if (cfg.prach_format == ocudu::ru_emulator_prach_format::LONG_F0) {
@@ -590,7 +601,7 @@ public:
                    ul_cp_kpi.rx_early,
                    ul_cp_kpi.rx_late,
                    print_seq_id_err(ul_eaxc, *ul_cp_seq_id_checker),
-                   print_seq_id_err(prach_eaxc, *prach_seq_id_checker),
+                   print_seq_id_err(prach_eaxc, *ul_cp_seq_id_checker),
                    malformed,
                    dropped,
                    tx_total);
@@ -652,8 +663,9 @@ private:
   /// Return sequence identifier checker depending on the given \c message_info parameter.
   ru_emulator_seq_id_checker& get_sequence_id_checker(const rx_message_info& message_info)
   {
-    return (message_info.direction == data_direction::uplink)
-               ? is_a_prach_message(message_info.filter_index) ? *prach_seq_id_checker : *ul_cp_seq_id_checker
+    // The uplink data and PRACH Control-Plane messages share the uplink checker: a shared eAxC identifier is a single
+    // eCPRI message stream.
+    return (message_info.direction == data_direction::uplink)   ? *ul_cp_seq_id_checker
            : (message_info.type == message_type::control_plane) ? *dl_cp_seq_id_checker
                                                                 : *dl_up_seq_id_checker;
   }
@@ -678,7 +690,7 @@ private:
     for (unsigned i = 0, e = eaxc.size(); i != e; ++i) {
       fmt::format_to(std::back_inserter(stats_format_buf),
                      "{}{}",
-                     seq_id_checker.calculate_statistics(eaxc[i]),
+                     seq_id_checker.calculate_statistics(ofh::eaxc_id_t{eaxc[i]}),
                      (i == e - 1) ? "" : "/");
     }
     return to_string(stats_format_buf);
@@ -687,7 +699,7 @@ private:
   void update_seq_id_statistics(const rx_message_info& message_info)
   {
     get_sequence_id_checker(message_info)
-        .update_statistics(message_info.eaxc, message_info.seq_id, message_info.symbol_point);
+        .update_statistics(ofh::eaxc_id_t{message_info.eaxc}, message_info.seq_id, message_info.symbol_point);
   }
 
   /// Generates UL U-Plane messages with correct headers based on received C-Plane message.
@@ -729,8 +741,9 @@ private:
     unsigned start_symbol = message_info.symbol_point.get_symbol_index();
     for (unsigned symbol = 0, end = message_info.nof_symbols; symbol != end; ++symbol) {
       auto& frame = eaxc_frames[symbol];
-      // Set runtime header parameters.
-      uint8_t& seq_id = prach_seq_counters[message_info.eaxc];
+      // Set runtime header parameters. The PRACH and uplink data messages of a shared eAxC identifier draw from
+      // one sequence identifier stream.
+      uint8_t& seq_id = seq_counters[message_info.eaxc];
       set_runtime_header_params(frame, message_info.symbol_point.get_slot(), start_symbol + symbol, seq_id);
       frame_burst.emplace_back(frame.data(), frame.size());
     }
@@ -1047,7 +1060,7 @@ int main(int argc, char** argv)
     emu_cfg.prach_format  = ru_cfg.prach_format;
 
     ru_emulators.push_back(std::make_unique<ru_emulator>(
-        resolve_ru_emulator_dependencies(logger, *workers.ru_emulators_exec[i], *transceivers[i]), emu_cfg));
+        resolve_ru_emulator_dependencies(logger, *workers.ru_emulators_exec[i], *transceivers[i], emu_cfg), emu_cfg));
   }
 
   // Create timing worker.

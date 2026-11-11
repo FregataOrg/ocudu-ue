@@ -45,6 +45,12 @@ public:
     nof_future_seq_id_messages.fetch_add(value, std::memory_order_relaxed);
   }
 
+  /// Increases the number of dropped messages of the uplink data processing flow.
+  void increase_uplink_dropped_messages() { df_uplink_metrics_collector.increase_dropped_messages(); }
+
+  /// Increases the number of dropped messages of the PRACH processing flow.
+  void increase_prach_dropped_messages() { df_prach_metrics_collector.increase_dropped_messages(); }
+
   /// Increases the number of messages with a sequence identifier from the past by one.
   void increase_past_seq_id_messages() { nof_past_seq_id_messages.fetch_add(1, std::memory_order_relaxed); }
 

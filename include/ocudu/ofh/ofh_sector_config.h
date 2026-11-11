@@ -12,6 +12,7 @@
 #include "ocudu/ofh/ethernet/ethernet_transmitter.h"
 #include "ocudu/ofh/ethernet/ethernet_vlan_params.h"
 #include "ocudu/ofh/ofh_constants.h"
+#include "ocudu/ofh/ofh_eaxc.h"
 #include "ocudu/ofh/ofh_uplane_rx_symbol_notifier.h"
 #include "ocudu/ofh/receiver/ofh_receiver_configuration.h"
 #include "ocudu/ofh/transmitter/ofh_transmitter_configuration.h"
@@ -67,11 +68,11 @@ struct sector_configuration {
   bs_channel_bandwidth ru_operating_bw;
 
   /// PRACH eAxC.
-  static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> prach_eaxc;
+  static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> prach_eaxc;
   /// Downlink eAxC.
-  static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> dl_eaxc;
+  static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> dl_eaxc;
   /// Uplink eAxC.
-  static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> ul_eaxc;
+  static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> ul_eaxc;
 
   /// Enables the Control-Plane PRACH message signalling.
   bool is_prach_control_plane_enabled = false;

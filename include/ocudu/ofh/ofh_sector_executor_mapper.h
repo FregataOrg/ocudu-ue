@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "ocudu/ofh/ofh_eaxc.h"
+
 namespace ocudu {
 
 class task_executor;
@@ -21,10 +23,10 @@ public:
   virtual task_executor& get_txrx_executor() const = 0;
 
   /// Retrieves the downlink User-Plane processing executor for the requested eAxC.
-  virtual task_executor& get_dl_up_executor(unsigned eaxc) const = 0;
+  virtual task_executor& get_dl_up_executor(ofh::eaxc_index_t eaxc_index) const = 0;
 
   /// Retrieves the downlink Control-Plane processing executor for the requested eAxC.
-  virtual task_executor& get_dl_cp_executor(unsigned eaxc) const = 0;
+  virtual task_executor& get_dl_cp_executor(ofh::eaxc_index_t eaxc_index) const = 0;
 
   /// Retrieves the uplink Control-Plane processing executor.
   virtual task_executor& get_ul_cp_executor() const = 0;

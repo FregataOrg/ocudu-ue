@@ -46,8 +46,8 @@ get_message_receiver_dependencies(receiver_impl_dependencies::message_rx_depende
   ocudu_assert(dependencies.data_flow_uplink, "Invalid uplink data flow decoder");
   dependencies.data_flow_prach = std::move(rx_dependencies.data_flow_prach);
   ocudu_assert(dependencies.data_flow_prach, "Invalid PRACH data flow decoder");
-  dependencies.seq_id_checker = std::move(rx_dependencies.seq_id_checker);
-  ocudu_assert(dependencies.seq_id_checker, "Invalid sequence id checker");
+  dependencies.ul_seq_id_checker = std::move(rx_dependencies.ul_seq_id_checker);
+  ocudu_assert(dependencies.ul_seq_id_checker, "Invalid uplink sequence id checker");
 
   return dependencies;
 }

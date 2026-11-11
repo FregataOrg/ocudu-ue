@@ -21,10 +21,10 @@ using namespace ocudu;
 using namespace ofh;
 using namespace ocudu::ofh::testing;
 
-static const static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> eaxc            = {2};
-static const static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> prach_eaxc      = {4};
-static constexpr unsigned                                    REPOSITORY_SIZE = 20U;
-static constexpr units::bytes                                mtu_size{9000};
+static const static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> eaxc            = {eaxc_id_t{2}};
+static const static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> prach_eaxc      = {eaxc_id_t{4}};
+static constexpr unsigned                                     REPOSITORY_SIZE = 20U;
+static constexpr units::bytes                                 mtu_size{9000};
 
 namespace {
 
@@ -320,6 +320,60 @@ TEST_F(ofh_uplink_request_handler_impl_fixture, handle_prach_request_generates_c
   ASSERT_FALSE(notifier_spy.is_downlink_late());
   ASSERT_FALSE(notifier_spy.is_uplink_late());
   ASSERT_FALSE(notifier_spy.is_prach_late());
+}
+
+TEST_F(ofh_uplink_request_handler_impl_fixture, prach_message_carries_combined_uplink_prach_eaxc_index)
+{
+  auto  temp = std::make_unique<data_flow_cplane_scheduling_commands_spy>();
+  auto* spy  = temp.get();
+
+  uplink_request_handler_impl_config config;
+  config.sector                        = 0;
+  config.is_prach_cp_enabled           = true;
+  config.prach_eaxc                    = {eaxc_id_t{4}, eaxc_id_t{7}};
+  config.ul_data_eaxc                  = {eaxc_id_t{4}, eaxc_id_t{5}};
+  config.cp                            = cyclic_prefix::NORMAL;
+  config.scs                           = subcarrier_spacing::kHz30;
+  config.tx_timing_params              = tx_timing_params;
+  config.enable_log_warnings_for_lates = true;
+
+  uplink_request_handler_impl shared_handler(
+      config,
+      uplink_request_handler_impl_dependencies{
+          ocudulog::fetch_basic_logger("TEST"),
+          notifier_spy,
+          ul_slot_repo,
+          ul_prach_repo,
+          notified_symbol_repo,
+          std::move(temp),
+          std::make_shared<ether::eth_frame_pool>(ocudulog::fetch_basic_logger("TEST"),
+                                                  mtu_size,
+                                                  2,
+                                                  ofh::message_type::control_plane,
+                                                  ofh::data_direction::uplink)});
+
+  prach_buffer_context context;
+  context.nof_fd_occasions = 1;
+  context.nof_td_occasions = 1;
+  context.format           = prach_format_type::B4;
+  context.slot             = slot_point(1, 20, 1);
+  context.pusch_scs        = subcarrier_spacing::kHz30;
+  context.start_symbol     = 0;
+
+  slot_symbol_point ota_time(context.slot, 0, nof_symbols);
+  ota_time -= (get_biggest_min_tx_parameter(tx_timing_params) + 1);
+  shared_handler.get_ota_symbol_boundary_notifier().on_new_symbol({ota_time, {}});
+
+  shared_handler.handle_prach_occasion(context, prach_pool->get());
+
+  // The PRACH eAxC 4 is shared with the uplink list, so it keeps the uplink list index 0 in the combined list, while
+  // the PRACH-only eAxC 7 maps to the combined index 2, after the two uplink eAxCs.
+  span<const data_flow_cplane_scheduling_commands_spy::spy_info> calls = spy->get_section_type_3_calls();
+  ASSERT_EQ(2, calls.size());
+  ASSERT_EQ(0, calls[0].eaxc_index);
+  ASSERT_EQ(0, calls[0].ul_prach_eaxc_index);
+  ASSERT_EQ(1, calls[1].eaxc_index);
+  ASSERT_EQ(2, calls[1].ul_prach_eaxc_index);
 }
 
 TEST_F(ofh_uplink_request_handler_impl_fixture, handle_late_prach_request_does_not_generate_cplane_message)

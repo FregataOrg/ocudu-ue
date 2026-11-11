@@ -28,8 +28,8 @@ class data_flow_uplane_downlink_data_spy : public data_flow_uplane_downlink_data
 {
 public:
   struct spy_info {
-    unsigned eaxc = -1;
-    unsigned port = -1;
+    eaxc_id_t eaxc = eaxc_id_t{static_cast<unsigned>(-1)};
+    unsigned  port = -1;
   };
 
   // See interface for documentation.
@@ -60,14 +60,14 @@ public:
   }
 
   /// Returns the configured eAxC.
-  unsigned get_eaxc() const { return eaxc; }
+  eaxc_id_t get_eaxc() const { return eaxc; }
 
   /// Returns the information of every enqueued section type 1 message, in enqueueing order.
   span<const spy_info> get_section_type_1_calls() const { return section_type_1_calls; }
 
 private:
   bool                  has_enqueue_section_type_1_message_method_been_called = false;
-  unsigned              eaxc                                                  = -1;
+  eaxc_id_t             eaxc                                                  = eaxc_id_t{static_cast<unsigned>(-1)};
   std::vector<spy_info> section_type_1_calls;
 };
 
@@ -100,7 +100,7 @@ static constexpr units::bytes mtu_size{9000};
 static downlink_handler_impl_config generate_default_config()
 {
   downlink_handler_impl_config config;
-  config.dl_eaxc                       = {24};
+  config.dl_eaxc                       = {eaxc_id_t{24}};
   config.sector                        = 0;
   config.cp                            = cyclic_prefix::NORMAL;
   config.scs                           = subcarrier_spacing::kHz30;
@@ -301,7 +301,7 @@ TEST(ofh_downlink_handler_impl, rg_in_the_frontier_is_handled)
 TEST(ofh_downlink_handler_impl, category_a_transmits_one_beam_port_per_eaxc)
 {
   downlink_handler_impl_config config = generate_default_config();
-  config.dl_eaxc                      = {24, 25};
+  config.dl_eaxc                      = {eaxc_id_t{24}, eaxc_id_t{25}};
 
   error_notifier_spy notifier_spy;
   auto               cplane     = std::make_unique<data_flow_cplane_scheduling_commands_spy>();
@@ -349,7 +349,7 @@ TEST(ofh_downlink_handler_impl, category_b_maps_non_empty_beam_ports_onto_eaxcs)
   OCUDU_TEST_REQUIREMENTS("RU-OFH-CATB-WDBF");
 
   downlink_handler_impl_config config = generate_default_config();
-  config.dl_eaxc                      = {24, 25};
+  config.dl_eaxc                      = {eaxc_id_t{24}, eaxc_id_t{25}};
   config.is_cat_b_enabled             = true;
 
   error_notifier_spy notifier_spy;
@@ -399,7 +399,7 @@ TEST(ofh_downlink_handler_impl, category_b_rejects_more_active_beam_ports_than_c
   OCUDU_TEST_REQUIREMENTS("RU-OFH-CATB-WDBF");
 
   downlink_handler_impl_config config = generate_default_config();
-  config.dl_eaxc                      = {24, 25};
+  config.dl_eaxc                      = {eaxc_id_t{24}, eaxc_id_t{25}};
   config.is_cat_b_enabled             = true;
 
   error_notifier_spy notifier_spy;
@@ -437,7 +437,9 @@ TEST(ofh_downlink_handler_impl, category_a_rejects_more_beam_ports_than_eaxcs)
 
   downlink_handler_impl_config config = generate_default_config();
   config.dl_eaxc.resize(get_total_nof_ports(topology));
-  std::iota(config.dl_eaxc.begin(), config.dl_eaxc.end(), 24);
+  for (unsigned i = 0, e = config.dl_eaxc.size(); i != e; ++i) {
+    config.dl_eaxc[i] = eaxc_id_t{24 + i};
+  }
 
   error_notifier_spy notifier_spy;
   auto               cplane = std::make_unique<data_flow_cplane_scheduling_commands_spy>();

@@ -6,40 +6,63 @@
 #pragma once
 
 #include "helpers.h"
-#include "ocudu/adt/circular_map.h"
 #include "ocudu/ofh/ofh_constants.h"
+#include "ocudu/ofh/ofh_eaxc.h"
 #include "ocudu/ofh/receiver/ofh_sequence_id_checker.h"
 
 namespace ocudu {
+
+/// [Implementation defined] Maximum eAxC identifier value tracked by the RU emulator.
+constexpr unsigned EMULATOR_MAX_SUPPORTED_EAXC_ID = 64;
 
 /// RU emulator sequence identifier checker.
 class ru_emulator_seq_id_checker
 {
   using kpi_counter = ru_emu_stats::kpi_counter;
 
-  std::string                                               port_type;
-  ocudulog::basic_logger&                                   logger;
-  std::unique_ptr<ofh::sequence_id_checker>                 seq_id_checker;
-  std::array<kpi_counter, ofh::MAX_SUPPORTED_EAXC_ID_VALUE> counters;
-  ofh::slot_symbol_point                                    last_valid_symbol_point;
+  std::string                                             port_type;
+  ocudulog::basic_logger&                                 logger;
+  std::unique_ptr<ofh::sequence_id_checker>               seq_id_checker;
+  std::vector<ofh::eaxc_id_t>                             eaxc_list;
+  std::array<kpi_counter, EMULATOR_MAX_SUPPORTED_EAXC_ID> counters;
+  ofh::slot_symbol_point                                  last_valid_symbol_point;
 
 public:
   /// Constructor.
   ru_emulator_seq_id_checker(const std::string&                        port_type_,
                              ocudulog::basic_logger&                   logger_,
-                             std::unique_ptr<ofh::sequence_id_checker> seq_id_checker_) :
+                             std::unique_ptr<ofh::sequence_id_checker> seq_id_checker_,
+                             std::vector<ofh::eaxc_id_t>               eaxc_list_) :
     port_type(port_type_),
     logger(logger_),
     seq_id_checker(std::move(seq_id_checker_)),
+    eaxc_list(std::move(eaxc_list_)),
     last_valid_symbol_point({}, 0, get_nsymb_per_slot(cyclic_prefix::NORMAL))
   {
   }
 
-  void update_statistics(unsigned eaxc, uint8_t seq_id, ofh::slot_symbol_point symbol_point)
+  void update_statistics(ofh::eaxc_id_t eaxc, uint8_t seq_id, ofh::slot_symbol_point symbol_point)
   {
-    int nof_skipped_seq_id = seq_id_checker->update_and_compare_seq_id(eaxc, seq_id);
+    // Map the received eAxC identifier to its position in the configured direction list: the checker tracks one
+    // sequence identifier stream per configured eAxC, not per identifier value.
+    auto eaxc_index = ofh::position_of_eaxc_in_list(eaxc_list, eaxc);
+    if (!eaxc_index.has_value()) {
+      logger.warning("Dropped received Open Fronthaul User-Plane packet for {} eAxC value '{}' in slot '{}' symbol "
+                     "'{}' as it is not configured",
+                     port_type,
+                     eaxc,
+                     symbol_point.get_slot(),
+                     symbol_point.get_symbol_index());
+      return;
+    }
 
-    auto& counter = counters[eaxc];
+    int nof_skipped_seq_id = seq_id_checker->update_and_compare_seq_id(*eaxc_index, seq_id);
+
+    ocudu_assert(eaxc.value() < EMULATOR_MAX_SUPPORTED_EAXC_ID,
+                 "Invalid eAxC value '{}'. Maximum eAxC value is '{}'",
+                 eaxc,
+                 EMULATOR_MAX_SUPPORTED_EAXC_ID);
+    auto& counter = counters[eaxc.value()];
 
     // The message is from the past.
     if (nof_skipped_seq_id < 0) {
@@ -72,14 +95,14 @@ public:
   }
 
   /// Calculates number of sequence identifier errors accumulated since last call to this function.
-  uint64_t calculate_statistics(unsigned eaxc)
+  uint64_t calculate_statistics(ofh::eaxc_id_t eaxc)
   {
-    ocudu_assert(eaxc < ofh::MAX_SUPPORTED_EAXC_ID_VALUE,
+    ocudu_assert(eaxc.value() < EMULATOR_MAX_SUPPORTED_EAXC_ID,
                  "Invalid eAxC value '{}'. Maximum eAxC value is '{}'",
                  eaxc,
-                 ofh::MAX_SUPPORTED_EAXC_ID_VALUE);
+                 EMULATOR_MAX_SUPPORTED_EAXC_ID);
 
-    return counters[eaxc].calculate_acc_value();
+    return counters[eaxc.value()].calculate_acc_value();
   }
 };
 

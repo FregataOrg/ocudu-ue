@@ -27,7 +27,7 @@ struct downlink_handler_impl_config {
   /// Radio sector identifier.
   unsigned sector;
   /// Downlink eAxCs.
-  static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> dl_eaxc;
+  static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> dl_eaxc;
   /// Optional TDD configuration.
   std::optional<tdd_ul_dl_config_common> tdd_config;
   /// Cyclic prefix.
@@ -82,21 +82,21 @@ public:
   downlink_handler_metrics_collector& get_metrics_collector() { return metrics_collector; }
 
 private:
-  const unsigned                                        sector_id;
-  ocudulog::basic_logger&                               logger;
-  const cyclic_prefix                                   cp;
-  const bool                                            is_cat_b_enabled;
-  const std::optional<tdd_ul_dl_config_common>          tdd_config;
-  const static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> dl_eaxc;
-  tx_window_checker                                     window_checker;
-  std::unique_ptr<data_flow_cplane_scheduling_commands> data_flow_cplane;
-  std::unique_ptr<data_flow_uplane_downlink_data>       data_flow_uplane;
-  std::shared_ptr<ether::eth_frame_pool>                frame_pool_dl_cp;
-  std::shared_ptr<ether::eth_frame_pool>                frame_pool_dl_up;
-  error_notifier&                                       err_notifier;
-  downlink_handler_metrics_collector                    metrics_collector;
-  bool                                                  enable_log_warnings_for_lates;
-  rt_stop_event_source                                  stop_control;
+  const unsigned                                         sector_id;
+  ocudulog::basic_logger&                                logger;
+  const cyclic_prefix                                    cp;
+  const bool                                             is_cat_b_enabled;
+  const std::optional<tdd_ul_dl_config_common>           tdd_config;
+  const static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> dl_eaxc;
+  tx_window_checker                                      window_checker;
+  std::unique_ptr<data_flow_cplane_scheduling_commands>  data_flow_cplane;
+  std::unique_ptr<data_flow_uplane_downlink_data>        data_flow_uplane;
+  std::shared_ptr<ether::eth_frame_pool>                 frame_pool_dl_cp;
+  std::shared_ptr<ether::eth_frame_pool>                 frame_pool_dl_up;
+  error_notifier&                                        err_notifier;
+  downlink_handler_metrics_collector                     metrics_collector;
+  bool                                                   enable_log_warnings_for_lates;
+  rt_stop_event_source                                   stop_control;
   /// Keeps track of the slot of the last downlink resource grid delivered by the PHY.
   std::atomic<slot_point> last_processed_slot{slot_point{}};
 };

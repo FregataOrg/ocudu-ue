@@ -23,9 +23,11 @@ public:
     data_direction    direction = data_direction::downlink;
     slot_point        slot;
     filter_index_type filter_type;
-    beam_identifier   beam_id      = beam_identifier::invalid;
-    unsigned          start_symbol = 0;
-    unsigned          time_offset  = 0;
+    beam_identifier   beam_id             = beam_identifier::invalid;
+    unsigned          start_symbol        = 0;
+    unsigned          time_offset         = 0;
+    uint8_t           eaxc_index          = 0;
+    uint8_t           ul_prach_eaxc_index = 0;
   };
 
   operation_controller& get_operation_controller() override { return *this; }
@@ -36,7 +38,7 @@ public:
   {
     has_enqueue_section_type_1_message_method_been_called = true;
     info.slot                                             = context.slot;
-    info.eaxc                                             = context.eaxc;
+    info.eaxc                                             = context.eaxc.value();
     info.direction                                        = context.direction;
     info.filter_type                                      = context.filter_type;
     info.beam_id                                          = context.beam_id;
@@ -47,11 +49,14 @@ public:
   {
     has_enqueue_section_type_3_message_method_been_called = true;
     info.slot                                             = context.slot;
-    info.eaxc                                             = context.eaxc;
+    info.eaxc                                             = context.eaxc.value();
     info.direction                                        = data_direction::uplink;
     info.filter_type                                      = context.filter_type;
     info.start_symbol                                     = context.start_symbol;
     info.time_offset                                      = context.time_offset;
+    info.eaxc_index                                       = context.eaxc_index.value();
+    info.ul_prach_eaxc_index                              = context.ul_prach_eaxc_index.value();
+    section_type_3_calls.push_back(info);
   }
 
   data_flow_message_encoding_metrics_collector* get_metrics_collector() override { return nullptr; }
@@ -74,11 +79,15 @@ public:
   /// Returns the information of every enqueued section type 1 message, in enqueueing order.
   span<const spy_info> get_section_type_1_calls() const { return section_type_1_calls; }
 
+  /// Returns the information of every enqueued section type 3 message, in enqueueing order.
+  span<const spy_info> get_section_type_3_calls() const { return section_type_3_calls; }
+
 private:
   bool                  has_enqueue_section_type_1_message_method_been_called = false;
   bool                  has_enqueue_section_type_3_message_method_been_called = false;
   spy_info              info;
   std::vector<spy_info> section_type_1_calls;
+  std::vector<spy_info> section_type_3_calls;
 };
 
 } // namespace testing

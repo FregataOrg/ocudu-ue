@@ -16,7 +16,7 @@ data_flow_uplane_uplink_prach_impl::data_flow_uplane_uplink_prach_impl(
   is_prach_cplane_enabled(config.is_prach_cplane_enabled),
   prach_cplane_context_repo(std::move(dependencies.prach_cplane_context_repo)),
   uplane_decoder(std::move(dependencies.uplane_decoder)),
-  prach_iq_writter(config.prach_eaxcs, config.sector, *dependencies.logger, dependencies.prach_context_repo),
+  prach_iq_writter(config.nof_prach_eaxcs, config.sector, *dependencies.logger, dependencies.prach_context_repo),
   notification_sender(*dependencies.logger, dependencies.prach_context_repo, dependencies.notifier),
   sector_id(config.sector),
   ignore_prach_start_symbol(config.ignore_prach_start_symbol),
@@ -26,7 +26,8 @@ data_flow_uplane_uplink_prach_impl::data_flow_uplane_uplink_prach_impl(
   ocudu_assert(uplane_decoder, "Invalid User-Plane decoder");
 }
 
-bool data_flow_uplane_uplink_prach_impl::should_uplane_packet_be_filtered(unsigned                              eaxc,
+bool data_flow_uplane_uplink_prach_impl::should_uplane_packet_be_filtered(eaxc_id_t    eaxc,
+                                                                          eaxc_index_t eaxc_index,
                                                                           const uplane_message_decoder_results& results,
                                                                           bool is_seq_id_correct)
 {
@@ -51,7 +52,7 @@ bool data_flow_uplane_uplink_prach_impl::should_uplane_packet_be_filtered(unsign
   }
 
   const uplane_message_params& params  = results.params;
-  ul_cplane_context            context = prach_cplane_context_repo->get(params.slot, eaxc);
+  ul_cplane_context            context = prach_cplane_context_repo->get(params.slot, eaxc_index);
 
   // Check if the filter index is valid.
   if (OCUDU_UNLIKELY(params.filter_index != context.filter_index)) {
@@ -62,7 +63,7 @@ bool data_flow_uplane_uplink_prach_impl::should_uplane_packet_be_filtered(unsign
                 to_underlying(params.filter_index),
                 params.slot,
                 params.symbol_id,
-                eaxc);
+                eaxc.value());
     return true;
   }
 
@@ -85,7 +86,7 @@ bool data_flow_uplane_uplink_prach_impl::should_uplane_packet_be_filtered(unsign
                 sector_id,
                 params.symbol_id,
                 params.slot,
-                eaxc);
+                eaxc.value());
     return true;
   }
 
@@ -93,7 +94,8 @@ bool data_flow_uplane_uplink_prach_impl::should_uplane_packet_be_filtered(unsign
   return !are_uplane_prb_fields_valid(results, context, sector_id, logger);
 }
 
-void data_flow_uplane_uplink_prach_impl::decode_type1_message(unsigned            eaxc,
+void data_flow_uplane_uplink_prach_impl::decode_type1_message(eaxc_id_t           eaxc,
+                                                              eaxc_index_t        eaxc_index,
                                                               span<const uint8_t> message,
                                                               bool                is_seq_id_correct)
 {
@@ -107,12 +109,12 @@ void data_flow_uplane_uplink_prach_impl::decode_type1_message(unsigned          
     return;
   }
 
-  if (should_uplane_packet_be_filtered(eaxc, results, is_seq_id_correct)) {
+  if (should_uplane_packet_be_filtered(eaxc, eaxc_index, results, is_seq_id_correct)) {
     metrics_collector.increase_dropped_messages();
     return;
   }
 
-  if (!prach_iq_writter.write_to_prach_buffer(eaxc, results)) {
+  if (!prach_iq_writter.write_to_prach_buffer(eaxc, eaxc_index, results)) {
     metrics_collector.increase_dropped_messages();
 
     return;

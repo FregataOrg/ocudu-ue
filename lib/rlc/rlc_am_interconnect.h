@@ -54,7 +54,8 @@ public:
 
   /// \brief Informs the TX entity that a status report is triggered or its size has changed, so that the buffer status
   /// report needs to be updated.
-  virtual void on_status_report_changed() = 0;
+  /// \param status_pdu_len Packed size of the pending status PDU in bytes.
+  virtual void on_status_report_changed(uint32_t status_pdu_len) = 0;
 };
 
 } // namespace ocudu

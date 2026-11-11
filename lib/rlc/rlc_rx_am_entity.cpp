@@ -640,6 +640,7 @@ void rlc_rx_am_entity::refresh_status_report()
   if (logger.get_basic_logger().debug.enabled()) {
     logger.log_debug("Refreshed status_report. {}", status_report);
   }
+  last_status_pdu_len = status_report.get_packed_size();
   status_storage.commit();
 }
 
@@ -679,7 +680,7 @@ void rlc_rx_am_entity::notify_status_report_changed()
   if (!status_prohibit_timer_is_running.load(std::memory_order_relaxed) &&
       status_request_id != status_report_id.load(std::memory_order_relaxed)) {
     logger.log_debug("Notifying TX that status report has changed.");
-    status_notifier->on_status_report_changed();
+    status_notifier->on_status_report_changed(last_status_pdu_len);
   }
 }
 

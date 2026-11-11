@@ -63,7 +63,7 @@ public:
   // rlc_tx_am_status_handler interface
   void on_status_pdu(rlc_am_status_pdu status_) override { this->status = std::move(status_); }
   // rlc_tx_am_status_notifier interface
-  void on_status_report_changed() override { this->status_trigger_counter++; }
+  void on_status_report_changed(uint32_t /*status_pdu_len*/) override { this->status_trigger_counter++; }
   // rlc_metrics_notifier
   void report_metrics(const rlc_metrics& metrics) override {}
 };

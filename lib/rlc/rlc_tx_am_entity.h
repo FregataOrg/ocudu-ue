@@ -226,7 +226,7 @@ public:
   // Status handler interface
   void on_status_pdu(rlc_am_status_pdu status) override;
   // Status notifier interface
-  void on_status_report_changed() override;
+  void on_status_report_changed(uint32_t status_pdu_len) override;
 
   /// \brief Determines whether the polling bit in a PDU header has to be set or not
   /// Ref: TS 38.322, Sec. 5.3.3.2

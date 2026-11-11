@@ -1838,9 +1838,9 @@ TEST_P(rlc_tx_am_test, buffer_state_considers_status_report)
   EXPECT_EQ(tester->highest_transmitted_pdcp_sn_list.size(), 0);
   EXPECT_EQ(tester->desired_buf_size_list.size(), 0);
 
-  // First set the status_required flag without triggering the on_status_report_changed() event
+  // Setting status_required without calling on_status_report_changed does not update the cached buffer state
   tester->status_required = true;
-  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size());
+  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, 0);
   EXPECT_EQ(tester->bsr.pending_bytes, 0); // unchanged
   EXPECT_EQ(tester->bsr_count, 0);         // unchanged
 
@@ -1848,21 +1848,25 @@ TEST_P(rlc_tx_am_test, buffer_state_considers_status_report)
   nack.has_nack_range     = true;
   nack.has_so             = true;
   tester->status.push_nack(nack);
-  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size());
-  EXPECT_EQ(tester->bsr.pending_bytes, 0); // unchanged
-  EXPECT_EQ(tester->bsr_count, 0);         // unchanged
+  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, 0); // still 0: no on_status_report_changed yet
+  EXPECT_EQ(tester->bsr.pending_bytes, 0);             // unchanged
+  EXPECT_EQ(tester->bsr_count, 0);                     // unchanged
 
-  // Now trigger on_status_report_changed() as well and check for the expected outcomes
-  rlc->on_status_report_changed();
+  // Trigger on_status_report_changed() with the current status PDU size
+  tester->status.ack_sn = 0; // make status valid for transmission
+  rlc->on_status_report_changed(tester->status.get_packed_size());
+  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size());
   pcell_worker.run_pending_tasks();
   EXPECT_EQ(tester->bsr.pending_bytes, tester->status.get_packed_size()); // expecting the size of the status report
   EXPECT_EQ(tester->bsr_count, 1);                                        // a bsr should be sent to lower layers
 
-  // Now unflag status_required (RX entity does so when a status report was picked); this shouldn't trigger anything
-  tester->status_required = false;
+  // After the status PDU is sent, the cached buffer state clears; no new BSR is triggered
+  uint32_t             expected_bsr = tester->status.get_packed_size(); // save before pull_pdu resets status
+  std::vector<uint8_t> pdu_buf(expected_bsr);
+  rlc->pull_pdu(pdu_buf);
   EXPECT_EQ(rlc->get_buffer_state().pending_bytes, 0);
-  EXPECT_EQ(tester->bsr.pending_bytes, tester->status.get_packed_size()); // unchanged
-  EXPECT_EQ(tester->bsr_count, 1);                                        // unchanged
+  EXPECT_EQ(tester->bsr.pending_bytes, expected_bsr); // unchanged
+  EXPECT_EQ(tester->bsr_count, 1);                    // unchanged
 }
 
 TEST_P(rlc_tx_am_test, status_report_priority)
@@ -1881,10 +1885,11 @@ TEST_P(rlc_tx_am_test, status_report_priority)
 
   // Set status report required
   tester->status_required = true;
-  rlc->on_status_report_changed();
+  uint32_t status_size    = tester->status.get_packed_size();
+  rlc->on_status_report_changed(status_size);
   pcell_worker.run_pending_tasks();
-  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size() + pdu_size);
-  EXPECT_EQ(tester->bsr.pending_bytes, tester->status.get_packed_size() + pdu_size);
+  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, status_size + pdu_size);
+  EXPECT_EQ(tester->bsr.pending_bytes, status_size + pdu_size);
   EXPECT_EQ(tester->bsr_count, 2);
 
   tester->status.ack_sn   = 20;
@@ -1896,7 +1901,8 @@ TEST_P(rlc_tx_am_test, status_report_priority)
   tester->status.push_nack(nack);
   nack.nack_sn = 15;
   tester->status.push_nack(nack);
-  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size() + pdu_size);
+  // NACKs added without on_status_report_changed: buffer state uses cached size from last notification
+  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, status_size + pdu_size);
   EXPECT_EQ(tester->bsr_count, 2); // unchanged
 
   std::vector<uint8_t> pdu_buf;
@@ -1908,12 +1914,7 @@ TEST_P(rlc_tx_am_test, status_report_priority)
   pdu_len = rlc->pull_pdu(pdu_buf);
   EXPECT_EQ(pdu_len, packed_size);
 
-  // The tester does not unflag status_required automatically, hence rlc still assumes that status PDU is needed
-  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size() + pdu_size);
-  EXPECT_EQ(tester->bsr_count, 2); // unchanged
-
-  // Disable status PDU requirement and check there is only the SDU waiting for Tx; this shouldn't trigger anything
-  tester->status_required = false;
+  // After status PDU is sent, buffer state clears; no new BSR is triggered
   EXPECT_EQ(rlc->get_buffer_state().pending_bytes, pdu_size);
   EXPECT_EQ(tester->bsr_count, 2); // unchanged
 }
@@ -1924,7 +1925,7 @@ TEST_P(rlc_tx_am_test, status_report_trim)
 
   // Set status report required
   tester->status_required = true;
-  rlc->on_status_report_changed();
+  rlc->on_status_report_changed(tester->status.get_packed_size());
   pcell_worker.run_pending_tasks();
   EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size());
   EXPECT_EQ(tester->bsr.pending_bytes, tester->status.get_packed_size());
@@ -1945,7 +1946,7 @@ TEST_P(rlc_tx_am_test, status_report_trim)
   // Append further NACKs that will be trimmed
   nack.nack_sn = 15;
   tester->status.push_nack(nack);
-  rlc->on_status_report_changed();
+  rlc->on_status_report_changed(tester->status.get_packed_size());
   pcell_worker.run_pending_tasks();
   EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size());
   EXPECT_EQ(tester->bsr.pending_bytes, tester->status.get_packed_size());

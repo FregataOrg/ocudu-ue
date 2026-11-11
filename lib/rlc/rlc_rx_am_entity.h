@@ -102,6 +102,10 @@ private:
   /// Status report storage for lock-free passing of latest status reports to the TX entity
   lockfree_triple_buffer<rlc_am_status_pdu> status_storage;
 
+  /// Packed size of the most recently committed status PDU; updated in refresh_status_report() before commit().
+  /// Only accessed from the ue_executor.
+  uint32_t last_status_pdu_len = 0;
+
   /// Counts status report requests from the peer; incremented on each received PDU with P=1.
   /// The value is added to each status report that is commited to the status storage.
   uint32_t status_request_id = 0;

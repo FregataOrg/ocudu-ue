@@ -212,6 +212,7 @@ size_t rlc_tx_am_entity::pull_pdu(span<uint8_t> rlc_pdu_buf) noexcept OCUDU_RTSA
           std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - pull_begin);
       metrics_low.metrics_add_pdu_latency_ns(pdu_latency.count());
     }
+    tx_bs.status_rep.num_bytes.store(0, std::memory_order_release);
     return pdu_len;
   }
 
@@ -876,8 +877,9 @@ void rlc_tx_am_entity::handle_status_pdu(rlc_am_status_pdu status) noexcept OCUD
   pdu_recycler.flush();
 }
 
-void rlc_tx_am_entity::on_status_report_changed()
+void rlc_tx_am_entity::on_status_report_changed(uint32_t status_pdu_len)
 {
+  tx_bs.status_rep.num_bytes.store(status_pdu_len, std::memory_order_release);
   handle_changed_buffer_state();
 }
 
@@ -1085,10 +1087,7 @@ rlc_buffer_state rlc_tx_am_entity::get_buffer_state()
   }
 
   // status report size
-  uint32_t status_bytes = 0;
-  if (status_provider->status_report_required()) {
-    status_bytes = status_provider->get_status_pdu_length();
-  }
+  uint32_t status_bytes = tx_bs.status_rep.num_bytes.load(std::memory_order_acquire);
 
   bs.pending_bytes = queue_bytes + segment_bytes + retx_bytes + status_bytes;
   if (bs.pending_bytes <= MAX_DL_PDU_LENGTH) {

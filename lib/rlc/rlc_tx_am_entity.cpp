@@ -628,6 +628,7 @@ size_t rlc_tx_am_entity::build_retx_pdu(span<uint8_t> rlc_pdu_buf)
     retx_remainder.length -= retx_payload_len;
     retx_queue.replace_front(retx_remainder);
   }
+  update_tx_bs_retx_queue();
 
   // Prepare header
   rlc_am_pdu_header hdr = {};
@@ -868,6 +869,7 @@ void rlc_tx_am_entity::handle_status_pdu(rlc_am_status_pdu status) noexcept OCUD
 
   l2_tracer << trace_event{"handle_status", status_tp};
 
+  update_tx_bs_retx_queue();
   update_mac_buffer_state(/* force_notify */ true);
 
   // Dispatch deferred destruction of recycled PDUs to the background executor.
@@ -1044,6 +1046,18 @@ void rlc_tx_am_entity::update_mac_buffer_state(bool force_notify) noexcept OCUDU
   prev_buffer_state = bs;
 }
 
+void rlc_tx_am_entity::update_tx_bs_retx_queue()
+{
+  rlc_retx_queue_state retx_state = retx_queue.state();
+  uint32_t             bytes      = retx_state.get_retx_bytes() + retx_state.get_n_retx_so_zero() * head_min_size +
+                   retx_state.get_n_retx_so_nonzero() * head_max_size;
+
+  if (!retx_queue.empty() && tx_window.has_sn(retx_queue.front().sn)) {
+    tx_bs.retx_queue.hol_toa.store(tx_window[retx_queue.front().sn].time_of_arrival, std::memory_order_relaxed);
+  }
+  tx_bs.retx_queue.num_bytes.store(bytes, std::memory_order_release);
+}
+
 // TS 38.322 v16.2.0 Sec 5.5
 rlc_buffer_state rlc_tx_am_entity::get_buffer_state()
 {
@@ -1065,17 +1079,9 @@ rlc_buffer_state rlc_tx_am_entity::get_buffer_state()
   }
 
   // minimum bytes needed to tx all queued RETX + each header; RETX can also be segments
-  rlc_retx_queue_state retx_state = retx_queue.state();
-  uint32_t             retx_bytes = retx_state.get_retx_bytes() + retx_state.get_n_retx_so_zero() * head_min_size +
-                        retx_state.get_n_retx_so_nonzero() * head_max_size;
-
-  // Drop any retx SNs not present in tx_window
-  while (!retx_queue.empty() && !tx_window.has_sn(retx_queue.front().sn)) {
-    logger.log_info("Could not find sn={} in tx window, dropping RETX.", retx_queue.front().sn);
-    retx_queue.pop();
-  }
-  if (!retx_queue.empty()) {
-    bs.hol_toa = tx_window[retx_queue.front().sn].time_of_arrival;
+  uint32_t retx_bytes = tx_bs.retx_queue.num_bytes.load(std::memory_order_acquire);
+  if (retx_bytes > 0) {
+    bs.hol_toa = tx_bs.retx_queue.hol_toa.load(std::memory_order_relaxed);
   }
 
   // status report size
@@ -1223,6 +1229,7 @@ void rlc_tx_am_entity::on_expired_poll_retransmit_timer() noexcept OCUDU_RTSAN_N
           retx_queue.size());
     }
 
+    update_tx_bs_retx_queue();
     update_mac_buffer_state(/* force_notify */ true);
   }
   /*

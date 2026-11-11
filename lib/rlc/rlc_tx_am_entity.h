@@ -397,6 +397,11 @@ private:
   /// \param force_notify forces a notification of the lower layer regardless of the current/previous buffer state.
   void update_mac_buffer_state(bool force_notify) noexcept;
 
+  /// Updates tx_bs.retx_queue from the current retx_queue state. Only writes hol_toa when a valid front SN exists.
+  ///
+  /// Safe execution from: pcell_executor
+  void update_tx_bs_retx_queue();
+
   void log_state(ocudulog::basic_levels level)
   {
     if (sn_under_segmentation == INVALID_RLC_SN) {

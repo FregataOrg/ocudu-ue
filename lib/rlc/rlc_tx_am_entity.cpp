@@ -240,6 +240,7 @@ size_t rlc_tx_am_entity::pull_pdu(span<uint8_t> rlc_pdu_buf) noexcept OCUDU_RTSA
     }
     logger.log_error("SDU under segmentation does not exist in tx_window. sn={}", sn_under_segmentation);
     sn_under_segmentation = INVALID_RLC_SN;
+    tx_bs.sdu_segment.num_bytes.store(0, std::memory_order_release);
     // attempt to send next SDU
   }
 
@@ -386,6 +387,9 @@ size_t rlc_tx_am_entity::build_first_sdu_segment(span<uint8_t> rlc_pdu_buf, rlc_
   // This needs to be done before calculating the polling bit
   // To make sure we check correctly that the buffers are empty.
   sn_under_segmentation = st.tx_next;
+  tx_bs.sdu_segment.hol_toa.store(sdu_info.time_of_arrival, std::memory_order_relaxed);
+  tx_bs.sdu_segment.num_bytes.store(sdu_info.sdu.length() - segment_payload_len + head_max_size,
+                                    std::memory_order_release);
 
   // Prepare header
   rlc_am_pdu_header hdr = {};
@@ -444,6 +448,7 @@ size_t rlc_tx_am_entity::build_continued_sdu_segment(span<uint8_t> rlc_pdu_buf, 
         sdu_info.sdu.length(),
         grant_len);
     sn_under_segmentation = INVALID_RLC_SN;
+    tx_bs.sdu_segment.num_bytes.store(0, std::memory_order_release);
     return {};
   }
 
@@ -455,6 +460,7 @@ size_t rlc_tx_am_entity::build_continued_sdu_segment(span<uint8_t> rlc_pdu_buf, 
                      sn_under_segmentation,
                      grant_len);
     sn_under_segmentation = INVALID_RLC_SN;
+    tx_bs.sdu_segment.num_bytes.store(0, std::memory_order_release);
     return {};
   }
 
@@ -472,9 +478,6 @@ size_t rlc_tx_am_entity::build_continued_sdu_segment(span<uint8_t> rlc_pdu_buf, 
     segment_payload_len = grant_len - head_max_size;
   } else {
     si = rlc_si_field::last_segment;
-
-    // Release SN of SDU under segmentation
-    sn_under_segmentation = INVALID_RLC_SN;
   }
 
   // Prepare header
@@ -510,11 +513,18 @@ size_t rlc_tx_am_entity::build_continued_sdu_segment(span<uint8_t> rlc_pdu_buf, 
 
   // Update TX Next (when segmentation has finished)
   if (si == rlc_si_field::last_segment) {
+    // Release SN of SDU under segmentation
+    sn_under_segmentation = INVALID_RLC_SN;
+    tx_bs.sdu_segment.num_bytes.store(0, std::memory_order_release);
+
     auto latency = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() -
                                                                         sdu_info.time_of_arrival);
     metrics_low.metrics_add_sdu_latency_us(latency.count() / 1000);
     metrics_low.metrics_add_pulled_sdus(1);
     st.tx_next = (st.tx_next + 1) % mod;
+  } else {
+    tx_bs.sdu_segment.num_bytes.store(sdu_info.sdu.length() - sdu_info.next_so + head_max_size,
+                                      std::memory_order_release);
   }
 
   // Update metrics
@@ -1044,15 +1054,9 @@ rlc_buffer_state rlc_tx_am_entity::get_buffer_state()
   uint32_t                        queue_bytes = queue_state.n_bytes + queue_state.n_sdus * head_min_size;
 
   // minimum bytes needed to tx SDU under segmentation + header (if applicable)
-  uint32_t segment_bytes = 0;
-  if (sn_under_segmentation != INVALID_RLC_SN) {
-    if (tx_window.has_sn(sn_under_segmentation)) {
-      rlc_tx_am_sdu_info& sdu_info = tx_window[sn_under_segmentation];
-      segment_bytes                = sdu_info.sdu.length() - sdu_info.next_so + head_max_size;
-      bs.hol_toa                   = sdu_info.time_of_arrival;
-    } else {
-      logger.log_info("Buffer state ignores SDU under segmentation. sn={} not in tx_window.", sn_under_segmentation);
-    }
+  uint32_t segment_bytes = tx_bs.sdu_segment.num_bytes.load(std::memory_order_acquire);
+  if (segment_bytes > 0) {
+    bs.hol_toa = tx_bs.sdu_segment.hol_toa.load(std::memory_order_relaxed);
   } else {
     const rlc_sdu* next_sdu = sdu_queue.front();
     if (next_sdu != nullptr) {

@@ -5,41 +5,43 @@
 # SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
 # Builds a static OpenSSL with SCTP enabled into /opt/openssl. Distribution packages
-# (Debian, Ubuntu) are configured without SCTP, which compiles DTLS over SCTP out of
+# (Debian, Ubuntu, Arch) are configured without SCTP, which compiles DTLS over SCTP out of
 # OCUDU (see cmake/modules/FindOpenSSLWithDTLS.cmake). Static, so the runtime images
 # need no extra library and never mix it up with the system libssl.
+# Does nothing when the version is empty or the system OpenSSL already supports SCTP.
 
 set -e # stop executing after error
 
 main() {
     # Check number of args
-    if [ $# -lt 1 ] || [ $# -gt 2 ]; then
+    if [ $# -lt 2 ] || [ $# -gt 3 ]; then
         echo >&2 "Illegal number of parameters"
-        echo >&2 "Run like this: \"./build_openssl.sh <openssl_version> [<ncores>]\" where ncores could be any number or empty for all"
+        echo >&2 "Run like this: \"./build_openssl.sh <openssl_version> <sha256> [<ncores>]\" where ncores could be any number or empty for all"
         exit 1
     fi
 
     local openssl_version=$1
-    local ncores="${2:-$(nproc)}"
-    local openssl_sha256
+    local openssl_sha256=$2
+    local ncores="${3:-$(nproc)}"
 
-    # Pinned per version: a checksum fetched next to the tarball would only catch corruption.
-    case "${openssl_version}" in
-        3.5.9)
-            openssl_sha256="603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a"
-            ;;
-        *)
-            echo >&2 "No SHA-256 pinned for OpenSSL ${openssl_version}, add it to $0"
-            exit 1
-            ;;
-    esac
+    if [ -z "${openssl_version}" ]; then
+        echo "No OpenSSL version given, skipping the OpenSSL build"
+        exit 0
+    fi
+
+    # Same check as FindOpenSSLWithDTLS.cmake.
+    if printf '#include <openssl/ssl.h>\n#ifdef OPENSSL_NO_SCTP\n#error\n#endif\n' | gcc -E -x c - -o /dev/null 2>/dev/null; then
+        echo "System OpenSSL already supports SCTP, skipping the OpenSSL build"
+        exit 0
+    fi
 
     local openssl_src="/tmp/openssl-${openssl_version}"
     local openssl_archive="/tmp/openssl-${openssl_version}.tar.gz"
     rm -Rf "${openssl_src}" "${openssl_archive}"
     mkdir -p "${openssl_src}"
 
-    curl -fL --connect-timeout 30 --max-time 300 --retry 2 \
+    # Abort only stalled downloads (under 1 KB/s for 60 s), not slow ones.
+    curl -fL --connect-timeout 30 --speed-limit 1024 --speed-time 60 --retry 2 \
         "https://github.com/openssl/openssl/releases/download/openssl-${openssl_version}/openssl-${openssl_version}.tar.gz" \
         -o "${openssl_archive}"
     echo "${openssl_sha256}  ${openssl_archive}" | sha256sum -c -

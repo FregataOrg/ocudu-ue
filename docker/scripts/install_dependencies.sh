@@ -114,10 +114,10 @@ install_dependencies_fedora() {
     local -a pkgs=()
 
     local -a build_pkgs=(
-        cmake make libatomic fftw-devel lksctp-tools-devel yaml-cpp-devel mbedtls-devel gtest-devel perl curl
+        cmake make libatomic fftw-devel lksctp-tools-devel yaml-cpp-devel mbedtls-devel gtest-devel openssl-devel
     )
     local -a run_pkgs=(
-        fftw-libs-single lksctp-tools yaml-cpp mbedtls libcap
+        fftw-libs-single lksctp-tools yaml-cpp mbedtls libcap openssl-libs
         boost-program-options boost-test
     )
     local -a extra_pkgs=(
@@ -153,10 +153,10 @@ install_dependencies_centos() {
     local -a pkgs=()
 
     local -a build_pkgs=(
-        cmake make libatomic fftw-devel lksctp-tools-devel yaml-cpp-devel mbedtls-devel gtest-devel perl curl
+        cmake make libatomic fftw-devel lksctp-tools-devel yaml-cpp-devel mbedtls-devel gtest-devel openssl-devel
     )
     local -a run_pkgs=(
-        fftw-libs-single lksctp-tools yaml-cpp mbedtls
+        fftw-libs-single lksctp-tools yaml-cpp mbedtls openssl-libs
         boost-program-options boost-test
     )
     local -a extra_pkgs=(
@@ -191,10 +191,10 @@ install_dependencies_redhat() {
     local -a pkgs=()
 
     local -a build_pkgs=(
-        cmake make libatomic fftw-devel lksctp-tools-devel yaml-cpp-devel mbedtls-devel gtest-devel perl curl-minimal
+        cmake make libatomic fftw-devel lksctp-tools-devel yaml-cpp-devel mbedtls-devel gtest-devel openssl-devel
     )
     local -a run_pkgs=(
-        fftw-libs-single lksctp-tools yaml-cpp mbedtls libcap libatomic
+        fftw-libs-single lksctp-tools yaml-cpp mbedtls libcap libatomic openssl-libs
         boost-program-options boost-test
     )
     local -a extra_pkgs=(

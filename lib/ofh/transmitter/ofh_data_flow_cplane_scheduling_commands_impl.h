@@ -86,6 +86,7 @@ private:
   operation_controller_dummy                        controller;
   sequence_identifier_generator                     cp_dl_seq_gen;
   sequence_identifier_generator                     cp_ul_seq_gen;
+  sequence_identifier_generator                     cp_prach_seq_gen;
   std::shared_ptr<uplink_cplane_context_repository> ul_cplane_context_repo;
   std::shared_ptr<uplink_cplane_context_repository> prach_cplane_context_repo;
   std::shared_ptr<ether::eth_frame_pool>            frame_pool;

@@ -111,7 +111,6 @@ private:
     config.ul_compr_params       = ul_compr_params;
     config.prach_compr_params    = prach_compr_params;
     config.c_plane_prach_fft_len = c_plane_prach_fft_len;
-
     return config;
   }
 
@@ -148,7 +147,8 @@ TEST_F(data_flow_cplane_scheduling_commands_impl_fixture,
 {
   data_flow_cplane_type_1_context context;
   context.slot         = slot_point(0, 0, 1);
-  context.eaxc         = 2;
+  context.eaxc         = eaxc_id_t{2};
+  context.eaxc_index   = eaxc_index_t{0};
   context.direction    = data_direction::downlink;
   context.filter_type  = ocudu::ofh::filter_index_type::standard_channel_filter;
   context.symbol_range = {0, 14};
@@ -172,7 +172,7 @@ TEST_F(data_flow_cplane_scheduling_commands_impl_fixture,
   ASSERT_EQ(data_params.size(), 1);
   sequence_identifier_generator generator;
   for (const auto& param : data_params) {
-    ASSERT_EQ(param.seq_id >> 8U, generator.generate(context.eaxc));
+    ASSERT_EQ(param.seq_id >> 8U, generator.generate(eaxc_index_t{0}));
     ASSERT_EQ(param.rtc_id, context.eaxc);
   }
 }
@@ -181,7 +181,8 @@ TEST_F(data_flow_cplane_scheduling_commands_impl_fixture, calling_enqueue_sectio
 {
   data_flow_cplane_type_1_context context;
   context.slot         = slot_point(0, 0, 1);
-  context.eaxc         = 2;
+  context.eaxc         = eaxc_id_t{2};
+  context.eaxc_index   = eaxc_index_t{0};
   context.direction    = data_direction::downlink;
   context.filter_type  = ocudu::ofh::filter_index_type::standard_channel_filter;
   context.symbol_range = {3, 6};
@@ -220,7 +221,8 @@ TEST_F(data_flow_cplane_scheduling_commands_impl_fixture, calling_enqueue_sectio
 {
   data_flow_cplane_type_1_context context;
   context.slot         = slot_point(0, 0, 1);
-  context.eaxc         = 2;
+  context.eaxc         = eaxc_id_t{2};
+  context.eaxc_index   = eaxc_index_t{0};
   context.direction    = data_direction::uplink;
   context.filter_type  = ocudu::ofh::filter_index_type::standard_channel_filter;
   context.symbol_range = {5, 8};
@@ -261,7 +263,8 @@ TEST_F(data_flow_cplane_scheduling_commands_impl_fixture,
 {
   data_flow_cplane_type_1_context context;
   context.slot         = slot_point(0, 0, 1);
-  context.eaxc         = 2;
+  context.eaxc         = eaxc_id_t{2};
+  context.eaxc_index   = eaxc_index_t{0};
   context.direction    = data_direction::uplink;
   context.filter_type  = ocudu::ofh::filter_index_type::standard_channel_filter;
   context.symbol_range = {0, 14};
@@ -269,7 +272,7 @@ TEST_F(data_flow_cplane_scheduling_commands_impl_fixture,
   data_flow.enqueue_section_type_1_message(context);
 
   // Assert that an entry was created for the uplink Control-Plane message.
-  auto repo_context = ul_cplane_context_repo->get(context.slot, context.eaxc);
+  auto repo_context = ul_cplane_context_repo->get(context.slot, eaxc_index_t{0});
 
   // Check radio header.
   ASSERT_EQ(repo_context.filter_index, context.filter_type);
@@ -281,7 +284,7 @@ TEST_F(data_flow_cplane_scheduling_commands_impl_fixture,
   ASSERT_EQ(repo_context.prb_start, 0);
 
   // Check that the context is valid for all the configured symbols.
-  auto up_repo_context = ul_cplane_context_repo->get(context.slot, context.eaxc);
+  auto up_repo_context = ul_cplane_context_repo->get(context.slot, eaxc_index_t{0});
   for (unsigned i = 0, e = context.symbol_range.length(); i != e; ++i) {
     ASSERT_TRUE(i < up_repo_context.start_symbol + up_repo_context.nof_symbols);
   }
@@ -291,7 +294,8 @@ TEST_F(data_flow_cplane_scheduling_commands_impl_fixture,
        calling_enqueue_section_type_3_calls_ecpri_and_vlan_builders_with_correct_params)
 {
   data_flow_cplane_scheduling_prach_context context = {{0, 0, 1},
-                                                       2,
+                                                       eaxc_id_t{2},
+                                                       eaxc_index_t{0},
                                                        filter_index_type::ul_prach_preamble_1p25khz,
                                                        0,
                                                        1,
@@ -320,7 +324,7 @@ TEST_F(data_flow_cplane_scheduling_commands_impl_fixture,
   ASSERT_EQ(data_params.size(), 1);
   sequence_identifier_generator generator;
   for (const auto& param : data_params) {
-    ASSERT_EQ(param.seq_id >> 8U, generator.generate(context.eaxc));
+    ASSERT_EQ(param.seq_id >> 8U, generator.generate(eaxc_index_t{0}));
     ASSERT_EQ(param.rtc_id, context.eaxc);
   }
 }
@@ -328,7 +332,8 @@ TEST_F(data_flow_cplane_scheduling_commands_impl_fixture,
 TEST_F(data_flow_cplane_scheduling_commands_impl_fixture, calling_enqueue_section_type_3_prach_message_succeeds)
 {
   data_flow_cplane_scheduling_prach_context context = {{0, 0, 1},
-                                                       2,
+                                                       eaxc_id_t{2},
+                                                       eaxc_index_t{0},
                                                        filter_index_type::ul_prach_preamble_1p25khz,
                                                        0,
                                                        1,
@@ -383,7 +388,8 @@ TEST_F(data_flow_cplane_scheduling_commands_impl_fixture,
        calling_enqueue_section_type_3_prach_data_message_adds_context)
 {
   data_flow_cplane_scheduling_prach_context context = {{0, 0, 1},
-                                                       2,
+                                                       eaxc_id_t{2},
+                                                       eaxc_index_t{0},
                                                        filter_index_type::ul_prach_preamble_1p25khz,
                                                        0,
                                                        1,
@@ -396,7 +402,7 @@ TEST_F(data_flow_cplane_scheduling_commands_impl_fixture,
   data_flow.enqueue_section_type_3_prach_message(context);
 
   // Assert that an entry was created for the uplink Control-Plane message.
-  auto repo_context = prach_cplane_context_repo->get(context.slot, context.eaxc);
+  auto repo_context = prach_cplane_context_repo->get(context.slot, eaxc_index_t{0});
 
   // Check radio header.
   ASSERT_EQ(repo_context.filter_index, context.filter_type);
@@ -409,7 +415,7 @@ TEST_F(data_flow_cplane_scheduling_commands_impl_fixture,
 
   // Check that the context can be found for all the configured symbols.
   for (unsigned i = 0, e = context.nof_repetitions; i != e; ++i) {
-    auto ctxt = prach_cplane_context_repo->get(context.slot, context.eaxc);
+    auto ctxt = prach_cplane_context_repo->get(context.slot, eaxc_index_t{0});
 
     ASSERT_TRUE(i < ctxt.start_symbol + ctxt.nof_symbols);
   }

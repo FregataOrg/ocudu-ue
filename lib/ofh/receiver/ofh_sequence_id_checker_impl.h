@@ -5,8 +5,8 @@
 #pragma once
 
 #include "ocudu/adt/bounded_bitset.h"
-#include "ocudu/adt/circular_map.h"
 #include "ocudu/ofh/ofh_constants.h"
+#include "ocudu/ofh/ofh_eaxc.h"
 #include "ocudu/ofh/receiver/ofh_sequence_id_checker.h"
 
 namespace ocudu {
@@ -18,31 +18,20 @@ class sequence_id_checker_impl : public sequence_id_checker
   static constexpr int NOF_SEQUENCES_IDENTIFIERS      = 1u << 8;
   static constexpr int HALF_NOF_SEQUENCES_IDENTIFIERS = NOF_SEQUENCES_IDENTIFIERS / 2;
 
-  bounded_bitset<MAX_SUPPORTED_EAXC_ID_VALUE>                        initialized;
-  static_circular_map<uint8_t, uint8_t, MAX_SUPPORTED_EAXC_ID_VALUE> counters;
+  bounded_bitset<MAX_NOF_SUPPORTED_EAXC>      initialized;
+  std::array<uint8_t, MAX_NOF_SUPPORTED_EAXC> counters = {};
 
 public:
-  /// Default constructor.
-  sequence_id_checker_impl() : initialized(MAX_SUPPORTED_EAXC_ID_VALUE)
-  {
-    for (unsigned K = 0; K != MAX_SUPPORTED_EAXC_ID_VALUE; ++K) {
-      counters.emplace(K, 0);
-    }
-  }
+  sequence_id_checker_impl() : initialized(MAX_NOF_SUPPORTED_EAXC) {}
 
   // See interface for documentation.
-  int update_and_compare_seq_id(unsigned eaxc, uint8_t seq_id) override
+  int update_and_compare_seq_id(eaxc_index_t eaxc_index, uint8_t seq_id) override
   {
-    ocudu_assert(eaxc < MAX_SUPPORTED_EAXC_ID_VALUE,
-                 "Invalid eAxC value '{}'. Maximum eAxC value is '{}'",
-                 eaxc,
-                 MAX_SUPPORTED_EAXC_ID_VALUE);
-
-    auto& counter = counters[eaxc];
+    auto& counter = counters[eaxc_index.value()];
 
     // First packet is always valid.
-    if (!initialized.test(eaxc)) {
-      initialized.set(eaxc);
+    if (!initialized.test(eaxc_index.value())) {
+      initialized.set(eaxc_index.value());
       counter = seq_id;
 
       return 0;

@@ -670,7 +670,8 @@ private:
       eaxc = eaxc_selector & 0x7fU;
     } else {
       unsigned index = eaxc_selector % (2 * cfg.nof_antennas_ul);
-      eaxc           = (index < cfg.nof_antennas_ul) ? cfg.ul_eaxc[index] : cfg.prach_eaxc[index - cfg.nof_antennas_ul];
+      eaxc           = (index < cfg.nof_antennas_ul) ? cfg.ul_eaxc[index].value()
+                                                     : cfg.prach_eaxc[index - cfg.nof_antennas_ul].value();
     }
 
     uint8_t seq_id = ((flags & 0x04U) != 0) ? next_seq_id[eaxc % next_seq_id.size()]++ : input.read_u8();

@@ -16,9 +16,6 @@ enum class message_type { control_plane, user_plane, num_ofh_types };
 /// Maximum number of supported eAxC. Implementation defined.
 constexpr unsigned MAX_NOF_SUPPORTED_EAXC = 16;
 
-/// Maximum allowed value for eAxC ID.
-constexpr size_t MAX_SUPPORTED_EAXC_ID_VALUE = 64;
-
 /// \brief Maximum number of beamforming weights of a beam, one per O-RU TRX.
 ///
 /// The beamforming weights are derived from the configured antenna topology, hence the number of O-RU TRXs is bounded

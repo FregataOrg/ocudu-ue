@@ -10,8 +10,6 @@
 #include "ofh_data_flow_uplane_uplink_data.h"
 #include "ofh_uplane_rx_symbol_data_flow_notifier.h"
 #include "ofh_uplane_rx_symbol_data_flow_writer.h"
-#include "ocudu/adt/static_vector.h"
-#include "ocudu/ofh/ofh_constants.h"
 #include "ocudu/ofh/serdes/ofh_uplane_message_decoder.h"
 
 namespace ocudu {
@@ -23,8 +21,8 @@ struct data_flow_uplane_uplink_data_impl_config {
   unsigned sector;
   /// Enabled metrics flag.
   bool are_metrics_enabled;
-  /// Uplink eAxCs.
-  static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> ul_eaxc;
+  /// Number of uplink eAxCs.
+  unsigned nof_ul_eaxcs;
 };
 
 /// Open Fronthaul User-Plane uplink data flow implementation dependencies.
@@ -49,15 +47,19 @@ public:
                                     data_flow_uplane_uplink_data_impl_dependencies&& dependencies);
 
   // See interface for documentation.
-  void decode_type1_message(unsigned eaxc, span<const uint8_t> message, bool is_seq_id_correct) override;
+  void decode_type1_message(eaxc_id_t           eaxc,
+                            eaxc_index_t        eaxc_index,
+                            span<const uint8_t> message,
+                            bool                is_seq_id_correct) override;
 
   // See interface for documentation.
   data_flow_message_decoding_metrics_collector& get_metrics_collector() override { return metrics_collector; }
 
 private:
-  /// Returns true if the User-Plane packet represented by the given User-Plane results and eAxC should be filtered,
-  /// otherwise false.
-  bool should_uplane_packet_be_filtered(unsigned                              eaxc,
+  /// Returns true if the User-Plane packet represented by the given User-Plane results and eAxC position should be
+  /// filtered, otherwise false.
+  bool should_uplane_packet_be_filtered(eaxc_id_t                             eaxc,
+                                        eaxc_index_t                          eaxc_index,
                                         const uplane_message_decoder_results& results,
                                         bool                                  is_seq_id_correct);
 

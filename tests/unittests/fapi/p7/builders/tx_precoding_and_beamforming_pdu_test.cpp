@@ -44,7 +44,7 @@ TEST(tx_precoding_and_beamforming_pdu_builder, add_precoding_weights_passes)
   unsigned nof_ports  = 8;
 
   builder.set_prg_parameters(prg_size);
-  builder.set_precoding_weights(precoding_weight_matrix(nof_layers, nof_ports));
+  builder.set_precoding_weights(prg_precoding_weights(nof_layers, nof_ports));
 
   ASSERT_EQ(prg_size, pdu.prg_size);
   ASSERT_TRUE(std::holds_alternative<fapi::prg_precoding_weights>(pdu.prg.precoding));

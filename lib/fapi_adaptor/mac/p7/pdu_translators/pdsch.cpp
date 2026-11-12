@@ -101,8 +101,8 @@ static void fill_precoding_and_beamforming(fapi::dl_pdsch_pdu_builder&          
 
   // The precoding matrix table cannot hold the Type II codebook matrices, as they are not enumerable at cell creation.
   // Send the precoding weights instead of a table index.
-  if (std::holds_alternative<pmi_typeII>(pmi)) {
-    pm_bf_builder.set_precoding_weights(make_precoding(pmi, nof_layers));
+  if (const auto* typeII = std::get_if<pmi_typeII>(&pmi)) {
+    pm_bf_builder.set_precoding_weights(make_precoding(*typeII, nof_layers));
 
     return;
   }

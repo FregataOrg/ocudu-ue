@@ -153,7 +153,10 @@ struct precoding_calculator {
     return make_type1_sp_mode1(pmi, nof_layers);
   }
 
-  precoding_weight_matrix operator()(const pmi_typeII& pmi) const { return make_type2(pmi, nof_layers); }
+  precoding_weight_matrix operator()(const pmi_typeII& pmi) const
+  {
+    return precoding_weight_matrix(make_type2(pmi, nof_layers));
+  }
 };
 
 } // namespace
@@ -167,4 +170,9 @@ precoding_beamforming_composite ocudu::get_mimo_matrix_from_pmi(const precoding_
 precoding_weight_matrix ocudu::make_precoding(const precoding_matrix_indicator& pmi, unsigned nof_layers)
 {
   return std::visit(precoding_calculator{nof_layers}, pmi);
+}
+
+typeII_precoding_weight_matrix ocudu::make_precoding(const pmi_typeII& pmi, unsigned nof_layers)
+{
+  return make_type2(pmi, nof_layers);
 }

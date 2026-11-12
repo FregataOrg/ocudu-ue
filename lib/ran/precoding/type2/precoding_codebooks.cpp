@@ -30,7 +30,7 @@ using namespace ocudu;
 /// \param[in]     m2          Oversampled vertical beam index \f$m_2 = O_2 n_2 + q_2\f$.
 /// \param[in]     coeff_pol0  Combining coefficient for the first polarization.
 /// \param[in]     coeff_pol1  Combining coefficient for the second polarization.
-static void add_beam_type2(precoding_weight_matrix&              result,
+static void add_beam_type2(typeII_precoding_weight_matrix&       result,
                            const pmi_codebook_single_panel_info& panel,
                            unsigned                              i_layer,
                            unsigned                              m1,
@@ -65,7 +65,7 @@ static void add_beam_type2(precoding_weight_matrix&              result,
   }
 }
 
-precoding_weight_matrix ocudu::make_type2(const pmi_typeII& pmi, unsigned nof_layers)
+typeII_precoding_weight_matrix ocudu::make_type2(const pmi_typeII& pmi, unsigned nof_layers)
 {
   ocudu_assert((nof_layers > 0) && (nof_layers <= max_nof_typeII_layers),
                "The Type II codebook supports one or two layers, requested {}.",
@@ -94,7 +94,7 @@ precoding_weight_matrix ocudu::make_type2(const pmi_typeII& pmi, unsigned nof_la
   static_vector<pmi_typeII_beam_group, max_nof_typeII_beams> beam_groups =
       get_typeII_beam_groups(pmi.i_1_2, panel.n1, panel.n2, L);
 
-  precoding_weight_matrix result(nof_layers, nof_ports);
+  typeII_precoding_weight_matrix result(nof_layers, nof_ports);
 
   for (unsigned i_layer = 0; i_layer != nof_layers; ++i_layer) {
     const pmi_typeII::layer_coefficients& coefficients = pmi.layers[i_layer];

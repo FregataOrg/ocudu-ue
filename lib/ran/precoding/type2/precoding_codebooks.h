@@ -4,6 +4,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #pragma once
+#include "ocudu/ran/precoding/precoding_codebook_type2_helpers.h"
 #include "ocudu/ran/precoding/precoding_matrix_indicator.h"
 #include "ocudu/ran/precoding_beamforming_composite.h"
 
@@ -25,6 +26,6 @@ precoding_beamforming_composite calculate_mimo_matrix(const pmi_typeII& pmi, uns
 /// \param[in] pmi        The Precoding Matrix Indicator (PMI) codebook parameters.
 /// \param[in] nof_layers The number of layers used for the transmission.
 /// \return A precoding weight matrix for the given number of layers and the given antenna panel distribution.
-precoding_weight_matrix make_type2(const pmi_typeII& pmi, unsigned nof_layers);
+typeII_precoding_weight_matrix make_type2(const pmi_typeII& pmi, unsigned nof_layers);
 
 } // namespace ocudu

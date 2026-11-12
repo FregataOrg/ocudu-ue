@@ -86,18 +86,21 @@ struct rlc_tx_am_buffer_state_info {
     std::atomic<uint32_t> num_bytes = {0};
   };
 
-  /// \brief Buffer volume for one buffer category with head of line (HOL) time of arrival (TOA) of oldest SDU.
-  struct buffer_timed_volume : public buffer_volume {
+  /// \brief Buffer head of line (HOL) time of arrival (TOA) of oldest SDU.
+  struct buffer_toa {
     std::atomic<std::chrono::time_point<std::chrono::steady_clock>> hol_toa = {
         std::chrono::time_point<std::chrono::steady_clock>{}};
   };
 
-  /// Buffer volume with HOL TOA of the SDU queue.
-  buffer_timed_volume sdu_queue = {};
+  /// \brief Buffer volume for one buffer category with head of line (HOL) time of arrival (TOA) of oldest SDU.
+  struct buffer_volume_toa : public buffer_volume, public buffer_toa {};
+
+  /// Buffer HOL TOA of the SDU queue.
+  buffer_toa sdu_queue = {};
   /// Buffer volume with HOL TOA of the SDU under segmentation.
-  buffer_timed_volume sdu_segment = {};
+  buffer_volume_toa sdu_segment = {};
   /// Buffer volume with HOL TOA of the ReTx queue.
-  buffer_timed_volume retx_queue = {};
+  buffer_volume_toa retx_queue = {};
   /// Buffer volume of the status report.
   buffer_volume status_rep = {};
 };

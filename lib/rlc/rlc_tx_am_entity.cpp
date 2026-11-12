@@ -93,6 +93,10 @@ void rlc_tx_am_entity::handle_sdu(byte_buffer sdu_buf, bool is_retx)
   }
 
   size_t sdu_length = sdu.buf.length();
+  if (sdu_queue.get_state().n_sdus == 0) {
+    // Only if SDU queue is empty the TOA is updated from the producer side.
+    tx_bs.sdu_queue.hol_toa.store(sdu.time_of_arrival, std::memory_order_relaxed);
+  }
   if (sdu_queue.write(sdu)) {
     logger.log_info(sdu.buf.begin(),
                     sdu.buf.end(),
@@ -291,6 +295,9 @@ size_t rlc_tx_am_entity::build_new_pdu(span<uint8_t> rlc_pdu_buf)
     // Remove the newly added SN from window.
     tx_window.remove_sn(st.tx_next);
     return 0;
+  }
+  if (const rlc_sdu* next_sdu = sdu_queue.front(); next_sdu != nullptr) {
+    tx_bs.sdu_queue.hol_toa.store(next_sdu->time_of_arrival, std::memory_order_relaxed);
   }
   logger.log_debug("Read SDU. sn={} pdcp_sn={} sdu_len={}", st.tx_next, sdu.pdcp_sn, sdu.buf.length());
 
@@ -1068,16 +1075,14 @@ rlc_buffer_state rlc_tx_am_entity::get_buffer_state()
   // minimum bytes needed to tx all queued SDUs + each header
   rlc_sdu_queue_lockfree::state_t queue_state = sdu_queue.get_state();
   uint32_t                        queue_bytes = queue_state.n_bytes + queue_state.n_sdus * head_min_size;
+  if (queue_bytes > 0) {
+    bs.hol_toa = tx_bs.sdu_queue.hol_toa.load(std::memory_order_relaxed);
+  }
 
   // minimum bytes needed to tx SDU under segmentation + header (if applicable)
   uint32_t segment_bytes = tx_bs.sdu_segment.num_bytes.load(std::memory_order_acquire);
   if (segment_bytes > 0) {
     bs.hol_toa = tx_bs.sdu_segment.hol_toa.load(std::memory_order_relaxed);
-  } else {
-    const rlc_sdu* next_sdu = sdu_queue.front();
-    if (next_sdu != nullptr) {
-      bs.hol_toa = next_sdu->time_of_arrival;
-    }
   }
 
   // minimum bytes needed to tx all queued RETX + each header; RETX can also be segments

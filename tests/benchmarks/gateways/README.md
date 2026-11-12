@@ -23,8 +23,16 @@ Reception ends after `-q` milliseconds of quiet (default 100), not at the expect
 `-w` sets the no-traffic startup timeout (default 5000 ms). For manual runs, give receivers the
 sender's `-r` rate and `-B` burst size so paced gaps do not end reception early.
 
-Rates use the receive observation span, not latency. Generation and verification cost belong
-to the harness, not the gateway backend.
+## Loss counters
+
+- `send_queue_dropped`: submissions that never reached the TX consumer.
+- `tx_socket_dropped` / `kernel_socket_dropped`: TX syscall rejections / per-socket Linux RX drops.
+- `tx_application_dropped` / `application_dropped`: application rejection before TX / after RX.
+
+Missing identities and drop events are separate observations, not additive counters.
+Kernel drops are a wrapping 32-bit count, not NIC/network-loss measurements.
+Rates use the receive observation span, not latency. Short loopback runs check the harness,
+not backend performance.
 
 ## Tests
 

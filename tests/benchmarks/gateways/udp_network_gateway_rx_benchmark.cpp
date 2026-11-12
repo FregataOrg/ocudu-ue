@@ -152,9 +152,16 @@ int main(int argc, char** argv)
   inline_task_executor io_rx_executor;
   manual_task_worker   io_tx_executor{128};
 
-  gw = create_udp_network_gateway({gw_cfg, gw_dn, io_tx_executor, io_rx_executor});
+  udp_network_gateway_metrics          metrics;
+  udp_network_gateway_creation_message creation{gw_cfg, gw_dn, io_tx_executor, io_rx_executor};
+  creation.metrics = &metrics;
+  gw               = create_udp_network_gateway(creation);
   if (!gw->create_and_bind()) {
     report_error("Failed to bind UDP network gateway. bind_port={}", gw_cfg.bind_port);
+  }
+  unique_fd socket_snapshot{::dup(gw->get_socket_fd())};
+  if (not socket_snapshot.is_open()) {
+    report_error("Failed to duplicate receive socket for final counters");
   }
 
   std::unique_ptr<io_broker> epoll_broker;
@@ -203,16 +210,18 @@ int main(int argc, char** argv)
   }
   fmt::print("PDU interarrival intervals > {} us: {}\n", params.slow_inter_rx_us, gw_dn.get_nof_slow_intervals());
   gw_dn.payload.print();
-  fmt::print("RESULT {{\"received\":{},\"rx_bytes\":{},\"rx_seconds\":{},\"missing\":{},"
-             "\"duplicates\":{},\"out_of_order\":{},\"truncated\":{},\"corrupted\":{},\"completion\":\"{}\"}}\n",
-             nof_rx_pdus,
-             rx_bytes,
-             rx_duration_us > 0 ? fmt::format("{}", rx_duration_us / 1e6) : "null",
-             gw_dn.payload.missing(),
-             gw_dn.payload.duplicates,
-             gw_dn.payload.out_of_order,
-             gw_dn.payload.truncated,
-             gw_dn.payload.corrupted,
-             received ? "quiet" : "startup_timeout");
+  fmt::print(
+      "RESULT {{\"received\":{},\"rx_bytes\":{},\"rx_seconds\":{},\"missing\":{},"
+      "\"duplicates\":{},\"out_of_order\":{},\"truncated\":{},\"corrupted\":{},\"completion\":\"{}\",\"loss\":{}}}\n",
+      nof_rx_pdus,
+      rx_bytes,
+      rx_duration_us > 0 ? fmt::format("{}", rx_duration_us / 1e6) : "null",
+      gw_dn.payload.missing(),
+      gw_dn.payload.duplicates,
+      gw_dn.payload.out_of_order,
+      gw_dn.payload.truncated,
+      gw_dn.payload.corrupted,
+      received ? "quiet" : "startup_timeout",
+      udp_benchmark_metrics_json(metrics, socket_snapshot.value()));
   std::fflush(stdout);
 }

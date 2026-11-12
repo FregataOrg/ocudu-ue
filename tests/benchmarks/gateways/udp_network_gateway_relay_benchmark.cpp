@@ -175,12 +175,15 @@ int main(int argc, char** argv)
   gw_cfg.rx_max_mmsg       = params.rx_mmsg;
   gw_cfg.tx_qsize          = params.tx_qsize;
 
-  relay_notifier       notifier{destination};
-  inline_task_executor rx_executor;
-  task_worker          tx_worker{"udp_relay_tx", 128};
-  task_worker_executor tx_executor{tx_worker};
-  auto                 broker = create_io_broker(io_broker_type::epoll, io_broker_config{});
-  auto                 gw     = create_udp_network_gateway({gw_cfg, notifier, tx_executor, rx_executor});
+  relay_notifier                       notifier{destination};
+  inline_task_executor                 rx_executor;
+  task_worker                          tx_worker{"udp_relay_tx", 128};
+  task_worker_executor                 tx_executor{tx_worker};
+  auto                                 broker = create_io_broker(io_broker_type::epoll, io_broker_config{});
+  udp_network_gateway_metrics          metrics;
+  udp_network_gateway_creation_message creation{gw_cfg, notifier, tx_executor, rx_executor};
+  creation.metrics = &metrics;
+  auto gw          = create_udp_network_gateway(creation);
   if (!gw->create_and_bind()) {
     report_error("Failed to bind UDP relay to {}:{}", params.bind_addr, params.bind_port);
   }
@@ -228,15 +231,17 @@ int main(int argc, char** argv)
   tx_worker.push_task_blocking([&drain_tx]() { drain_tx(); });
   tx_done.get();
   tx_worker.stop();
+  const auto loss = udp_benchmark_metrics_json(metrics, gateway_socket.value());
   gw.reset();
   broker.reset();
   if (!gateway_socket.close()) {
     report_error("Failed to close UDP relay socket: {}", std::strerror(errno));
   }
 
-  fmt::print("RESULT {{\"forwarded\":{},\"received\":{},\"completion\":\"{}\"}}\n",
+  fmt::print("RESULT {{\"forwarded\":{},\"received\":{},\"completion\":\"{}\",\"loss\":{}}}\n",
              notifier.get_forwarded(),
              notifier.get_received(),
-             received ? "quiet" : "startup_timeout");
+             received ? "quiet" : "startup_timeout",
+             loss);
   std::fflush(stdout);
 }

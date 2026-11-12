@@ -3,6 +3,9 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
 #include "tests/benchmarks/gateways/udp_network_gateway_benchmark_helpers.h"
+#include "ocudu/ocudulog/ocudulog.h"
+#include "ocudu/support/executors/inline_task_executor.h"
+#include "ocudu/support/executors/manual_task_worker.h"
 #include <future>
 #include <gtest/gtest.h>
 
@@ -193,4 +196,129 @@ TEST(udp_benchmark_payload_test, header_only_and_segmented_packets_are_verifiabl
     EXPECT_EQ(verifier.corrupted, 0);
     EXPECT_EQ(verifier.truncated, 0);
   }
+}
+
+class udp_benchmark_loss_test : public ::testing::Test
+{
+protected:
+  void SetUp() override
+  {
+    ocudulog::init();
+    ocudulog::fetch_basic_logger("UDP-GW").set_level(ocudulog::basic_levels::error);
+    config.bind_address      = "127.0.0.1";
+    config.bind_port         = 0;
+    config.non_blocking_mode = true;
+  }
+
+  std::unique_ptr<udp_network_gateway> make_gateway(task_executor& executor, udp_network_gateway_metrics& metrics)
+  {
+    udp_network_gateway_creation_message creation{config, collector, executor, inline_executor};
+    creation.metrics = &metrics;
+    return create_udp_network_gateway(creation);
+  }
+
+  udp_network_gateway_config                        config;
+  dummy_network_gateway_data_notifier_with_src_addr collector{0, 3, 64};
+  inline_task_executor                              inline_executor;
+};
+
+TEST_F(udp_benchmark_loss_test, rejected_send_queue_packets_are_not_socket_sends)
+{
+  udp_network_gateway_metrics tx;
+  udp_network_gateway_metrics rx;
+  auto                        receiver = make_gateway(inline_executor, rx);
+  ASSERT_TRUE(receiver->create_and_bind());
+  unique_fd rx_socket{receiver->get_socket_fd()};
+  config.tx_qsize = 2;
+  manual_task_worker held_executor{128, false, true};
+  auto               sender = make_gateway(held_executor, tx);
+  ASSERT_TRUE(sender->create_and_bind());
+  unique_fd  tx_socket{sender->get_socket_fd()};
+  const auto dest = to_sockaddr_storage("127.0.0.1", receiver->get_bind_port().value());
+  for (uint64_t id = 0; id != 3; ++id) {
+    sender->handle_pdu(make_tx_byte_buffer(64, id), dest);
+  }
+  held_executor.run_pending_tasks();
+  sender->stop();
+  receiver->receive();
+  EXPECT_EQ(tx.tx_submitted.load(), 3);
+  EXPECT_EQ(tx.tx_processed.load(), 2);
+  EXPECT_EQ(tx.tx_sent.load(), 2);
+  EXPECT_EQ(tx.tx_socket_dropped.load(), 0);
+  EXPECT_EQ(rx.rx_delivered.load(), 2);
+  EXPECT_EQ(collector.payload.missing(), 1);
+  EXPECT_EQ(collector.payload.corrupted, 0);
+}
+
+TEST_F(udp_benchmark_loss_test, kernel_overflow_includes_tail_drops_without_later_receive)
+{
+  udp_network_gateway_metrics tx;
+  udp_network_gateway_metrics rx;
+  auto                        receiver = make_gateway(inline_executor, rx);
+  ASSERT_TRUE(receiver->create_and_bind());
+  unique_fd rx_socket{receiver->get_socket_fd()};
+  int       size = 2048;
+  ASSERT_EQ(::setsockopt(rx_socket.value(), SOL_SOCKET, SO_RCVBUF, &size, sizeof(size)), 0);
+  auto sender = make_gateway(inline_executor, tx);
+  ASSERT_TRUE(sender->create_and_bind());
+  unique_fd  tx_socket{sender->get_socket_fd()};
+  const auto dest = to_sockaddr_storage("127.0.0.1", receiver->get_bind_port().value());
+  for (unsigned i = 0; i != 100; ++i) {
+    sender->handle_pdu(make_tx_byte_buffer(64, i), dest);
+  }
+  const auto dropped = udp_benchmark_kernel_drops(rx_socket.value());
+  ASSERT_TRUE(dropped.has_value());
+  ASSERT_GT(dropped.value(), 0);
+  receiver->receive();
+  EXPECT_EQ(tx.tx_sent.load(), 100);
+  EXPECT_EQ(rx.rx_received.load() + dropped.value(), 100);
+  EXPECT_EQ(rx.rx_application_dropped.load(), 0);
+}
+
+TEST_F(udp_benchmark_loss_test, application_rejection_is_separate_from_socket_overflow)
+{
+  udp_network_gateway_metrics tx;
+  udp_network_gateway_metrics rx;
+  config.pool_occupancy_threshold = 0;
+  auto receiver                   = make_gateway(inline_executor, rx);
+  ASSERT_TRUE(receiver->create_and_bind());
+  unique_fd rx_socket{receiver->get_socket_fd()};
+  auto      sender = make_gateway(inline_executor, tx);
+  ASSERT_TRUE(sender->create_and_bind());
+  unique_fd  tx_socket{sender->get_socket_fd()};
+  const auto dest = to_sockaddr_storage("127.0.0.1", receiver->get_bind_port().value());
+  for (uint64_t id = 0; id != 3; ++id) {
+    sender->handle_pdu(make_tx_byte_buffer(64, id), dest);
+  }
+  receiver->receive();
+  EXPECT_EQ(rx.rx_received.load(), 3);
+  EXPECT_EQ(rx.rx_delivered.load(), 0);
+  EXPECT_EQ(rx.rx_application_dropped.load(), 3);
+  const auto dropped = udp_benchmark_kernel_drops(rx_socket.value());
+  ASSERT_TRUE(dropped.has_value());
+  EXPECT_EQ(dropped.value(), 0);
+  EXPECT_EQ(collector.payload.missing(), 3);
+}
+
+TEST_F(udp_benchmark_loss_test, partial_socket_send_does_not_count_unsent_suffix_as_sent)
+{
+  udp_network_gateway_metrics tx;
+  udp_network_gateway_metrics rx;
+  auto                        receiver = make_gateway(inline_executor, rx);
+  ASSERT_TRUE(receiver->create_and_bind());
+  unique_fd          rx_socket{receiver->get_socket_fd()};
+  manual_task_worker held_executor{128, false, true};
+  auto               sender = make_gateway(held_executor, tx);
+  ASSERT_TRUE(sender->create_and_bind());
+  unique_fd tx_socket{sender->get_socket_fd()};
+  sender->handle_pdu(make_tx_byte_buffer(64, 0), to_sockaddr_storage("127.0.0.1", receiver->get_bind_port().value()));
+  sender->handle_pdu(make_tx_byte_buffer(64, 1), sockaddr_storage{});
+  held_executor.run_pending_tasks();
+  sender->stop();
+  receiver->receive();
+  EXPECT_EQ(tx.tx_submitted.load(), 2);
+  EXPECT_EQ(tx.tx_processed.load(), 2);
+  EXPECT_EQ(tx.tx_sent.load(), 1);
+  EXPECT_EQ(tx.tx_socket_dropped.load(), 1);
+  EXPECT_EQ(rx.rx_delivered.load(), 1);
 }

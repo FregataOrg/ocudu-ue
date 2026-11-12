@@ -109,6 +109,26 @@ def select_cpus(requested):
     return tuple(selected)
 
 
+def reconcile_loss(results):
+    """Keeps direct drop observations separate from end-to-end missing identities."""
+    known = 0
+    kernel_complete = True
+    for role in ("sender", "gateway", "receiver"):
+        loss = results[role]["loss"]
+        known += sum(loss[key] for key in ("send_queue_dropped", "tx_socket_dropped",
+                                           "tx_application_dropped", "application_dropped"))
+        if loss["kernel_socket_dropped"] is None:
+            kernel_complete = False
+        else:
+            known += loss["kernel_socket_dropped"]
+    receiver = results["receiver"]
+    intact = not any(receiver[key] for key in ("duplicates", "truncated", "corrupted"))
+    balance = receiver["missing"] - known if kernel_complete else None
+    return {"end_to_end_missing": receiver["missing"], "observed_drop_events": known,
+            "kernel_counters_complete": kernel_complete, "loss_balance": balance,
+            "unattributed_missing": balance if intact and balance is not None and balance >= 0 else None}
+
+
 def run_once(args):
     """Runs one workload using the CPUs already selected by main."""
     if args.gateway_port == args.receiver_port:
@@ -208,6 +228,7 @@ def run_once(args):
             result["process"] = {"pid": child["process"].pid, "command": child["command"]}
             results[role] = result
         results["cpus"] = placement
+        results["loss_accounting"] = reconcile_loss(results)
         succeeded = True
         return results
     finally:

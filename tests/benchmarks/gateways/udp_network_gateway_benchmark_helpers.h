@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "udp_benchmark_metrics.h"
 #include "udp_benchmark_payload.h"
 #include "ocudu/gateways/udp_network_gateway_factory.h"
 #include <algorithm>

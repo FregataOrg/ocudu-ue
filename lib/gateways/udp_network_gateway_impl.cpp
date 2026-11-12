@@ -20,12 +20,14 @@ using namespace ocudu;
 udp_network_gateway_impl::udp_network_gateway_impl(udp_network_gateway_config                   config_,
                                                    network_gateway_data_notifier_with_src_addr& data_notifier_,
                                                    task_executor&                               io_tx_executor_,
-                                                   task_executor&                               io_rx_executor_) :
+                                                   task_executor&                               io_rx_executor_,
+                                                   udp_network_gateway_metrics*                 metrics_) :
   config(std::move(config_)),
   data_notifier(data_notifier_),
   logger("UDP-GW", {config.if_name}),
   io_tx_executor(io_tx_executor_),
   io_rx_executor(io_rx_executor_),
+  metrics(metrics_),
   rx_context(config.rx_max_mmsg),
   tx_ctx(config.tx_max_mmsg, config.tx_max_segments),
   batched_queue(
@@ -65,6 +67,9 @@ bool udp_network_gateway_impl::subscribe_to(io_broker& broker)
 
 void udp_network_gateway_impl::handle_pdu(byte_buffer pdu, const sockaddr_storage& dest_addr)
 {
+  if (metrics != nullptr) {
+    metrics->tx_submitted.fetch_add(1, std::memory_order_relaxed);
+  }
   if (not batched_queue.try_push(udp_tx_pdu_t{std::move(pdu), dest_addr})) {
     if (!config.warn_on_drop) {
       logger.log_info("Dropped PDU, queue is full.");
@@ -77,8 +82,14 @@ void udp_network_gateway_impl::handle_pdu(byte_buffer pdu, const sockaddr_storag
 void udp_network_gateway_impl::handle_pdu_impl(span<udp_tx_pdu_t> pdus)
 {
   OCUDU_ZONE_SCOPED_NC("udp_network_gateway_impl::handle_pdu_impl", tracy::Color::DarkSlateBlue);
+  if (metrics != nullptr) {
+    metrics->tx_processed.fetch_add(pdus.size(), std::memory_order_relaxed);
+  }
   if (not sock_fd.is_open()) {
     logger.log_error("Socket not initialized");
+    if (metrics != nullptr) {
+      metrics->tx_application_dropped.fetch_add(pdus.size(), std::memory_order_relaxed);
+    }
     return;
   }
 
@@ -128,6 +139,12 @@ void udp_network_gateway_impl::handle_pdu_impl(span<udp_tx_pdu_t> pdus)
   }
 
   int ret = ::sendmmsg(sock_fd.value(), tx_ctx.mmsg.data(), msg_index, 0);
+  if (metrics != nullptr) {
+    const unsigned sent = ret < 0 ? 0 : static_cast<unsigned>(ret);
+    metrics->tx_sent.fetch_add(sent, std::memory_order_relaxed);
+    metrics->tx_socket_dropped.fetch_add(msg_index - sent, std::memory_order_relaxed);
+    metrics->tx_application_dropped.fetch_add(pdus.size() - msg_index, std::memory_order_relaxed);
+  }
   if (ret < 0) {
     logger.log_error("Could not send {} packets to socket. ret={} error={}", msg_index, ret, ::strerror(errno));
   }
@@ -262,12 +279,18 @@ void udp_network_gateway_impl::receive()
     }
     return;
   }
+  if (metrics != nullptr) {
+    metrics->rx_received.fetch_add(rx_msgs, std::memory_order_relaxed);
+  }
 
   // Check pool occupancy to avoid over-saturating the byte buffer pool.
   // This operation can be heavy, so it is done outside of the loop, improving performance at the cost of some accuracy.
   float pool_occupancy =
       (1 - (float)get_byte_buffer_segment_pool_current_size_approx() / get_byte_buffer_segment_pool_capacity());
   if (pool_occupancy >= config.pool_occupancy_threshold) {
+    if (metrics != nullptr) {
+      metrics->rx_application_dropped.fetch_add(rx_msgs, std::memory_order_relaxed);
+    }
     if (warn_low_buffer_pool) {
       logger.log_warning("Buffer pool at {:.1f}% occupancy. Dropping {} packets", pool_occupancy * 100, rx_msgs);
       warn_low_buffer_pool = false;
@@ -282,11 +305,17 @@ void udp_network_gateway_impl::receive()
 
     byte_buffer pdu = {};
     if (pdu.append(payload)) {
+      if (metrics != nullptr) {
+        metrics->rx_delivered.fetch_add(1, std::memory_order_relaxed);
+      }
       logger.log_debug("Received {} bytes on UDP socket. Pool occupancy {:.2f}%",
                        rx_context.rx_msghdr[i].msg_len,
                        pool_occupancy * 100);
       data_notifier.on_new_pdu(std::move(pdu), *(sockaddr_storage*)rx_context.rx_msghdr[i].msg_hdr.msg_name);
     } else {
+      if (metrics != nullptr) {
+        metrics->rx_application_dropped.fetch_add(1, std::memory_order_relaxed);
+      }
       logger.log_error("Could not allocate byte buffer. Received {} bytes on UDP socket",
                        rx_context.rx_msghdr[i].msg_len);
     }

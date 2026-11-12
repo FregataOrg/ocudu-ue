@@ -70,6 +70,15 @@ void toggle_stdout_metrics_app_command::execute(span<const std::string> args)
   execute_subcommand(dst_idx);
 }
 
+void toggle_stdout_metrics_app_command::stop_printing()
+{
+  const int active = subcommand_active_status.find_highest();
+  if (active >= 0) {
+    // The same path typing the command again takes, so there is one way for a trace to end.
+    execute_subcommand(static_cast<unsigned>(active));
+  }
+}
+
 void toggle_stdout_metrics_app_command::execute_subcommand(unsigned index)
 {
   // Stop previously metric printing if needed.

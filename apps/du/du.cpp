@@ -13,10 +13,9 @@
 #include "apps/services/app_execution_metrics/executor_metrics_manager.h"
 #include "apps/services/app_resource_usage/app_resource_usage.h"
 #include "apps/services/application_capabilities.h"
-#include "apps/services/application_message_banners.h"
 #include "apps/services/application_tracer.h"
 #include "apps/services/buffer_pool/buffer_pool_manager.h"
-#include "apps/services/cmdline/cmdline_command_dispatcher.h"
+#include "apps/services/cmdline/cmdline.h"
 #include "apps/services/metrics/metrics_manager.h"
 #include "apps/services/metrics/metrics_notifier_proxy.h"
 #include "apps/services/remote_control/remote_server.h"
@@ -121,7 +120,7 @@ static void register_app_logs(const du_appconfig& du_cfg, flexible_o_du_applicat
 
   auto& app_logger = ocudulog::fetch_basic_logger("GNB", false);
   app_logger.set_level(ocudulog::basic_levels::info);
-  app_services::application_message_banners::log_build_info(app_logger);
+  app_services::cmdline::log_build_info(app_logger);
   app_logger.set_level(log_cfg.all_level);
   app_logger.set_hex_dump_max_size(log_cfg.hex_max_size);
 
@@ -156,7 +155,7 @@ int main(int argc, char** argv)
   set_error_handler(app_error_report_handler);
 
   static constexpr std::string_view app_name = "DU";
-  app_services::application_message_banners::announce_app_and_version(app_name);
+  app_services::cmdline::announce_app_and_version(app_name);
 
   // Set interrupt and cleanup signal handlers.
   register_interrupt_signal_handler(interrupt_signal_handler);
@@ -421,6 +420,14 @@ int main(int argc, char** argv)
   // Move app-units metrics to the application metrics.
   std::move(du_inst_and_cmds.metrics.begin(), du_inst_and_cmds.metrics.end(), std::back_inserter(app_metrics));
 
+  app_services::cmdline cmdline({.app_name         = std::string(app_name),
+                                 .log_filename     = du_cfg.log_cfg.filename,
+                                 .log_level        = du_cfg.log_cfg.all_level,
+                                 .flush_app_banner = du_cfg.log_cfg.flush_app_banner},
+                                *epoll_broker,
+                                workers.get_console_executor(),
+                                gnb_logger);
+
   // Only DU has metrics now.
   app_services::metrics_manager metrics_mngr(
       ocudulog::fetch_basic_logger("GNB"),
@@ -440,9 +447,7 @@ int main(int argc, char** argv)
     du_inst_and_cmds.commands.cmdline.commands.push_back(std::move(cmd));
   }
 
-  // Register the commands.
-  app_services::cmdline_command_dispatcher command_parser(
-      *epoll_broker, workers.get_cmd_line_executor(), du_inst_and_cmds.commands.cmdline.commands);
+  cmdline.add_commands(du_inst_and_cmds.commands.cmdline.commands);
 
   // Configure the remote commands and start the service.
   if (remote_control_server) {
@@ -455,12 +460,7 @@ int main(int argc, char** argv)
 
   metrics_mngr.start();
   {
-    app_services::application_message_banners app_banner(app_name,
-                                                         du_cfg.log_cfg.filename == "stdout" ? std::string_view()
-                                                                                             : du_cfg.log_cfg.filename,
-                                                         gnb_logger,
-                                                         du_cfg.log_cfg.all_level,
-                                                         du_cfg.log_cfg.flush_app_banner);
+    auto cmdline_session = cmdline.start();
 
     auto exec_metrics_session = exec_metrics_service.service
                                     ? exec_metrics_service.service->create_session(workers.get_metrics_executor())

@@ -13,7 +13,7 @@ namespace ocudu {
 namespace app_services {
 
 /// Application command to display/hide the metrics in STDOUT. Available metrics
-class toggle_stdout_metrics_app_command : public app_services::cmdline_command
+class toggle_stdout_metrics_app_command : public app_services::cmdline_command, public app_services::continuous_printer
 {
   /// [Implementation defined] Maximum number of metrics subcommands.
   static constexpr size_t MAX_NOF_METRICS_SUBCOMMANDS = 32;
@@ -49,6 +49,15 @@ public:
 
   // See interface for documentation.
   void execute(span<const std::string> args) override;
+
+  // See interface for documentation.
+  continuous_printer* get_continuous_printer() override { return this; }
+
+  // See interface for documentation.
+  bool is_printing() const override { return subcommand_active_status.any(); }
+
+  // See interface for documentation.
+  void stop_printing() override;
 
 private:
   /// Executes subcommand for the given index.

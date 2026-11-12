@@ -558,13 +558,18 @@ TEST_F(ntn_config_update_remote_command_test, single_cell_update_with_sat_switch
   EXPECT_EQ(sat_sw.ntn_cfg.ta_report, true);
 }
 
-TEST_F(ntn_config_update_remote_command_test, when_epoch_timestamp_is_in_past_then_error_is_returned)
+// An epoch may lie in the past: the gNB propagates the orbit from it, and an E2 write repeats unchanged satellites.
+TEST_F(ntn_config_update_remote_command_test, epoch_timestamp_in_the_past_is_accepted)
 {
   OCUDU_TEST_REQUIREMENTS("DU-NTN-OAM-1");
 
+  const int64_t  past_ms = now_ms_plus(-10000);
   nlohmann::json req;
-  req["satellites"] = nlohmann::json::array({make_satellite(1, now_ms_plus(-10000))});
-  expect_error(req, "past");
+  req["satellites"] = nlohmann::json::array({make_satellite(1, past_ms)});
+  ASSERT_NO_FATAL_FAILURE(expect_success(req));
+
+  ASSERT_EQ(ntn_cfg_manager.last_request.satellites.size(), 1);
+  EXPECT_EQ(to_ms(ntn_cfg_manager.last_request.satellites[0].epoch_time), past_ms);
 }
 
 TEST_F(ntn_config_update_remote_command_test, when_ephemeris_info_has_no_known_subkey_then_error_is_returned)

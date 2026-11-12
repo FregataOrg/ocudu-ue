@@ -20,6 +20,12 @@ namespace ocudu_ntn {
 /// Largest satellite index, matching the 5-digit satelliteId of TS 28.541.
 constexpr unsigned MAX_NTN_SATELLITE_IDX = 99999;
 
+/// \brief Oldest an ephemeris epoch may be.
+///
+/// An older ephemeris no longer describes the orbit, and propagating from it costs work proportional to its age. A
+/// future epoch is not bounded, so that a satellite can be staged ahead of a pass.
+constexpr std::chrono::hours MAX_NTN_EPHEMERIS_AGE{1};
+
 /// Ephemeris update of one satellite.
 struct ntn_satellite_update_info {
   using time_point = std::chrono::system_clock::time_point;

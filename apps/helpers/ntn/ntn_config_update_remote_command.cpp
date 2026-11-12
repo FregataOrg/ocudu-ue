@@ -207,16 +207,8 @@ static expected<std::chrono::system_clock::time_point, std::string> parse_epoch_
         fmt::format("'epoch_timestamp' must be either a number (milliseconds) or a string ({})", timestamp_format));
   }
 
-  // Convert milliseconds to time_point.
-  auto epoch_time_point = std::chrono::system_clock::time_point(std::chrono::milliseconds(epoch_ms));
-
-  // Validate that the timestamp is in the future.
-  auto now_ts = std::chrono::system_clock::now();
-  if (epoch_time_point < now_ts) {
-    return make_unexpected("'epoch_timestamp' value is in past");
-  }
-
-  return epoch_time_point;
+  // The epoch may lie in the past: the orbit is propagated from it.
+  return std::chrono::system_clock::time_point(std::chrono::milliseconds(epoch_ms));
 }
 
 static expected<std::optional<feeder_link_info_t>, std::string> parse_feeder_link_info(const nlohmann::json& json)

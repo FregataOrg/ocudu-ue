@@ -9,6 +9,7 @@
 #include "ocudu/support/io/io_broker_factory.h"
 #include "ocudu/support/string_parsing_utils.h"
 #include <arpa/inet.h>
+#include <cstdio>
 #include <getopt.h>
 
 using namespace ocudu;
@@ -23,14 +24,18 @@ struct bench_params {
   unsigned                  rate       = 0;
   unsigned                  burst_size = 1;
   unsigned                  pdu_len    = 1400;
+  uint16_t                  port       = 56701;
 };
 
 static void usage(const char* prog, const bench_params& params)
 {
-  fmt::print("Usage: {} [-b <bind addr>] [-n <nof PDUs>] [-m <rx mmsg>] [-u <t us>]\n", prog);
+  fmt::print("Usage: {} [-b <bind addr>] [-p <bind port>] [-n <nof PDUs>] [-l <PDU len>]\n"
+             "          [-m <rx mmsg>] [-u <t us>] [-q <ms>] [-w <ms>] [-r <PDU/s>] [-B <burst>]\n",
+             prog);
   fmt::print("\t-b Bind address for socket [Default {}]\n", params.bind_addr);
   fmt::print("\t-n Number of PDUs [Default {}]\n", params.nof_pdus);
   fmt::print("\t-l Expected PDU length, including benchmark header [Default {}]\n", params.pdu_len);
+  fmt::print("\t-p Bind port [Default {}]\n", params.port);
   fmt::print("\t-u Count PDU interarrival intervals longer than t microseconds [Default {}]\n",
              params.slow_inter_rx_us);
   fmt::print("\t-m Number of RX PDUs in a syscall (rx_mmsg) [Default {}]\n", params.rx_mmsg);
@@ -47,7 +52,7 @@ static void usage(const char* prog, const bench_params& params)
 static void parse_args(int argc, char** argv, bench_params& params)
 {
   int opt = 0;
-  while ((opt = getopt(argc, argv, "b:n:l:m:u:q:w:r:B:h")) != -1) {
+  while ((opt = getopt(argc, argv, "b:n:l:m:u:q:w:r:B:p:h")) != -1) {
     switch (opt) {
       case 'b':
         params.bind_addr = std::string(optarg);
@@ -74,6 +79,14 @@ static void parse_args(int argc, char** argv, bench_params& params)
           report_error("Invalid RX max mmsg");
         }
         params.rx_mmsg = value.value();
+        break;
+      }
+      case 'p': {
+        auto port = parse_int<uint16_t>(optarg);
+        if (not port.has_value() || port.value() == 0) {
+          report_error("Invalid bind port");
+        }
+        params.port = port.value();
         break;
       }
       case 'u':
@@ -129,8 +142,8 @@ int main(int argc, char** argv)
 
   udp_network_gateway_config gw_cfg;
   gw_cfg.bind_address      = params.bind_addr;
-  gw_cfg.bind_port         = 56701;
-  gw_cfg.non_blocking_mode = false;
+  gw_cfg.bind_port         = params.port;
+  gw_cfg.non_blocking_mode = true;
   gw_cfg.rx_max_mmsg       = params.rx_mmsg;
 
   dummy_network_gateway_data_notifier_with_src_addr gw_dn{params.slow_inter_rx_us, params.nof_pdus, params.pdu_len};
@@ -150,6 +163,8 @@ int main(int argc, char** argv)
   if (not gw->subscribe_to(*epoll_broker)) {
     report_fatal_error("Failed to register UDP network gateway at IO broker.");
   }
+  fmt::print("READY\n");
+  std::fflush(stdout);
 
   auto       t_start  = std::chrono::steady_clock::now();
   const bool received = gw_dn.activity.wait_for_quiet(
@@ -188,4 +203,16 @@ int main(int argc, char** argv)
   }
   fmt::print("PDU interarrival intervals > {} us: {}\n", params.slow_inter_rx_us, gw_dn.get_nof_slow_intervals());
   gw_dn.payload.print();
+  fmt::print("RESULT {{\"received\":{},\"rx_bytes\":{},\"rx_seconds\":{},\"missing\":{},"
+             "\"duplicates\":{},\"out_of_order\":{},\"truncated\":{},\"corrupted\":{},\"completion\":\"{}\"}}\n",
+             nof_rx_pdus,
+             rx_bytes,
+             rx_duration_us > 0 ? fmt::format("{}", rx_duration_us / 1e6) : "null",
+             gw_dn.payload.missing(),
+             gw_dn.payload.duplicates,
+             gw_dn.payload.out_of_order,
+             gw_dn.payload.truncated,
+             gw_dn.payload.corrupted,
+             received ? "quiet" : "startup_timeout");
+  std::fflush(stdout);
 }

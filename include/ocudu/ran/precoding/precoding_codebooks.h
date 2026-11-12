@@ -15,8 +15,7 @@ namespace ocudu {
 /// \brief Maximum number of beams contained in a composite precoding matrix weights.
 ///
 /// It is derived from the structure of the 3GPP precoding matrices defined in TS38.214 Section 5.2.2.2:
-/// - the Type I Single-Panel codebook uses at most two spatial beams, \f$v_{l, m}\f$ and \f$v_{l', m'}\f$ with
-///   \f$l \neq l'\f$ and \f$m \neq m'\f$, which occurs for four layers; and
+/// - the Type I Single-Panel codebook uses at most four spatial beams, which occurs for seven and eight layers; and
 /// - the Type II codebook combines up to \f$L = 4\f$ spatial beams, as per Section 5.2.2.2.3.
 ///
 /// In both cases each spatial beam is allocated once per polarization, so the Type II codebook sets the maximum at
@@ -71,7 +70,7 @@ precoding_weight_matrix make_precoding(const precoding_matrix_indicator& pmi, un
 ///
 /// Returns a \ref mimo_matrix, i.e., the precoding weight matrix together with the list of distinct beams it maps onto.
 ///
-/// The weight matrix has one column per distinct beam, two for a single spatial beam, four for two. The beam list
+/// The weight matrix has one column per distinct beam, that is, two per spatial beam. The beam list
 /// contains the distinct beams in the same order as the matrix columns (one entry per beam and polarization), and
 /// defines the port order for beam mapping.
 ///

@@ -260,7 +260,31 @@ static std::pair<unsigned, unsigned> get_k1_and_k2_3_4_layers(const pmi_codebook
   return {0, 0};
 }
 
-precoding_weight_matrix ocudu::make_type1_sp_mode1(const pmi_typeI_single_panel& pmi, unsigned nof_layers)
+namespace {
+
+/// Spatial beam and cross-polarization phase offset that a Type I Single-Panel codebook allocates to one layer.
+struct type1_sp_layer_beam {
+  /// Horizontal beam index.
+  unsigned l;
+  /// Vertical beam index, zero for a 1D antenna panel distribution.
+  unsigned m;
+  /// Cross-polarization phase offset.
+  cf_t polarization_offset;
+};
+
+/// List of the beams allocated to each layer.
+using type1_sp_layer_beam_list = static_vector<type1_sp_layer_beam, precoding_constants::MAX_NOF_LAYERS>;
+
+} // namespace
+
+/// \brief Gets the beam that a Type I Single-Panel PMI allocates to each layer, as per TS38.214 Tables 5.2.2.2.1-5 to
+/// 5.2.2.2.1-12 for codebook mode 1.
+///
+/// \param[in] pmi        Type I Single-Panel Precoding Matrix Indicator (PMI).
+/// \param[in] nof_layers Transmission number of layers.
+/// \return The beam of each layer.
+/// \remark An assertion is triggered if the PMI is invalid for the given number of layers.
+static type1_sp_layer_beam_list get_type1_sp_mode1_layer_beams(const pmi_typeI_single_panel& pmi, unsigned nof_layers)
 {
   ocudu_assert(nof_layers <= precoding_constants::MAX_NOF_LAYERS,
                "The number of layers ({}) cannot be higher than the maximum ({}).",
@@ -334,9 +358,6 @@ precoding_weight_matrix ocudu::make_type1_sp_mode1(const pmi_typeI_single_panel&
                "The given polarization shift identifier i_2 (i.e., {}) is out of the range {}.",
                pmi.i_2,
                pol_shift_selector_range);
-
-  // Create the resulting precoding weight matrix.
-  precoding_weight_matrix result(nof_layers, nof_ports);
 
   // Polarization phase shift. This defines the relative phase between the cross-polarized antenna elements.
   cf_t phi = std::polar(1.0F, (TWOPI / 4.0F) * static_cast<float>(pmi.i_2));
@@ -455,14 +476,31 @@ precoding_weight_matrix ocudu::make_type1_sp_mode1(const pmi_typeI_single_panel&
       ocudu_assert(false, "Invalid number of layers.");
   }
 
+  type1_sp_layer_beam_list layer_beams;
+  for (unsigned i_layer = 0; i_layer != nof_layers; ++i_layer) {
+    layer_beams.push_back({.l                   = layer_beam_horizontal[i_layer],
+                           .m                   = is_2d_panel ? layer_beam_vertical[i_layer] : 0,
+                           .polarization_offset = layer_pol[i_layer]});
+  }
+
+  return layer_beams;
+}
+
+precoding_weight_matrix ocudu::make_type1_sp_mode1(const pmi_typeI_single_panel& pmi, unsigned nof_layers)
+{
+  // Get the beam of each layer. This also validates the PMI.
+  type1_sp_layer_beam_list layer_beams = get_type1_sp_mode1_layer_beams(pmi, nof_layers);
+
+  const pmi_codebook_single_panel_info& panel_info = get_single_panel_info(pmi.panel_config.n1_n2);
+  unsigned                              nof_ports  = get_precoding_codebook_antenna_ports(pmi.panel_config);
+
+  // Create the resulting precoding weight matrix.
+  precoding_weight_matrix result(nof_layers, nof_ports);
+
   // Build the coefficients for each port and layer.
   for (unsigned i_layer = 0; i_layer != nof_layers; ++i_layer) {
-    make_layer_type1_sp_mode1(result,
-                              panel_info,
-                              i_layer,
-                              layer_beam_horizontal[i_layer],
-                              is_2d_panel ? layer_beam_vertical[i_layer] : 0,
-                              layer_pol[i_layer]);
+    const type1_sp_layer_beam& beam = layer_beams[i_layer];
+    make_layer_type1_sp_mode1(result, panel_info, i_layer, beam.l, beam.m, beam.polarization_offset);
   }
 
   // Apply scaling.
@@ -472,91 +510,49 @@ precoding_weight_matrix ocudu::make_type1_sp_mode1(const pmi_typeI_single_panel&
   return result;
 }
 
-/// \brief Gets the distinct beams described by a Type I Single-Panel PMI for a given number of layers.
-///
-/// The codebook selects at most two spatial beams, as per TS38.214 Section 5.2.2.2.1, each one allocated to the two
-/// polarizations.
-///
-/// \param[in] pmi        Type I Single-Panel Precoding Matrix Indicator (PMI).
-/// \param[in] nof_layers Transmission number of layers.
-/// \return The distinct beam identifiers used by the transmission.
-/// \remark An assertion is triggered if the PMI is invalid for the given number of layers.
-static precoding_beam_list get_beams_from_pmi(const pmi_typeI_single_panel& pmi, unsigned nof_layers)
+precoding_beamforming_composite ocudu::calculate_mimo_matrix(const pmi_typeI_single_panel& pmi, unsigned nof_layers)
 {
   ocudu_assert(pmi.panel_config.mode == pmi_codebook_typeI_mode::one, "Unsupported mode.");
 
-  // Get the panel information.
-  const pmi_codebook_single_panel_info& info = get_single_panel_info(pmi.panel_config.n1_n2);
+  // Clamp i_2 to its valid range for the given number of layers.
+  pmi_typeI_single_panel_param_ranges pmi_ranges  = get_pmi_ranges_typeI_single_panel(pmi.panel_config, nof_layers);
+  pmi_typeI_single_panel              clamped_pmi = pmi;
+  clamped_pmi.i_2                                 = pmi.i_2 % pmi_ranges.i_2;
+
+  // Get the beam of each layer.
+  type1_sp_layer_beam_list layer_beams = get_type1_sp_mode1_layer_beams(clamped_pmi, nof_layers);
+
+  // Get the panel information and the number of CSI-RS ports.
+  const pmi_codebook_single_panel_info& info      = get_single_panel_info(pmi.panel_config.n1_n2);
+  unsigned                              nof_ports = 2 * info.n1 * info.n2;
 
   // Number of beams in the horizontal and vertical dimensions.
   unsigned n1o1 = info.n1 * info.o1;
   unsigned n2o2 = info.n2 * info.o2;
 
-  // Extract the PMI attributes that select the beams.
-  unsigned i_1_1 = pmi.i_1_1;
-  unsigned i_1_2 = pmi.i_1_2.value_or(0);
-  unsigned i_1_3 = pmi.i_1_3.value_or(0);
-
-  // The i_1_3 PMI parameter describes the beam offset between layers. For more than two layers it is required.
-  ocudu_assert((nof_layers <= 2) || pmi.i_1_3.has_value(),
-               "For more than two layers, the parameter i_1_3 is required.");
-
-  // Beam offset between layers in the first and second dimension.
-  unsigned k1 = 0;
-  unsigned k2 = 0;
-  if (nof_layers == 2) {
-    std::tie(k1, k2) = get_k1_and_k2_2_layers(info, i_1_3);
-  } else if (nof_layers > 2) {
-    std::tie(k1, k2) = get_k1_and_k2_3_4_layers(info, i_1_3);
-  }
-
   // Get the antenna topology from the Type-1 Single-Panel configuration.
   antenna_topology topology = get_single_panel_topology(pmi.panel_config.n1_n2);
 
-  // Type-1 Single-Panel codebook uses at most two spatial beams for one to four layers - the base beam and, for more
-  // than one layer, a second beam shifted by (k1, k2).
-  unsigned base_dim1 = i_1_1 % n1o1;
-  unsigned base_dim2 = i_1_2 % n2o2;
-  unsigned next_dim1 = (i_1_1 + k1) % n1o1;
-  unsigned next_dim2 = (i_1_2 + k2) % n2o2;
-  bool     two_beams = (nof_layers >= 2) && ((next_dim1 != base_dim1) || (next_dim2 != base_dim2));
+  // Distinct spatial beams, in order of first use by the layers, and the spatial beam index of each layer.
+  static_vector<std::pair<unsigned, unsigned>, precoding_constants::MAX_NOF_LAYERS> spatial_beams;
+  static_vector<unsigned, precoding_constants::MAX_NOF_LAYERS>                      layer_spatial_beam;
+  for (const type1_sp_layer_beam& layer_beam : layer_beams) {
+    std::pair<unsigned, unsigned> beam = {layer_beam.l % n1o1, layer_beam.m % n2o2};
 
-  precoding_beam_list beams;
-  beams.push_back(get_beam_id(topology, 0, 0, base_dim1, base_dim2));
-  beams.push_back(get_beam_id(topology, 0, 1, base_dim1, base_dim2));
-  if (two_beams) {
-    beams.push_back(get_beam_id(topology, 0, 0, next_dim1, next_dim2));
-    beams.push_back(get_beam_id(topology, 0, 1, next_dim1, next_dim2));
+    auto*    it     = std::find(spatial_beams.begin(), spatial_beams.end(), beam);
+    unsigned i_beam = std::distance(spatial_beams.begin(), it);
+    if (it == spatial_beams.end()) {
+      spatial_beams.push_back(beam);
+    }
+    layer_spatial_beam.push_back(i_beam);
   }
 
-  return beams;
-}
-
-precoding_beamforming_composite ocudu::calculate_mimo_matrix(const pmi_typeI_single_panel& pmi, unsigned nof_layers)
-{
-  /// Maximum number of layers supported for one codeword.
-  static constexpr unsigned max_nof_typeI_sp_layers = 4;
-
-  // Validate the PMI against the number of layers.
-  ocudu_assert((nof_layers > 0) && (nof_layers <= max_nof_typeI_sp_layers),
-               "The Type I Single-Panel codebook supports one to four layers for one codeword, requested {}.",
-               nof_layers);
-  ocudu_assert(pmi.panel_config.mode == pmi_codebook_typeI_mode::one, "Unsupported mode.");
-
-  // Extract the selected beam list from the PMI.
-  precoding_beam_list beams = get_beams_from_pmi(pmi, nof_layers);
-
-  // Get number of CSI ports.
-  const pmi_codebook_single_panel_info& info      = get_single_panel_info(pmi.panel_config.n1_n2);
-  unsigned                              nof_ports = 2 * info.n1 * info.n2;
-
-  // Number of beams without the polarization dimension.
-  unsigned nof_beams = beams.size() / 2;
-
-  // Cross-polarization phase offset. Clamp i_2 to its valid range for the given number of layers.
-  pmi_typeI_single_panel_param_ranges pmi_ranges = get_pmi_ranges_typeI_single_panel(pmi.panel_config, nof_layers);
-  unsigned                            i_2        = pmi.i_2 % pmi_ranges.i_2;
-  cf_t                                phi        = std::polar(1.0F, (TWOPI / 4.0F) * static_cast<float>(i_2));
+  // Each spatial beam is allocated to the two polarizations.
+  precoding_beam_list beams;
+  for (const auto& [dim1, dim2] : spatial_beams) {
+    beams.push_back(get_beam_id(topology, 0, 0, dim1, dim2));
+    beams.push_back(get_beam_id(topology, 0, 1, dim1, dim2));
+  }
 
   // Resulting MIMO precoding matrix.
   precoding_weight_matrix weights(nof_layers, beams.size());
@@ -566,14 +562,12 @@ precoding_beamforming_composite ocudu::calculate_mimo_matrix(const pmi_typeI_sin
       std::sqrt(static_cast<float>(info.n1 * info.n2)) / std::sqrt(static_cast<float>(nof_layers * nof_ports));
 
   for (unsigned i_layer = 0; i_layer != nof_layers; ++i_layer) {
-    // Index of the allocated beam for the layer.
-    unsigned i_beam = i_layer % nof_beams;
-    // First half of the layers uses +phi, second half uses -phi, as per TS38.214 Section 5.2.2.2.1.
-    cf_t layer_pol = (i_layer < (nof_layers + 1) / 2) ? phi : -phi;
+    // Index of the allocated spatial beam for the layer.
+    unsigned i_beam = layer_spatial_beam[i_layer];
 
-    // The layer is mapped onto a single beam.
+    // The layer is mapped onto a single spatial beam, with the polarization offset applied to the second polarization.
     weights.set_coefficient(scaling, i_layer, 2 * i_beam);
-    weights.set_coefficient(scaling * layer_pol, i_layer, 2 * i_beam + 1);
+    weights.set_coefficient(scaling * layer_beams[i_layer].polarization_offset, i_layer, 2 * i_beam + 1);
   }
 
   return {weights, beams};

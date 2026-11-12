@@ -256,7 +256,9 @@ struct codebook_table_generator {
     offset                           = generate_pdcch(offset, nof_ports, repo_builder);
     mapper_offsets.pdsch_omni_offset = offset;
     offset                           = generate_pdsch_omnidirectional(offset, nof_ports, repo_builder);
-    for (unsigned nof_layers = 1; nof_layers <= nof_ports; ++nof_layers) {
+    for (unsigned nof_layers = 1, max_nof_layers = get_precoding_codebook_max_rank(codebook_config);
+         nof_layers <= max_nof_layers;
+         ++nof_layers) {
       mapper_offsets.pdsch_codebook_offsets.push_back(offset);
       offset = generate_pdsch_sp_type1(offset, codebook_config, nof_layers, topology, repo_builder);
     }

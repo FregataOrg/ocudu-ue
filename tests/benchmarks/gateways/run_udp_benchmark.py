@@ -6,13 +6,17 @@
 """Runs the UDP sender, forwarding gateway and receiver on distinct CPUs."""
 
 import argparse
+import hashlib
 import json
 import math
 import os
+import platform
 import selectors
+import statistics
 import subprocess
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -55,7 +59,7 @@ def cpu_ids(value):
 
 
 def build_parser():
-    """Returns the single-run command-line parser."""
+    """Returns the repeated-run command-line parser."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=Path("build"))
     parser.add_argument("--cpus", type=cpu_ids, help="sender,gateway,receiver CPU IDs on distinct physical cores")
@@ -68,7 +72,29 @@ def build_parser():
     parser.add_argument("--gateway-port", type=port_number, default=56702)
     parser.add_argument("--receiver-port", type=port_number, default=56701)
     parser.add_argument("--timeout", type=positive_seconds, default=30, help="maximum total run lifetime in seconds")
+    parser.add_argument("--runs", type=positive_int, default=1)
+    parser.add_argument("--output", type=Path, help="also save the complete JSON report to this file")
     return parser
+
+
+def reconcile_loss(results):
+    """Keeps direct drop observations separate from end-to-end missing identities."""
+    known = 0
+    kernel_complete = True
+    for role in ("sender", "gateway", "receiver"):
+        loss = results[role]["loss"]
+        known += sum(loss[key] for key in ("send_queue_dropped", "tx_socket_dropped",
+                                           "tx_application_dropped", "application_dropped"))
+        if loss["kernel_socket_dropped"] is None:
+            kernel_complete = False
+        else:
+            known += loss["kernel_socket_dropped"]
+    receiver = results["receiver"]
+    intact = not any(receiver[key] for key in ("duplicates", "truncated", "corrupted"))
+    balance = receiver["missing"] - known if kernel_complete else None
+    return {"end_to_end_missing": receiver["missing"], "observed_drop_events": known,
+            "kernel_counters_complete": kernel_complete, "loss_balance": balance,
+            "unattributed_missing": balance if intact and balance is not None and balance >= 0 else None}
 
 
 def read_setting(path):
@@ -109,28 +135,107 @@ def select_cpus(requested):
     return tuple(selected)
 
 
-def reconcile_loss(results):
-    """Keeps direct drop observations separate from end-to-end missing identities."""
-    known = 0
-    kernel_complete = True
+def machine_settings(args):
+    """Records source, executable identities, workload and observable machine settings."""
+    root = Path(__file__).resolve().parents[3]
+    revision = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"],
+                              capture_output=True, text=True, check=True).stdout.strip()
+    dirty = bool(subprocess.run(["git", "-C", str(root), "status", "--porcelain"],
+                               capture_output=True, text=True, check=True).stdout)
+    binaries = {}
+    for role, suffix in (("sender", "tx"), ("gateway", "relay"), ("receiver", "rx")):
+        path = args.build_dir / "tests/benchmarks/gateways" / f"udp_network_gateway_{suffix}_benchmark"
+        digest = hashlib.sha256()
+        with path.open("rb") as binary:
+            for block in iter(lambda: binary.read(1024 * 1024), b""):
+                digest.update(block)
+        binaries[role] = {"path": str(path.resolve()), "sha256": digest.hexdigest()}
+    cpu_settings = {}
+    for cpu in args.cpus:
+        base = Path(f"/sys/devices/system/cpu/cpu{cpu}")
+        cpu_settings[str(cpu)] = {
+            "package_core": core_identity(cpu),
+            "thread_siblings": read_setting(base / "topology/thread_siblings_list"),
+            "numa_nodes": sorted(node.name for node in base.glob("node[0-9]*")),
+            "frequency": {name: read_setting(base / "cpufreq" / name) for name in
+                          ("scaling_driver", "scaling_governor", "scaling_min_freq", "scaling_max_freq")},
+        }
+    model = None
+    for line in (read_setting("/proc/cpuinfo") or "").splitlines():
+        if line.startswith("model name"):
+            model = line.partition(":")[2].strip()
+            break
+    sysctls = ("net/core/rmem_default", "net/core/rmem_max", "net/core/wmem_default", "net/core/wmem_max",
+               "net/ipv4/udp_rmem_min", "net/ipv4/udp_wmem_min", "net/ipv4/udp_mem")
+    return {
+        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "source_revision": revision, "source_dirty": dirty, "binaries": binaries,
+        "kernel": platform.uname()._asdict(), "cpu_model": model, "logical_cpus": os.cpu_count(),
+        "allowed_cpus": sorted(os.sched_getaffinity(0)), "selected_cpus": cpu_settings,
+        "isolated_cpus": read_setting("/sys/devices/system/cpu/isolated"),
+        "nohz_full": read_setting("/sys/devices/system/cpu/nohz_full"),
+        "cpufreq_boost": read_setting("/sys/devices/system/cpu/cpufreq/boost"),
+        "intel_no_turbo": read_setting("/sys/devices/system/cpu/intel_pstate/no_turbo"),
+        "kernel_command_line": read_setting("/proc/cmdline"), "load_average": os.getloadavg(),
+        "network_namespace": os.readlink("/proc/self/ns/net"), "transport": "IPv4 loopback",
+        "loopback_mtu": read_setting("/sys/class/net/lo/mtu"),
+        "sysctls": {key.replace("/", "."): read_setting(Path("/proc/sys") / key) for key in sysctls},
+        "workload": {key: getattr(args, key) for key in
+                     ("count", "length", "rate", "burst", "quiet_ms", "startup_ms",
+                      "gateway_port", "receiver_port", "timeout")},
+        "requested_runs": args.runs,
+    }
+
+
+def run_metrics(result, args):
+    sender = result["sender"]
+    receiver = result["receiver"]
+    span = receiver["rx_seconds"]
+    valid = args.count - receiver["missing"]
+    metrics = {
+        "tx_submission_pps": sender["submitted"] / sender["tx_seconds"] if sender["tx_seconds"] > 0 else None,
+        "rx_observed_pps": receiver["received"] / span if span is not None and span > 0 else None,
+        "rx_valid_pps": valid / span if span is not None and span > 0 else None,
+        "rx_valid_mbit_s": valid * args.length * 8 / span / 1e6 if span is not None and span > 0 else None,
+        "delivery_ratio": valid / args.count,
+    }
+    for key in ("missing", "duplicates", "out_of_order", "truncated", "corrupted"):
+        metrics[key] = receiver[key]
     for role in ("sender", "gateway", "receiver"):
-        loss = results[role]["loss"]
-        known += sum(loss[key] for key in ("send_queue_dropped", "tx_socket_dropped",
-                                           "tx_application_dropped", "application_dropped"))
-        if loss["kernel_socket_dropped"] is None:
-            kernel_complete = False
-        else:
-            known += loss["kernel_socket_dropped"]
-    receiver = results["receiver"]
-    intact = not any(receiver[key] for key in ("duplicates", "truncated", "corrupted"))
-    balance = receiver["missing"] - known if kernel_complete else None
-    return {"end_to_end_missing": receiver["missing"], "observed_drop_events": known,
-            "kernel_counters_complete": kernel_complete, "loss_balance": balance,
-            "unattributed_missing": balance if intact and balance is not None and balance >= 0 else None}
+        for key, value in result[role]["loss"].items():
+            if key not in ("rcvbuf_bytes", "sndbuf_bytes"):
+                metrics[f"{role}.{key}"] = value
+    metrics["unattributed_missing"] = result["loss_accounting"]["unattributed_missing"]
+    return metrics
+
+
+def describe_samples(values):
+    samples = [value for value in values if value is not None]
+    if any(not math.isfinite(value) for value in samples):
+        raise ValueError("non-finite benchmark metric")
+    return {"samples": len(samples), "unavailable": len(values) - len(samples),
+            "median": statistics.median(samples) if samples else None,
+            "min": min(samples) if samples else None, "max": max(samples) if samples else None}
+
+
+def summarize_runs(records):
+    completed = [record for record in records if record["status"] == "completed"]
+    names = sorted({name for record in completed for name in record["metrics"]})
+    return {"attempted": len(records), "completed": len(completed),
+            "failed": sum(record["status"] == "failed" for record in records),
+            "interrupted": sum(record["status"] == "interrupted" for record in records),
+            "statistics": {name: describe_samples([record["metrics"][name] for record in completed])
+                           for name in names}}
+
+
+class BenchmarkRunError(RuntimeError):
+    def __init__(self, message, roles):
+        super().__init__(message)
+        self.roles = roles
 
 
 def run_once(args):
-    """Runs one workload using the CPUs already selected by main."""
+    """Runs one workload using the CPUs already selected by run_repeated."""
     if args.gateway_port == args.receiver_port:
         raise ValueError("gateway and receiver ports must differ")
 
@@ -151,6 +256,7 @@ def run_once(args):
     selector = selectors.DefaultSelector()
     deadline = time.monotonic() + args.timeout
     succeeded = False
+    failure = None
 
     def launch(role):
         command = ["taskset", "-c", str(placement[role]), *commands[role]]
@@ -231,6 +337,8 @@ def run_once(args):
         results["loss_accounting"] = reconcile_loss(results)
         succeeded = True
         return results
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
+        failure = error
     finally:
         # Stop every child before waiting, so cleanup does not serialize grace periods.
         for child in children.values():
@@ -262,22 +370,54 @@ def run_once(args):
                     print(f"--- {role} {stream} ---", file=sys.stderr)
                     text = child[stream].decode("utf-8", errors="replace")
                     print(text, end="" if text.endswith("\n") else "\n", file=sys.stderr)
+    roles = {role: {"pid": child["process"].pid, "command": child["command"],
+                    "returncode": child["process"].returncode,
+                    "stdout": child["stdout"].decode("utf-8", errors="replace"),
+                    "stderr": child["stderr"].decode("utf-8", errors="replace")}
+             for role, child in children.items()}
+    raise BenchmarkRunError(str(failure), roles) from failure
+
+
+def run_repeated(args):
+    args.cpus = select_cpus(args.cpus)
+    report = {"schema_version": 1, "machine": machine_settings(args), "runs": []}
+    interrupted = False
+    for index in range(1, args.runs + 1):
+        try:
+            result = run_once(args)
+            report["runs"].append({"index": index, "status": "completed", "result": result,
+                                   "metrics": run_metrics(result, args)})
+        except KeyboardInterrupt:
+            report["runs"].append({"index": index, "status": "interrupted"})
+            interrupted = True
+            break
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
+            report["runs"].append({"index": index, "status": "failed", "error": str(error),
+                                   "roles": getattr(error, "roles", {})})
+    report["summary"] = summarize_runs(report["runs"])
+    return report, 130 if interrupted else int(report["summary"]["failed"] != 0)
 
 
 def main():
     parser = build_parser()
     args = parser.parse_args()
     try:
-        args.cpus = select_cpus(args.cpus)
-        result = run_once(args)
+        result, status = run_repeated(args)
     except KeyboardInterrupt:
         print("UDP benchmark interrupted", file=sys.stderr)
         return 130
-    except (OSError, RuntimeError, ValueError) as error:
+    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
         print(f"UDP benchmark failed: {error}", file=sys.stderr)
         return 1
-    print(json.dumps(result))
-    return 0
+    encoded = json.dumps(result, allow_nan=False)
+    print(encoded)
+    if args.output is not None:
+        try:
+            args.output.write_text(encoded + "\n")
+        except OSError as error:
+            print(f"Could not save report: {error}", file=sys.stderr)
+            return 1
+    return status
 
 
 if __name__ == "__main__":

@@ -324,6 +324,17 @@ bounded_bitset<MAX_NOF_DU_UES> ue_repository::get_ues_with_pending_newtx_data(ra
   return lc_ch_sys.get_ues_with_ul_pending_data(slice_id);
 }
 
+bounded_bitset<MAX_NOF_DU_UES>
+ue_repository::get_ues_with_pending_newtx_data(ran_slice_id_t slice_id, du_cell_index_t cell_index, bool is_dl) const
+{
+  bounded_bitset<MAX_NOF_DU_UES>        result        = get_ues_with_pending_newtx_data(slice_id, is_dl);
+  const bounded_bitset<MAX_NOF_DU_UES>& cell_ues_mask = cell_ues[cell_index]->get_ue_mask();
+  // Note: UE indexes above the highest UE of the cell are not in the cell, so the bitset can be truncated.
+  result.resize(cell_ues_mask.size());
+  result &= cell_ues_mask;
+  return result;
+}
+
 ue* ue_repository::find_by_rnti(rnti_t rnti)
 {
   auto it = rnti_to_ue_index_lookup.find(rnti);

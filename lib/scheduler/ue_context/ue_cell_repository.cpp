@@ -105,6 +105,12 @@ ue_cell& ue_cell_repository::add_ue(const ue_configuration& ue_cfg,
       ue_pool.get(ue_cfg.ue_index, ue_cfg.crnti, ue_cell_cfg, cell_harqs, shared_ctx, std::move(components), logger));
   auto res = rnti_to_ue_index_lookup.insert(std::make_pair(ue_cfg.crnti, ue_cfg.ue_index));
   ocudu_assert(res.second, "UE with duplicate RNTI being added to the cell UE repository");
+  if (ue_mask.size() <= ue_cfg.ue_index) {
+    ue_mask.resize(ue_cfg.ue_index + 1);
+    pcell_ue_mask.resize(ue_cfg.ue_index + 1);
+  }
+  ue_mask.set(ue_cfg.ue_index);
+  pcell_ue_mask.set(ue_cfg.ue_index, serv_cell_index == SERVING_PCELL_IDX);
   return *ues[ue_cfg.ue_index];
 }
 
@@ -127,4 +133,11 @@ void ue_cell_repository::rem_ue(du_ue_index_t ue_index)
 
   // Take the UE cell from the repository. This returns its components back to the pools.
   ues.erase(ue_idx);
+
+  ue_mask.reset(ue_idx);
+  pcell_ue_mask.reset(ue_idx);
+  // Strip trailing zeros, so that the bitset size tracks the highest UE index of the cell.
+  const auto new_size = static_cast<size_t>(ue_mask.find_highest(true) + 1);
+  ue_mask.resize(new_size);
+  pcell_ue_mask.resize(new_size);
 }

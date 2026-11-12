@@ -85,6 +85,10 @@ public:
 
   bounded_bitset<MAX_NOF_DU_UES> get_ues_with_pending_newtx_data(ran_slice_id_t slice_id, bool is_dl) const;
 
+  /// Retrieves the UEs configured in the given cell with pending newTx data for the given RAN slice.
+  bounded_bitset<MAX_NOF_DU_UES>
+  get_ues_with_pending_newtx_data(ran_slice_id_t slice_id, du_cell_index_t cell_index, bool is_dl) const;
+
   ue*       find(du_ue_index_t ue_index) { return ues.contains(ue_index) ? &ues[ue_index] : nullptr; }
   const ue* find(du_ue_index_t ue_index) const { return ues.contains(ue_index) ? &ues[ue_index] : nullptr; }
 

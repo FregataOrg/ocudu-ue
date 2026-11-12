@@ -6,6 +6,7 @@
 #pragma once
 
 #include "ue_cell.h"
+#include "ocudu/adt/bounded_bitset.h"
 #include "ocudu/adt/flat_map.h"
 #include "ocudu/ran/du_types.h"
 #include "ocudu/ran/serv_cell_index.h"
@@ -45,6 +46,12 @@ public:
     auto it = rnti_to_ue_index_lookup.find(rnti);
     return it != rnti_to_ue_index_lookup.end() ? ues[it->second].get() : nullptr;
   }
+
+  /// Bitset of the UEs configured in this cell.
+  const bounded_bitset<MAX_NOF_DU_UES>& get_ue_mask() const { return ue_mask; }
+
+  /// Bitset of the UEs that have this cell as PCell.
+  const bounded_bitset<MAX_NOF_DU_UES>& get_pcell_ue_mask() const { return pcell_ue_mask; }
 
   /// Get HARQs managed by this cell.
   cell_harq_manager& get_cell_harqs() { return cell_harqs; }
@@ -93,6 +100,12 @@ private:
 
   // List of UEs in the cell.
   ue_list ues;
+
+  // UEs configured in the cell.
+  bounded_bitset<MAX_NOF_DU_UES> ue_mask;
+
+  // UEs that have this cell as PCell.
+  bounded_bitset<MAX_NOF_DU_UES> pcell_ue_mask;
 
   // Mapping of RNTIs to UE indexes.
   flat_map<rnti_t, du_ue_index_t> rnti_to_ue_index_lookup;

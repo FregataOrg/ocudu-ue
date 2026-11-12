@@ -459,6 +459,12 @@ private:
   /// Bitset of UEs with pending SRs.
   bounded_bitset<MAX_NOF_DU_UES> ues_with_pending_sr;
 
+  /// Bitset of UEs served by the RAN slices, i.e. neither in fallback nor deactivated.
+  bounded_bitset<MAX_NOF_DU_UES> slice_active_ues;
+
+  /// Bitset of UEs in fallback that are not deactivated.
+  bounded_bitset<MAX_NOF_DU_UES> fallback_ues;
+
   /// Table of Logical Channel fields.
   logical_channel_system_utils::logical_channel_mapper lc_mapper;
 
@@ -668,7 +674,8 @@ public:
 
     // In case SRB slice was selected (but with no data) and there are pending CE bytes (excluding ConRes, which is
     // only scheduled in fallback mode).
-    if (slice_id == SRB_RAN_SLICE_ID and parent->ues_with_pending_ces.test(ue_index)) {
+    if (slice_id == SRB_RAN_SLICE_ID and parent->ues_with_pending_ces.test(ue_index) and
+        parent->slice_active_ues.test(ue_index)) {
       // Check if any other slices have pending data. If they do, CE is not considered.
       // Note: This extra check is to avoid multiple slices report pending data when CEs are pending.
       return std::all_of(parent->slices.begin(), parent->slices.end(), [this, slice_id](const auto& p) {

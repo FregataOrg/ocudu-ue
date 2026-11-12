@@ -1663,6 +1663,31 @@ protected:
   const unsigned MAX_TEST_RUN_SLOTS = 50;
 };
 
+TEST_F(fallback_sched_ue_w_out_pucch_cfg, oldest_conres_ce_is_scheduled_first)
+{
+  // UE 1 sent its Msg3 before UE 0, so its ConRes CE is older.
+  const du_ue_index_t newer_ue_idx = to_du_ue_index(0);
+  const du_ue_index_t older_ue_idx = to_du_ue_index(1);
+  ASSERT_TRUE(add_ue(to_rnti(0x4601), newer_ue_idx, false, current_slot));
+  ASSERT_TRUE(add_ue(to_rnti(0x4602), older_ue_idx, false, current_slot - 2));
+  for (du_ue_index_t ue_idx : {newer_ue_idx, older_ue_idx}) {
+    bench->ue_db[ue_idx].handle_dl_mac_ce_indication(dl_mac_ce_indication{ue_idx, lcid_dl_sch_t::UE_CON_RES_ID});
+    bench->fallback_sched.handle_conres_indication(ue_idx);
+  }
+
+  // Order in which the UEs got their first PDSCH.
+  std::vector<du_ue_index_t> pdsch_order;
+  for (unsigned i = 0; i != MAX_TEST_RUN_SLOTS and pdsch_order.size() < 2; ++i) {
+    run_slot();
+    for (const dl_msg_alloc& grant : bench->res_grid[0].result_reader().dl().ue_grants()) {
+      if (std::find(pdsch_order.begin(), pdsch_order.end(), grant.context.ue_index) == pdsch_order.end()) {
+        pdsch_order.push_back(grant.context.ue_index);
+      }
+    }
+  }
+  ASSERT_EQ(pdsch_order, (std::vector<du_ue_index_t>{older_ue_idx, newer_ue_idx}));
+}
+
 TEST_F(fallback_sched_ue_w_out_pucch_cfg, when_srb0_is_retx_ed_only_pucch_common_is_scheduled)
 {
   add_ue(to_rnti(0x4601), to_du_ue_index(0), true);

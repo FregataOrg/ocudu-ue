@@ -64,11 +64,27 @@ private:
   /// Determine which type of DL allocation is required for a given UE candidate.
   static dl_new_tx_alloc_type get_dl_new_tx_alloc_type(const ue& u);
 
+  /// UE with a pending event to serve.
+  struct ue_candidate {
+    du_ue_index_t ue_index;
+    /// Rank of the pending event. Lower ranks are served first.
+    uint8_t event_rank;
+    /// Slot of the pending event. Invalid if unknown.
+    slot_point event_slot;
+  };
+
+  /// \brief Sorts candidates by event rank, then by age of the event, with unknown ages last, then by UE index
+  /// starting from \c rr_offset.
+  void sort_candidates(std::vector<ue_candidate>& candidates) const;
+
+  /// Fills the DL new tx candidates, sorted by ConRes CE, SRB0 and SRB1 events and by age of the event.
+  void fill_dl_new_tx_candidates();
+
   /// Helper that schedules pending DL new txs for ConRes CE, SRB0 or SRB1.
-  /// \param[in] selected_alloc_type Type of allocation to make. Options: any new tx carrying a ConRes CE, SRB0 and
-  /// SRB1 without ConRes CE.
+  /// \param[in] candidates UEs to schedule, in order of priority.
+  /// \param[in] conres_pass Whether to schedule only new txs carrying a ConRes CE or only new txs without it.
   /// \return false if the fallback scheduler should stop its operation for the given slot.
-  bool schedule_dl_new_tx(cell_resource_allocator& res_alloc, dl_new_tx_alloc_type selected_alloc_type);
+  bool schedule_dl_new_tx(cell_resource_allocator& res_alloc, span<const ue_candidate> candidates, bool conres_pass);
 
   /// Erase the UEs' HARQ processes that have been acked from the SRB scheduler cache.
   void slot_indication(slot_point sl);
@@ -222,8 +238,14 @@ private:
   /// UEs with UL SRB HARQ processes that are not empty.
   bounded_bitset<MAX_NOF_DU_UES> ues_with_ul_harqs;
 
-  /// UE index from which the pending UEs are visited in the current slot.
-  unsigned ue_offset = 0;
+  /// DL new tx candidates of the current slot, in order of priority.
+  std::vector<ue_candidate> dl_candidates;
+
+  /// UL candidates of the current slot, in order of priority.
+  std::vector<ue_candidate> ul_candidates;
+
+  /// UE index from which the candidates of equal priority are served in the current slot.
+  unsigned rr_offset = 0;
 };
 
 } // namespace ocudu

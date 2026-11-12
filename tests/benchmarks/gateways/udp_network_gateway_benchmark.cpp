@@ -120,8 +120,8 @@ int main(int argc, char** argv)
   if (params.nof_pdus == 0) {
     report_error("Number of PDUs must be greater than zero");
   }
-  if (params.pdu_len == 0 || params.pdu_len > 9100) {
-    report_error("PDU length must be in the range [1, 9100]");
+  if (params.pdu_len < udp_benchmark_header_size || params.pdu_len > 9100) {
+    report_error("PDU length must be in the range [{}, 9100]", udp_benchmark_header_size);
   }
   if (params.rx_mmsg == 0) {
     report_error("RX max mmsg must be greater than zero");
@@ -142,8 +142,8 @@ int main(int argc, char** argv)
   gw2_cfg.non_blocking_mode = false;
   gw2_cfg.rx_max_mmsg       = params.rx_mmsg;
 
-  dummy_network_gateway_data_notifier_with_src_addr gw1_dn{params.slow_inter_rx_us, params.nof_pdus};
-  dummy_network_gateway_data_notifier_with_src_addr gw2_dn{params.slow_inter_rx_us, params.nof_pdus};
+  dummy_network_gateway_data_notifier_with_src_addr gw1_dn{params.slow_inter_rx_us, 0, params.pdu_len};
+  dummy_network_gateway_data_notifier_with_src_addr gw2_dn{params.slow_inter_rx_us, params.nof_pdus, params.pdu_len};
   std::unique_ptr<udp_network_gateway>              gw1;
   std::unique_ptr<udp_network_gateway>              gw2;
 
@@ -173,12 +173,11 @@ int main(int argc, char** argv)
 
   sockaddr_storage gw2_addr = to_sockaddr_storage(gw2_cfg.bind_address, gw2_cfg.bind_port);
 
-  byte_buffer pdu = make_tx_byte_buffer(params.pdu_len);
   fmt::print("Offered load: {} PDU/s (0 = unpaced), {} PDUs/burst\n", params.rate, params.burst_size);
 
   auto t_start = std::chrono::steady_clock::now();
 
-  send_udp_benchmark_pdus(*gw1, pdu, gw2_addr, params.nof_pdus, params.rate, params.burst_size);
+  send_udp_benchmark_pdus(*gw1, params.pdu_len, gw2_addr, params.nof_pdus, params.rate, params.burst_size);
   auto t_end    = std::chrono::steady_clock::now();
   auto duration = std::chrono::duration<double, std::micro>(t_end - t_start);
   fmt::print("Tx done\n\n");
@@ -216,9 +215,7 @@ int main(int argc, char** argv)
              rx_duration_us > 0 ? gw2_dn.get_n_pdus() / (rx_duration_us * 1e-6) : 0);
 
   fmt::print("Tx PDUs total: {:>7}\n", params.nof_pdus);
-  fmt::print("Rx PDUs total: {:>7} ({:.2f}% unobserved)\n\n",
-             gw2_dn.get_n_pdus(),
-             (1 - ((double)gw2_dn.get_n_pdus() / params.nof_pdus)) * 100);
+  fmt::print("Rx PDUs total: {:>7}\n\n", gw2_dn.get_n_pdus());
 
   if (gw2_dn.get_n_pdus() > 1) {
     fmt::print("PDU inter arrival time (min/avg/max) [us]: {}/{:.2f}/{}\n",
@@ -229,4 +226,5 @@ int main(int argc, char** argv)
     fmt::print("PDU inter arrival time (min/avg/max) [us]: N/A\n");
   }
   fmt::print("PDU interarrival intervals > {} us: {}\n", params.slow_inter_rx_us, gw2_dn.get_nof_slow_intervals());
+  gw2_dn.payload.print();
 }

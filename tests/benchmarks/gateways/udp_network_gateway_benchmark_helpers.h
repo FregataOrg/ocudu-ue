@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "udp_benchmark_payload.h"
 #include "ocudu/gateways/udp_network_gateway_factory.h"
 #include <algorithm>
 #include <arpa/inet.h>
@@ -109,7 +110,7 @@ private:
 };
 
 inline void send_udp_benchmark_pdus(udp_network_gateway&    gateway,
-                                    const byte_buffer&      pdu,
+                                    unsigned                pdu_length,
                                     const sockaddr_storage& dest,
                                     uint64_t                nof_pdus,
                                     unsigned                rate,
@@ -120,15 +121,16 @@ inline void send_udp_benchmark_pdus(udp_network_gateway&    gateway,
   }
   if (rate == 0) {
     for (uint64_t i = 0; i != nof_pdus; ++i) {
-      gateway.handle_pdu(pdu.copy(), dest);
+      gateway.handle_pdu(make_tx_byte_buffer(pdu_length, i), dest);
     }
     return;
   }
   udp_benchmark_pacer pacer{rate, std::chrono::steady_clock::now()};
+  uint64_t            id = 0;
   while (nof_pdus != 0) {
     const unsigned count = std::min<uint64_t>(burst_size, nof_pdus);
     for (unsigned i = 0; i != count; ++i) {
-      gateway.handle_pdu(pdu.copy(), dest);
+      gateway.handle_pdu(make_tx_byte_buffer(pdu_length, id++), dest);
     }
     nof_pdus -= count;
     // Include the final burst's interval in the measured offered-load window.
@@ -139,8 +141,8 @@ inline void send_udp_benchmark_pdus(udp_network_gateway&    gateway,
 class dummy_network_gateway_data_notifier_with_src_addr : public network_gateway_data_notifier_with_src_addr
 {
 public:
-  dummy_network_gateway_data_notifier_with_src_addr(unsigned slow_inter_rx_us_, uint64_t max_pdus_) :
-    slow_inter_rx_us(slow_inter_rx_us_), max_pdus(max_pdus_)
+  dummy_network_gateway_data_notifier_with_src_addr(unsigned slow_inter_rx_us_, uint64_t expected, unsigned length) :
+    payload(expected, length), slow_inter_rx_us(slow_inter_rx_us_)
   {
   }
 
@@ -148,12 +150,9 @@ public:
   {
     const auto t_now = std::chrono::steady_clock::now();
     activity.observe(t_now);
-    if (n_pdus >= max_pdus) {
-      // test is finished stop counting
-      return;
-    }
     rx_bytes += pdu.length();
     n_pdus++;
+    payload.observe(pdu);
 
     if (!first) {
       auto duration = std::chrono::duration_cast<std::chrono::microseconds>(t_now - t_last);
@@ -173,16 +172,14 @@ public:
     }
 
     t_last = t_now;
-    if (n_pdus == max_pdus) {
-      t_end = std::chrono::steady_clock::now();
-    }
   }
 
   uint64_t get_rx_bytes() const { return rx_bytes; }
   uint64_t get_n_pdus() const { return n_pdus; }
   uint64_t get_nof_slow_intervals() const { return nof_slow_intervals; }
 
-  udp_benchmark_activity activity;
+  udp_benchmark_activity         activity;
+  udp_benchmark_payload_verifier payload;
 
   std::chrono::microseconds get_t_min() { return t_min; }
   std::chrono::microseconds get_t_max() { return t_max; }
@@ -192,9 +189,6 @@ public:
     if (n_pdus < 2) {
       return std::chrono::microseconds::zero();
     }
-    if (n_pdus >= max_pdus) {
-      return std::chrono::duration_cast<std::chrono::microseconds>(t_end - t_start);
-    }
     return std::chrono::duration_cast<std::chrono::microseconds>(t_last - t_start);
   }
 
@@ -202,9 +196,8 @@ private:
   unsigned slow_inter_rx_us;
   bool     first = true;
 
-  uint64_t rx_bytes = 0;
-  uint64_t n_pdus   = 0;
-  uint64_t max_pdus;
+  uint64_t rx_bytes           = 0;
+  uint64_t n_pdus             = 0;
   uint64_t nof_slow_intervals = 0;
 
   std::chrono::steady_clock::time_point t_last = std::chrono::steady_clock::now();
@@ -213,20 +206,7 @@ private:
   std::chrono::microseconds             t_sum  = std::chrono::microseconds::zero();
 
   std::chrono::steady_clock::time_point t_start;
-  std::chrono::steady_clock::time_point t_end;
 };
-
-inline byte_buffer make_tx_byte_buffer(uint32_t length)
-{
-  byte_buffer pdu{};
-  for (uint32_t i = 0; i < length; ++i) {
-    if (not pdu.append((uint8_t)i)) {
-      pdu.clear();
-      break;
-    }
-  }
-  return pdu;
-}
 
 inline sockaddr_storage to_sockaddr_storage(const std::string& dest_addr, uint16_t port)
 {

@@ -2,11 +2,6 @@
 // SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
-/// To run this benchmark, you will need a separate traffic source.
-/// As an example, Iperf2 can be used, like so:
-/// iperf -c 127.0.0.1 -u -b 5G -p 56701  -P 2 -t 30 --no-udp-fin
-/// The receiver finishes after traffic stops and its quiet window expires.
-
 #include "udp_network_gateway_benchmark_helpers.h"
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/support/executors/inline_task_executor.h"
@@ -27,6 +22,7 @@ struct bench_params {
   std::chrono::milliseconds startup{5000};
   unsigned                  rate       = 0;
   unsigned                  burst_size = 1;
+  unsigned                  pdu_len    = 1400;
 };
 
 static void usage(const char* prog, const bench_params& params)
@@ -34,6 +30,7 @@ static void usage(const char* prog, const bench_params& params)
   fmt::print("Usage: {} [-b <bind addr>] [-n <nof PDUs>] [-m <rx mmsg>] [-u <t us>]\n", prog);
   fmt::print("\t-b Bind address for socket [Default {}]\n", params.bind_addr);
   fmt::print("\t-n Number of PDUs [Default {}]\n", params.nof_pdus);
+  fmt::print("\t-l Expected PDU length, including benchmark header [Default {}]\n", params.pdu_len);
   fmt::print("\t-u Count PDU interarrival intervals longer than t microseconds [Default {}]\n",
              params.slow_inter_rx_us);
   fmt::print("\t-m Number of RX PDUs in a syscall (rx_mmsg) [Default {}]\n", params.rx_mmsg);
@@ -41,12 +38,16 @@ static void usage(const char* prog, const bench_params& params)
   fmt::print("\t-w No-traffic startup timeout in milliseconds [Default {}]\n", params.startup.count());
   fmt::print("\t-r Offered PDU/s, 0 for unpaced; -B PDUs per burst (keeps paced gaps open)\n");
   fmt::print("\t-h Show this message\n");
+  fmt::print("\nLoopback example (run from the benchmark binary directory):\n"
+             "  ./udp_network_gateway_rx_benchmark -n 300 -l 1400 -r 1000 -B 10 -w 30000\n"
+             "  ./udp_network_gateway_tx_benchmark -n 300 -l 1400 -r 1000 -B 10\n"
+             "Start RX first, then TX in another terminal within 30 seconds.\n");
 }
 
 static void parse_args(int argc, char** argv, bench_params& params)
 {
   int opt = 0;
-  while ((opt = getopt(argc, argv, "b:n:m:u:q:w:r:B:h")) != -1) {
+  while ((opt = getopt(argc, argv, "b:n:l:m:u:q:w:r:B:h")) != -1) {
     switch (opt) {
       case 'b':
         params.bind_addr = std::string(optarg);
@@ -54,6 +55,14 @@ static void parse_args(int argc, char** argv, bench_params& params)
       case 'n':
         params.nof_pdus = std::strtol(optarg, nullptr, 10);
         break;
+      case 'l': {
+        auto value = parse_int<unsigned>(optarg);
+        if (not value.has_value()) {
+          report_error("Invalid PDU length");
+        }
+        params.pdu_len = value.value();
+        break;
+      }
       case 'm':
         params.rx_mmsg = std::strtol(optarg, nullptr, 10);
         break;
@@ -91,11 +100,6 @@ int main(int argc, char** argv)
 {
   ocudulog::init();
 
-  fmt::print("To run this benchmark, you will need a separate traffic source.\n"
-             "As an example, Iperf2 can be used, like so:\n"
-             "iperf -c 127.0.0.1 -u -b 5G -p 56701  -P 2 -t 30 --no-udp-fin\n"
-             "The receiver finishes after traffic stops and its quiet window expires.\n");
-
   // init GW logger
   ocudulog::fetch_basic_logger("IO-EPOLL", true).set_level(ocudulog::basic_levels::warning);
   ocudulog::fetch_basic_logger("UDP-GW", true).set_level(ocudulog::basic_levels::warning);
@@ -109,6 +113,9 @@ int main(int argc, char** argv)
   if (params.rx_mmsg == 0) {
     report_error("RX max mmsg must be greater than zero");
   }
+  if (params.pdu_len < udp_benchmark_header_size || params.pdu_len > 9100) {
+    report_error("PDU length must be in the range [{}, 9100]", udp_benchmark_header_size);
+  }
 
   udp_network_gateway_config gw_cfg;
   gw_cfg.bind_address      = params.bind_addr;
@@ -116,7 +123,7 @@ int main(int argc, char** argv)
   gw_cfg.non_blocking_mode = false;
   gw_cfg.rx_max_mmsg       = params.rx_mmsg;
 
-  dummy_network_gateway_data_notifier_with_src_addr gw_dn{params.slow_inter_rx_us, params.nof_pdus};
+  dummy_network_gateway_data_notifier_with_src_addr gw_dn{params.slow_inter_rx_us, params.nof_pdus, params.pdu_len};
   std::unique_ptr<udp_network_gateway>              gw;
 
   inline_task_executor io_rx_executor;
@@ -170,4 +177,5 @@ int main(int argc, char** argv)
     fmt::print("PDU inter arrival time (min/avg/max) [us]: N/A\n");
   }
   fmt::print("PDU interarrival intervals > {} us: {}\n", params.slow_inter_rx_us, gw_dn.get_nof_slow_intervals());
+  gw_dn.payload.print();
 }

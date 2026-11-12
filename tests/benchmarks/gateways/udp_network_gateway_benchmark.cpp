@@ -17,14 +17,16 @@
 using namespace ocudu;
 
 struct bench_params {
-  unsigned pdu_len          = 1400;
-  uint64_t nof_pdus         = 100000;
-  unsigned slow_inter_rx_us = 500;
-  uint16_t rx_port          = 56701;
-  uint16_t tx_port          = 56702;
-  unsigned rx_mmsg          = 256;
-  unsigned rate             = 0;
-  unsigned burst_size       = 1;
+  unsigned                  pdu_len          = 1400;
+  uint64_t                  nof_pdus         = 100000;
+  unsigned                  slow_inter_rx_us = 500;
+  uint16_t                  rx_port          = 56701;
+  uint16_t                  tx_port          = 56702;
+  unsigned                  rx_mmsg          = 256;
+  unsigned                  rate             = 0;
+  unsigned                  burst_size       = 1;
+  std::chrono::milliseconds quiet{100};
+  std::chrono::milliseconds startup{5000};
 };
 
 static void usage(const char* prog, const bench_params& params)
@@ -41,6 +43,8 @@ static void usage(const char* prog, const bench_params& params)
   fmt::print("\t-B PDUs per burst with -r, integer in [1, {}] [Default {}]\n",
              std::numeric_limits<unsigned>::max(),
              params.burst_size);
+  fmt::print("\t-q Receiver quiet window in milliseconds [Default {}]\n", params.quiet.count());
+  fmt::print("\t-w No-traffic startup timeout in milliseconds [Default {}]\n", params.startup.count());
   fmt::print("\t-h Show this message\n");
   fmt::print("Tx rates measure submissions; Rx rates use total observations over the first-to-last span.\n"
              "Unavailable measurements print N/A. Interarrival is not latency; unobserved is not proven loss.\n");
@@ -49,7 +53,7 @@ static void usage(const char* prog, const bench_params& params)
 static void parse_args(int argc, char** argv, bench_params& params)
 {
   int opt = 0;
-  while ((opt = getopt(argc, argv, "l:n:m:u:p:P:r:B:h")) != -1) {
+  while ((opt = getopt(argc, argv, "l:n:m:u:p:P:r:B:q:w:h")) != -1) {
     switch (opt) {
       case 'l':
         params.pdu_len = std::strtol(optarg, nullptr, 10);
@@ -83,6 +87,15 @@ static void parse_args(int argc, char** argv, bench_params& params)
           report_error("Invalid -B value '{}': expected a positive unsigned integer", optarg);
         }
         params.burst_size = burst_size.value();
+        break;
+      }
+      case 'q':
+      case 'w': {
+        auto value = parse_int<unsigned>(optarg);
+        if (not value.has_value() || value.value() == 0) {
+          report_error("Timeout must be a positive number of milliseconds");
+        }
+        (opt == 'q' ? params.quiet : params.startup) = std::chrono::milliseconds(value.value());
         break;
       }
       case 'h':
@@ -170,9 +183,10 @@ int main(int argc, char** argv)
   auto duration = std::chrono::duration<double, std::micro>(t_end - t_start);
   fmt::print("Tx done\n\n");
 
-  std::this_thread::sleep_for(std::chrono::milliseconds(750));
+  const bool received = gw2_dn.activity.wait_for_quiet(params.quiet, params.startup);
   gw1.reset();
   gw2.reset();
+  fmt::print("Completion: {}\n", received ? "receiver quiet" : "startup timeout (no traffic)");
 
   double   tx_duration_us = duration.count();
   uint64_t rx_duration_us = gw2_dn.get_t_rx().count();

@@ -122,7 +122,7 @@ int main(int argc, char** argv)
   auto duration = std::chrono::duration<double, std::micro>(t_end - t_start);
   fmt::print("Tx done\n\n");
 
-  std::this_thread::sleep_for(std::chrono::milliseconds(750));
+  gw1.reset();
 
   double   tx_duration_us = duration.count();
   uint64_t tx_bytes       = params.pdu_len * params.nof_pdus;

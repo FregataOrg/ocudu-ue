@@ -7,9 +7,79 @@
 #include "ocudu/gateways/udp_network_gateway_factory.h"
 #include <algorithm>
 #include <arpa/inet.h>
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
 #include <thread>
 
 namespace ocudu {
+
+/// Receive activity shared by one serialized receiver and one waiting thread.
+class udp_benchmark_activity
+{
+public:
+  using clock = std::chrono::steady_clock;
+
+  void observe(clock::time_point now = clock::now())
+  {
+    if (first_rx) {
+      // Pair the first publication with the waiter's mutex to prevent a lost notification.
+      {
+        std::lock_guard<std::mutex> lock(first_rx_mutex);
+        last_rx.store(now, std::memory_order_relaxed);
+        first_rx = false;
+      }
+      first_rx_cv.notify_one();
+    } else {
+      // Gateway shutdown synchronizes final statistics; this timestamp only tracks activity.
+      last_rx.store(now, std::memory_order_relaxed);
+    }
+  }
+
+  clock::time_point
+  deadline(clock::time_point wait_started, std::chrono::milliseconds quiet, std::chrono::milliseconds startup) const
+  {
+    const auto last = last_rx.load(std::memory_order_relaxed);
+    return last == clock::time_point::min() ? wait_started + startup : std::max(wait_started, last) + quiet;
+  }
+
+  bool wait_for_quiet(std::chrono::milliseconds quiet, std::chrono::milliseconds startup) const
+  {
+    const auto wait_started = clock::now();
+    {
+      std::unique_lock<std::mutex> lock(first_rx_mutex);
+      if (not first_rx_cv.wait_until(lock, wait_started + startup, [this]() {
+            return last_rx.load(std::memory_order_relaxed) != clock::time_point::min();
+          })) {
+        return false;
+      }
+    }
+    // After the first packet, arrivals can only move the quiet deadline forward.
+    for (;;) {
+      const auto quiet_deadline = deadline(wait_started, quiet, startup);
+      if (clock::now() >= quiet_deadline) {
+        return true;
+      }
+      std::this_thread::sleep_until(quiet_deadline);
+    }
+  }
+
+private:
+  std::atomic<clock::time_point>  last_rx{clock::time_point::min()};
+  bool                            first_rx = true;
+  mutable std::mutex              first_rx_mutex;
+  mutable std::condition_variable first_rx_cv;
+};
+
+inline std::chrono::milliseconds
+effective_udp_benchmark_quiet(std::chrono::milliseconds quiet, unsigned rate, unsigned burst)
+{
+  if (rate == 0) {
+    return quiet;
+  }
+  // Leave room for scheduler jitter and a complete inter-burst gap.
+  return std::max(quiet, std::chrono::milliseconds((2000ULL * burst + rate - 1) / rate + 1));
+}
 
 /// Submission deadlines for a nonzero target packet rate.
 class udp_benchmark_pacer
@@ -68,6 +138,8 @@ public:
 
   void on_new_pdu(byte_buffer pdu, const sockaddr_storage& src_addr) override
   {
+    const auto t_now = std::chrono::steady_clock::now();
+    activity.observe(t_now);
     if (n_pdus >= max_pdus) {
       // test is finished stop counting
       return;
@@ -75,7 +147,6 @@ public:
     rx_bytes += pdu.length();
     n_pdus++;
 
-    auto t_now = std::chrono::steady_clock::now();
     if (!first) {
       auto duration = std::chrono::duration_cast<std::chrono::microseconds>(t_now - t_last);
       if (duration < t_min) {
@@ -102,6 +173,8 @@ public:
   uint64_t get_rx_bytes() const { return rx_bytes; }
   uint64_t get_n_pdus() const { return n_pdus; }
   uint64_t get_nof_slow_intervals() const { return nof_slow_intervals; }
+
+  udp_benchmark_activity activity;
 
   std::chrono::microseconds get_t_min() { return t_min; }
   std::chrono::microseconds get_t_max() { return t_max; }

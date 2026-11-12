@@ -11,16 +11,21 @@
 #include "ocudu/support/executors/inline_task_executor.h"
 #include "ocudu/support/executors/manual_task_worker.h"
 #include "ocudu/support/io/io_broker_factory.h"
+#include "ocudu/support/string_parsing_utils.h"
 #include <arpa/inet.h>
 #include <getopt.h>
 
 using namespace ocudu;
 
 struct bench_params {
-  uint64_t    nof_pdus         = 100000;
-  unsigned    slow_inter_rx_us = 500;
-  unsigned    rx_mmsg          = 256;
-  std::string bind_addr        = "127.0.0.1";
+  uint64_t                  nof_pdus         = 100000;
+  unsigned                  slow_inter_rx_us = 500;
+  unsigned                  rx_mmsg          = 256;
+  std::string               bind_addr        = "127.0.0.1";
+  std::chrono::milliseconds quiet{100};
+  std::chrono::milliseconds startup{5000};
+  unsigned                  rate       = 0;
+  unsigned                  burst_size = 1;
 };
 
 static void usage(const char* prog, const bench_params& params)
@@ -31,13 +36,16 @@ static void usage(const char* prog, const bench_params& params)
   fmt::print("\t-u Count PDU interarrival intervals longer than t microseconds [Default {}]\n",
              params.slow_inter_rx_us);
   fmt::print("\t-m Number of RX PDUs in a syscall (rx_mmsg) [Default {}]\n", params.rx_mmsg);
+  fmt::print("\t-q Receiver quiet window in milliseconds [Default {}]\n", params.quiet.count());
+  fmt::print("\t-w No-traffic startup timeout in milliseconds [Default {}]\n", params.startup.count());
+  fmt::print("\t-r Offered PDU/s, 0 for unpaced; -B PDUs per burst (keeps paced gaps open)\n");
   fmt::print("\t-h Show this message\n");
 }
 
 static void parse_args(int argc, char** argv, bench_params& params)
 {
   int opt = 0;
-  while ((opt = getopt(argc, argv, "b:n:m:u:h")) != -1) {
+  while ((opt = getopt(argc, argv, "b:n:m:u:q:w:r:B:h")) != -1) {
     switch (opt) {
       case 'b':
         params.bind_addr = std::string(optarg);
@@ -51,6 +59,25 @@ static void parse_args(int argc, char** argv, bench_params& params)
       case 'u':
         params.slow_inter_rx_us = std::strtol(optarg, nullptr, 10);
         break;
+      case 'q':
+      case 'w':
+      case 'r':
+      case 'B': {
+        auto value = parse_int<unsigned>(optarg);
+        if (not value.has_value() || (opt != 'r' && value.value() == 0)) {
+          report_error("Invalid positive benchmark parameter");
+        }
+        if (opt == 'q') {
+          params.quiet = std::chrono::milliseconds(value.value());
+        } else if (opt == 'w') {
+          params.startup = std::chrono::milliseconds(value.value());
+        } else if (opt == 'r') {
+          params.rate = value.value();
+        } else {
+          params.burst_size = value.value();
+        }
+        break;
+      }
       case 'h':
       default:
         usage(argv[0], params);
@@ -105,19 +132,16 @@ int main(int argc, char** argv)
     report_fatal_error("Failed to register UDP network gateway at IO broker.");
   }
 
-  // Wait for all packets to be received
-  auto t_start = std::chrono::steady_clock::now();
-  while (gw_dn.get_n_pdus() < params.nof_pdus) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
-  }
+  auto       t_start  = std::chrono::steady_clock::now();
+  const bool received = gw_dn.activity.wait_for_quiet(
+      effective_udp_benchmark_quiet(params.quiet, params.rate, params.burst_size), params.startup);
 
   auto t_end    = std::chrono::steady_clock::now();
   auto duration = std::chrono::duration_cast<std::chrono::microseconds>(t_end - t_start);
   fmt::print("Rx done\n\n");
 
-  std::this_thread::sleep_for(std::chrono::milliseconds(750));
-
   gw.reset();
+  fmt::print("Completion: {}\n", received ? "receiver quiet" : "startup timeout (no traffic)");
 
   uint64_t rx_duration_us = gw_dn.get_t_rx().count();
   uint64_t rx_bytes       = gw_dn.get_rx_bytes();

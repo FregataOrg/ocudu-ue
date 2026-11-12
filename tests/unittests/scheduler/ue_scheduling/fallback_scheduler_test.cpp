@@ -305,9 +305,6 @@ protected:
       bench->ue_db[ue_idx].handle_dl_mac_ce_indication(dl_mac_ce_indication{ue_idx, lcid_dl_sch_t::UE_CON_RES_ID});
       bench->fallback_sched.handle_conres_indication(ue_idx);
     }
-
-    // Notify scheduler of DL buffer state.
-    bench->fallback_sched.handle_dl_buffer_state_indication(ue_idx);
   }
 
   void push_buffer_state_to_ul_ue(du_ue_index_t ue_idx, slot_point sl, unsigned buffer_size)
@@ -321,18 +318,12 @@ protected:
     msg.reported_lcgs.emplace_back(ul_bsr_lcg_report{.lcg_id = uint_to_lcg_id(0U), .nof_bytes = buffer_size});
 
     bench->ue_db[ue_idx].handle_bsr_indication(msg);
-
-    // Notify scheduler of UL buffer status report.
-    bench->fallback_sched.handle_ul_bsr_indication(ue_idx, msg);
   }
 
   void generate_sr_for_ue(du_ue_index_t ue_idx, slot_point sl)
   {
     // Notification from upper layers of UL .
     bench->ue_db[ue_idx].handle_sr_indication(current_slot);
-
-    // Notify scheduler of SR.
-    bench->fallback_sched.handle_sr_indication(ue_idx);
   }
 
   unsigned get_srb0_pending_bytes(du_ue_index_t ue_idx)

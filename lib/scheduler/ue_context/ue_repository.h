@@ -85,6 +85,10 @@ public:
 
   bounded_bitset<MAX_NOF_DU_UES> get_ues_with_pending_newtx_data(ran_slice_id_t slice_id, bool is_dl) const;
 
+  /// Retrieves the UEs in fallback with the given PCell and with pending newTx data.
+  bounded_bitset<MAX_NOF_DU_UES> get_fallback_ues_with_pending_newtx_data(du_cell_index_t pcell_index,
+                                                                          bool            is_dl) const;
+
   /// Retrieves the UEs configured in the given cell with pending newTx data for the given RAN slice.
   bounded_bitset<MAX_NOF_DU_UES>
   get_ues_with_pending_newtx_data(ran_slice_id_t slice_id, du_cell_index_t cell_index, bool is_dl) const;

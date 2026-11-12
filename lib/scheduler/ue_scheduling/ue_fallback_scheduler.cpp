@@ -27,6 +27,25 @@
 
 using namespace ocudu;
 
+/// \brief Visits the UEs set in \c ue_bits in circular order, starting from \c offset.
+/// \return false if \c func stopped the iteration, true otherwise.
+template <typename Func>
+static bool for_each_ue_from(const bounded_bitset<MAX_NOF_DU_UES>& ue_bits, unsigned offset, const Func& func)
+{
+  const unsigned sz    = ue_bits.size();
+  const unsigned start = sz > 0 ? offset % sz : 0;
+  auto           visit = [&](unsigned begin, unsigned end) {
+    for (int next = begin < end ? ue_bits.find_lowest(begin, end, true) : -1; next >= 0;
+         next     = static_cast<unsigned>(next) + 1 < end ? ue_bits.find_lowest(next + 1, end, true) : -1) {
+      if (not func(to_du_ue_index(next))) {
+        return false;
+      }
+    }
+    return true;
+  };
+  return visit(start, sz) and visit(0, start);
+}
+
 ue_fallback_scheduler::ue_fallback_scheduler(const scheduler_ue_expert_config& expert_cfg_,
                                              const cell_configuration&         cell_cfg_,
                                              pdcch_resource_allocator&         pdcch_sch_,
@@ -56,9 +75,7 @@ ue_fallback_scheduler::ue_fallback_scheduler(const scheduler_ue_expert_config& e
   // Pre-reserve memory to avoid allocations in RT.
   // Note: The number of tracked HARQs can exceed the number of UE contexts, but UEs in fallback mode generally have a
   // single active HARQ, and only a fraction of the cell UEs are in fallback mode at any given time.
-  pending_dl_ues_new_tx.reserve(cell_cfg.max_nof_ue_contexts);
   ongoing_ues_ack_retxs.reserve(cell_cfg.max_nof_ue_contexts);
-  pending_ul_ues.reserve(cell_cfg.max_nof_ue_contexts);
 
   // NOTE 1: We use a std::vector instead of a std::array because we can later on initialize the vector with the minimum
   // value of k1, passed through the expert config.
@@ -85,6 +102,9 @@ void ue_fallback_scheduler::run_slot(cell_resource_allocator& res_alloc)
   slot_point sched_ref_slot = res_alloc[0].slot;
 
   slot_indication(sched_ref_slot);
+
+  // Rotate the first UE to visit, so that no UE is always served last.
+  ++ue_offset;
 
   // Reset the scheduling counters; this takes into account retxs and new txs.
   sched_attempts_cnt = 0;
@@ -125,32 +145,7 @@ void ue_fallback_scheduler::stop()
 {
   ongoing_ues_ack_retxs.clear();
   slots_with_no_pdxch_space = {};
-  pending_dl_ues_new_tx.clear();
-  pending_ul_ues.clear();
-}
-
-void ue_fallback_scheduler::handle_dl_buffer_state_indication(du_ue_index_t ue_index)
-{
-  if (not ues.contains(ue_index)) {
-    logger.error("ue={}: DL Buffer Occupancy update discarded. UE is not found in the scheduler", ue_index);
-    return;
-  }
-  ue& u = ues[ue_index];
-  if (not u.get_pcell().is_in_fallback_mode()) {
-    logger.error("ue={}: DL Buffer Occupancy update discarded. UE is not in fallback mode", ue_index);
-    return;
-  }
-
-  auto ue_it = std::find_if(pending_dl_ues_new_tx.begin(),
-                            pending_dl_ues_new_tx.end(),
-                            [ue_index](const fallback_ue& ue) { return ue.ue_index == ue_index; });
-
-  if (ue_it != pending_dl_ues_new_tx.end()) {
-    return;
-  }
-
-  // The UE doesn't exist in the internal fallback scheduler list, add it.
-  pending_dl_ues_new_tx.push_back({ue_index});
+  ues_with_ul_harqs.reset();
 }
 
 void ue_fallback_scheduler::handle_conres_indication(du_ue_index_t ue_index)
@@ -170,59 +165,6 @@ void ue_fallback_scheduler::handle_conres_indication(du_ue_index_t ue_index)
 
   // Mark the start of the conRes timer.
   u.drx_controller().on_con_res_start();
-
-  auto ue_it = std::find_if(pending_dl_ues_new_tx.begin(),
-                            pending_dl_ues_new_tx.end(),
-                            [ue_index](const fallback_ue& ue) { return ue.ue_index == ue_index; });
-
-  // Entry for this UE already exists.
-  if (ue_it != pending_dl_ues_new_tx.end()) {
-    return;
-  }
-
-  pending_dl_ues_new_tx.push_back({ue_index});
-}
-
-void ue_fallback_scheduler::handle_ul_bsr_indication(du_ue_index_t ue_index, const ul_bsr_indication_message& bsr_ind)
-{
-  if (not ues.contains(ue_index) or not ues[ue_index].get_pcell().is_in_fallback_mode()) {
-    logger.error("ue_index={} not found in the scheduler or not in fallback", ue_index);
-    return;
-  }
-
-  const auto* srb_lcg_report =
-      std::find_if(bsr_ind.reported_lcgs.begin(), bsr_ind.reported_lcgs.end(), [](const auto& lcg_report) {
-        // We assume the LCG ID for SRB is 0.
-        constexpr lcg_id_t srb_lcg_id = uint_to_lcg_id(0U);
-        return lcg_report.lcg_id == srb_lcg_id;
-      });
-  const unsigned bsr_bytes = srb_lcg_report != bsr_ind.reported_lcgs.end() ? srb_lcg_report->nof_bytes : 0U;
-  if (bsr_bytes == 0) {
-    return;
-  }
-
-  auto ue_it = std::find(pending_ul_ues.begin(), pending_ul_ues.end(), ue_index);
-
-  // For UL UEs, we don't keep an internal estimate of the UL traffic, but we rely on the UL logical channel manager for
-  // that task. Thus, compared to the DL case, the only operation that is needed for the UL is the addition of a new UE
-  // to the pending UL UEs list.
-  if (ue_it == pending_ul_ues.end()) {
-    pending_ul_ues.emplace_back(ue_index);
-  }
-}
-
-void ue_fallback_scheduler::handle_sr_indication(du_ue_index_t ue_index)
-{
-  if (not ues.contains(ue_index) or not ues[ue_index].get_pcell().is_in_fallback_mode()) {
-    logger.error("ue_index={} not found in the scheduler or not in fallback", ue_index);
-    return;
-  }
-
-  auto ue_it = std::find(pending_ul_ues.begin(), pending_ul_ues.end(), ue_index);
-
-  if (ue_it == pending_ul_ues.end()) {
-    pending_ul_ues.emplace_back(ue_index);
-  }
 }
 
 bool ue_fallback_scheduler::schedule_dl_retx(cell_resource_allocator& res_alloc)
@@ -245,21 +187,33 @@ bool ue_fallback_scheduler::schedule_dl_retx(cell_resource_allocator& res_alloc)
 void ue_fallback_scheduler::schedule_ul_new_tx_and_retx(cell_resource_allocator& res_alloc)
 {
   // Processes all the UL UEs at once, including UEs with new transmissions and UEs with retransmissions.
-  for (auto next_ue = pending_ul_ues.begin(); next_ue != pending_ul_ues.end();) {
-    auto& u = ues[*next_ue];
+  bounded_bitset<MAX_NOF_DU_UES> ul_ues = ues.get_fallback_ues_with_pending_newtx_data(cell_cfg.cell_index, false);
+  if (ul_ues.size() < ues_with_ul_harqs.size()) {
+    ul_ues.resize(ues_with_ul_harqs.size());
+  }
+  ues_with_ul_harqs.for_each(0, ues_with_ul_harqs.size(), [&ul_ues](size_t ue_idx) { ul_ues.set(ue_idx); });
+
+  for_each_ue_from(ul_ues, ue_offset, [this, &res_alloc](du_ue_index_t ue_index) {
+    auto& u = ues[ue_index];
     // While the UE is in pending_cfra state, its UL HARQ process 0 (Msg3) is owned by the RA scheduler until Msg3 is
     // ACKed. Scheduling a UL grant here would collide with the RA scheduler on the same HARQ process, so skip it.
     if (u.get_pcell().get_pcell_state().conres_st == ue_conres_state::pending_cfra) {
-      ++next_ue;
-      continue;
+      return true;
     }
     ul_srb_sched_outcome outcome = schedule_ul_ue(res_alloc, u);
-    if (outcome == ul_srb_sched_outcome::stop_ul_scheduling) {
-      // If there is no PDCCH space, then stop the scheduling for all UL UEs.
-      return;
+
+    // Keep track of the UE until its UL HARQ processes are empty, for it to be considered for retransmissions.
+    const auto& harqs = u.get_pcell().harqs;
+    if (harqs.nof_ul_harqs() != harqs.nof_empty_ul_harqs()) {
+      if (ues_with_ul_harqs.size() <= ue_index) {
+        ues_with_ul_harqs.resize(ue_index + 1);
+      }
+      ues_with_ul_harqs.set(ue_index);
     }
-    ++next_ue;
-  }
+
+    // If there is no PDCCH space, then stop the scheduling for all UL UEs.
+    return outcome != ul_srb_sched_outcome::stop_ul_scheduling;
+  });
 }
 
 ue_fallback_scheduler::dl_new_tx_alloc_type ue_fallback_scheduler::get_dl_new_tx_alloc_type(const ue& u)
@@ -276,15 +230,15 @@ ue_fallback_scheduler::dl_new_tx_alloc_type ue_fallback_scheduler::get_dl_new_tx
 bool ue_fallback_scheduler::schedule_dl_new_tx(cell_resource_allocator& res_alloc,
                                                dl_new_tx_alloc_type     selected_alloc_type)
 {
-  for (auto next_ue = pending_dl_ues_new_tx.begin(); next_ue != pending_dl_ues_new_tx.end();) {
+  const bounded_bitset<MAX_NOF_DU_UES> dl_ues = ues.get_fallback_ues_with_pending_newtx_data(cell_cfg.cell_index, true);
+  return for_each_ue_from(dl_ues, ue_offset, [this, &res_alloc, selected_alloc_type](du_ue_index_t ue_index) {
     // Determine if we should schedule ConRes, SRB0, SRB1 for the given UE.
-    auto& u = ues[next_ue->ue_index];
+    auto& u = ues[ue_index];
 
     // 2-step RACH: don't schedule ConRes CE/SRB0/SRB1 before the UE's successRAR HARQ-ACK PUCCH slot has passed.
     auto ra_it = ra_ue_repo.find(u.crnti);
     if (ra_it != ra_ue_repo.end() and ra_it->is_msgb_success_rar_pending(res_alloc.slot_tx())) {
-      ++next_ue;
-      continue;
+      return true;
     }
 
     // The RA scheduler stops tracking the UE once contention is resolved, so the beam of the SS/PBCH block that the UE
@@ -294,67 +248,55 @@ bool ue_fallback_scheduler::schedule_dl_new_tx(cell_resource_allocator& res_allo
           cell_cfg.params.ssb_cfg.ssb_beams.get_beam(ra_it->ssb_index.value()));
     }
 
-    const auto alloc_type = get_dl_new_tx_alloc_type(u);
-    if (alloc_type == dl_new_tx_alloc_type::error) {
-      // The UE is not in a state for scheduling
-      logger.error("ue={}: UE is an inconsistent state in the fallback scheduler. Pending bytes={}",
-                   next_ue->ue_index,
-                   u.logical_channels().dl_pending_bytes());
-      next_ue = pending_dl_ues_new_tx.erase(next_ue);
-      continue;
-    }
-    // Any new tx carrying a ConRes CE, with or without a multiplexed SRB0/SRB1 PDU, belongs to the ConRes pass.
-    const bool has_conres_ce = u.logical_channels().is_con_res_id_pending();
-    const bool selected      = selected_alloc_type == dl_new_tx_alloc_type::conres_only
-                                   ? has_conres_ce
-                                   : (not has_conres_ce and alloc_type == selected_alloc_type);
-    if (not selected) {
-      // This type of alloc is not being prioritized.
-      ++next_ue;
-      continue;
-    }
+    // Give priority to the same UE while it has pending bytes. At each attempt, the scheduler starts from the next
+    // available slot.
+    while (u.logical_channels().has_dl_pending_bytes()) {
+      const auto alloc_type = get_dl_new_tx_alloc_type(u);
+      if (alloc_type == dl_new_tx_alloc_type::error) {
+        // The UE is not in a state for scheduling
+        logger.error("ue={}: UE is an inconsistent state in the fallback scheduler. Pending bytes={}",
+                     ue_index,
+                     u.logical_channels().dl_pending_bytes());
+        return true;
+      }
+      // Any new tx carrying a ConRes CE, with or without a multiplexed SRB0/SRB1 PDU, belongs to the ConRes pass.
+      const bool has_conres_ce = u.logical_channels().is_con_res_id_pending();
+      const bool selected      = selected_alloc_type == dl_new_tx_alloc_type::conres_only
+                                     ? has_conres_ce
+                                     : (not has_conres_ce and alloc_type == selected_alloc_type);
+      if (not selected) {
+        // This type of alloc is not being prioritized.
+        return true;
+      }
 
-    const bool srb0_or_srb1_only =
-        alloc_type != dl_new_tx_alloc_type::conres_only and not u.logical_channels().is_con_res_id_pending();
-    if (srb0_or_srb1_only and u.get_pcell().get_pcell_state().conres_st != ue_conres_state::conres_completed) {
-      // If ConRes is not completed, SRB0/SRB1 cannot be scheduled. Any MAC PDU without the ConRes MAC CE would cause
-      // Contention Resolution to fail (TS 38.331, Section 5.1.5).
-      // F1AP-created UEs can also only start to transmit after C-RNTI CE is received.
-      ++next_ue;
-      continue;
-    }
+      const bool srb0_or_srb1_only = alloc_type != dl_new_tx_alloc_type::conres_only and not has_conres_ce;
+      if (srb0_or_srb1_only and u.get_pcell().get_pcell_state().conres_st != ue_conres_state::conres_completed) {
+        // If ConRes is not completed, SRB0/SRB1 cannot be scheduled. Any MAC PDU without the ConRes MAC CE would cause
+        // Contention Resolution to fail (TS 38.331, Section 5.1.5).
+        // F1AP-created UEs can also only start to transmit after C-RNTI CE is received.
+        return true;
+      }
 
-    const bool conres_ce_pending_before = u.logical_channels().is_con_res_id_pending();
+      // Make the scheduling attempt.
+      dl_sched_outcome outcome = schedule_dl_srb(res_alloc, u, std::nullopt);
+      if (outcome == dl_sched_outcome::next_ue) {
+        // Allocation failed but we can attempt with another UE.
+        return true;
+      }
+      if (outcome == dl_sched_outcome::stop_dl_scheduling) {
+        // This is the case the DL fallback scheduler has reached the maximum number of scheduling attempts.
+        return false;
+      }
 
-    // Make the scheduling attempt.
-    dl_sched_outcome outcome = schedule_dl_srb(res_alloc, u, std::nullopt);
-    if (outcome == dl_sched_outcome::next_ue) {
-      // Allocation failed but we can attempt with another UE.
-      ++next_ue;
-      continue;
+      if (ra_it != ra_ue_repo.end() and has_conres_ce and not u.logical_channels().is_con_res_id_pending()) {
+        // Free the RA entry's ring slot now that ConRes CE was scheduled, instead of waiting for the ConRes-timer
+        // sweep. erase() defers removal if a Msg3 HARQ is still awaiting ACK/CRC.
+        ra_ue_repo.erase(ra_it);
+        ra_it = ra_ue_repo.end();
+      }
     }
-    if (outcome == dl_sched_outcome::stop_dl_scheduling) {
-      // This is the case the DL fallback scheduler has reached the maximum number of scheduling attempts and the fnc
-      // returns \ref stop_dl_scheduling.
-      return false;
-    }
-
-    if (ra_it != ra_ue_repo.end() and conres_ce_pending_before and not u.logical_channels().is_con_res_id_pending()) {
-      // Free the RA entry's ring slot now that ConRes CE was scheduled, instead of waiting for the ConRes-timer
-      // sweep. erase() defers removal if a Msg3 HARQ is still awaiting ACK/CRC.
-      ra_ue_repo.erase(ra_it);
-    }
-
-    // There was a successful allocation. This does not, however, mean that the pending data was completely flushed.
-    // Move to the next UE ONLY IF the UE has no more pending bytes. This is to give priority to the same UE, if
-    // there are still some bytes left in the buffer. At the next iteration, the scheduler will try
-    // again with the same scheduler, but starting from the next available slot.
-    if (not u.logical_channels().has_dl_pending_bytes()) {
-      next_ue = pending_dl_ues_new_tx.erase(next_ue);
-    }
-  }
-
-  return true;
+    return true;
+  });
 }
 
 static slot_point get_next_srb_slot(const cell_configuration& cell_cfg, slot_point sl_tx)
@@ -1578,71 +1520,28 @@ void ue_fallback_scheduler::slot_indication(slot_point sl)
   slots_with_no_pdxch_space[(sl - 1).count() % FALLBACK_SCHED_RING_BUFFER_SIZE] = false;
   last_sl_ind                                                                   = sl;
 
-  // Remove any DL UE that is no longer in fallback mode. This happens when the higher layers confirm that the UE has
-  // successfully received its config.
-  for (auto ue_it = pending_dl_ues_new_tx.begin(); ue_it != pending_dl_ues_new_tx.end();) {
-    if (not ues.contains(ue_it->ue_index)) {
-      // UE was removed in the meantime.
-      logger.debug(
-          "ue={}: will be removed from fallback scheduler. Cause: not present anymore in the scheduler UE repository",
-          ue_it->ue_index);
-      auto ue_idx = ue_it->ue_index;
-      ue_it       = pending_dl_ues_new_tx.erase(ue_it);
-      rem_fallback_ue(ue_idx);
-      continue;
+  // Deactivate the UEs with pending DL new txs whose ra-ContentionResolutionTimer expired.
+  const bounded_bitset<MAX_NOF_DU_UES> dl_ues = ues.get_fallback_ues_with_pending_newtx_data(cell_cfg.cell_index, true);
+  dl_ues.for_each(0, dl_ues.size(), [this, sl](size_t ue_idx) {
+    auto& u = ues[to_du_ue_index(ue_idx)];
+    if (handle_conres_expiry(u, sl) and not u.get_pcell().is_active()) {
+      rem_fallback_ue(u.ue_index);
     }
-    auto& u        = ues[ue_it->ue_index];
-    auto& ue_pcell = u.get_pcell();
-    if (not ue_pcell.is_in_fallback_mode()) {
-      // UE exited fallback.
-      logger.debug("ue={} rnti={}: will be removed from fallback scheduler. Cause: UE exited fallback mode",
-                   ue_it->ue_index,
-                   u.crnti);
-      ue_it = pending_dl_ues_new_tx.erase(ue_it);
-      continue;
-    }
-    if (not u.logical_channels().has_dl_pending_bytes()) {
-      // UE has no new txs pending. It can be removed.
-      logger.debug("ue={} rnti={}: will be removed from fallback scheduler. Cause: no pending new transmissions",
-                   ue_it->ue_index,
-                   u.crnti);
-      ue_it = pending_dl_ues_new_tx.erase(ue_it);
-      continue;
-    }
+  });
 
-    if (handle_conres_expiry(u, sl)) {
-      // Remove the UE from the fallback scheduler.
-      ue_it = pending_dl_ues_new_tx.erase(ue_it);
-      if (not ue_pcell.is_active()) {
-        rem_fallback_ue(u.ue_index);
-      }
-      continue;
+  // Stop tracking the UL HARQ processes of UEs that left fallback or have no UL HARQ process in use.
+  const bounded_bitset<MAX_NOF_DU_UES> tracked_ul_ues = ues_with_ul_harqs;
+  tracked_ul_ues.for_each(0, tracked_ul_ues.size(), [this](size_t ue_idx) {
+    const du_ue_index_t ue_index = to_du_ue_index(ue_idx);
+    if (not ues.contains(ue_index) or not ues[ue_index].get_pcell().is_in_fallback_mode()) {
+      ues_with_ul_harqs.reset(ue_idx);
+      return;
     }
-
-    ++ue_it;
-  }
-
-  for (auto ue_it = pending_ul_ues.begin(); ue_it != pending_ul_ues.end();) {
-    if (not ues.contains(*ue_it)) {
-      // UE was removed in the meantime.
-      ue_it = pending_ul_ues.erase(ue_it);
-      continue;
+    const auto& harqs = ues[ue_index].get_pcell().harqs;
+    if (harqs.nof_ul_harqs() == harqs.nof_empty_ul_harqs()) {
+      ues_with_ul_harqs.reset(ue_idx);
     }
-    auto& ue = ues[*ue_it];
-    if (not ue.get_pcell().is_in_fallback_mode()) {
-      // UE has left fallback mode.
-      ue_it = pending_ul_ues.erase(ue_it);
-      continue;
-    }
-    const auto& harqs               = ue.get_pcell().harqs;
-    bool        all_harqs_are_empty = harqs.nof_ul_harqs() == harqs.nof_empty_ul_harqs();
-    if (all_harqs_are_empty and ue.pending_ul_newtx_bytes().value() == 0) {
-      // UE has no pending data.
-      ue_it = pending_ul_ues.erase(ue_it);
-      continue;
-    }
-    ++ue_it;
-  }
+  });
 
   // Only remove the {UE, HARQ-process} elements that have been retransmitted and positively acked. The rest of the
   // elements are potential candidates for retransmissions.
@@ -1679,14 +1578,7 @@ void ue_fallback_scheduler::rem_fallback_ue(du_ue_index_t ue_index)
                      ongoing_ues_ack_retxs.end(),
                      [ue_index](const ack_and_retx_tracker& tracker) { return tracker.ue_index == ue_index; }),
       ongoing_ues_ack_retxs.end());
-  pending_dl_ues_new_tx.erase(
-      std::remove_if(pending_dl_ues_new_tx.begin(),
-                     pending_dl_ues_new_tx.end(),
-                     [ue_index = ue_index](const fallback_ue& ue) { return ue.ue_index == ue_index; }),
-      pending_dl_ues_new_tx.end());
-  // Note: We do not use the erase+remove pattern because we want to maintain the order of pending_ul_ues.
-  // The UE may not be in the list, so we must check the iterator before erasing; erasing end() is UB.
-  if (auto it = std::find(pending_ul_ues.begin(), pending_ul_ues.end(), ue_index); it != pending_ul_ues.end()) {
-    pending_ul_ues.erase(it);
+  if (ue_index < ues_with_ul_harqs.size()) {
+    ues_with_ul_harqs.reset(ue_index);
   }
 }

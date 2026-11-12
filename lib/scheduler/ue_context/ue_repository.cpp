@@ -335,6 +335,17 @@ ue_repository::get_ues_with_pending_newtx_data(ran_slice_id_t slice_id, du_cell_
   return result;
 }
 
+bounded_bitset<MAX_NOF_DU_UES> ue_repository::get_fallback_ues_with_pending_newtx_data(du_cell_index_t pcell_index,
+                                                                                       bool            is_dl) const
+{
+  bounded_bitset<MAX_NOF_DU_UES> result =
+      is_dl ? lc_ch_sys.get_fallback_ues_with_dl_pending_data() : lc_ch_sys.get_fallback_ues_with_ul_pending_data();
+  const bounded_bitset<MAX_NOF_DU_UES>& pcell_mask = cell_ues[pcell_index]->get_pcell_ue_mask();
+  result.resize(pcell_mask.size());
+  result &= pcell_mask;
+  return result;
+}
+
 ue* ue_repository::find_by_rnti(rnti_t rnti)
 {
   auto it = rnti_to_ue_index_lookup.find(rnti);

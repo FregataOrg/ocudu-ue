@@ -294,6 +294,18 @@ public:
   /// \return Bitset of UEs with pending data for the provided RAN slice.
   bounded_bitset<MAX_NOF_DU_UES> get_ues_with_ul_pending_data(ran_slice_id_t slice_id) const;
 
+  /// Bitset of UEs in fallback with pending ConRes CE, SRB0 or SRB1 newTx DL data.
+  const bounded_bitset<MAX_NOF_DU_UES>& get_fallback_ues_with_dl_pending_data() const
+  {
+    return fallback_pending_dl_ues;
+  }
+
+  /// Bitset of UEs in fallback with pending SRB UL data or SR.
+  const bounded_bitset<MAX_NOF_DU_UES>& get_fallback_ues_with_ul_pending_data() const
+  {
+    return fallback_pending_ul_ues;
+  }
+
 private:
   friend class ue_logical_channel_repository;
   friend class ue_logical_channel_repository_view;
@@ -397,6 +409,9 @@ private:
   /// channel resolves its grant without walking the channels.
   void refresh_restricted_slices(soa::row_id ue_rid);
 
+  /// Updates the bitsets of UEs in fallback with pending data.
+  void refresh_fallback_pending_data(soa::row_id ue_rid);
+
   void
   handle_dl_buffer_status_indication(soa::row_id ue_row_id, lcid_t lcid, unsigned buffer_status, slot_point hol_toa);
   void handle_mac_ce_indication(soa::row_id ue_row_id, const mac_ce_info& ce);
@@ -464,6 +479,12 @@ private:
 
   /// Bitset of UEs in fallback that are not deactivated.
   bounded_bitset<MAX_NOF_DU_UES> fallback_ues;
+
+  /// Bitset of UEs in fallback with pending ConRes CE, SRB0 or SRB1 newTx DL data.
+  bounded_bitset<MAX_NOF_DU_UES> fallback_pending_dl_ues;
+
+  /// Bitset of UEs in fallback with pending SRB UL data or SR.
+  bounded_bitset<MAX_NOF_DU_UES> fallback_pending_ul_ues;
 
   /// Table of Logical Channel fields.
   logical_channel_system_utils::logical_channel_mapper lc_mapper;

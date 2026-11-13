@@ -49,3 +49,15 @@ target_link_libraries(pxsch_chain_test
         gtest_main
 )
 gtest_discover_tests(pxsch_chain_test)
+
+add_executable(prach_detector_perf_test prach_detector_perf_test.cpp prach_detector_perf_test_parse.cpp)
+target_link_libraries(prach_detector_perf_test
+        ocudu_phy_support
+        ocudu_prach_detector
+        ocudu_dft
+        ocudulog
+        ocuduvec)
+add_test(prach_detector_perf_test prach_detector_perf_test -R 10 -N -10,0 -P 1,4)
+add_test(prach_detector_perf_test_32preambles prach_detector_perf_test -R 10 -P 32 -I 48 -f B4 -z 14 -p 2 -d 1)
+add_test(prach_detector_perf_test_calibration prach_detector_perf_test -R 100 -z 1 -C 0.01)
+add_test(prach_detector_perf_test_doppler prach_detector_perf_test -R 10 -P 1,8 -f 1 -z 1 -d 1 -F 300)

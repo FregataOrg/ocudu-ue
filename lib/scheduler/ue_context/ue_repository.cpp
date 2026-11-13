@@ -128,8 +128,6 @@ void ue_repository::add_ue(const ue_configuration& ue_cfg, const ue_creation_con
   // Create UE components.
   const du_ue_index_t ue_index = ue_cfg.ue_index;
 
-  const bool starts_in_fallback = creation_ctx.creation_mode != ue_creation_mode::skip_fallback;
-
   ue_pcell_state st;
   st.msg3_rx_slot  = creation_ctx.ul_ccch_slot_rx.value_or(slot_point{});
   st.prach_slot_rx = creation_ctx.prach_slot_rx.value_or(slot_point{});
@@ -161,7 +159,7 @@ void ue_repository::add_ue(const ue_configuration& ue_cfg, const ue_creation_con
   const rnti_t             rnti      = ue_cfg.crnti;
   const auto&              pcell_cmn = ue_cfg.pcell_common_cfg();
   const subcarrier_spacing scs       = pcell_cmn.params.dl_cfg_common.init_dl_bwp.generic_params.scs;
-  auto ue_lc_mng = lc_ch_sys.create_ue(ue_index, scs, starts_in_fallback, ue_cfg.logical_channels());
+  auto                     ue_lc_mng = lc_ch_sys.create_ue(ue_index, scs, ue_cfg.logical_channels());
   ue_drx_controllers.emplace(ue_index,
                              pcell_cmn.params.ul_cfg_common.init_ul_bwp.generic_params.scs,
                              pcell_cmn.params.ul_cfg_common.init_ul_bwp.rach_cfg_common->ra_con_res_timer,
@@ -446,7 +444,6 @@ void ue_repository::handle_cell_deactivation(du_cell_index_t cell_index)
 
 void ue_repository::enter_fallback(ue& u)
 {
-  u.logical_channels().set_fallback_state(true);
   // In fallback, only the PCell schedules the UE, so the retxs of all its cells are cancelled.
   for (unsigned i = 0, e = u.nof_cells(); i != e; ++i) {
     u.get_cell(to_serv_cell_index(i)).harqs.cancel_retxs();
@@ -565,7 +562,6 @@ bool ue_repository::update_ue_fsm(du_ue_index_t ue_index, ue_fsm_config_event ev
   // Check whether the UE just exited fallback mode (both states at their terminal values).
   if (was_in_fallback and not is_in_fallback(cfg_st, con_st)) {
     ue_cc.harqs.cancel_retxs();
-    u.logical_channels().set_fallback_state(false);
     update_cell_ue_state(u);
     logger.debug("ue={} rnti={}: Leaving fallback mode", ue_index, ue_cc.rnti());
   }

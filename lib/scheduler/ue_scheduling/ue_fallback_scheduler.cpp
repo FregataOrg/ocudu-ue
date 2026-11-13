@@ -290,13 +290,13 @@ bool ue_fallback_scheduler::schedule_dl_new_tx(cell_resource_allocator& res_allo
 
     // Give priority to the same UE while it has pending bytes. At each attempt, the scheduler starts from the next
     // available slot.
-    while (u.logical_channels().has_dl_pending_bytes()) {
+    while (u.logical_channels().has_fallback_dl_pending_bytes()) {
       const auto alloc_type = get_dl_new_tx_alloc_type(u);
       if (alloc_type == dl_new_tx_alloc_type::error) {
         // The UE is not in a state for scheduling
         logger.error("ue={}: UE is an inconsistent state in the fallback scheduler. Pending bytes={}",
                      ue_index,
-                     u.logical_channels().dl_pending_bytes());
+                     u.logical_channels().fallback_dl_pending_bytes());
         break;
       }
       // Any new tx carrying a ConRes CE, with or without a multiplexed SRB0/SRB1 PDU, belongs to the ConRes pass.
@@ -1047,7 +1047,7 @@ dl_harq_process_handle ue_fallback_scheduler::fill_dl_srb_grant(ue&             
   if (not is_retx) {
     build_dl_fallback_transport_block_info(
         msg.tb_list.emplace_back(), u.logical_channels(), msg.pdsch_cfg.codewords[0].tb_size_bytes);
-    msg.context.buffer_occupancy = u.logical_channels().dl_pending_bytes();
+    msg.context.buffer_occupancy = u.logical_channels().fallback_dl_pending_bytes();
   }
 
   // Save in HARQ the parameters set for this PDCCH and PDSCH PDUs.

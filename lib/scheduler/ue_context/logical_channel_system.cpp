@@ -239,14 +239,13 @@ static const logical_channel_config_list_ptr empty_lc_cfg_list_ptr{empty_lc_cfg_
 
 ue_logical_channel_repository logical_channel_system::create_ue(du_ue_index_t                   ue_index,
                                                                 subcarrier_spacing              scs_common,
-                                                                bool                            starts_in_fallback,
                                                                 logical_channel_config_list_ptr log_channels_configs)
 {
   ocudu_assert(configured_ues.size() <= ue_index or not configured_ues.test(ue_index), "duplicate UE index");
   // Creates a UE entry in the table.
   const soa::row_id ue_rid =
       ues.insert(ue_config_context{ue_index, get_nof_slots_per_subframe(scs_common), empty_lc_cfg_list_ptr},
-                 ue_context{starts_in_fallback},
+                 ue_context{},
                  ue_dl_slice_context{},
                  ue_ul_slice_context{},
                  ue_dl_channel_context{},
@@ -305,54 +304,6 @@ bounded_bitset<MAX_NOF_DU_UES> logical_channel_system::get_ues_with_ul_pending_d
     return slice_it->second.pending_ul_ues;
   }
   return slice_it->second.pending_ul_ues | ues_with_pending_sr;
-}
-
-void ue_logical_channel_repository::set_fallback_state(bool enter_fallback)
-{
-  auto        u      = get_ue_row();
-  ue_context& ue_ctx = u.at<ue_context>();
-  if (ue_ctx.fallback_state == enter_fallback) {
-    // no-op.
-    return;
-  }
-  // Fallback state toggled.
-  ue_ctx.fallback_state = enter_fallback;
-
-  // Update pending newTx data for all UE slices.
-  auto  ueidx     = u.at<ue_config_context>().ue_index;
-  auto& ue_dl_ctx = u.at<ue_dl_slice_context>();
-  auto& ue_ul_ctx = u.at<ue_ul_slice_context>();
-  if (ue_ctx.fallback_state) {
-    // Entering fallback mode, clear all pending data in slices.
-    for (auto it = ue_dl_ctx.pending_bytes_per_slice.begin(), it_end = ue_dl_ctx.pending_bytes_per_slice.end();
-         it != it_end;
-         ++it) {
-      if (it->second > 0) {
-        it->second = 0;
-        parent->slices.at(it->first).pending_dl_ues.reset(ueidx);
-      }
-    }
-    for (auto it = ue_ul_ctx.pending_bytes_per_slice.begin(), it_end = ue_ul_ctx.pending_bytes_per_slice.end();
-         it != it_end;
-         ++it) {
-      if (it->second > 0) {
-        it->second = 0;
-        parent->slices.at(it->first).pending_ul_ues.reset(ueidx);
-      }
-    }
-  } else {
-    // Exiting fallback mode, recompute pending data in slices.
-    const auto& ue_ch = u.at<ue_dl_channel_context>();
-    for (const auto& [lcid, lc_rid] : ue_ch.channels) {
-      parent->on_single_channel_buf_st_update(
-          u, parent->lc_mapper.dl_slice_id(lc_rid), parent->lc_mapper.dl_buf_st(lc_rid).value(), 0);
-    }
-    auto& ue_ul_ch = u.at<ue_ul_channel_context>();
-    for (const auto& [lcgid, lcg_rid] : ue_ul_ch.lcgs) {
-      parent->on_single_lcg_buf_st_update(
-          u, lcgid, parent->lc_mapper.ul_slice_id(lcg_rid), parent->lc_mapper.ul_buf_st(lcg_rid).value(), 0);
-    }
-  }
 }
 
 /// Helper to retrieve logical channel priority.
@@ -734,12 +685,6 @@ void logical_channel_system::on_single_channel_buf_st_update(ue_row&            
     // No slice associated with this logical channel or it is inactive.
     return;
   }
-  auto& ue_ctx = u.at<ue_context>();
-  if (ue_ctx.fallback_state) {
-    // In fallback mode, slices are disabled.
-    return;
-  }
-
   // In case this logical channel has a RAN slice associated, (differentially) update the pending bytes for the slice.
   auto&      ue_dl_ctx               = u.at<ue_dl_slice_context>();
   auto&      slice_pending_bytes     = ue_dl_ctx.pending_bytes_per_slice.find(*slice_id)->second;
@@ -763,9 +708,8 @@ void logical_channel_system::on_single_lcg_buf_st_update(ue_row&                
                                                          unsigned                             new_buf_st,
                                                          unsigned                             prev_buf_st)
 {
-  if (not slice_id.has_value() or u.at<ue_context>().fallback_state) {
-    // No slice associated with this logical channel group, the logical channel group is inactive or the UE is in
-    // fallback.
+  if (not slice_id.has_value()) {
+    // No slice associated with this logical channel group or the logical channel group is inactive.
     return;
   }
   auto& ue_ctx = u.at<ue_ul_slice_context>();
@@ -1097,10 +1041,7 @@ unsigned ue_logical_channel_repository::total_dl_pending_bytes() const
 
 unsigned ue_logical_channel_repository::dl_pending_bytes() const
 {
-  auto u = get_ue_row();
-  if (u.at<ue_context>().fallback_state) {
-    return pending_con_res_ce_bytes() + pending_bytes(LCID_SRB0) + pending_bytes(LCID_SRB1);
-  }
+  auto     u     = get_ue_row();
   unsigned bytes = pending_ce_bytes();
   auto&    ue_ch = u.at<ue_dl_channel_context>();
   for (auto [lcid, lc_rid] : ue_ch.channels) {
@@ -1113,15 +1054,22 @@ unsigned ue_logical_channel_repository::dl_pending_bytes() const
 
 unsigned ue_logical_channel_repository::ul_pending_bytes() const
 {
-  auto u = get_ue_row();
-  if (u.at<ue_context>().fallback_state) {
-    return pending_bytes(uint_to_lcg_id(0U));
-  }
+  auto     u     = get_ue_row();
   unsigned bytes = 0;
   for (const auto& [lcgid, ul_ch_ctx] : u.at<ue_ul_channel_context>().lcgs) {
     bytes += pending_bytes(lcgid);
   }
   return bytes;
+}
+
+unsigned ue_logical_channel_repository::fallback_dl_pending_bytes() const
+{
+  return pending_con_res_ce_bytes() + pending_bytes(LCID_SRB0) + pending_bytes(LCID_SRB1);
+}
+
+unsigned ue_logical_channel_repository::fallback_ul_pending_bytes() const
+{
+  return pending_bytes(uint_to_lcg_id(0U));
 }
 
 ue_logical_channel_repository::dl_transport_block_selection

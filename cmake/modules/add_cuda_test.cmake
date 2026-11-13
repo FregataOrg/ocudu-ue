@@ -3,6 +3,10 @@
 # SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
 
+# Groups the executables the CUDA tests run. Building this target builds those executables and
+# leaves the rest of the project alone.
+add_custom_target(cuda_tests)
+
 # Adds a CUDA test. It includes setting a device lock and appending a CUDA label.
 macro(ADD_CUDA_TEST TEST_NAME)
     # Add the test as normal.
@@ -21,5 +25,11 @@ macro(ADD_CUDA_TEST TEST_NAME)
         set_tests_properties(${TEST_NAME} PROPERTIES LABELS "${OCUDU_DIRECTORY_LABELS};cuda")
     else ()
         set_tests_properties(${TEST_NAME} PROPERTIES LABELS "cuda")
+    endif ()
+
+    # The test runs an executable the build produces. Hanging that executable off cuda_tests lets a
+    # build of cuda_tests produce every CUDA test binary.
+    if (TARGET ${ARGV1})
+        add_dependencies(cuda_tests ${ARGV1})
     endif ()
 endmacro(ADD_CUDA_TEST TEST_NAME)

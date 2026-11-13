@@ -1311,12 +1311,18 @@ std::optional<ul_harq_process_handle> unique_ue_harq_entity::find_ul_harq_waitin
   return std::nullopt;
 }
 
-units::bytes unique_ue_harq_entity::total_ul_bytes_waiting_ack(std::optional<ran_slice_id_t> slice_id) const
+units::bytes unique_ue_harq_entity::total_ul_bytes_waiting_ack(std::optional<ran_slice_id_t> slice_id,
+                                                               std::optional<harq_mode_t>    mode) const
 {
+  // Only a mode B transmission reaches the history, and only a mode A one is still held by its process, so each mode
+  // is summed from the one place that keeps it.
   units::bytes ntn_mode_b_ul_bytes{0};
-  if (cell_harq_mgr->ul.is_ntn_harq_mode_b_enabled()) {
+  if (cell_harq_mgr->ul.is_ntn_harq_mode_b_enabled() and mode != harq_mode_t::normal) {
     // Note: HARQs in alloc_hist are still pending ACK.
     ntn_mode_b_ul_bytes = cell_harq_mgr->ul.alloc_hist->sum_pending_ul_tbs(ue_index, slice_id);
+  }
+  if (mode == harq_mode_t::feedback_disabled_or_mode_b) {
+    return ntn_mode_b_ul_bytes;
   }
 
   units::bytes harq_bytes{0};

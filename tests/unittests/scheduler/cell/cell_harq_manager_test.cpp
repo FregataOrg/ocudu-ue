@@ -1859,3 +1859,31 @@ TEST_F(single_ntn_ue_ul_harq_mode_b_process_test,
   EXPECT_EQ(harq_ent.total_ul_bytes_waiting_ack(slice), unbound_bytes + pusch_info.tb_size_bytes);
   EXPECT_EQ(harq_ent.total_ul_bytes_waiting_ack(other_slice), unbound_bytes);
 }
+
+/// \brief The bytes still waiting for their CRC are summed per HARQ mode.
+///
+/// A grant restricted to one mode is sized against the transmissions of that mode alone, so a bulk bearer draining its
+/// buffer into mode B must not empty the grant a mode A bearer of the same slice is owed.
+TEST_F(single_ntn_ue_ul_harq_mode_b_process_test, ul_bytes_waiting_ack_are_summed_per_harq_mode)
+{
+  const units::bytes mode_b_bytes = pusch_info.tb_size_bytes;
+
+  // The fixture holds a transmission in mode B. Add one in mode A, of a different size, to tell the sums apart.
+  std::optional<ul_harq_process_handle> h_mode_a = harq_ent.alloc_ul_harq(
+      current_slot, current_slot + k2 + ntn_cs_koffset + 1, max_retxs, std::nullopt, harq_utils::harq_mode_t::normal);
+  ASSERT_TRUE(h_mode_a.has_value()) << "no process is left in mode A";
+  pusch_information mode_a_pusch = make_dummy_pusch_info();
+  mode_a_pusch.harq_id           = h_mode_a->id();
+  mode_a_pusch.tb_size_bytes     = units::bytes{4000};
+  h_mode_a->save_grant_params(ul_harq_alloc_context{dci_ul_rnti_config_type::c_rnti_f0_0}, mode_a_pusch);
+  ASSERT_NE(mode_a_pusch.tb_size_bytes, mode_b_bytes) << "the two sums cannot be told apart";
+
+  EXPECT_EQ(harq_ent.total_ul_bytes_waiting_ack(), mode_a_pusch.tb_size_bytes + mode_b_bytes)
+      << "both modes are counted when none is asked for";
+  EXPECT_EQ(harq_ent.total_ul_bytes_waiting_ack(std::nullopt, harq_utils::harq_mode_t::normal),
+            mode_a_pusch.tb_size_bytes)
+      << "the mode B transmission is charged to mode A";
+  EXPECT_EQ(harq_ent.total_ul_bytes_waiting_ack(std::nullopt, harq_utils::harq_mode_t::feedback_disabled_or_mode_b),
+            mode_b_bytes)
+      << "the mode A transmission is charged to mode B";
+}

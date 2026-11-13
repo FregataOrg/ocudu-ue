@@ -1672,6 +1672,9 @@ protected:
   const lcg_id_t mode_a_lcg  = uint_to_lcg_id(1);
   const lcid_t   mode_b_lcid = uint_to_lcid(5);
   const lcg_id_t mode_b_lcg  = uint_to_lcg_id(2);
+  // A channel riding any grant, which a test places in a group of its own or in one of the groups above.
+  const lcid_t   unrestricted_lcid = uint_to_lcid(6);
+  const lcg_id_t unrestricted_lcg  = uint_to_lcg_id(3);
 
   ue_grid_allocator_ul_harq_mode_test() :
     ue_grid_allocator_test(test_params{config_helpers::make_default_scheduler_expert_config(),
@@ -1681,8 +1684,8 @@ protected:
   }
 
   // Adds a UE whose first UL HARQ process operates in mode A and whose remaining ones operate in mode B, with a
-  // logical channel bound to each mode.
-  ue& add_mode_restricted_ue()
+  // logical channel bound to each mode. Where a group is named, a channel riding any grant joins it.
+  ue& add_mode_restricted_ue(std::optional<lcg_id_t> any_grant_lcg = std::nullopt)
   {
     sched_ue_creation_request_message req =
         sched_config_helper::create_default_sched_ue_creation_request(cell_cfg.params);
@@ -1701,6 +1704,10 @@ protected:
     req.cfg.lc_config_list->push_back(config_helpers::create_default_logical_channel_config(mode_b_lcid));
     req.cfg.lc_config_list->back().lc_group          = mode_b_lcg;
     req.cfg.lc_config_list->back().allowed_harq_mode = ul_harq_mode::mode_b;
+    if (any_grant_lcg.has_value()) {
+      req.cfg.lc_config_list->push_back(config_helpers::create_default_logical_channel_config(unrestricted_lcid));
+      req.cfg.lc_config_list->back().lc_group = *any_grant_lcg;
+    }
 
     ue& u = add_ue(req);
 
@@ -1797,6 +1804,71 @@ TEST_P(ue_grid_allocator_ul_harq_mode_test, retx_is_scheduled_when_its_mode_has_
         return grant != nullptr and grant->context.nof_retxs > 0;
       }))
       << "reTx was refused for the lack of a free UL HARQ process";
+}
+
+/// \brief A grant restricted to one mode is sized against the transmissions of that mode alone.
+///
+/// Only a mode B transmission reaches the allocation history and only a mode A one is still held by its process, so a
+/// bulk bearer draining its buffer into mode B must not empty the grant a mode A bearer of the same slice is owed.
+TEST_P(ue_grid_allocator_ul_harq_mode_test, a_grant_is_sized_against_the_transmissions_of_its_own_mode)
+{
+  const ue& u     = add_mode_restricted_ue();
+  ue_cell&  ue_cc = ues[u.ue_index].get_pcell();
+
+  const auto slice_bytes = [&]() {
+    return units::bytes{ues[u.ue_index].logical_channels().ul_pending_bytes(ran_slice_id_t{0})};
+  };
+
+  // Only the channel bound to mode B holds data, so the grants it earns ride processes operating in that mode. They
+  // run until more is in flight than the slice still reports, which is what tells the two sizings apart: taking the
+  // bytes in flight off the slice total would leave the grant below what the mode A channel reports on its own.
+  push_ul_bsr(u.ue_index, mode_b_lcg, 200);
+  ASSERT_TRUE(run_until([&]() { allocate_ul_newtx_grant(slice_ues[u.ue_index], units::bytes{4000}); },
+                        [&]() { return ue_cc.harqs.total_ul_bytes_waiting_ack() > slice_bytes(); }));
+  ASSERT_EQ(ue_cc.harqs.total_ul_bytes_waiting_ack(std::nullopt, harq_utils::harq_mode_t::normal), units::bytes{0})
+      << "a process operating in mode A carries a transmission already";
+
+  // The channel bound to mode A now holds data too and outranks mode B, so the grant is restricted to its mode.
+  const unsigned bsr_bytes = 1000;
+  push_ul_bsr(u.ue_index, mode_a_lcg, bsr_bytes);
+  ASSERT_GT(ue_cc.harqs.total_ul_bytes_waiting_ack(), slice_bytes() - units::bytes{bsr_bytes})
+      << "the test does not tell a grant sized by the slice total apart from one sized by its own mode";
+
+  const auto selection = slice_ues[u.ue_index].select_ul_grant();
+  ASSERT_EQ(selection.restrictions.harq_mode, ul_harq_mode::mode_a);
+  ASSERT_TRUE(selection.bytes_bound_to_its_mode) << "no channel riding any grant holds data";
+  EXPECT_GE(selection.pending_bytes, bsr_bytes)
+      << "the mode B transmission in flight was charged to a grant no mode B process can serve";
+}
+
+/// A channel riding any grant is served on whichever mode the grant takes, so the grant reports it and is sized by
+/// the slice as a whole rather than by one mode.
+TEST_P(ue_grid_allocator_ul_harq_mode_test, a_grant_reports_the_unrestricted_data_it_serves)
+{
+  const ue& u = add_mode_restricted_ue(unrestricted_lcg);
+
+  push_ul_bsr(u.ue_index, mode_a_lcg, 1000);
+  push_ul_bsr(u.ue_index, unrestricted_lcg, 1000);
+
+  const auto selection = slice_ues[u.ue_index].select_ul_grant();
+  ASSERT_EQ(selection.restrictions.harq_mode, ul_harq_mode::mode_a) << "the channel bound to mode A holds data";
+  EXPECT_FALSE(selection.bytes_bound_to_its_mode) << "the channel riding any grant holds data and is served";
+}
+
+/// \brief The buffer status is reported per group, so a group shared by a restricted and an unrestricted channel is
+/// taken to hold data of both.
+///
+/// The UE never reports the two apart, so the grant cannot claim that only its own mode drains the group.
+TEST_P(ue_grid_allocator_ul_harq_mode_test, a_group_shared_with_an_unrestricted_channel_reports_unrestricted_data)
+{
+  const ue& u = add_mode_restricted_ue(mode_a_lcg);
+
+  // The group holds the channel bound to mode A and the one riding any grant, and reports a single volume for both.
+  push_ul_bsr(u.ue_index, mode_a_lcg, 1000);
+
+  const auto selection = slice_ues[u.ue_index].select_ul_grant();
+  ASSERT_EQ(selection.restrictions.harq_mode, ul_harq_mode::mode_a);
+  EXPECT_FALSE(selection.bytes_bound_to_its_mode) << "the volume the shared group reports was claimed for mode A";
 }
 
 INSTANTIATE_TEST_SUITE_P(ue_grid_allocator_test,

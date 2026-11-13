@@ -714,7 +714,10 @@ public:
   /// The channels holding data join in decreasing order of priority, the order the block is filled in, and the bytes
   /// of those left out are dropped from the size. With nothing buffered the highest priority restricted channel
   /// decides.
-  [[nodiscard]] dl_transport_block_selection select_dl_transport_block(ran_slice_id_t slice_id) const;
+  ///
+  /// \param[in] imposed Restrictions the block carries before any channel joins.
+  [[nodiscard]] dl_transport_block_selection
+  select_dl_transport_block(ran_slice_id_t slice_id, dl_transport_block_restrictions imposed = {}) const;
 
   /// Grant a slice can build next.
   struct ul_grant_selection {
@@ -722,6 +725,11 @@ public:
     ul_grant_restrictions restrictions;
     /// Pending bytes the grant can serve, i.e. the slice total less the groups it leaves out.
     unsigned pending_bytes;
+    /// \brief Whether the bytes the grant serves can be told apart by the mode of the process carrying them.
+    ///
+    /// A channel riding any grant is served whichever mode the grant takes, so a grant serving one of them may
+    /// already have its bytes in flight under the other mode. Only a restricted grant serving none of them is bound.
+    bool bytes_bound_to_its_mode;
   };
 
   /// \brief Selects the grant a new allocation for the given slice is built on.
@@ -730,7 +738,9 @@ public:
   /// crowd mode B out. Otherwise the configuration decides, mode A first, as the UE cannot be served on a grant its
   /// channels forbid, whatever it buffers after its last report. The UE leaves a group the grant cannot serve out of
   /// its LCP, so its bytes are dropped from the size.
-  [[nodiscard]] ul_grant_selection select_ul_grant(ran_slice_id_t slice_id) const;
+  ///
+  /// \param[in] imposed Restrictions the grant satisfies before any channel adds its own.
+  [[nodiscard]] ul_grant_selection select_ul_grant(ran_slice_id_t slice_id, ul_grant_restrictions imposed = {}) const;
 
   /// \brief Checks whether a ConRes CE is pending for transmission.
   bool is_con_res_id_pending() const { return get_ue_row().at<ue_context>().pending_con_res_id; }

@@ -46,16 +46,19 @@ public:
   /// \brief Selects the grant a new allocation for this slice is built on, and the bytes it can serve.
   ///
   /// See \c allowedHARQ-mode, TS 38.331, which the UE applies as per TS 38.321, Section 5.4.3.1.2.
+  /// \param[in] imposed Restrictions the grant satisfies before any channel adds its own.
   /// \return The restrictions the grant satisfies and the pending bytes it can serve.
-  ue_logical_channel_repository::ul_grant_selection select_ul_grant() const;
+  ue_logical_channel_repository::ul_grant_selection select_ul_grant(ul_grant_restrictions imposed = {}) const;
 
   /// \brief Selects the transport block a new grant for this slice is built on, and the bytes it can take.
   ///
   /// [Implementation-defined] TS 38.331 binds no logical channel to a DL HARQ feedback.
+  /// \param[in] imposed Restrictions the block carries before any channel joins.
   /// \return The restrictions the block carries and the pending bytes it can take.
-  ue_logical_channel_repository::dl_transport_block_selection select_dl_transport_block() const
+  ue_logical_channel_repository::dl_transport_block_selection
+  select_dl_transport_block(dl_transport_block_restrictions imposed = {}) const
   {
-    return u.logical_channels().select_dl_transport_block(slice_id);
+    return u.logical_channels().select_dl_transport_block(slice_id, imposed);
   }
 
   /// \brief Checks if there are DL pending bytes that are yet to be allocated in a DL HARQ.
@@ -116,8 +119,13 @@ public:
 private:
   friend class slice_ue_repository;
 
-  /// Returns the bytes a new transmission takes out of the pending bytes of a slice.
-  units::bytes get_newtx_bytes(units::bytes slice_pending_bytes) const;
+  /// \brief Returns the bytes of the given pending volume that a new transmission still has to carry.
+  ///
+  /// \param[in] mode When set, only the transmissions of that mode are taken to be draining them.
+  units::bytes get_newtx_bytes(units::bytes pending_bytes, std::optional<ul_harq_mode> mode = std::nullopt) const;
+
+  /// Returns the minimum grant a pending SR earns for this slice, or zero where it is owed none.
+  units::bytes get_sr_grant_bytes() const;
 
   ue&                  u;
   ue_cell&             ue_cc;

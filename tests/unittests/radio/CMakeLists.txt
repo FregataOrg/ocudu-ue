@@ -16,6 +16,10 @@ if (Sidekiq_FOUND AND ENABLE_SIDEKIQ)
     add_subdirectory(sidekiq)
 endif (Sidekiq_FOUND AND ENABLE_SIDEKIQ)
 
+if (BladeRF_FOUND AND ENABLE_BLADERF)
+    add_subdirectory(bladerf)
+endif (BladeRF_FOUND AND ENABLE_BLADERF)
+
 if (ENABLE_DIFI)
     add_subdirectory(difi)
 endif (ENABLE_DIFI)

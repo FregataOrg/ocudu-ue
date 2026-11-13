@@ -63,6 +63,7 @@ option(ENABLE_GCOV           "Enable code coverage"                         OFF)
 option(ENABLE_BACKWARD       "Enable backward"                              ON)
 option(ENABLE_UHD            "Enable UHD"                                   ON)
 option(ENABLE_SIDEKIQ        "Enable Sidekiq"                               ON)
+option(ENABLE_BLADERF        "Enable bladeRF"                               ON)
 option(ENABLE_ZEROMQ         "Enable ZeroMQ"                                ON)
 option(ENABLE_DIFI           "Enable DIFI radio backend"                    ON)
 option(ENABLE_FFTW           "Enable FFTW"                                  ON)
@@ -604,6 +605,22 @@ if (ENABLE_SIDEKIQ)
 else (ENABLE_SIDEKIQ)
     unset(Sidekiq_FOUND CACHE)
 endif (ENABLE_SIDEKIQ)
+
+# bladeRF
+if (ENABLE_BLADERF)
+    find_package(BladeRF)
+    if (BladeRF_FOUND)
+        sbom_add(
+            PACKAGE            "libbladeRF"
+            DOWNLOAD_LOCATION  "https://github.com/Nuand/bladeRF"
+            SUPPLIER           "Nuand LLC"
+            LICENSE            "LGPL-2.1-or-later"
+            VERSION            "${BladeRF_VERSION}"
+        )
+    endif (BladeRF_FOUND)
+else (ENABLE_BLADERF)
+    unset(BladeRF_FOUND CACHE)
+endif (ENABLE_BLADERF)
 
 # ZeroMQ
 if (ENABLE_ZEROMQ)

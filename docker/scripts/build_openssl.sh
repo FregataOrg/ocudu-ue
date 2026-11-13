@@ -49,7 +49,7 @@ main() {
     rm -f "${openssl_archive}"
 
     pushd "${openssl_src}"
-    ./Configure enable-sctp no-shared no-tests --prefix=/opt/openssl --libdir=lib
+    ./Configure enable-sctp no-shared no-tests --prefix=/opt/openssl --openssldir=/etc/ssl --libdir=lib
     make -j"${ncores}"
     make install_sw
     popd

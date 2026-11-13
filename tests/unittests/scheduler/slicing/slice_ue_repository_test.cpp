@@ -62,12 +62,16 @@ protected:
     slices.push_back(std::make_unique<slice_ue_repository>(ran_slice_id_t{2}, du_cell_index_t(0), ue_db));
   }
 
-  void add_ue(du_ue_index_t ue_idx, span<const test_lc_ch_cfg> lc_chs)
+  void add_ue(du_ue_index_t              ue_idx,
+              span<const test_lc_ch_cfg> lc_chs,
+              bool                       starts_in_fallback = false,
+              std::optional<slot_point>  ul_ccch_slot_rx    = std::nullopt)
   {
     auto req               = test_cfg.get_default_ue_config_request();
     req.ue_index           = ue_idx;
     req.crnti              = to_rnti(0x4601 + ue_idx);
-    req.starts_in_fallback = false;
+    req.starts_in_fallback = starts_in_fallback;
+    req.ul_ccch_slot_rx    = ul_ccch_slot_rx;
     std::vector<logical_channel_config> lc_cfg_list;
     lc_cfg_list.reserve(lc_chs.size() + 1);
     lc_cfg_list.push_back(logical_channel_config{LCID_SRB0, uint_to_lcg_id(0)});
@@ -85,13 +89,15 @@ protected:
   }
 
   // add_ue that automatically adds UE to all slices.
-  void add_ue(du_ue_index_t ue_idx)
+  void add_ue(du_ue_index_t             ue_idx,
+              bool                      starts_in_fallback = false,
+              std::optional<slot_point> ul_ccch_slot_rx    = std::nullopt)
   {
     std::vector<test_lc_ch_cfg> lc_chs = {
         test_lc_ch_cfg{LCID_SRB1, uint_to_lcg_id(0), SRB_RAN_SLICE_ID},
         test_lc_ch_cfg{LCID_MIN_DRB, uint_to_lcg_id(1), DEFAULT_DRB_RAN_SLICE_ID},
         test_lc_ch_cfg{uint_to_lcid(LCID_MIN_DRB + 1), uint_to_lcg_id(2), ran_slice_id_t{2}}};
-    add_ue(ue_idx, lc_chs);
+    add_ue(ue_idx, lc_chs, starts_in_fallback, ul_ccch_slot_rx);
   }
 
   /// Marks the given number of bytes as allocated in a UL HARQ of the UE, so that they count as already in flight.
@@ -138,24 +144,26 @@ TEST_F(slice_ue_repository_test, sr_and_ce_of_ue_in_fallback_are_not_pending_new
   const du_ue_index_t active_idx   = to_du_ue_index(0);
   const du_ue_index_t fallback_idx = to_du_ue_index(3);
   add_ue(active_idx);
-  add_ue(fallback_idx);
+  // UE created by the upper layers, in fallback until its C-RNTI CE is received.
+  add_ue(fallback_idx, true);
   const slice_ue_repository& srb_slice = *slices[SRB_RAN_SLICE_ID.value()];
 
-  ue_db[fallback_idx].logical_channels().set_fallback_state(true);
   for (du_ue_index_t ue_idx : {active_idx, fallback_idx}) {
     ue_db[ue_idx].handle_sr_indication(next_slot);
     ue_db[ue_idx].handle_dl_mac_ce_indication(dl_mac_ce_indication{ue_idx, lcid_dl_sch_t::TA_CMD});
   }
 
-  // The SR stays visible to the UE, but not to the SRB slice.
+  // The SR stays visible to the UE and to the fallback scheduler, but not to the SRB slice.
   ASSERT_TRUE(ue_db[fallback_idx].logical_channels().has_pending_sr());
+  ASSERT_TRUE(ue_db.get_fallback_ues_with_pending_newtx_data(to_du_cell_index(0), false).test(fallback_idx));
   for (bool is_dl : {true, false}) {
     const bounded_bitset<MAX_NOF_DU_UES> pending_ues = srb_slice.get_ues_with_pending_newtx_data(is_dl);
     ASSERT_TRUE(pending_ues.test(active_idx));
-    ASSERT_FALSE(pending_ues.test(fallback_idx));
+    ASSERT_FALSE(pending_ues.size() > fallback_idx and pending_ues.test(fallback_idx));
   }
 
-  ue_db[fallback_idx].logical_channels().set_fallback_state(false);
+  ASSERT_TRUE(ue_db.crnti_ce_received(fallback_idx));
+  ASSERT_FALSE(ue_db.get_fallback_ues_with_pending_newtx_data(to_du_cell_index(0), false).any());
   for (bool is_dl : {true, false}) {
     ASSERT_TRUE(srb_slice.get_ues_with_pending_newtx_data(is_dl).test(fallback_idx));
   }
@@ -164,18 +172,18 @@ TEST_F(slice_ue_repository_test, sr_and_ce_of_ue_in_fallback_are_not_pending_new
 TEST_F(slice_ue_repository_test, sr_and_ce_of_deactivated_ue_are_not_pending_newtx_data_of_srb_slice)
 {
   const du_ue_index_t ue_idx = to_du_ue_index(0);
-  add_ue(ue_idx);
+  // UE created by a RACH, whose ConRes CE is never acked.
+  add_ue(ue_idx, true, next_slot);
   const slice_ue_repository& srb_slice = *slices[SRB_RAN_SLICE_ID.value()];
 
-  ue_db[ue_idx].deactivate();
-  // Fallback transitions do not reactivate the UE.
-  ue_db[ue_idx].logical_channels().set_fallback_state(true);
-  ue_db[ue_idx].logical_channels().set_fallback_state(false);
+  ASSERT_TRUE(ue_db.handle_conres_ce_outcome(ue_idx, false));
   ue_db[ue_idx].handle_sr_indication(next_slot);
   ue_db[ue_idx].handle_dl_mac_ce_indication(dl_mac_ce_indication{ue_idx, lcid_dl_sch_t::TA_CMD});
 
-  ASSERT_TRUE(srb_slice.get_ues_with_pending_newtx_data(true).none());
-  ASSERT_TRUE(srb_slice.get_ues_with_pending_newtx_data(false).none());
+  for (bool is_dl : {true, false}) {
+    ASSERT_TRUE(srb_slice.get_ues_with_pending_newtx_data(is_dl).none());
+    ASSERT_TRUE(ue_db.get_fallback_ues_with_pending_newtx_data(to_du_cell_index(0), is_dl).none());
+  }
 }
 
 TEST_F(slice_ue_repository_test, ues_with_pending_newtx_data_only_include_ues_of_the_slice_cell)

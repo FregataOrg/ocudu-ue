@@ -192,6 +192,31 @@ TEST_F(default_slice_scheduler_test, when_candidate_instance_goes_out_of_scope_t
   ASSERT_EQ(next_dl_slice->id(), SRB_RAN_SLICE_ID);
 }
 
+TEST_F(default_slice_scheduler_test, when_ue_is_reconfigured_outside_an_rrc_procedure_then_it_stays_in_its_slices)
+{
+  const du_ue_index_t ue_idx = to_du_ue_index(0);
+  ASSERT_NE(this->add_ue(ue_idx), nullptr);
+
+  // Reconfiguration that does not move the UE to fallback.
+  auto req                       = test_cfg.get_default_ue_config_request();
+  req.cfg.cause                  = sched_ue_config_request::causes::not_rrc_proc;
+  const ue_configuration* ue_cfg = test_cfg.update_ue(
+      sched_ue_reconfiguration_message{.ue_index = ue_idx, .crnti = to_rnti(0x4601), .cfg = req.cfg});
+  ASSERT_NE(ue_cfg, nullptr);
+  ues.reconfigure_ue(*ue_cfg, req.cfg.cause);
+  slice_sched.reconf_ue(ue_idx);
+  ASSERT_FALSE(ues[ue_idx].get_pcell().is_in_fallback_mode());
+
+  // Without waiting for config_applied, the UE is still a candidate of its slices.
+  std::optional<dl_ran_slice_candidate> next_dl_slice;
+  for (unsigned count = 0; count != 10 and not next_dl_slice.has_value(); ++count) {
+    run_slot();
+    next_dl_slice = slice_sched.get_next_dl_candidate();
+  }
+  ASSERT_TRUE(next_dl_slice.has_value());
+  ASSERT_TRUE(next_dl_slice->is_candidate(ue_idx, lcid_t::LCID_SRB1));
+}
+
 TEST_F(default_slice_scheduler_test, when_deactivated_ue_gets_config_applied_then_no_channels_are_re_added_to_slices)
 {
   // Regression for issue #573: a stale config-applied on a UE that was already deactivated (bearers cleared) but not
@@ -203,7 +228,7 @@ TEST_F(default_slice_scheduler_test, when_deactivated_ue_gets_config_applied_the
 
   // Deactivation clears the UE bearers in the logical channel system while leaving the UE (and its dedicated config)
   // in the repository.
-  this->ues[ue_idx].deactivate();
+  this->ues.deactivate_ue(ue_idx);
   ASSERT_TRUE(this->ues[ue_idx].logical_channels().cfg().logical_channels().empty());
 
   // Re-driving the slice add path must be a no-op instead of asserting on an unconfigured LCID.

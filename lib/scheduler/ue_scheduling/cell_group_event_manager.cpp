@@ -250,10 +250,8 @@ bool cell_group_event_handler_impl::handle_ue_deactivation_request(du_ue_index_t
     log_invalid_ue_index(ue_idx, "ue_deactivation");
     return false;
   }
-  auto& u = ue_db[ue_idx];
-
   // Deactivate the UE (no more grants after this point).
-  u.deactivate();
+  ue_db.deactivate_ue(ue_idx);
 
   // Schedule removal of UE from slice scheduler so it doesn't get scheduled PDSCH/PUSCH.
   slice_sched.rem_ue(ue_idx);

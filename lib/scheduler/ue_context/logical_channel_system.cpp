@@ -256,8 +256,6 @@ ue_logical_channel_repository logical_channel_system::create_ue(du_ue_index_t   
     configured_ues.resize(ue_index + 1);
     ues_with_pending_ces.resize(ue_index + 1);
     ues_with_pending_sr.resize(ue_index + 1);
-    slice_active_ues.resize(ue_index + 1);
-    fallback_ues.resize(ue_index + 1);
     fallback_pending_dl_ues.resize(ue_index + 1);
     fallback_pending_ul_ues.resize(ue_index + 1);
     for (auto it = slices.begin(); it != slices.end(); ++it) {
@@ -266,11 +264,6 @@ ue_logical_channel_repository logical_channel_system::create_ue(du_ue_index_t   
     }
   }
   configured_ues.set(ue_index);
-  if (starts_in_fallback) {
-    fallback_ues.set(ue_index);
-  } else {
-    slice_active_ues.set(ue_index);
-  }
 
   // Apply LC configuration.
   configure(ue_rid, log_channels_configs.has_value() ? log_channels_configs : empty_lc_cfg_list_ptr);
@@ -298,11 +291,7 @@ bounded_bitset<MAX_NOF_DU_UES> logical_channel_system::get_ues_with_dl_pending_d
   if (slice_id != SRB_RAN_SLICE_ID) {
     return slice_it->second.pending_dl_ues;
   }
-  // CEs of UEs in fallback or deactivated are not served by the RAN slices.
-  bounded_bitset<MAX_NOF_DU_UES> result = ues_with_pending_ces;
-  result &= slice_active_ues;
-  result |= slice_it->second.pending_dl_ues;
-  return result;
+  return slice_it->second.pending_dl_ues | ues_with_pending_ces;
 }
 
 bounded_bitset<MAX_NOF_DU_UES> logical_channel_system::get_ues_with_ul_pending_data(ran_slice_id_t slice_id) const
@@ -315,11 +304,7 @@ bounded_bitset<MAX_NOF_DU_UES> logical_channel_system::get_ues_with_ul_pending_d
   if (slice_id != SRB_RAN_SLICE_ID) {
     return slice_it->second.pending_ul_ues;
   }
-  // SRs of UEs in fallback or deactivated are not served by the RAN slices.
-  bounded_bitset<MAX_NOF_DU_UES> result = ues_with_pending_sr;
-  result &= slice_active_ues;
-  result |= slice_it->second.pending_ul_ues;
-  return result;
+  return slice_it->second.pending_ul_ues | ues_with_pending_sr;
 }
 
 void ue_logical_channel_repository::set_fallback_state(bool enter_fallback)
@@ -334,12 +319,7 @@ void ue_logical_channel_repository::set_fallback_state(bool enter_fallback)
   ue_ctx.fallback_state = enter_fallback;
 
   // Update pending newTx data for all UE slices.
-  auto ueidx = u.at<ue_config_context>().ue_index;
-  // A deactivated UE stays out of both the fallback and the RAN slices.
-  if (parent->slice_active_ues.test(ueidx) or parent->fallback_ues.test(ueidx)) {
-    parent->slice_active_ues.set(ueidx, not enter_fallback);
-    parent->fallback_ues.set(ueidx, enter_fallback);
-  }
+  auto  ueidx     = u.at<ue_config_context>().ue_index;
   auto& ue_dl_ctx = u.at<ue_dl_slice_context>();
   auto& ue_ul_ctx = u.at<ue_ul_slice_context>();
   if (ue_ctx.fallback_state) {
@@ -373,7 +353,6 @@ void ue_logical_channel_repository::set_fallback_state(bool enter_fallback)
           u, lcgid, parent->lc_mapper.ul_slice_id(lcg_rid), parent->lc_mapper.ul_buf_st(lcg_rid).value(), 0);
     }
   }
-  parent->refresh_fallback_pending_data(ue_row_id);
 }
 
 /// Helper to retrieve logical channel priority.
@@ -419,8 +398,6 @@ void logical_channel_system::remove_ue(soa::row_id ue_rid)
     configured_ues.resize(new_size);
     ues_with_pending_ces.resize(new_size);
     ues_with_pending_sr.resize(new_size);
-    slice_active_ues.resize(new_size);
-    fallback_ues.resize(new_size);
     fallback_pending_dl_ues.resize(new_size);
     fallback_pending_ul_ues.resize(new_size);
     for (auto it = slices.begin(), it_end = slices.end(); it != it_end; ++it) {
@@ -499,11 +476,6 @@ void logical_channel_system::refresh_fallback_pending_data(soa::row_id ue_rid)
 {
   auto       u      = get_ue(ue_rid);
   const auto ue_idx = u.at<ue_config_context>().ue_index;
-  if (not fallback_ues.test(ue_idx)) {
-    fallback_pending_dl_ues.reset(ue_idx);
-    fallback_pending_ul_ues.reset(ue_idx);
-    return;
-  }
 
   const auto& ue_ch           = u.at<ue_dl_channel_context>();
   auto        has_srb_dl_data = [this, &ue_ch](lcid_t lcid) {
@@ -578,10 +550,6 @@ void logical_channel_system::deactivate(soa::row_id ue_rid)
 
   // Reset any pending SR.
   ues_with_pending_sr.reset(ue_idx);
-
-  // The UE is no longer served by the fallback or the RAN slices.
-  slice_active_ues.reset(ue_idx);
-  fallback_ues.reset(ue_idx);
 
   // Set empty logical channel configuration.
   configure(ue_rid, empty_lc_cfg_list_ptr);

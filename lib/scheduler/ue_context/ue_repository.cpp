@@ -206,6 +206,24 @@ void ue_repository::add_ue(const ue_configuration& ue_cfg, const ue_creation_con
   // Update RNTI -> UE index lookup.
   auto res = rnti_to_ue_index_lookup.insert(std::make_pair(rnti, ue_index));
   ocudu_assert(res.second, "UE with duplicate RNTI being added to the repository");
+
+  update_cell_ue_state(ues[ue_index]);
+}
+
+void ue_repository::deactivate_ue(du_ue_index_t ue_index)
+{
+  ue& u = ues[ue_index];
+  u.deactivate();
+  update_cell_ue_state(u);
+}
+
+void ue_repository::update_cell_ue_state(const ue& u)
+{
+  const bool in_fallback = u.get_pcell().is_in_fallback_mode();
+  for (unsigned i = 0, e = u.nof_cells(); i != e; ++i) {
+    const ue_cell& ue_cc = u.get_cell(to_serv_cell_index(i));
+    cell_ues[ue_cc.cell_index]->update_ue_state(u.ue_index, in_fallback);
+  }
 }
 
 void ue_repository::reconfigure_ue(const ue_configuration& new_cfg, sched_ue_config_request::causes cause)
@@ -276,6 +294,7 @@ void ue_repository::reconfigure_ue(const ue_configuration& new_cfg, sched_ue_con
 
   // Handle UE reconfiguration.
   u.handle_reconfiguration_request(new_cfg);
+  update_cell_ue_state(u);
 }
 
 bool ue_repository::ue_config_applied(du_ue_index_t ue_index)
@@ -303,8 +322,8 @@ void ue_repository::schedule_ue_rem(ue_config_delete_event ev)
 {
   if (contains(ev.ue_index())) {
     // Start deactivation of UE bearers.
-    auto& u = ues[ev.ue_index()];
-    u.deactivate();
+    const ue& u = ues[ev.ue_index()];
+    deactivate_ue(u.ue_index);
 
     // Register UE for later removal.
     // We define a time window when the UE removal is not allowed, as there are pending CSI/SR PDUs in the resource
@@ -328,8 +347,8 @@ bounded_bitset<MAX_NOF_DU_UES>
 ue_repository::get_ues_with_pending_newtx_data(ran_slice_id_t slice_id, du_cell_index_t cell_index, bool is_dl) const
 {
   bounded_bitset<MAX_NOF_DU_UES>        result        = get_ues_with_pending_newtx_data(slice_id, is_dl);
-  const bounded_bitset<MAX_NOF_DU_UES>& cell_ues_mask = cell_ues[cell_index]->get_ue_mask();
-  // Note: UE indexes above the highest UE of the cell are not in the cell, so the bitset can be truncated.
+  const bounded_bitset<MAX_NOF_DU_UES>& cell_ues_mask = cell_ues[cell_index]->get_slice_ue_mask();
+  // Note: UE indexes above the highest UE of the mask are not in the mask, so the bitset can be truncated.
   result.resize(cell_ues_mask.size());
   result &= cell_ues_mask;
   return result;
@@ -340,9 +359,9 @@ bounded_bitset<MAX_NOF_DU_UES> ue_repository::get_fallback_ues_with_pending_newt
 {
   bounded_bitset<MAX_NOF_DU_UES> result =
       is_dl ? lc_ch_sys.get_fallback_ues_with_dl_pending_data() : lc_ch_sys.get_fallback_ues_with_ul_pending_data();
-  const bounded_bitset<MAX_NOF_DU_UES>& pcell_mask = cell_ues[pcell_index]->get_pcell_ue_mask();
-  result.resize(pcell_mask.size());
-  result &= pcell_mask;
+  const bounded_bitset<MAX_NOF_DU_UES>& fallback_mask = cell_ues[pcell_index]->get_fallback_ue_mask();
+  result.resize(fallback_mask.size());
+  result &= fallback_mask;
   return result;
 }
 
@@ -425,6 +444,17 @@ void ue_repository::handle_cell_deactivation(du_cell_index_t cell_index)
   cell_ues[cell_index]->deactivate();
 }
 
+void ue_repository::enter_fallback(ue& u)
+{
+  u.logical_channels().set_fallback_state(true);
+  // In fallback, only the PCell schedules the UE, so the retxs of all its cells are cancelled.
+  for (unsigned i = 0, e = u.nof_cells(); i != e; ++i) {
+    u.get_cell(to_serv_cell_index(i)).harqs.cancel_retxs();
+  }
+  update_cell_ue_state(u);
+  logger.debug("ue={} rnti={}: Entering fallback mode", u.ue_index, u.crnti);
+}
+
 bool ue_repository::update_ue_fsm(du_ue_index_t ue_index, ue_fsm_config_event ev)
 {
   using events = ue_fsm_config_event;
@@ -461,7 +491,7 @@ bool ue_repository::update_ue_fsm(du_ue_index_t ue_index, ue_fsm_config_event ev
       }
       // Timeout before ConRes CE could be ACKed: deactivate UE.
       con_st = ue_conres_state::conres_completed;
-      u.deactivate();
+      deactivate_ue(ue_index);
       return true;
     case events::crnti_ce_received:
       if (con_st == ue_conres_state::pending_cfra) {
@@ -505,9 +535,7 @@ bool ue_repository::update_ue_fsm(du_ue_index_t ue_index, ue_fsm_config_event ev
       }
       cfg_st = ue_config_state::pending_reconf;
       if (not was_in_fallback) {
-        u.logical_channels().set_fallback_state(true);
-        ue_cc.harqs.cancel_retxs();
-        logger.debug("ue={} rnti={}: Entering fallback mode", ue_index, ue_cc.rnti());
+        enter_fallback(u);
       }
       return true;
     case events::reest_reconf_initiated:
@@ -521,9 +549,7 @@ bool ue_repository::update_ue_fsm(du_ue_index_t ue_index, ue_fsm_config_event ev
       }
       cfg_st = ue_config_state::pending_reest_reconf;
       if (not was_in_fallback) {
-        u.logical_channels().set_fallback_state(true);
-        ue_cc.harqs.cancel_retxs();
-        logger.debug("ue={} rnti={}: Entering fallback mode", ue_index, ue_cc.rnti());
+        enter_fallback(u);
       }
       return true;
     case events::config_applied:
@@ -540,6 +566,7 @@ bool ue_repository::update_ue_fsm(du_ue_index_t ue_index, ue_fsm_config_event ev
   if (was_in_fallback and not is_in_fallback(cfg_st, con_st)) {
     ue_cc.harqs.cancel_retxs();
     u.logical_channels().set_fallback_state(false);
+    update_cell_ue_state(u);
     logger.debug("ue={} rnti={}: Leaving fallback mode", ue_index, ue_cc.rnti());
   }
 

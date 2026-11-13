@@ -294,13 +294,13 @@ public:
   /// \return Bitset of UEs with pending data for the provided RAN slice.
   bounded_bitset<MAX_NOF_DU_UES> get_ues_with_ul_pending_data(ran_slice_id_t slice_id) const;
 
-  /// Bitset of UEs in fallback with pending ConRes CE, SRB0 or SRB1 newTx DL data.
+  /// Bitset of UEs with pending ConRes CE, SRB0 or SRB1 newTx DL data, as served in fallback.
   const bounded_bitset<MAX_NOF_DU_UES>& get_fallback_ues_with_dl_pending_data() const
   {
     return fallback_pending_dl_ues;
   }
 
-  /// Bitset of UEs in fallback with pending SRB UL data or SR.
+  /// Bitset of UEs with pending SRB UL data or SR, as served in fallback.
   const bounded_bitset<MAX_NOF_DU_UES>& get_fallback_ues_with_ul_pending_data() const
   {
     return fallback_pending_ul_ues;
@@ -409,7 +409,7 @@ private:
   /// channel resolves its grant without walking the channels.
   void refresh_restricted_slices(soa::row_id ue_rid);
 
-  /// Updates the bitsets of UEs in fallback with pending data.
+  /// Updates the bitsets of UEs with pending data, as served in fallback.
   void refresh_fallback_pending_data(soa::row_id ue_rid);
 
   void
@@ -474,16 +474,10 @@ private:
   /// Bitset of UEs with pending SRs.
   bounded_bitset<MAX_NOF_DU_UES> ues_with_pending_sr;
 
-  /// Bitset of UEs served by the RAN slices, i.e. neither in fallback nor deactivated.
-  bounded_bitset<MAX_NOF_DU_UES> slice_active_ues;
-
-  /// Bitset of UEs in fallback that are not deactivated.
-  bounded_bitset<MAX_NOF_DU_UES> fallback_ues;
-
-  /// Bitset of UEs in fallback with pending ConRes CE, SRB0 or SRB1 newTx DL data.
+  /// Bitset of UEs with pending ConRes CE, SRB0 or SRB1 newTx DL data, as served in fallback.
   bounded_bitset<MAX_NOF_DU_UES> fallback_pending_dl_ues;
 
-  /// Bitset of UEs in fallback with pending SRB UL data or SR.
+  /// Bitset of UEs with pending SRB UL data or SR, as served in fallback.
   bounded_bitset<MAX_NOF_DU_UES> fallback_pending_ul_ues;
 
   /// Table of Logical Channel fields.
@@ -696,7 +690,7 @@ public:
     // In case SRB slice was selected (but with no data) and there are pending CE bytes (excluding ConRes, which is
     // only scheduled in fallback mode).
     if (slice_id == SRB_RAN_SLICE_ID and parent->ues_with_pending_ces.test(ue_index) and
-        parent->slice_active_ues.test(ue_index)) {
+        not get_ue_row().at<ue_context>().fallback_state) {
       // Check if any other slices have pending data. If they do, CE is not considered.
       // Note: This extra check is to avoid multiple slices report pending data when CEs are pending.
       return std::all_of(parent->slices.begin(), parent->slices.end(), [this, slice_id](const auto& p) {

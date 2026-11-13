@@ -271,9 +271,13 @@ void inter_slice_scheduler::add_ue(du_ue_index_t ue_idx)
 
 void inter_slice_scheduler::reconf_ue(du_ue_index_t ue_idx)
 {
-  // When the UE is reconfigured, it enters fallback mode and only leaves it when config_applied is called.
-  // For this reason, we remove the UE from its slices.
+  // A reconfiguration by an RRC procedure moves the UE to fallback, which it only leaves once config_applied is
+  // called, so the UE leaves its slices until then. Any other reconfiguration keeps the UE out of fallback, so the
+  // UE is added back to its slices right away with its new config.
   rem_ue(ue_idx);
+  if (ue* u = fetch_ue_to_update(ue_idx); u != nullptr) {
+    add_impl(*u);
+  }
 }
 
 void inter_slice_scheduler::rem_ue(du_ue_index_t ue_idx)

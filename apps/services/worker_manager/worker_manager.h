@@ -174,14 +174,18 @@ private:
                           const os_sched_affinity_bitmask&         mask,
                           os_thread_realtime_priority              prio = os_thread_realtime_priority::no_realtime());
 
-  /// Helper method to create worker pool.
-  void create_worker_pool(const std::string&                    name,
-                          unsigned                              nof_workers,
-                          const std::string&                    exec_name,
-                          unsigned                              queue_size,
-                          os_thread_realtime_priority           prio      = os_thread_realtime_priority::no_realtime(),
-                          span<const os_sched_affinity_bitmask> cpu_masks = {},
-                          concurrent_queue_policy               queue_policy = concurrent_queue_policy::locking_mpmc);
+  /// \brief Helper method to create worker pool.
+  ///
+  /// \param[in] backoff_period Worker back-off period when the task queue is empty. If it is not set, the back-off
+  ///                           period is zero for the locking queue policy and 20 microseconds otherwise.
+  void create_worker_pool(const std::string&                       name,
+                          unsigned                                 nof_workers,
+                          const std::string&                       exec_name,
+                          unsigned                                 queue_size,
+                          os_thread_realtime_priority              prio = os_thread_realtime_priority::no_realtime(),
+                          span<const os_sched_affinity_bitmask>    cpu_masks    = {},
+                          concurrent_queue_policy                  queue_policy = concurrent_queue_policy::locking_mpmc,
+                          std::optional<std::chrono::microseconds> backoff_period = std::nullopt);
 
   void create_support_strands(const worker_manager_config& config);
 

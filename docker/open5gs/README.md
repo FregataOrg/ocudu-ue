@@ -26,9 +26,14 @@ In [open5gs.env](open5gs.env) the following parameters can be set:
 - OPEN5GS_IP: This must be set to the IP of the container (here: 10.53.1.2).
 - UE_IP_BASE: Defines the IP base used for connected UEs (here: 10.45.0).
 - DEBUG (default: false): This can be set to true to run Open5GS in debug mode.
+- MME_CIPHERING_ORDER (default: `[EEA0, EEA1, EEA2]`): MME ciphering algorithm order.
+- AMF_CIPHERING_ORDER (default: `[NEA0, NEA1, NEA2]`): AMF ciphering algorithm order.
+- AMF_S_NSSAI (default: `[{sst: 1}]`): S-NSSAIs served by the AMF, as a YAML flow sequence.
+- NSSF_NSI (default: `[{uri: http://127.0.0.10:7777, s_nssai: {sst: 1}}]`): NSSF network slice instances, as a YAML flow
+  sequence.
 
 ```csv
-# Kept in the following format: "Name,IMSI,Key,OP_Type,OP/OPc,AMF,QCI,IP_alloc"
+# Kept in the following format: "Name,IMSI,Key,OP_Type,OP/OPc,AMF,QCI,IP_alloc[,DNN,AccessRestriction,SST,SDs]"
 #
 # Name:     Human readable name to help distinguish UE's. Ignored by the HSS
 # IMSI:     UE's IMSI value
@@ -40,6 +45,12 @@ In [open5gs.env](open5gs.env) the following parameters can be set:
 # IP_alloc: IP allocation stratagy for the SPGW.
 #           With 'dynamic' the SPGW will automatically allocate IPs
 #           With a valid IPv4 (e.g. '10.45.0.2') the UE will have a statically assigned IP.
+# DNN:      Optional data network name. Defaults to "internet".
+# AccessRestriction: Optional Open5GS access_restriction_data. Defaults to 32.
+# SST:      Optional slice/service type. Defaults to 1.
+# SDs:      Optional slice differentiators, hex without a 0x prefix. Several
+#           values are separated by "|", for example "ffffff|19cde1". The first
+#           is the default slice. Omit this field for an SST-only subscription.
 #
 # Note: Lines starting by '#' are ignored and will be overwritten
 # List of UEs with IMSI, and key increasing by one for each new UE. Useful for testing with AmariUE simulator and ue_count option

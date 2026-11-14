@@ -6,6 +6,9 @@
 #pragma once
 
 #include "os_sched_affinity_manager.h"
+#include <chrono>
+#include <optional>
+#include <vector>
 
 namespace ocudu {
 
@@ -38,11 +41,49 @@ struct worker_manager_config {
       /// Two task workers - one for baseband reception and another for baseband transmission.
       dual,
       /// Dedicated task workers for each of the subtasks (transmission, reception and demodulation).
-      triple
+      triple,
+      /// \brief Dedicated thread pool per cell.
+      ///
+      /// Each executor runs either in the thread pool of its cell or in the same worker as the triple profile.
+      dedicated_pool
+    };
+
+    /// Lower physical layer dedicated thread pool configuration.
+    struct dedicated_pool_config {
+      /// Selects the executors that run in the dedicated thread pool.
+      struct mapped_executors {
+        /// Baseband transmission.
+        bool tx = false;
+        /// Baseband reception.
+        bool rx = false;
+        /// Uplink baseband alignment.
+        bool ul_alignment = false;
+        /// Downlink OFDM modulation.
+        bool dl_modulation = true;
+        /// Uplink OFDM demodulation.
+        bool ul_demodulation = true;
+        /// PRACH demodulation.
+        bool prach = true;
+      };
+
+      /// Number of threads of the thread pool of each cell.
+      unsigned nof_threads;
+      /// Thread back-off period when the task queue is empty.
+      std::chrono::microseconds backoff_period;
+      /// Thread priority.
+      os_thread_realtime_priority priority;
+      /// Executors that run in the thread pool.
+      mapped_executors pool_executors;
+      /// \brief Thread pool CPU affinity of each cell.
+      ///
+      /// If the affinity of a cell is not set, the thread pool shares the Radio Unit CPU affinity of the cell.
+      std::vector<std::optional<os_sched_affinity_config>> cell_affinities;
     };
 
     lower_phy_thread_profile profile;
     unsigned                 nof_cells;
+    /// Dedicated thread pool configuration. Only used by the dedicated pool profile.
+    std::optional<dedicated_pool_config> dedicated_pool;
     /// Enable task tracing.
     bool executor_tracing_enable = false;
   };

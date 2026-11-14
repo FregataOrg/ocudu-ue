@@ -212,6 +212,9 @@ private:
   /// Helper method that creates the lower PHY executors.
   void create_lower_phy_executors(const worker_manager_config::ru_sdr_config& config);
 
+  /// Helper method that creates the lower PHY executors of the dedicated pool profile.
+  void create_lower_phy_dedicated_pool_executors(const worker_manager_config::ru_sdr_config& config);
+
   /// Helper method that creates the Open Fronthaul executors.
   void create_ofh_executors(const worker_manager_config::ru_ofh_config& config);
 

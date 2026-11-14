@@ -17,6 +17,9 @@ using namespace ocudu;
 
 static const uint32_t task_worker_queue_size = 2048;
 
+/// [Implementation-defined] Task queue size of the lower PHY dedicated thread pool of each cell.
+static constexpr unsigned lower_phy_pool_queue_size = 2048;
+
 namespace {
 
 /// Observer that preinitializes the byte buffer pool and timers resources in each created thread.
@@ -690,9 +693,116 @@ void worker_manager::create_lower_phy_executors(const worker_manager_config::ru_
       sdr_exec_mapper = create_ru_sdr_executor_mapper(ru_sdr_exec_map_config);
       break;
     }
+    case worker_manager_config::ru_sdr_config::lower_phy_thread_profile::dedicated_pool:
+      fmt::print("Lower PHY in dedicated pool executor mode.\n");
+      create_lower_phy_dedicated_pool_executors(config);
+      break;
   }
 
   ocudu_assert(sdr_exec_mapper, "Failed to create SDR executor mapper.");
+}
+
+void worker_manager::create_lower_phy_dedicated_pool_executors(const worker_manager_config::ru_sdr_config& config)
+{
+  ocudu_assert(config.dedicated_pool.has_value(), "Missing lower PHY dedicated pool configuration.");
+  const worker_manager_config::ru_sdr_config::dedicated_pool_config& pool_cfg = *config.dedicated_pool;
+  const auto&                                                        mapped   = pool_cfg.pool_executors;
+
+  ru_sdr_executor_mapper_dedicated_pool_configuration ru_sdr_exec_map_config;
+  ru_sdr_exec_map_config.radio_exec                    = exec_mng.executors().at("radio_exec");
+  ru_sdr_exec_map_config.exec_metrics_channel_registry = exec_metrics_channel_registry;
+  ru_sdr_exec_map_config.executor_tracing_enable       = config.executor_tracing_enable;
+
+  for (unsigned cell_id = 0; cell_id != config.nof_cells; ++cell_id) {
+    const std::string cell_suffix = "#" + std::to_string(cell_id);
+
+    // The executors that do not run in the pool use the same workers as the triple profile. These workers are created
+    // before the pool, so the round-robin pinning policy assigns them the same CPUs as in the triple profile.
+    task_executor* tx_exec = nullptr;
+    if (!mapped.tx) {
+      create_prio_worker("lower_phy_tx" + cell_suffix,
+                         "lower_phy_tx_exec" + cell_suffix,
+                         128,
+                         concurrent_queue_policy::lockfree_mpmc,
+                         std::chrono::microseconds{10},
+                         affinity_mng[cell_id].calcute_affinity_mask(sched_affinity_mask_types::ru),
+                         os_thread_realtime_priority::max());
+      tx_exec = exec_mng.executors().at("lower_phy_tx_exec" + cell_suffix);
+    }
+    task_executor* rx_exec = nullptr;
+    if (!mapped.rx) {
+      create_prio_worker("lower_phy_rx" + cell_suffix,
+                         "lower_phy_rx_exec" + cell_suffix,
+                         1,
+                         concurrent_queue_policy::lockfree_mpmc,
+                         std::chrono::microseconds{10},
+                         affinity_mng[cell_id].calcute_affinity_mask(sched_affinity_mask_types::ru),
+                         os_thread_realtime_priority::max() - 2);
+      rx_exec = exec_mng.executors().at("lower_phy_rx_exec" + cell_suffix);
+    }
+    task_executor* ul_exec = nullptr;
+    if (!mapped.ul_alignment) {
+      create_prio_worker("lower_phy_ul" + cell_suffix,
+                         "lower_phy_ul_exec" + cell_suffix,
+                         128,
+                         concurrent_queue_policy::lockfree_mpmc,
+                         std::chrono::microseconds{10},
+                         affinity_mng[cell_id].calcute_affinity_mask(sched_affinity_mask_types::ru),
+                         os_thread_realtime_priority::max() - 1);
+      ul_exec = exec_mng.executors().at("lower_phy_ul_exec" + cell_suffix);
+    }
+
+    // Thread pool of the cell. Without a dedicated CPU affinity, the pool shares the Radio Unit affinity manager of the
+    // cell, so that the round-robin pinning policy continues after the dedicated workers.
+    std::optional<os_sched_affinity_manager> pool_affinity_mng;
+    if (cell_id < pool_cfg.cell_affinities.size() && pool_cfg.cell_affinities[cell_id].has_value()) {
+      pool_affinity_mng.emplace(std::vector<os_sched_affinity_config>{*pool_cfg.cell_affinities[cell_id]});
+    }
+    const os_sched_affinity_manager& cell_pool_affinity_mng =
+        pool_affinity_mng.has_value() ? *pool_affinity_mng : affinity_mng[cell_id];
+
+    // One mask per worker, so that the round-robin pinning policy pins each worker to a different CPU.
+    std::vector<os_sched_affinity_bitmask> pool_masks;
+    for (unsigned i_worker = 0; i_worker != pool_cfg.nof_threads; ++i_worker) {
+      pool_masks.push_back(cell_pool_affinity_mng.calcute_affinity_mask(sched_affinity_mask_types::ru));
+    }
+    const std::string pool_exec_name = "lower_phy_pool_exec" + cell_suffix;
+    create_worker_pool("lphy_pool" + cell_suffix,
+                       pool_cfg.nof_threads,
+                       pool_exec_name,
+                       lower_phy_pool_queue_size,
+                       pool_cfg.priority,
+                       pool_masks,
+                       concurrent_queue_policy::lockfree_mpmc,
+                       pool_cfg.backoff_period);
+    task_executor* pool_exec = exec_mng.executors().at(pool_exec_name);
+
+    if (mapped.tx) {
+      tx_exec = pool_exec;
+    }
+    if (mapped.rx) {
+      rx_exec = pool_exec;
+    }
+    if (mapped.ul_alignment) {
+      // The uplink baseband alignment processes the received buffers in order, and its state is not thread-safe. The
+      // strand runs its tasks one at a time and in order. Its queue size matches the triple profile uplink worker.
+      // The strand keeps a reference to the pool executor, which outlives it.
+      std::unique_ptr<task_executor> ul_strand =
+          make_task_strand_ptr<concurrent_queue_policy::lockfree_mpmc>(*pool_exec, 128);
+      ul_exec = ul_strand.get();
+      executor_decorators_exec.push_back(std::move(ul_strand));
+    }
+
+    ru_sdr_exec_map_config.baseband_exec.push_back(
+        {.dl_exec       = mapped.dl_modulation ? pool_exec : rt_hi_prio_exec,
+         .ul_exec       = ul_exec,
+         .ul_demod_exec = mapped.ul_demodulation ? pool_exec : rt_hi_prio_exec,
+         .prach_exec    = mapped.prach ? pool_exec : rt_hi_prio_exec,
+         .tx_exec       = tx_exec,
+         .rx_exec       = rx_exec});
+  }
+
+  sdr_exec_mapper = create_ru_sdr_executor_mapper(ru_sdr_exec_map_config);
 }
 
 void worker_manager::create_ru_dummy_executors()

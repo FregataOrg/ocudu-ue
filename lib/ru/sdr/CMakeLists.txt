@@ -19,5 +19,16 @@ set(SOURCES
         ru_sdr_executor_mapper.cpp
         ru_sdr_impl.cpp)
 
+# Default library that defines create_ru_sdr_lower_phy_factory().
+add_library(ocudu_ru_sdr_lower_phy_factory STATIC lower_phy/ru_sdr_lower_phy_factory.cpp)
+target_link_libraries(ocudu_ru_sdr_lower_phy_factory ocudu_lower_phy)
+
 add_library(ocudu_ru_sdr STATIC ${SOURCES})
-target_link_libraries(ocudu_ru_sdr ocudu_lower_phy ocudu_radio ocudulog)
+
+# Selects the library that defines create_ru_sdr_lower_phy_factory(). The link dependency evaluates the property at
+# generation time, so any directory processed later can replace the library by setting the property.
+set_property(TARGET ocudu_ru_sdr PROPERTY OCUDU_LOWER_PHY_FACTORY_LIBRARY ocudu_ru_sdr_lower_phy_factory)
+target_link_libraries(ocudu_ru_sdr
+        ocudu_radio
+        ocudulog
+        $<TARGET_PROPERTY:ocudu_ru_sdr,OCUDU_LOWER_PHY_FACTORY_LIBRARY>)

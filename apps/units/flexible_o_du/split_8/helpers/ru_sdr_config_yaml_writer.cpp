@@ -27,6 +27,8 @@ static std::string to_string(lower_phy_thread_profile profile)
       return "dual";
     case lower_phy_thread_profile::triple:
       return "triple";
+    case lower_phy_thread_profile::dedicated_pool:
+      return "dedicated_pool";
     default:
       ocudu_assert(0, "Invalid lower PHY profile");
       break;
@@ -40,6 +42,22 @@ static void fill_ru_sdr_expert_execution_section(YAML::Node node, const ru_sdr_u
     YAML::Node threads_node         = node["threads"];
     YAML::Node lower_node           = threads_node["lower_phy"];
     lower_node["execution_profile"] = to_string(config.threads.execution_profile);
+
+    if (config.threads.execution_profile == lower_phy_thread_profile::dedicated_pool) {
+      const ru_sdr_unit_lower_phy_dedicated_pool_config& pool_cfg  = config.threads.dedicated_pool;
+      YAML::Node                                         pool_node = lower_node["dedicated_pool"];
+      pool_node["nof_threads"]                                     = pool_cfg.nof_threads;
+      pool_node["backoff_period"]                                  = pool_cfg.backoff_period.count();
+      pool_node["priority"]                                        = pool_cfg.priority;
+
+      YAML::Node mapped_node         = pool_node["pool_mapped_executors"];
+      mapped_node["tx"]              = pool_cfg.pool_mapped_executors.tx;
+      mapped_node["rx"]              = pool_cfg.pool_mapped_executors.rx;
+      mapped_node["ul_alignment"]    = pool_cfg.pool_mapped_executors.ul_alignment;
+      mapped_node["dl_modulation"]   = pool_cfg.pool_mapped_executors.dl_modulation;
+      mapped_node["ul_demodulation"] = pool_cfg.pool_mapped_executors.ul_demodulation;
+      mapped_node["prach"]           = pool_cfg.pool_mapped_executors.prach;
+    }
   }
 
   auto cell_affinities_node = node["cell_affinities"];
@@ -55,6 +73,12 @@ static void fill_ru_sdr_expert_execution_section(YAML::Node node, const ru_sdr_u
       cell["ru_cpus"] = fmt::format("{:n}", span<const size_t>(expert.ru_cpu_cfg.mask.get_cpu_ids()));
     }
     cell["ru_pinning"] = to_string(expert.ru_cpu_cfg.pinning_policy);
+    if (expert.pool_cpus.has_value() && expert.pool_cpus->any()) {
+      cell["pool_cpus"] = fmt::format("{}", fmt::join(expert.pool_cpus->get_cpu_ids(), ","));
+    }
+    if (expert.pool_pinning.has_value()) {
+      cell["pool_pinning"] = to_string(*expert.pool_pinning);
+    }
 
     ++index;
   }

@@ -470,12 +470,15 @@ static void configure_cli11_expert_execution_args(CLI::App& app, ru_ofh_unit_exp
       "number of RU cells");
 
   // Cell affinity section.
+  // The Radio Unit types share the cell affinities list and each one defines its own keys.
   add_option_object_list<ru_ofh_unit_cpu_affinities_cell_config>(
       app,
       "--cell_affinities",
       config.cell_affinities,
       configure_cli11_cell_affinity_args,
-      "Sets the cell CPU affinities configuration on a per cell basis");
+      "Sets the cell CPU affinities configuration on a per cell basis",
+      nullptr,
+      object_list_extras::tolerate_unknown);
 
   // Threads section.
   CLI::App* threads_subcmd = add_subcommand(app, "threads", "Threads configuration")->configurable();

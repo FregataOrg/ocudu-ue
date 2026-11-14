@@ -184,10 +184,81 @@ static void configure_cli11_cell_affinity_args(CLI::App& app, ru_sdr_unit_cpu_af
         }
       },
       "Policy used for assigning CPU cores to the Radio Unit tasks");
+
+  add_option_function<std::string>(
+      app,
+      "--pool_cpus",
+      [&config](const std::string& value) {
+        os_sched_affinity_bitmask mask;
+        parse_affinity_mask(mask, value, "pool_cpus");
+        config.pool_cpus = mask;
+      },
+      "CPUs used for the lower PHY dedicated thread pool. Only used by the dedicated_pool execution profile. Defaults "
+      "to the Radio Unit CPUs");
+
+  add_option_function<std::string>(
+      app,
+      "--pool_pinning",
+      [&config](const std::string& value) {
+        sched_affinity_mask_policy policy = to_affinity_mask_policy(value);
+        if (policy == sched_affinity_mask_policy::last) {
+          report_error("Incorrect value={} used in {} property", value, "pool_pinning");
+        }
+        config.pool_pinning = policy;
+      },
+      "Policy used for assigning CPU cores to the lower PHY dedicated thread pool. Only used by the dedicated_pool "
+      "execution profile. Defaults to the Radio Unit pinning policy");
 }
 
-static void configure_cli11_lower_phy_threads_args(CLI::App& app, lower_phy_thread_profile& execution_profile)
+static void configure_cli11_lower_phy_dedicated_pool_args(CLI::App&                                    app,
+                                                          ru_sdr_unit_lower_phy_dedicated_pool_config& config)
 {
+  add_option(app, "--nof_threads", config.nof_threads, "Number of threads of the thread pool of each cell")
+      ->capture_default_str()
+      ->check(CLI::Range(1U, 64U));
+  add_option(app,
+             "--backoff_period",
+             config.backoff_period,
+             "Thread back-off period in microseconds, when the task queue is empty")
+      ->capture_default_str();
+  add_option(app, "--priority", config.priority, "Absolute real-time priority of the thread pool threads")
+      ->capture_default_str()
+      ->check(CLI::Range(os_thread_realtime_priority::min().native(), os_thread_realtime_priority::max().native()));
+
+  CLI::App* mapped_subcmd =
+      add_subcommand(app,
+                     "pool_mapped_executors",
+                     "Lower PHY executors that run in the thread pool. Executors that are not mapped to the thread "
+                     "pool run in the same worker as in the triple execution profile")
+          ->configurable();
+  auto& mapped = config.pool_mapped_executors;
+  add_option(*mapped_subcmd, "--tx", mapped.tx, "Baseband transmission. Otherwise, it runs in a transmit worker")
+      ->capture_default_str();
+  add_option(*mapped_subcmd, "--rx", mapped.rx, "Baseband reception. Otherwise, it runs in a receive worker")
+      ->capture_default_str();
+  add_option(*mapped_subcmd,
+             "--ul_alignment",
+             mapped.ul_alignment,
+             "Uplink baseband alignment. Otherwise, it runs in an uplink worker")
+      ->capture_default_str();
+  add_option(*mapped_subcmd,
+             "--dl_modulation",
+             mapped.dl_modulation,
+             "Downlink OFDM modulation. Otherwise, it runs in the main thread pool")
+      ->capture_default_str();
+  add_option(*mapped_subcmd,
+             "--ul_demodulation",
+             mapped.ul_demodulation,
+             "Uplink OFDM demodulation. Otherwise, it runs in the main thread pool")
+      ->capture_default_str();
+  add_option(*mapped_subcmd, "--prach", mapped.prach, "PRACH demodulation. Otherwise, it runs in the main thread pool")
+      ->capture_default_str();
+}
+
+static void configure_cli11_lower_phy_threads_args(CLI::App& app, ru_sdr_unit_expert_threads_config& config)
+{
+  lower_phy_thread_profile& execution_profile = config.execution_profile;
+
   add_option_function<std::string>(
       app,
       "--execution_profile",
@@ -198,18 +269,21 @@ static void configure_cli11_lower_phy_threads_args(CLI::App& app, lower_phy_thre
           execution_profile = lower_phy_thread_profile::dual;
         } else if (value == "triple") {
           execution_profile = lower_phy_thread_profile::triple;
+        } else if (value == "dedicated_pool") {
+          execution_profile = lower_phy_thread_profile::dedicated_pool;
         }
       },
-      "Lower physical layer executor profile [single, dual, triple].\n"
+      "Lower physical layer executor profile [single, dual, triple, dedicated_pool].\n"
       " - single: one task worker for all the lower physical layer task executors.\n"
       " - dual: two task workers - one for the downlink and one for the uplink.\n"
-      " - triple: dedicated task workers for each of the subtasks (demodulation, reception and transmission).")
+      " - triple: dedicated task workers for each of the subtasks (demodulation, reception and transmission).\n"
+      " - dedicated_pool: a thread pool per cell. The dedicated_pool section selects the executors that run in it.")
       ->check([](const std::string& value) -> std::string {
-        if ((value == "single") || (value == "dual") || (value == "triple")) {
+        if ((value == "single") || (value == "dual") || (value == "triple") || (value == "dedicated_pool")) {
           return "";
         }
 
-        return "Invalid executor profile. Valid profiles are: single, dual, and triple.";
+        return "Invalid executor profile. Valid profiles are: single, dual, triple and dedicated_pool.";
       })
       ->default_function([&execution_profile]() -> std::string {
         switch (execution_profile) {
@@ -221,12 +295,18 @@ static void configure_cli11_lower_phy_threads_args(CLI::App& app, lower_phy_thre
             return "dual";
           case lower_phy_thread_profile::triple:
             return "triple";
+          case lower_phy_thread_profile::dedicated_pool:
+            return "dedicated_pool";
           default:
             break;
         }
         return {};
       })
       ->capture_default_str();
+
+  CLI::App* dedicated_pool_subcmd =
+      add_subcommand(app, "dedicated_pool", "Lower PHY dedicated thread pool configuration")->configurable();
+  configure_cli11_lower_phy_dedicated_pool_args(*dedicated_pool_subcmd, config.dedicated_pool);
 }
 
 static void configure_cli11_expert_execution_args(CLI::App& app, ru_sdr_unit_expert_execution_config& config)
@@ -237,15 +317,18 @@ static void configure_cli11_expert_execution_args(CLI::App& app, ru_sdr_unit_exp
   // Lower PHY threads.
   CLI::App* lower_phy_threads_subcmd =
       add_subcommand(*threads_subcmd, "lower_phy", "Lower PHY thread configuration")->configurable();
-  configure_cli11_lower_phy_threads_args(*lower_phy_threads_subcmd, config.threads.execution_profile);
+  configure_cli11_lower_phy_threads_args(*lower_phy_threads_subcmd, config.threads);
 
   // Cell affinity section.
+  // The Radio Unit types share the cell affinities list and each one defines its own keys.
   add_option_object_list<ru_sdr_unit_cpu_affinities_cell_config>(
       app,
       "--cell_affinities",
       config.cell_affinities,
       configure_cli11_cell_affinity_args,
-      "Sets the cell CPU affinities configuration on a per cell basis");
+      "Sets the cell CPU affinities configuration on a per cell basis",
+      nullptr,
+      object_list_extras::tolerate_unknown);
 }
 
 static void configure_cli11_metrics_args(CLI::App& app, ru_sdr_unit_metrics_config& config)

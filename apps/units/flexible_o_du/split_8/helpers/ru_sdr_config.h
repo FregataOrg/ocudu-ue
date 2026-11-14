@@ -7,6 +7,8 @@
 
 #include "apps/helpers/metrics/metrics_config.h"
 #include "apps/services/worker_manager/os_sched_affinity_manager.h"
+#include <chrono>
+#include <optional>
 #include <string>
 
 namespace ocudu {
@@ -65,6 +67,15 @@ struct ru_sdr_unit_tracer_config {
 struct ru_sdr_unit_cpu_affinities_cell_config {
   /// Radio Unit workers CPU affinity mask.
   os_sched_affinity_config ru_cpu_cfg = {sched_affinity_mask_types::ru, {}, sched_affinity_mask_policy::mask};
+  /// \brief Lower PHY dedicated thread pool CPUs.
+  ///
+  /// Only used by the dedicated pool execution profile. If it is not set, the thread pool uses the Radio Unit CPUs.
+  std::optional<os_sched_affinity_bitmask> pool_cpus;
+  /// \brief Lower PHY dedicated thread pool pinning policy.
+  ///
+  /// Only used by the dedicated pool execution profile. If it is not set, the thread pool uses the Radio Unit pinning
+  /// policy.
+  std::optional<sched_affinity_mask_policy> pool_pinning;
 };
 
 /// Lower physical layer thread profiles.
@@ -76,7 +87,49 @@ enum class lower_phy_thread_profile {
   /// Two task workers - one for the downlink and one for the uplink.
   dual,
   /// Dedicated task workers for each of the subtasks (demodulation, reception and transmission).
-  triple
+  triple,
+  /// Dedicated thread pool per cell, with a configurable executor mapping.
+  dedicated_pool
+};
+
+/// Lower physical layer dedicated thread pool configuration of the SDR Radio Unit.
+struct ru_sdr_unit_lower_phy_dedicated_pool_config {
+  /// Selects the executors that run in the dedicated thread pool instead of their triple profile worker.
+  struct mapped_executors {
+    /// Baseband transmission. Otherwise, it runs in a dedicated transmit worker.
+    bool tx = false;
+    /// Baseband reception. Otherwise, it runs in a dedicated receive worker.
+    bool rx = false;
+    /// Uplink baseband alignment. Otherwise, it runs in a dedicated uplink worker.
+    bool ul_alignment = false;
+    /// Downlink OFDM modulation. Otherwise, it runs in the main thread pool.
+    bool dl_modulation = true;
+    /// Uplink OFDM demodulation. Otherwise, it runs in the main thread pool.
+    bool ul_demodulation = true;
+    /// PRACH demodulation. Otherwise, it runs in the main thread pool.
+    bool prach = true;
+
+    bool operator==(const mapped_executors& other) const
+    {
+      return tx == other.tx && rx == other.rx && ul_alignment == other.ul_alignment &&
+             dl_modulation == other.dl_modulation && ul_demodulation == other.ul_demodulation && prach == other.prach;
+    }
+  };
+
+  /// Number of threads of the thread pool of each cell.
+  unsigned nof_threads = 2;
+  /// Thread back-off period when the task queue is empty.
+  std::chrono::microseconds backoff_period{10};
+  /// Absolute real-time priority of the thread pool threads.
+  int priority = os_thread_realtime_priority::max().native();
+  /// Executors that run in the thread pool.
+  mapped_executors pool_mapped_executors;
+
+  bool operator==(const ru_sdr_unit_lower_phy_dedicated_pool_config& other) const
+  {
+    return nof_threads == other.nof_threads && backoff_period == other.backoff_period && priority == other.priority &&
+           pool_mapped_executors == other.pool_mapped_executors;
+  }
 };
 
 /// Expert threads configuration of the SDR Radio Unit.
@@ -96,6 +149,8 @@ struct ru_sdr_unit_expert_threads_config {
 
   /// Lower PHY thread configuration of the SDR Radio Unit.
   lower_phy_thread_profile execution_profile;
+  /// Lower PHY dedicated thread pool configuration. Only used by the dedicated pool execution profile.
+  ru_sdr_unit_lower_phy_dedicated_pool_config dedicated_pool;
 };
 
 /// Expert configuration of the SDR Radio Unit.

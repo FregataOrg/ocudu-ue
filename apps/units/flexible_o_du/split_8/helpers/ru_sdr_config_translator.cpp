@@ -283,6 +283,37 @@ void ocudu::fill_sdr_worker_manager_config(worker_manager_config& config, const 
                                            .nof_cells               = nof_cells,
                                            .executor_tracing_enable = ru_cfg.tracer.executor_tracing_enable});
 
+  if (thread_profile == worker_manager_config::ru_sdr_config::lower_phy_thread_profile::dedicated_pool) {
+    const ru_sdr_unit_lower_phy_dedicated_pool_config& pool_cfg = ru_cfg.expert_execution_cfg.threads.dedicated_pool;
+    const auto&                                        mapped   = pool_cfg.pool_mapped_executors;
+
+    worker_manager_config::ru_sdr_config::dedicated_pool_config out_pool_cfg;
+    out_pool_cfg.nof_threads    = pool_cfg.nof_threads;
+    out_pool_cfg.backoff_period = pool_cfg.backoff_period;
+    out_pool_cfg.priority =
+        os_thread_realtime_priority::max() - (os_thread_realtime_priority::max().native() - pool_cfg.priority);
+    out_pool_cfg.pool_executors = {.tx              = mapped.tx,
+                                   .rx              = mapped.rx,
+                                   .ul_alignment    = mapped.ul_alignment,
+                                   .dl_modulation   = mapped.dl_modulation,
+                                   .ul_demodulation = mapped.ul_demodulation,
+                                   .prach           = mapped.prach};
+
+    // A cell without pool CPUs and pinning policy shares the Radio Unit affinity of the cell.
+    for (const ru_sdr_unit_cpu_affinities_cell_config& cell : ru_cfg.expert_execution_cfg.cell_affinities) {
+      if (!cell.pool_cpus.has_value() && !cell.pool_pinning.has_value()) {
+        out_pool_cfg.cell_affinities.emplace_back(std::nullopt);
+        continue;
+      }
+      out_pool_cfg.cell_affinities.emplace_back(
+          os_sched_affinity_config{.type           = sched_affinity_mask_types::ru,
+                                   .mask           = cell.pool_cpus.value_or(cell.ru_cpu_cfg.mask),
+                                   .pinning_policy = cell.pool_pinning.value_or(cell.ru_cpu_cfg.pinning_policy)});
+    }
+
+    config.ru_sdr_cfg->dedicated_pool.emplace(std::move(out_pool_cfg));
+  }
+
   ocudu_assert(config.config_affinities.size() == ru_cfg.expert_execution_cfg.cell_affinities.size(),
                "Invalid number of cell affinities");
 

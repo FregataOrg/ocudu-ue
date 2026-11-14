@@ -96,12 +96,15 @@ static void configure_cli11_cell_affinity_args(CLI::App& app, ru_dummy_cpu_affin
 static void configure_cli11_expert_execution_args(CLI::App& app, ru_dummy_unit_config& config)
 {
   // Cell affinity section.
+  // The Radio Unit types share the cell affinities list and each one defines its own keys.
   add_option_object_list<ru_dummy_cpu_affinities_cell_unit_config>(
       app,
       "--cell_affinities",
       config.cell_affinities,
       configure_cli11_cell_affinity_args,
-      "Sets the cell CPU affinities configuration on a per cell basis");
+      "Sets the cell CPU affinities configuration on a per cell basis",
+      nullptr,
+      object_list_extras::tolerate_unknown);
 }
 
 static void configure_cli11_metrics_args(CLI::App& app, ru_dummy_unit_metrics_config& config)

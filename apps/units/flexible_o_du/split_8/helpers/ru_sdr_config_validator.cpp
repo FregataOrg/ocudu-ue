@@ -166,6 +166,100 @@ static bool validate_amplitude_control_unit_config(const amplitude_control_unit_
   return valid;
 }
 
+/// Returns the lower PHY dedicated thread pool CPUs of a cell.
+static const os_sched_affinity_bitmask& get_pool_cpus(const ru_sdr_unit_cpu_affinities_cell_config& cell)
+{
+  return cell.pool_cpus.has_value() ? *cell.pool_cpus : cell.ru_cpu_cfg.mask;
+}
+
+/// Returns true if the lower PHY dedicated thread pool of a cell is pinned to some of its pinned Radio Unit CPUs.
+static bool pool_overlaps_ru_cpus(const ru_sdr_unit_cpu_affinities_cell_config& cell)
+{
+  const os_sched_affinity_bitmask& pool_cpus = get_pool_cpus(cell);
+  const os_sched_affinity_bitmask& ru_cpus   = cell.ru_cpu_cfg.mask;
+  // Without pinning, the operating system can move a waiting thread to another CPU.
+  if (pool_cpus.none() || ru_cpus.none()) {
+    return false;
+  }
+  for (size_t cpu : pool_cpus.get_cpu_ids()) {
+    if (ru_cpus.test(cpu)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// Validates the lower PHY dedicated thread pool configuration. Returns true on success, otherwise false.
+static bool validate_lower_phy_dedicated_pool_config(const ru_sdr_unit_expert_execution_config& config)
+{
+  const ru_sdr_unit_lower_phy_dedicated_pool_config& pool_cfg = config.threads.dedicated_pool;
+
+  // The blocking profile replaces the configured profile for the ZMQ driver. It ignores the dedicated pool settings.
+  if (config.threads.execution_profile == lower_phy_thread_profile::blocking) {
+    return true;
+  }
+
+  if (config.threads.execution_profile != lower_phy_thread_profile::dedicated_pool) {
+    if (!(pool_cfg == ru_sdr_unit_lower_phy_dedicated_pool_config{})) {
+      fmt::print("The lower PHY dedicated_pool configuration requires the dedicated_pool execution profile.\n");
+      return false;
+    }
+    for (const auto& cell : config.cell_affinities) {
+      if (cell.pool_cpus.has_value() || cell.pool_pinning.has_value()) {
+        fmt::print("The cell pool_cpus and pool_pinning require the dedicated_pool lower PHY execution profile.\n");
+        return false;
+      }
+    }
+    return true;
+  }
+
+  const auto& mapped = pool_cfg.pool_mapped_executors;
+  if (!mapped.tx && !mapped.rx && !mapped.ul_alignment && !mapped.dl_modulation && !mapped.ul_demodulation &&
+      !mapped.prach) {
+    fmt::print("The lower PHY dedicated_pool execution profile requires at least one executor mapped to the thread "
+               "pool.\n");
+    return false;
+  }
+
+  // The transmission and reception run continuously and occupy a pool thread each.
+  unsigned min_nof_threads = static_cast<unsigned>(mapped.tx) + static_cast<unsigned>(mapped.rx) + 1;
+  if (pool_cfg.nof_threads < min_nof_threads) {
+    fmt::print("The lower PHY dedicated pool requires at least {} threads with the given executor mapping, since the "
+               "transmission and reception occupy a thread each.\n",
+               min_nof_threads);
+    return false;
+  }
+
+  for (unsigned i_cell = 0, nof_cells = config.cell_affinities.size(); i_cell != nof_cells; ++i_cell) {
+    const ru_sdr_unit_cpu_affinities_cell_config& cell      = config.cell_affinities[i_cell];
+    const os_sched_affinity_bitmask&              pool_cpus = get_pool_cpus(cell);
+    if (pool_cpus.any() && (pool_cfg.nof_threads > pool_cpus.count())) {
+      fmt::print("The lower PHY dedicated pool number of threads (i.e., {}) exceeds the number of pool CPUs of cell {} "
+                 "(i.e., {}).\n",
+                 pool_cfg.nof_threads,
+                 i_cell,
+                 pool_cpus.count());
+      return false;
+    }
+
+    // The receive worker runs two priority levels below the maximum.
+    const int  rx_worker_priority = (os_thread_realtime_priority::max() - 2).native();
+    const bool mask_pinning =
+        (cell.ru_cpu_cfg.pinning_policy == sched_affinity_mask_policy::mask) ||
+        (cell.pool_pinning.value_or(cell.ru_cpu_cfg.pinning_policy) == sched_affinity_mask_policy::mask);
+    if (!mapped.rx && (pool_cfg.priority >= rx_worker_priority) && mask_pinning && pool_overlaps_ru_cpus(cell)) {
+      fmt::print("Warning: the lower PHY dedicated pool threads of cell {} run with priority {}, which is not lower "
+                 "than the receive worker priority {}, on CPUs that the receive worker uses. The pool threads can "
+                 "delay the baseband reception.\n",
+                 i_cell,
+                 pool_cfg.priority,
+                 rx_worker_priority);
+    }
+  }
+
+  return true;
+}
+
 /// Validates the given SDR Radio Unit application configuration. Returns true on success, otherwise false.
 static bool validate_ru_sdr_appconfig(const ru_sdr_unit_config&                 config,
                                       span<const ru_sdr_cell_validation_config> cell_config)
@@ -256,6 +350,10 @@ static bool validate_ru_sdr_appconfig(const ru_sdr_unit_config&                 
   }
 
   if (!validate_amplitude_control_unit_config(config.amplitude_cfg)) {
+    return false;
+  }
+
+  if (!validate_lower_phy_dedicated_pool_config(config.expert_execution_cfg)) {
     return false;
   }
 

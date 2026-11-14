@@ -177,20 +177,22 @@ void worker_manager::stop()
   }
 }
 
-void worker_manager::create_worker_pool(const std::string&                    name,
-                                        unsigned                              nof_workers,
-                                        const std::string&                    exec_name,
-                                        unsigned                              queue_size,
-                                        os_thread_realtime_priority           prio,
-                                        span<const os_sched_affinity_bitmask> cpu_masks,
-                                        concurrent_queue_policy               queue_policy)
+void worker_manager::create_worker_pool(const std::string&                       name,
+                                        unsigned                                 nof_workers,
+                                        const std::string&                       exec_name,
+                                        unsigned                                 queue_size,
+                                        os_thread_realtime_priority              prio,
+                                        span<const os_sched_affinity_bitmask>    cpu_masks,
+                                        concurrent_queue_policy                  queue_policy,
+                                        std::optional<std::chrono::microseconds> backoff_period)
 {
   using namespace execution_config_helper;
 
   const worker_pool pool{name,
                          nof_workers,
                          {{exec_name, queue_policy, queue_size}},
-                         std::chrono::microseconds{queue_policy == concurrent_queue_policy::locking_mpmc ? 0 : 20},
+                         backoff_period.value_or(
+                             std::chrono::microseconds{queue_policy == concurrent_queue_policy::locking_mpmc ? 0 : 20}),
                          prio,
                          std::vector<os_sched_affinity_bitmask>{cpu_masks.begin(), cpu_masks.end()}};
   if (not exec_mng.add_execution_context(create_execution_context(pool))) {

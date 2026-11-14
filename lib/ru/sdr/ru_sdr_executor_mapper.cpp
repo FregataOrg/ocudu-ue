@@ -231,6 +231,46 @@ public:
     }
   }
 
+  explicit ru_sdr_executor_mapper_impl(const ru_sdr_executor_mapper_dedicated_pool_configuration& config)
+  {
+    ocudu_assert(config.radio_exec != nullptr, "Invalid radio executor.");
+
+    async_exec = config.radio_exec;
+
+    for (const auto& baseband_exec : config.baseband_exec) {
+      ocudu_assert(baseband_exec.dl_exec != nullptr, "Invalid downlink cell executor.");
+      ocudu_assert(baseband_exec.ul_exec != nullptr, "Invalid uplink cell executor.");
+      ocudu_assert(baseband_exec.ul_demod_exec != nullptr, "Invalid uplink demodulation cell executor.");
+      ocudu_assert(baseband_exec.prach_exec != nullptr, "Invalid PRACH cell executor.");
+      ocudu_assert(baseband_exec.tx_exec != nullptr, "Invalid transmit baseband cell executor.");
+      ocudu_assert(baseband_exec.rx_exec != nullptr, "Invalid receive baseband cell executor.");
+
+      std::reference_wrapper<task_executor> dl_exec       = *baseband_exec.dl_exec;
+      std::reference_wrapper<task_executor> ul_exec       = *baseband_exec.ul_exec;
+      std::reference_wrapper<task_executor> ul_demod_exec = *baseband_exec.ul_demod_exec;
+      std::reference_wrapper<task_executor> prach_exec    = *baseband_exec.prach_exec;
+      std::reference_wrapper<task_executor> tx_exec       = *baseband_exec.tx_exec;
+      std::reference_wrapper<task_executor> rx_exec       = *baseband_exec.rx_exec;
+
+      if (config.exec_metrics_channel_registry || config.executor_tracing_enable) {
+        dl_exec = decorator.decorate(
+            dl_exec, config.executor_tracing_enable, config.exec_metrics_channel_registry, "ru_dl_exec");
+        ul_exec = decorator.decorate(
+            ul_exec, config.executor_tracing_enable, config.exec_metrics_channel_registry, "ru_ul_exec");
+        ul_demod_exec = decorator.decorate(
+            ul_demod_exec, config.executor_tracing_enable, config.exec_metrics_channel_registry, "ru_ul_demod_exec");
+        prach_exec = decorator.decorate(
+            prach_exec, config.executor_tracing_enable, config.exec_metrics_channel_registry, "ru_prach_exec");
+        tx_exec = decorator.decorate(
+            tx_exec, config.executor_tracing_enable, config.exec_metrics_channel_registry, "ru_tx_exec");
+        rx_exec = decorator.decorate(
+            rx_exec, config.executor_tracing_enable, config.exec_metrics_channel_registry, "ru_rx_exec");
+      }
+
+      sectors.emplace_back(dl_exec, ul_exec, ul_demod_exec, prach_exec, tx_exec, rx_exec);
+    }
+  }
+
   ru_sdr_sector_executor_mapper& get_sector_mapper(unsigned index) override { return sectors[index]; }
 
   task_executor& asynchronous_radio_executor() override { return *async_exec; }
@@ -264,6 +304,12 @@ ocudu::create_ru_sdr_executor_mapper(const ocudu::ru_sdr_executor_mapper_dual_co
 
 std::unique_ptr<ru_sdr_executor_mapper>
 ocudu::create_ru_sdr_executor_mapper(const ocudu::ru_sdr_executor_mapper_triple_configuration& config)
+{
+  return std::make_unique<ru_sdr_executor_mapper_impl>(config);
+}
+
+std::unique_ptr<ru_sdr_executor_mapper>
+ocudu::create_ru_sdr_executor_mapper(const ocudu::ru_sdr_executor_mapper_dedicated_pool_configuration& config)
 {
   return std::make_unique<ru_sdr_executor_mapper_impl>(config);
 }

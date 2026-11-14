@@ -144,6 +144,38 @@ struct ru_sdr_executor_mapper_triple_configuration {
 };
 
 /// Creates an SDR RU executor mapper from a sequential baseband executor configuration.
+/// \brief Collects the SDR RU executor mapper dependencies for the dedicated pool execution profile.
+///
+/// Every executor of every cell is given explicitly. Several executors can refer to the same task executor.
+struct ru_sdr_executor_mapper_dedicated_pool_configuration {
+  /// Collects the executors of a cell.
+  struct cell_executors {
+    /// Downlink modulation executor.
+    task_executor* dl_exec;
+    /// Uplink baseband processing executor.
+    task_executor* ul_exec;
+    /// Uplink OFDM demodulation executor.
+    task_executor* ul_demod_exec;
+    /// PRACH demodulation executor.
+    task_executor* prach_exec;
+    /// Baseband transmitter executor.
+    task_executor* tx_exec;
+    /// Baseband receiver executor.
+    task_executor* rx_exec;
+  };
+
+  /// Common radio executor.
+  task_executor* radio_exec;
+  /// Executors per cell basis.
+  std::vector<cell_executors> baseband_exec;
+  /// \brief Optional executor metrics channel registry.
+  ///
+  /// If it is initialized, the executor mapper wraps the executors with metric decorators.
+  executor_metrics_channel_registry* exec_metrics_channel_registry = nullptr;
+  /// Enable task tracing.
+  bool executor_tracing_enable = false;
+};
+
 std::unique_ptr<ru_sdr_executor_mapper>
 create_ru_sdr_executor_mapper(const ru_sdr_executor_mapper_sequential_configuration& config);
 
@@ -158,5 +190,8 @@ create_ru_sdr_executor_mapper(const ru_sdr_executor_mapper_dual_configuration& c
 /// Creates an SDR RU executor mapper from a triple baseband executor configuration.
 std::unique_ptr<ru_sdr_executor_mapper>
 create_ru_sdr_executor_mapper(const ru_sdr_executor_mapper_triple_configuration& config);
+
+std::unique_ptr<ru_sdr_executor_mapper>
+create_ru_sdr_executor_mapper(const ru_sdr_executor_mapper_dedicated_pool_configuration& config);
 
 } // namespace ocudu

@@ -52,7 +52,7 @@ add_test(pusch_gpu_cpu_sync_sinr_test pusch_gpu_cpu_comparison_test -L -H -P 27 
 # Resident GPU DM-RS SINR against the host channel estimator, with and without the DM-RS power boost.
 add_test(pusch_gpu_cpu_estimator_sinr_test pusch_gpu_cpu_comparison_test -C -F TDLA -P 52 -R 10 -S 10,25 -N 1,2,4)
 add_test(pusch_gpu_cpu_estimator_sinr_no_boost_test
-         pusch_gpu_cpu_comparison_test -C -D 1 -P 52 -R 10 -S 10,25 -N 1,2,4)
+         pusch_gpu_cpu_comparison_test -C -D 1 -P 52 -R 10 -S 10,25 -N 1,2,4,8)
 # Both paths without frequency-domain smoothing: the GPU must follow the configured strategy, which moves the
 # DM-RS SINR by about 2.5 dB.
 add_test(pusch_gpu_cpu_fd_smoothing_none_test
@@ -153,6 +153,17 @@ add_test(pusch_e2e_pipeline_transform_precoding_vkfft_test pusch_e2e_pipeline_te
 set_tests_properties(pusch_e2e_pipeline_transform_precoding_vkfft_test PROPERTIES
                      PASS_REGULAR_EXPRESSION "PASS: Both paths decoded all"
                      FAIL_REGULAR_EXPRESSION "\\*\\*\\* FAIL")
+# Every CSI metric of the CPU reported by the GPU and within tolerance, with a timing offset and a CFO (DM-RS type 1).
+add_test(pusch_e2e_pipeline_csi_1layer_2ports_test
+         pusch_e2e_pipeline_test --layers 1 --ports 2 --ta-offset 0.5 --cfo-std 200 --check-csi)
+add_test(pusch_e2e_pipeline_csi_2layers_4ports_test
+         pusch_e2e_pipeline_test --layers 2 --ports 4 --sinr 23 --fading-distribution butler
+                                 --ta-offset 0.5 --cfo-std 200
+                                 --check-csi)
+add_test(pusch_e2e_pipeline_csi_2layers_8ports_test
+         pusch_e2e_pipeline_test --layers 2 --ports 8 --sinr 23 --fading-distribution butler
+                                 --ta-offset 0.5 --cfo-std 200
+                                 --check-csi)
 
 if(CUDA_ACCEL_FOUND)
   add_executable(pusch_resident_dematch_scramble_test pusch_resident_dematch_scramble_test.cpp)
@@ -243,6 +254,9 @@ if (CUDA_ACCEL_FOUND)
             pusch_64qam_stress_test
             pusch_e2e_pipeline_test
             pusch_e2e_pipeline_transform_precoding_vkfft_test
+            pusch_e2e_pipeline_csi_1layer_2ports_test
+            pusch_e2e_pipeline_csi_2layers_4ports_test
+            pusch_e2e_pipeline_csi_2layers_8ports_test
             pusch_resident_dematch_scramble_test
             pusch_e2e_correctness_sweep
             pusch_e2e_sensitivity_sweep

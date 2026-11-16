@@ -140,6 +140,11 @@ static unsigned cpu_every            = 1;
 static float    max_ta_offset_us     = 0.0f;
 static float    cfo_std_hz           = 0.0f;
 static bool     quiet_mode           = false;
+/// Fail when the GPU reports fewer CSI metrics than the CPU or a mean outside the tolerance of the CPU's.
+static bool check_csi = false;
+/// Fading of the single-tap channel: uniform-phase, rayleigh or butler (an orthogonal DFT matrix, well conditioned for
+/// as many layers as receive ports).
+static std::string fading_distribution  = "uniform-phase";
 static bool     debug_logs           = false;
 static bool     require_gpu_resident = false;
 // Default to platform auto policy: managed CUDA-visible RX grids on integrated
@@ -488,6 +493,8 @@ struct test_results {
 
   // CSI metric parity tracking.
   csi_metric_stats cpu_sinr, gpu_sinr;
+  csi_metric_stats cpu_sinr_ce, gpu_sinr_ce;
+  unsigned         csi_check_failures = 0;
   csi_metric_stats cpu_evm, gpu_evm;
   csi_metric_stats cpu_epre, gpu_epre;
   csi_metric_stats cpu_ta, gpu_ta;
@@ -677,7 +684,7 @@ void run_e2e_pipeline_test(unsigned nof_prb, float sinr_dB, sch_mcs_index mcs_id
 
   // Channel emulator.
   channel_emulator emulator("single-tap",
-                            "uniform-phase",
+                            fading_distribution,
                             sinr_dB,
                             0.0f,
                             0,
@@ -1081,7 +1088,8 @@ void run_e2e_pipeline_test(unsigned nof_prb, float sinr_dB, sch_mcs_index mcs_id
     {
       const auto& gpu_csi = gpu_result.csi;
 
-      auto gpu_sinr_val = gpu_csi.get_sinr_dB();
+      auto gpu_sinr_val    = gpu_csi.get_sinr_dB();
+      auto gpu_sinr_ce_val = gpu_csi.get_sinr_dB(channel_state_information::sinr_type::channel_estimator);
       auto gpu_evm_val  = gpu_csi.get_total_evm();
       auto gpu_epre_val = gpu_csi.get_epre_dB();
       auto gpu_rsrp_val = gpu_csi.get_rsrp_dB();
@@ -1093,6 +1101,7 @@ void run_e2e_pipeline_test(unsigned nof_prb, float sinr_dB, sch_mcs_index mcs_id
                                  : std::nullopt;
 
       std::optional<float> cpu_sinr_val;
+      std::optional<float> cpu_sinr_ce_val;
       std::optional<float> cpu_evm_val;
       std::optional<float> cpu_epre_val;
       std::optional<float> cpu_rsrp_val;
@@ -1101,6 +1110,7 @@ void run_e2e_pipeline_test(unsigned nof_prb, float sinr_dB, sch_mcs_index mcs_id
       if (run_cpu) {
         const auto& cpu_csi = cpu_result_ptr->csi;
         cpu_sinr_val        = cpu_csi.get_sinr_dB();
+        cpu_sinr_ce_val     = cpu_csi.get_sinr_dB(channel_state_information::sinr_type::channel_estimator);
         cpu_evm_val         = cpu_csi.get_total_evm();
         cpu_epre_val        = cpu_csi.get_epre_dB();
         cpu_rsrp_val        = cpu_csi.get_rsrp_dB();
@@ -1111,6 +1121,7 @@ void run_e2e_pipeline_test(unsigned nof_prb, float sinr_dB, sch_mcs_index mcs_id
                                   : std::nullopt;
 
         results.cpu_sinr.add(cpu_sinr_val);
+        results.cpu_sinr_ce.add(cpu_sinr_ce_val);
         results.cpu_evm.add(cpu_evm_val);
         results.cpu_epre.add(cpu_epre_val);
         results.cpu_ta.add(cpu_ta_us);
@@ -1118,6 +1129,7 @@ void run_e2e_pipeline_test(unsigned nof_prb, float sinr_dB, sch_mcs_index mcs_id
         results.cpu_cfo.add(cpu_cfo_val);
       }
       results.gpu_sinr.add(gpu_sinr_val);
+      results.gpu_sinr_ce.add(gpu_sinr_ce_val);
       results.gpu_evm.add(gpu_evm_val);
       results.gpu_epre.add(gpu_epre_val);
       results.gpu_ta.add(gpu_ta_us);
@@ -1313,6 +1325,12 @@ void run_e2e_pipeline_test(unsigned nof_prb, float sinr_dB, sch_mcs_index mcs_id
                delta_str(results.cpu_sinr, results.gpu_sinr, "{:+.2f}"),
                pop_str(results.gpu_sinr));
     fmt::print("{:<16s} {:>10s} {:>10s} {:>10s}   {}\n",
+               "SINR CE (dB):",
+               mean_str(results.cpu_sinr_ce, "{:.2f}"),
+               mean_str(results.gpu_sinr_ce, "{:.2f}"),
+               delta_str(results.cpu_sinr_ce, results.gpu_sinr_ce, "{:+.2f}"),
+               pop_str(results.gpu_sinr_ce));
+    fmt::print("{:<16s} {:>10s} {:>10s} {:>10s}   {}\n",
                "EVM (%):",
                mean_str(results.cpu_evm, "{:.2f}"),
                mean_str(results.gpu_evm, "{:.2f}"),
@@ -1342,6 +1360,42 @@ void run_e2e_pipeline_test(unsigned nof_prb, float sinr_dB, sch_mcs_index mcs_id
                mean_str(results.gpu_cfo, "{:.1f}"),
                delta_str(results.cpu_cfo, results.gpu_cfo, "{:+.1f}"),
                pop_str(results.gpu_cfo));
+
+    if (check_csi) {
+      struct csi_check {
+        const char*             name;
+        const csi_metric_stats& cpu;
+        const csi_metric_stats& gpu;
+        double                  tolerance;
+      };
+      // About five to ten times the largest CPU / GPU difference of DM-RS type 1 with 1 and 2 layers on 1 to 8 ports.
+      const csi_check checks[] = {{"SINR (dB)", results.cpu_sinr, results.gpu_sinr, 0.5},
+                                  {"SINR CE (dB)", results.cpu_sinr_ce, results.gpu_sinr_ce, 0.5},
+                                  {"EVM", results.cpu_evm, results.gpu_evm, 0.02},
+                                  {"EPRE (dB)", results.cpu_epre, results.gpu_epre, 0.25},
+                                  {"TA (us)", results.cpu_ta, results.gpu_ta, 0.05},
+                                  {"RSRP (dB)", results.cpu_rsrp, results.gpu_rsrp, 0.25},
+                                  {"CFO (Hz)", results.cpu_cfo, results.gpu_cfo, 5.0}};
+      for (const csi_check& c : checks) {
+        if (c.gpu.populated < c.cpu.populated) {
+          fmt::print("*** CSI check: GPU reported {} {} times, the CPU {} times ***\n",
+                     c.name,
+                     c.gpu.populated,
+                     c.cpu.populated);
+          results.csi_check_failures++;
+        } else if (c.cpu.has_data() && std::abs(c.gpu.mean() - c.cpu.mean()) > c.tolerance) {
+          fmt::print("*** CSI check: {} GPU mean {:.3f}, CPU mean {:.3f}, tolerance {} ***\n",
+                     c.name,
+                     c.gpu.mean(),
+                     c.cpu.mean(),
+                     c.tolerance);
+          results.csi_check_failures++;
+        }
+      }
+      if (results.csi_check_failures == 0) {
+        fmt::print("CSI check: PASS (GPU reports every CPU metric, means within tolerance)\n");
+      }
+    }
 
     if (max_ta_offset_us > 0.0f) {
       fmt::print("\n=== TA Estimation Accuracy (injected range: +/-{:.1f}us) ===\n", max_ta_offset_us);
@@ -1391,6 +1445,9 @@ void run_e2e_pipeline_test(unsigned nof_prb, float sinr_dB, sch_mcs_index mcs_id
   worker_pool->stop();
   if (resident_requirement_failed || device_grid_requirement_failed) {
     std::exit(2);
+  }
+  if (results.csi_check_failures > 0) {
+    std::exit(1);
   }
 }
 
@@ -1459,6 +1516,14 @@ int main(int argc, char** argv)
       dmrs_symbols_mask = parse_dmrs_symbols(argv[++i]);
     } else if (arg == "--dmrs-type" && i + 1 < argc) {
       dmrs = parse_dmrs_type(argv[++i]);
+    } else if (arg == "--fading-distribution" && i + 1 < argc) {
+      fading_distribution = argv[++i];
+      if (fading_distribution != "uniform-phase" && fading_distribution != "rayleigh" &&
+          fading_distribution != "butler") {
+        throw std::runtime_error("--fading-distribution requires uniform-phase, rayleigh or butler");
+      }
+    } else if (arg == "--check-csi") {
+      check_csi = true;
     } else if (arg == "--quiet") {
       quiet_mode = true;
     } else if (arg == "--debug-logs") {
@@ -1510,6 +1575,8 @@ int main(int argc, char** argv)
       fmt::print("  --gpu-output-buffer MODE  GPU output payload buffer: vector, pinned, managed (default: vector)\n");
       fmt::print("  --debug-logs    Enable PHY debug logs for path selection checks\n");
       fmt::print("  --require-gpu-resident  Fail unless every measured iteration uses resident GPU demod+decode\n");
+      fmt::print("  --fading-distribution STR  uniform-phase (default), rayleigh or butler\n");
+      fmt::print("  --check-csi            Fail unless the GPU reports every CPU CSI metric within tolerance\n");
       fmt::print("  --quiet         Suppress per-iteration output, only show summary\n");
       fmt::print("  --rnti N        RNTI value (default: 0x1234)\n");
       fmt::print("  --n-id N        Data scrambling n_ID (default: 0)\n");

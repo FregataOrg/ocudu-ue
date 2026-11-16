@@ -14,6 +14,7 @@
 #include "ocudu/phy/upper/uplink_processor.h"
 #include "ocudu/phy/upper/upper_phy.h"
 #include "ocudu/phy/upper/upper_phy_execution_configuration.h"
+#include "ocudu/ran/sch/modulation_scheme.h"
 #include "ocudu/ran/tdd/tdd_ul_dl_config.h"
 #include <cstdint>
 #include <memory>
@@ -403,6 +404,8 @@ struct upper_phy_factory_configuration {
   unsigned ul_bw_rb;
   /// Maximum number of layers for PUSCH transmissions.
   unsigned pusch_max_nof_layers;
+  /// Highest modulation of the PUSCH MCS tables of the cells.
+  modulation_scheme pusch_max_modulation = modulation_scheme::QAM256;
   /// \brief PDSCH processor type.
   ///
   /// Use of these options:

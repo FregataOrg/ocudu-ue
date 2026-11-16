@@ -537,6 +537,11 @@ smoke pretty printers cached:
 smoke cuda cached:
   extends: .smoke cuda
   stage: extended
+  variables:
+    # The job runs the tests the cuda label marks, and target cuda_tests builds the executables
+    # those tests run. Building the whole project spends most of the job on code no test here
+    # reaches. Job "smoke cuda" keeps the whole project, which is where that build is checked.
+    OCUDU_TARGET: cuda_tests
   rules:
     # The merge requests that carry the CUDA code come from a fork, and a fork cannot spend the
     # GPU minutes of this project on its own. The label asks for the job, and someone starts it.

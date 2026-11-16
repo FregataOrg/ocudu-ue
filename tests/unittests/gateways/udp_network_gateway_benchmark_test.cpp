@@ -3,16 +3,18 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
 #include "tests/benchmarks/gateways/udp_network_gateway_benchmark_helpers.h"
+#include <future>
 #include <gtest/gtest.h>
 
 using namespace ocudu;
+using namespace std::chrono;
 
 TEST(udp_benchmark_test, empty_collector_has_zero_counts_and_span)
 {
   dummy_network_gateway_data_notifier_with_src_addr collector{0, 0};
   EXPECT_EQ(collector.get_n_pdus(), 0);
   EXPECT_EQ(collector.get_rx_bytes(), 0);
-  EXPECT_EQ(collector.get_t_rx(), std::chrono::microseconds::zero());
+  EXPECT_EQ(collector.get_t_rx(), microseconds::zero());
 }
 
 TEST(udp_benchmark_test, single_callback_has_no_observation_span)
@@ -21,7 +23,7 @@ TEST(udp_benchmark_test, single_callback_has_no_observation_span)
   collector.on_new_pdu(make_tx_byte_buffer(37), sockaddr_storage{});
   EXPECT_EQ(collector.get_n_pdus(), 1);
   EXPECT_EQ(collector.get_rx_bytes(), 37);
-  EXPECT_EQ(collector.get_t_rx(), std::chrono::microseconds::zero());
+  EXPECT_EQ(collector.get_t_rx(), microseconds::zero());
 }
 
 TEST(udp_benchmark_test, counting_stops_at_expected_count)
@@ -38,17 +40,126 @@ TEST(udp_benchmark_test, collectors_account_for_callbacks_independently)
 {
   dummy_network_gateway_data_notifier_with_src_addr first{0, 3};
   dummy_network_gateway_data_notifier_with_src_addr second{0, 2};
-  const auto                                        start = std::chrono::steady_clock::now();
+  const auto                                        start = steady_clock::now();
   first.on_new_pdu(make_tx_byte_buffer(10), sockaddr_storage{});
   second.on_new_pdu(make_tx_byte_buffer(30), sockaddr_storage{});
   first.on_new_pdu(make_tx_byte_buffer(20), sockaddr_storage{});
   first.on_new_pdu(make_tx_byte_buffer(40), sockaddr_storage{});
   second.on_new_pdu(make_tx_byte_buffer(50), sockaddr_storage{});
-  const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start);
+  const auto elapsed = duration_cast<microseconds>(steady_clock::now() - start);
   EXPECT_EQ(first.get_n_pdus(), 3);
   EXPECT_EQ(first.get_rx_bytes(), 70);
   EXPECT_EQ(second.get_n_pdus(), 2);
   EXPECT_EQ(second.get_rx_bytes(), 80);
-  EXPECT_GE(second.get_t_rx(), std::chrono::microseconds::zero());
+  EXPECT_GE(second.get_t_rx(), microseconds::zero());
   EXPECT_LE(second.get_t_rx(), elapsed);
+}
+
+TEST(udp_benchmark_pacer_test, deadlines_do_not_accumulate_wakeup_delay)
+{
+  const steady_clock::time_point start{};
+  udp_benchmark_pacer            pacer{1000, start};
+
+  EXPECT_EQ(pacer.next_deadline(10, start), start + milliseconds(10));
+  EXPECT_EQ(pacer.next_deadline(10, start + milliseconds(11)), start + milliseconds(20));
+  EXPECT_EQ(pacer.next_deadline(10, start + milliseconds(21)), start + milliseconds(30));
+}
+
+TEST(udp_benchmark_pacer_test, late_sender_does_not_accumulate_catchup_bursts)
+{
+  const steady_clock::time_point start{};
+  udp_benchmark_pacer            pacer{1000, start};
+
+  EXPECT_EQ(pacer.next_deadline(10, start), start + milliseconds(10));
+  EXPECT_EQ(pacer.next_deadline(10, start + milliseconds(100)), start + milliseconds(100));
+  EXPECT_EQ(pacer.next_deadline(10, start + milliseconds(100)), start + milliseconds(110));
+}
+
+TEST(udp_benchmark_pacer_test, final_partial_burst_has_proportional_time)
+{
+  const steady_clock::time_point start{};
+  udp_benchmark_pacer            pacer{1000, start};
+
+  EXPECT_EQ(pacer.next_deadline(10, start), start + milliseconds(10));
+  EXPECT_EQ(pacer.next_deadline(3, start + milliseconds(10)), start + milliseconds(13));
+}
+
+TEST(udp_benchmark_activity_test, startup_deadline_begins_when_waiting_starts)
+{
+  udp_benchmark_activity         activity;
+  const steady_clock::time_point wait_started{seconds(10)};
+  EXPECT_EQ(activity.deadline(wait_started, milliseconds(10), milliseconds(200)), wait_started + milliseconds(200));
+}
+
+TEST(udp_benchmark_activity_test, late_receive_extends_observation_window)
+{
+  const steady_clock::time_point start{};
+  udp_benchmark_activity         activity;
+  activity.observe(start + milliseconds(10));
+  EXPECT_EQ(activity.deadline(start, milliseconds(10), milliseconds(200)), start + milliseconds(20));
+  activity.observe(start + milliseconds(19));
+  EXPECT_EQ(activity.deadline(start, milliseconds(10), milliseconds(200)), start + milliseconds(29));
+}
+
+TEST(udp_benchmark_activity_test, sender_completion_keeps_drain_window_open)
+{
+  const steady_clock::time_point start{};
+  udp_benchmark_activity         activity;
+  activity.observe(start);
+  const auto wait_started = start + milliseconds(100);
+  EXPECT_EQ(activity.deadline(wait_started, milliseconds(10), milliseconds(200)), wait_started + milliseconds(10));
+}
+
+TEST(udp_benchmark_activity_test, startup_timeout_does_not_cut_short_active_reception)
+{
+  const steady_clock::time_point start{};
+  udp_benchmark_activity         activity;
+  activity.observe(start + milliseconds(195));
+  EXPECT_EQ(activity.deadline(start, milliseconds(10), milliseconds(200)), start + milliseconds(205));
+}
+
+TEST(udp_benchmark_activity_test, paced_burst_gaps_keep_observation_window_open)
+{
+  const steady_clock::time_point start{};
+  const auto                     quiet = effective_udp_benchmark_quiet(milliseconds(100), 10, 10);
+  udp_benchmark_activity         activity;
+  activity.observe(start);
+  EXPECT_GT(activity.deadline(start, quiet, milliseconds(200)), start + seconds(1));
+  activity.observe(start + seconds(1));
+  EXPECT_GT(activity.deadline(start, quiet, milliseconds(200)), start + seconds(2));
+}
+
+TEST(udp_benchmark_activity_test, configured_quiet_window_is_not_shortened_by_pacing)
+{
+  EXPECT_EQ(effective_udp_benchmark_quiet(milliseconds(250), 0, 1), milliseconds(250));
+  EXPECT_EQ(effective_udp_benchmark_quiet(milliseconds(250), 1000, 1), milliseconds(250));
+}
+
+TEST(udp_benchmark_activity_wait_test, no_packet_returns_startup_timeout)
+{
+  udp_benchmark_activity activity;
+  EXPECT_FALSE(activity.wait_for_quiet(milliseconds(0), milliseconds(0)));
+}
+
+TEST(udp_benchmark_activity_wait_test, packet_before_wait_is_not_lost)
+{
+  udp_benchmark_activity activity;
+  activity.observe(steady_clock::time_point{});
+  EXPECT_TRUE(activity.wait_for_quiet(milliseconds(0), milliseconds(0)));
+}
+
+TEST(udp_benchmark_activity_wait_test, first_packet_handoff_is_not_lost)
+{
+  udp_benchmark_activity activity;
+  std::promise<void>     entering_wait;
+  auto                   entered = entering_wait.get_future();
+  auto                   result  = std::async(std::launch::async, [&]() {
+    entering_wait.set_value();
+    return activity.wait_for_quiet(milliseconds(0), seconds(10));
+  });
+  entered.wait();
+  activity.observe(steady_clock::time_point{});
+  // A liveness guard catches missed notifications without asserting a precise wakeup time.
+  EXPECT_EQ(result.wait_for(seconds(5)), std::future_status::ready);
+  EXPECT_TRUE(result.get());
 }

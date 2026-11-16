@@ -538,14 +538,31 @@ if (BUILD_TESTING)
     else()
         set(GTEST_DISCOVERY_TIMEOUT_VALUE 15)
     endif()
-    function(gtest_discover_tests)
-        _gtest_discover_tests(
-            ${ARGV}
-            DISCOVERY_MODE PRE_TEST
-            # Keep ctest names equal to the gtest names, so the recorded test requirements match.
-            NO_PRETTY_VALUES
-            DISCOVERY_TIMEOUT ${GTEST_DISCOVERY_TIMEOUT_VALUE}
-        )
+    # By default every gtest case is its own ctest entry, which allows selecting a case with "ctest -R". It also
+    # makes ctest start one process per case. With OCUDU_GTEST_PER_BINARY each test binary is a single ctest entry
+    # instead, which is much faster for full runs. Select a case with "<binary> --gtest_filter=<case>".
+    option(OCUDU_GTEST_PER_BINARY "Register one ctest entry per gtest binary, not per gtest case" OFF)
+
+    function(gtest_discover_tests target)
+        if (OCUDU_GTEST_PER_BINARY)
+            # Unquoted ARGN splits the "LABELS;name" form that some callers pass.
+            cmake_parse_arguments(ARG "NO_PRETTY_VALUES" "" "PROPERTIES" ${ARGN})
+            # Some targets register themselves with add_test as well.
+            if (NOT TEST ${target})
+                add_test(NAME ${target} COMMAND ${target})
+            endif ()
+            if (ARG_PROPERTIES)
+                set_tests_properties(${target} PROPERTIES ${ARG_PROPERTIES})
+            endif ()
+        else ()
+            _gtest_discover_tests(
+                ${ARGV}
+                DISCOVERY_MODE PRE_TEST
+                # Keep ctest names equal to the gtest names, so the recorded test requirements match.
+                NO_PRETTY_VALUES
+                DISCOVERY_TIMEOUT ${GTEST_DISCOVERY_TIMEOUT_VALUE}
+            )
+        endif ()
     endfunction()
 
     # Collection of the requirement tags that the tests record. Set before any test target exists.

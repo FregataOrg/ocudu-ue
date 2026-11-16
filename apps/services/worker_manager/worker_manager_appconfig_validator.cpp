@@ -20,5 +20,16 @@ bool ocudu::validate_expert_execution_appconfig(const expert_execution_appconfig
     return false;
   }
 
+  // Ensure the main pool affinity mask, if set, has a CPU for each main pool thread.
+  const os_sched_affinity_bitmask& main_pool_mask = config.affinities.main_pool_cpu_cfg.mask;
+  if (config.threads.main_pool.nof_threads and main_pool_mask.any() and
+      config.threads.main_pool.nof_threads.value() > main_pool_mask.count()) {
+    fmt::print("Invalid expert execution config: main_pool.nof_threads={} must not exceed the number of CPUs in "
+               "main_pool_cpus={}\n",
+               config.threads.main_pool.nof_threads.value(),
+               main_pool_mask.count());
+    return false;
+  }
+
   return true;
 }

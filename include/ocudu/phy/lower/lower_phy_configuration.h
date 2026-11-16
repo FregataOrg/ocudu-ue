@@ -82,6 +82,12 @@ struct lower_phy_configuration {
   ///
   /// Set to zero to disable this feature.
   float system_time_throttling;
+  /// \brief Downlink out-of-order transmission.
+  ///
+  /// Set to true to transmit each downlink slot as soon as its baseband is ready, regardless of the slot order. It
+  /// requires a radio that accepts transmissions with non-increasing timestamps. The OCUDU software lower PHY does not
+  /// support it.
+  bool dl_out_of_order_tx = false;
   /// Maximum number of PRACH concurrent requests.
   unsigned max_nof_prach_concurrent_requests = 1;
   /// Baseband receive buffer size policy.

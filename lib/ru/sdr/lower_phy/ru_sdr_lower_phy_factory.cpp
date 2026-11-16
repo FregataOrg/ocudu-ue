@@ -22,6 +22,9 @@ using namespace ocudu;
 std::shared_ptr<lower_phy_factory> ocudu::create_ru_sdr_lower_phy_factory(const lower_phy_configuration& config,
                                                                           task_executor& prach_async_executor)
 {
+  report_fatal_error_if_not(!config.dl_out_of_order_tx,
+                            "The OCUDU lower PHY does not support the out-of-order downlink transmission.");
+
   // Deduce frequency range from the subcarrier spacing.
   frequency_range fr = frequency_range::FR1;
   if (config.scs > subcarrier_spacing::kHz60) {

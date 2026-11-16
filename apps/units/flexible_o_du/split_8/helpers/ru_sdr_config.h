@@ -17,6 +17,8 @@ namespace ocudu {
 struct ru_sdr_unit_expert_config {
   /// System time-based throttling. See \ref lower_phy_configuration::system_time_throttling for more information.
   float lphy_dl_throttling = 0.0F;
+  /// Downlink out-of-order transmission. See \ref lower_phy_configuration::dl_out_of_order_tx for more information.
+  bool lphy_dl_out_of_order_tx = false;
   /// \brief Selects the radio transmission mode.
   ///
   /// Selects the radio transmission mode between the available options:

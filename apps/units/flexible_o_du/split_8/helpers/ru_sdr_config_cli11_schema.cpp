@@ -41,6 +41,14 @@ static void configure_cli11_ru_sdr_expert_args(CLI::App& app, ru_sdr_unit_expert
              "Set to zero to disable this feature.")
       ->capture_default_str();
   add_option(app,
+             "--low_phy_dl_out_of_order_tx",
+             config.lphy_dl_out_of_order_tx,
+             "Downlink out-of-order transmission.\n"
+             "Transmits each downlink slot as soon as its baseband is ready, regardless of the slot order. It \n"
+             "requires a radio that accepts transmissions with non-increasing timestamps. The OCUDU software lower \n"
+             "PHY does not support it.")
+      ->capture_default_str();
+  add_option(app,
              "--tx_mode",
              config.transmission_mode,
              "Selects a radio transmission mode. Discontinuous modes are not supported by all radios.\n"

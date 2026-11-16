@@ -31,6 +31,16 @@ radio_difi_tx_channel::radio_difi_tx_channel(const channel_description& config_,
                "Invalid number of samples per DIFI packet, i.e., {}.",
                config.pkt_samples);
 
+  // DIFI v1.2.1 Section 4.2.1 forbids bit padding in the Basic Data Plane Information Class, so every packet of 8-bit
+  // samples must fill whole 32-bit words.
+  if ((config.bit_depth == 8) && ((config.pkt_samples % 2) != 0)) {
+    logger_.error("DIFI packets of 8-bit IQ samples need an even number of samples, but {} are configured.",
+                  config.pkt_samples);
+    return;
+  }
+
+  ctx_period_samples = std::max<uint64_t>(1, static_cast<uint64_t>(config.sample_rate_Hz / CTX_PACKETS_PER_SECOND));
+
   // Size the packet buffer once for the largest fragment, so that transmit() never allocates on the radio thread.
   tx_buf.resize(difi_data_packet_size(config.bit_depth, config.pkt_samples).value());
 
@@ -61,12 +71,22 @@ void radio_difi_tx_channel::transmit(span<const ci16_t> samples, uint64_t timest
                        full_secs,
                        frac_ps);
 
-    // Send the context packet before the data packet at each interval boundary, and as soon as a new frequency or gain
-    // is waiting. Only this thread sends context packets once the channel is started.
+    // A timestamp behind the last context packet is a discontinuity, not elapsed time. Restart the period from it, so
+    // that the unsigned difference below does not wrap into a periodic context packet that is not due.
+    if (chunk_ts < last_ctx_timestamp) {
+      last_ctx_timestamp = chunk_ts;
+    }
+
+    // Send the context packet before the data packet once per period, and as soon as a new frequency or gain is
+    // waiting. Only this thread sends context packets once the channel is started.
     const bool update_pending = ctx_update_pending.exchange(false, std::memory_order_acquire);
-    if (update_pending || (pkts_since_ctx >= CTX_INTERVAL)) {
-      send_context_packet(full_secs, frac_ps);
-      pkts_since_ctx = 0;
+    if (update_pending || ((chunk_ts - last_ctx_timestamp) >= ctx_period_samples)) {
+      if (send_context_packet(full_secs, frac_ps, update_pending)) {
+        last_ctx_timestamp = chunk_ts;
+      } else if (update_pending) {
+        // The change has not reached the receiver, so the next context packet must still flag it.
+        ctx_update_pending.store(true, std::memory_order_relaxed);
+      }
     }
 
     difi_data_packet_params p;
@@ -91,32 +111,33 @@ void radio_difi_tx_channel::transmit(span<const ci16_t> samples, uint64_t timest
     }
 
     data_pkt_n = (data_pkt_n + 1U) & 0xfU;
-    ++pkts_since_ctx;
     offset += nof_chunk;
   }
 }
 
-void radio_difi_tx_channel::send_context_packet(uint32_t full_secs, uint64_t frac_ps)
+bool radio_difi_tx_channel::send_context_packet(uint32_t full_secs, uint64_t frac_ps, bool changed)
 {
   difi_context_packet_params p;
-  p.stream_id      = config.difi_stream_id;
-  p.full_secs      = full_secs;
-  p.frac_ps        = frac_ps;
-  p.sample_rate_Hz = config.sample_rate_Hz;
-  p.center_freq_Hz = center_freq_Hz.load(std::memory_order_relaxed);
-  p.bit_depth      = config.bit_depth;
-  p.rf_gain_dB     = rf_gain_dB.load(std::memory_order_relaxed);
-  p.if_gain_dB     = if_gain_dB.load(std::memory_order_relaxed);
-  p.ctx_pkt_n      = ctx_pkt_n;
+  p.stream_id       = config.difi_stream_id;
+  p.full_secs       = full_secs;
+  p.frac_ps         = frac_ps;
+  p.sample_rate_Hz  = config.sample_rate_Hz;
+  p.center_freq_Hz  = center_freq_Hz.load(std::memory_order_relaxed);
+  p.bit_depth       = config.bit_depth;
+  p.rf_gain_dB      = rf_gain_dB.load(std::memory_order_relaxed);
+  p.if_gain_dB      = if_gain_dB.load(std::memory_order_relaxed);
+  p.ctx_pkt_n       = ctx_pkt_n;
+  p.context_changed = changed;
 
   std::array<uint8_t, DIFI_CONTEXT_PACKET_SIZE.value()> buf;
   build_difi_context_packet(buf, p);
 
   if (!socket.send(buf)) {
-    return;
+    return false;
   }
 
   ctx_pkt_n = (ctx_pkt_n + 1U) & 0xfU;
+  return true;
 }
 
 void radio_difi_tx_channel::start(baseband_gateway_timestamp init_time, int64_t epoch_offset_ticks)
@@ -133,9 +154,14 @@ void radio_difi_tx_channel::start(baseband_gateway_timestamp init_time, int64_t 
   difi_ticks_to_time(
       static_cast<uint64_t>(static_cast<int64_t>(init_time) + epoch_offset), config.sample_rate_Hz, full_secs, frac_ps);
 
-  // This context packet carries the current frequency and gains, so any change still waiting is already announced.
+  // This context packet carries the current frequency and gains, so any change still waiting is already announced. It
+  // is the first context of the stream, so it is flagged as a change. If it does not go out, the first context packet
+  // that does must still be flagged as a change.
   ctx_update_pending.store(false, std::memory_order_relaxed);
-  send_context_packet(full_secs, frac_ps);
+  if (!send_context_packet(full_secs, frac_ps, true)) {
+    ctx_update_pending.store(true, std::memory_order_relaxed);
+  }
+  last_ctx_timestamp = init_time;
 }
 
 void radio_difi_tx_channel::set_freq(double new_center_freq_Hz)

@@ -80,11 +80,18 @@ public:
   void set_gain(double new_rf_gain_dB, double new_if_gain_dB);
 
 private:
-  /// How often (in data packets) to re-send the context packet.
-  static constexpr unsigned CTX_INTERVAL = 100;
+  /// \brief [Implementation-defined] Rate of the periodic context packets, in packets per second.
+  ///
+  /// DIFI v1.2.1 Section 4.3.1 permits from 0 to 20 periodic context packets per second, on top of the ones announcing
+  /// a change.
+  static constexpr unsigned CTX_PACKETS_PER_SECOND = 10;
 
-  /// Builds and sends a context packet with the supplied timestamp. Called from start() and then only from transmit().
-  void send_context_packet(uint32_t full_secs, uint64_t frac_ps);
+  /// \brief Builds and sends a context packet with the supplied timestamp. Called from start() and then only from
+  /// transmit().
+  ///
+  /// \p changed tells the receiver that a context field changed since the previous context packet.
+  /// \return \c true if the packet was sent, \c false otherwise.
+  bool send_context_packet(uint32_t full_secs, uint64_t frac_ps, bool changed);
 
   /// Channel configuration. The frequency and gains it holds are only the initial values; see the atomics below.
   channel_description config;
@@ -104,9 +111,10 @@ private:
   uint8_t ctx_pkt_n = 0;
   /// Data packet sequence counter (mod-16).
   uint8_t data_pkt_n = 0;
-  /// Number of data packets sent since the last context packet. Initialised to 1 so the first transmit() does not
-  /// immediately re-send the context packet that start() already sent.
-  unsigned pkts_since_ctx = 1;
+  /// Number of samples between periodic context packets.
+  uint64_t ctx_period_samples = 1;
+  /// Timestamp, on the local timeline, of the last context packet.
+  uint64_t last_ctx_timestamp = 0;
   /// Packet buffer, sized at construction for the largest fragment so that transmit() never allocates.
   std::vector<uint8_t> tx_buf;
   /// Offset added to a local timestamp to express it on the UTC wire timeline.

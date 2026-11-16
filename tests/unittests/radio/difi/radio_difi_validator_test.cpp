@@ -276,17 +276,32 @@ const std::vector<test_case_t> radio_difi_validator_test_data = {
     // A larger transmit packet size.
     {[] {
        radio_configuration::radio config = radio_base_config;
-       config.args                       = "tx_port=4991,pkt_samples=7680";
+       config.args                       = "tx_port=4991,pkt_samples=2048";
        return config;
      },
      ""},
-    // The largest transmit packet that fits a UDP datagram.
+    // The largest transmit packet that fits a 9000-octet Ethernet frame payload.
     {[] {
        radio_configuration::radio config = radio_base_config;
-       config.args                       = "pkt_samples=16369";
+       config.args                       = "pkt_samples=2236";
        return config;
      },
      ""},
+    // A transmit packet that would need IPv4 fragmentation.
+    {[] {
+       radio_configuration::radio config = radio_base_config;
+       config.args                       = "pkt_samples=2237";
+       return config;
+     },
+     "The DIFI pkt_samples device argument must be an integer from 1 to 2236.\n"},
+    // An odd number of 8-bit samples per transmit packet.
+    {[] {
+       radio_configuration::radio config = radio_base_config;
+       config.otw_format                 = radio_configuration::over_the_wire_format::SC8;
+       config.args                       = "pkt_samples=1921";
+       return config;
+     },
+     "The DIFI pkt_samples device argument must be even with 8-bit samples, but it is 1921.\n"},
     // A longer receive lag.
     {[] {
        radio_configuration::radio config = radio_base_config;
@@ -430,7 +445,7 @@ TEST(RadioDifiSessionTest, TxGainUsesFlatPortIndex)
 TEST(RadioDifiDeviceArgsTest, PacketSize)
 {
   EXPECT_EQ(parse_difi_pkt_samples(""), DIFI_DEFAULT_PKT_SAMPLES);
-  EXPECT_EQ(parse_difi_pkt_samples("tx_port=4991, pkt_samples = 7680 "), 7680U);
+  EXPECT_EQ(parse_difi_pkt_samples("tx_port=4991, pkt_samples = 2048 "), 2048U);
   EXPECT_EQ(parse_difi_pkt_samples("pkt_samples=1"), 1U);
   EXPECT_EQ(parse_difi_pkt_samples(fmt::format("pkt_samples={}", DIFI_MAX_PKT_SAMPLES)), DIFI_MAX_PKT_SAMPLES);
   EXPECT_FALSE(parse_difi_pkt_samples(fmt::format("pkt_samples={}", DIFI_MAX_PKT_SAMPLES + 1)).has_value());

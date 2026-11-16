@@ -40,7 +40,7 @@ struct o_cu_cp_unit_dependencies {
   app_services::metrics_notifier&              metrics_notifier;
   e2_connection_client*                        e2_gw                  = nullptr;
   app_services::remote_server_metrics_gateway* remote_metrics_gateway = nullptr;
-  std::vector<ocucp::xnc_connection_gateway*>  xnc_gws;
+  dlt_pcap&                                    xnap_pcap;
 };
 
 /// O-RAN CU-CP unit.

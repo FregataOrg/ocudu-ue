@@ -376,6 +376,26 @@ TEST_F(pdcch_backtracking_test, moves_existing_grant_and_releases_old_position)
   EXPECT_EQ(snapshot(), expected);
 }
 
+TEST_F(pdcch_backtracking_test, moved_grant_releases_old_position_on_its_own_symbols)
+{
+  // Both PDCCHs start on symbol 2, as a SearchSpace#0 occasion can. The same CRBs are already taken on symbol 0.
+  const ofdm_symbol_range syms{2, 3};
+  request                 a(bwp, cs, {0, 2});
+  request                 b(bwp, cs, {0}, aggregation_level::n1);
+  a.ctx.starting_symbol = syms.start();
+  b.ctx.starting_symbol = syms.start();
+  res_grid[0].dl_res_grid.fill(bwp.scs, {0, 1}, cs.candidate_crbs(0, aggregation_level::n2));
+  auto expected = snapshot();
+  ASSERT_TRUE(allocate(a));
+  ASSERT_EQ(a.ctx.cces.ncce, 0U);
+  ASSERT_TRUE(allocate(b));
+  EXPECT_EQ(a.ctx.cces.ncce, 2U);
+  EXPECT_EQ(b.ctx.cces.ncce, 0U);
+  expected.fill(bwp.scs, syms, cs.candidate_crbs(2, aggregation_level::n2));
+  expected.fill(bwp.scs, syms, cs.candidate_crbs(0, aggregation_level::n1));
+  EXPECT_EQ(snapshot(), expected);
+}
+
 TEST_F(pdcch_backtracking_test, failed_repacking_restores_entire_grid_and_context)
 {
   request a(bwp, cs, {0, 2});

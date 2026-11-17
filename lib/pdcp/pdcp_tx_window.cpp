@@ -4,7 +4,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "pdcp_tx_window.h"
-#include "ocudu/pdcp/pdcp_config.h"
+#include "pdcp_entity_tx_rx_base.h"
 #include <utility>
 
 using namespace ocudu;
@@ -14,7 +14,7 @@ pdcp_tx_window::pdcp_tx_window(pdcp_rb_type       rb_type_,
                                pdcp_sn_size       sn_size_,
                                pdcp_bearer_logger logger_) :
   logger(std::move(logger_)),
-  tx_window(logger, pdcp_window_size(pdcp_sn_size_to_uint(sn_size_))),
+  tx_window(logger, pdcp_window_size(sn_size_), pdcp_window_initial_capacity(rb_type_, sn_size_)),
   rb_type(rb_type_),
   rlc_mode(rlc_mode_),
   sn_size(sn_size_)

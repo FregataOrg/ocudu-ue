@@ -140,3 +140,7 @@ add_test(bit_ops_test bit_ops_test)
 add_executable(endianess_convert_test math/endianess_convert_test.cpp)
 target_link_libraries(endianess_convert_test ocudu_support_math gtest ocudu_gtest_main)
 add_test(endianess_convert_test endianess_convert_test)
+
+add_executable(sdu_window_test sdu_window_test.cpp)
+target_link_libraries(sdu_window_test ocudulog ocudu_support GTest::gtest ocudu_gtest_main)
+gtest_discover_tests(sdu_window_test)

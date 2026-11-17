@@ -14,14 +14,28 @@ namespace ocudu {
 /// \brief This class provides a container for the Tx/Rx windows holding SDU info objects that are indexed by Sequence
 /// Numbers (SN).
 ///
+/// The storage starts with an initial capacity. It doubles its capacity, up to the window size, when a new SN maps to
+/// a slot that holds another SN.
+///
 /// \tparam T               Storage Type.
 /// \tparam PREFIXED_LOGGER An implementation of a prefixed_logger<type> for logging.
 template <typename T, typename PREFIXED_LOGGER>
 class sdu_window
 {
 public:
-  sdu_window(PREFIXED_LOGGER& logger_, size_t size) : logger(logger_), window(size) {}
+  /// \param size Window size, i.e. the maximum number of SNs in the window. Must be a power of 2.
+  sdu_window(PREFIXED_LOGGER& logger_, size_t size) : sdu_window(logger_, size, size) {}
 
+  /// \param size Window size, i.e. the maximum number of SNs in the window. Must be a power of 2.
+  /// \param initial_capacity Number of slots of the storage at creation. Must be a power of 2 and not exceed \c size.
+  sdu_window(PREFIXED_LOGGER& logger_, size_t size, size_t initial_capacity) :
+    logger(logger_), window_size(size), window(initial_capacity)
+  {
+    ocudu_assert(
+        initial_capacity <= window_size, "Initial capacity={} exceeds window size={}", initial_capacity, window_size);
+  }
+
+  /// Adds an SN to the window. A growth of the storage invalidates the references to the stored objects.
   T& add_sn(size_t sn)
   {
     if (has_sn(sn)) {
@@ -31,6 +45,9 @@ public:
       logger.log_debug("Adding sn={} to window.", sn);
     }
 
+    while (not window.has_space(sn) and window.capacity() < window_size) {
+      grow();
+    }
     window.overwrite(sn, T());
 
     return window[sn];
@@ -53,7 +70,10 @@ public:
 
   size_t size() const { return window.size(); }
 
-  bool full() const { return window.full(); }
+  bool full() const { return window.size() == window_size; }
+
+  /// Number of slots of the storage.
+  size_t capacity() const { return window.capacity(); }
 
   bool empty() const { return window.empty(); }
 
@@ -62,7 +82,18 @@ public:
   bool has_sn(uint32_t sn) const { return window.contains(sn); }
 
 private:
+  void grow()
+  {
+    circular_map<uint32_t, T, true> new_window(window.capacity() * 2);
+    for (auto& elem : window) {
+      new_window.overwrite(elem.first, std::move(elem.second));
+    }
+    window = std::move(new_window);
+    logger.log_debug("Increased window capacity to {}.", window.capacity());
+  }
+
   PREFIXED_LOGGER&                logger;
+  size_t                          window_size;
   circular_map<uint32_t, T, true> window;
 };
 

@@ -26,6 +26,10 @@ struct bbdev_pusch_decoder_configuration {
   bool has_harq_memory;
   /// Flag forced use of the host memory to implement the soft-buffer.
   bool force_local_harq;
+  /// Identifier of the bbdev device that runs the HARQ memory loopback operations.
+  uint16_t bbdev_id = 0;
+  /// Identifier of the queue that runs the HARQ memory loopback operations.
+  uint16_t queue_id = 0;
 };
 
 /// \brief Sets the contents of the bbdev configuration structure for the hardware-accelerated LPDC decoder operations.

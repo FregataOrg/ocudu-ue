@@ -352,6 +352,11 @@ static void configure_cli11_hwacc_pusch_dec_args(CLI::App& app, std::optional<hw
              config->dedicated_queue,
              "Hardware queue use for the PUSCH decoder (dedicated = true [default], shared = false)")
       ->capture_default_str();
+  add_option(app,
+             "--shared_backend",
+             config->shared_backend,
+             "Shared PUSCH decoder backend that owns all the decoder queues and decodes individual code blocks")
+      ->capture_default_str();
 }
 
 static void configure_cli11_bbdev_hwacc_args(CLI::App& app, std::optional<bbdev_appconfig>& config)

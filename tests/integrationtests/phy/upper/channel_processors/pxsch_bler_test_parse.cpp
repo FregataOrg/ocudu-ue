@@ -115,8 +115,8 @@ expected<pxsch_bler_test_configuration, int> parse_configuration(int argc, char*
   app.add_option("-R,--repetitions", cfg.nof_repetitions, "Number of slots to process")
       ->check(CLI::Range(1u, std::numeric_limits<unsigned>::max()));
 
-  app.add_option("-T,--pxsch-type", cfg.pxsch_type, "PxSCH implementation type: auto, acc100")
-      ->check(CLI::IsMember({"auto", "neon", "avx", "avx512", "acc100"}));
+  app.add_option("-T,--pxsch-type", cfg.pxsch_type, "PxSCH implementation type: auto, acc100, acc100_shared")
+      ->check(CLI::IsMember({"auto", "neon", "avx", "avx512", "acc100", "acc100_shared"}));
 
   app.add_option_function<std::string>(
       "-E,--td-interpolation",

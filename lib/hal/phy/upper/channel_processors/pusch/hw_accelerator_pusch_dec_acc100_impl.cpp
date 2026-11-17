@@ -141,6 +141,10 @@ bool hw_accelerator_pusch_dec_acc100_impl::hw_enqueue(span<const int8_t> data,
     ::rte_mbuf* out_mbuf_ptr      = out_mbuf_vec[cb_index];
     ::rte_mbuf* harq_out_mbuf_ptr = harq_out_mbuf_vec[cb_index];
 
+    // HARQ memory loopback operations run on the queue of this decoder.
+    decoding_op[cb_index].bbdev_id = static_cast<uint16_t>(device_id);
+    decoding_op[cb_index].queue_id = static_cast<uint16_t>(queue_id);
+
     // Configure the decoder operation.
     ::dpdk::set_ldpc_dec_bbdev_data(decoding_op[cb_index],
                                     *in_mbuf_ptr,

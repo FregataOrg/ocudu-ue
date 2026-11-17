@@ -7,14 +7,16 @@
 
 #include "du_low_config.h"
 #include "ocudu/hal/phy/upper/channel_processors/hw_accelerator_pdsch_enc_factory.h"
+#include "ocudu/hal/phy/upper/channel_processors/pusch/hw_accelerator_pusch_dec_backend.h"
 #include "ocudu/hal/phy/upper/channel_processors/pusch/hw_accelerator_pusch_dec_factory.h"
 
 namespace ocudu {
 
 /// O-RAN DU low unit HAL dependencies.
 struct o_du_low_hal_dependencies {
-  std::shared_ptr<hal::hw_accelerator_pdsch_enc_factory> hw_encoder_factory = nullptr;
-  std::shared_ptr<hal::hw_accelerator_pusch_dec_factory> hw_decoder_factory = nullptr;
+  std::shared_ptr<hal::hw_accelerator_pdsch_enc_factory>         hw_encoder_factory         = nullptr;
+  std::shared_ptr<hal::hw_accelerator_pusch_dec_factory>         hw_decoder_factory         = nullptr;
+  std::shared_ptr<hal::hw_accelerator_pusch_dec_backend_factory> hw_decoder_backend_factory = nullptr;
 };
 
 /// \brief Initializes the HAL depencies of the DU low unit.

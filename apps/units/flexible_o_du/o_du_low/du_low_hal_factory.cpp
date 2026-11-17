@@ -80,7 +80,16 @@ o_du_low_hal_dependencies ocudu::make_du_low_hal_dependencies(const std::optiona
                           bbdev_app_cfg.hwacc_type);
       hwacc_pusch_dec_cfg.harq_buffer_context = harq_buffer_context;
       hwacc_pusch_dec_cfg.dedicated_queue     = bbdev_app_cfg.pusch_dec->dedicated_queue;
-      hal_dependencies.hw_decoder_factory     = hal::create_bbdev_pusch_dec_acc_factory(hwacc_pusch_dec_cfg);
+      if (bbdev_app_cfg.pusch_dec->shared_backend) {
+        hal::bbdev_hwacc_pusch_dec_backend_configuration backend_cfg;
+        backend_cfg.acc_type                        = bbdev_app_cfg.hwacc_type;
+        backend_cfg.bbdev_accelerator               = accelerator;
+        backend_cfg.harq_buffer_context             = harq_buffer_context;
+        backend_cfg.force_local_harq                = bbdev_app_cfg.pusch_dec->force_local_harq;
+        hal_dependencies.hw_decoder_backend_factory = hal::create_bbdev_pusch_dec_acc_backend_factory(backend_cfg);
+      } else {
+        hal_dependencies.hw_decoder_factory = hal::create_bbdev_pusch_dec_acc_factory(hwacc_pusch_dec_cfg);
+      }
     }
   }
 #endif // DPDK_FOUND

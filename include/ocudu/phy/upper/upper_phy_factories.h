@@ -6,6 +6,7 @@
 #pragma once
 
 #include "ocudu/hal/phy/upper/channel_processors/hw_accelerator_pdsch_enc_factory.h"
+#include "ocudu/hal/phy/upper/channel_processors/pusch/hw_accelerator_pusch_dec_backend.h"
 #include "ocudu/hal/phy/upper/channel_processors/pusch/hw_accelerator_pusch_dec_factory.h"
 #include "ocudu/ocudulog/logger.h"
 #include "ocudu/phy/metrics/phy_metrics_notifiers.h"
@@ -391,6 +392,11 @@ struct upper_phy_factory_dependencies {
   ///
   /// if the optional is not set, a software PUSCH decoder factory will be used.
   std::optional<std::shared_ptr<hal::hw_accelerator_pusch_dec_factory>> hw_decoder_factory;
+  /// \brief Optional shared hardware-accelerated PUSCH decoder backend factory.
+  ///
+  /// If set, it takes precedence over \c hw_decoder_factory and the PUSCH decoders submit each code block to the
+  /// backend.
+  std::shared_ptr<hal::hw_accelerator_pusch_dec_backend_factory> hw_decoder_backend_factory;
 };
 
 /// Creates and returns an upper PHY factory.

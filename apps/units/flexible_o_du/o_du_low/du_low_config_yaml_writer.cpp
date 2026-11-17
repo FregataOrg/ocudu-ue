@@ -103,6 +103,7 @@ static void fill_du_low_bbdev_pusch_dec_section(YAML::Node node, const hwacc_pus
   node["nof_hwacc"]        = config.nof_hwacc;
   node["force_local_harq"] = config.force_local_harq;
   node["dedicated_queue"]  = config.dedicated_queue;
+  node["shared_backend"]   = config.shared_backend;
   if (config.harq_context_size) {
     node["harq_context_size"] = config.harq_context_size.value();
   }

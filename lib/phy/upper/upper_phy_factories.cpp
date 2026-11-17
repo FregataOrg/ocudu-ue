@@ -809,7 +809,7 @@ create_ul_processor_factory(const upper_phy_factory_configuration& config,
 
   // Check if a hardware-accelerated PUSCH processor is requested.
   pusch_processor_factory_sw_configuration pusch_config;
-  if (!dependencies.hw_decoder_factory) {
+  if (!dependencies.hw_decoder_factory && !dependencies.hw_decoder_backend_factory) {
     pusch_decoder_factory_sw_configuration decoder_config;
     decoder_config.crc_factory     = pusch_crc_calc_factory;
     decoder_config.decoder_factory = create_ldpc_decoder_factory_sw(
@@ -844,9 +844,20 @@ create_ul_processor_factory(const upper_phy_factory_configuration& config,
     decoder_config.crc_factory               = pusch_crc_calc_factory;
     decoder_config.hw_decoder_factory        = nullptr;
     decoder_config.nof_pusch_decoder_threads = dependencies.executors.pusch_decoder_executor.max_concurrency;
-    decoder_config.hw_decoder_factory        = *dependencies.hw_decoder_factory;
     decoder_config.executor                  = dependencies.executors.pusch_decoder_executor.executor;
-    pusch_config.decoder_factory             = create_pusch_decoder_factory_hw(decoder_config);
+    if (dependencies.hw_decoder_backend_factory) {
+      // The backend polls the hardware queues on the PUSCH decoder executor, or on the PUSCH executor without one.
+      task_executor* poll_executor = dependencies.executors.pusch_decoder_executor.executor;
+      if (poll_executor == nullptr) {
+        poll_executor = dependencies.executors.pusch_executor.executor;
+      }
+      report_fatal_error_if_not(poll_executor, "Invalid PUSCH decoder backend executor.");
+      decoder_config.hw_decoder_backend = dependencies.hw_decoder_backend_factory->create(*poll_executor);
+      report_fatal_error_if_not(decoder_config.hw_decoder_backend, "Failed to create the PUSCH decoder backend.");
+    } else {
+      decoder_config.hw_decoder_factory = *dependencies.hw_decoder_factory;
+    }
+    pusch_config.decoder_factory = create_pusch_decoder_factory_hw(decoder_config);
   }
 
   std::shared_ptr<short_block_detector_factory> short_block_det_factory = create_short_block_detector_factory_sw();

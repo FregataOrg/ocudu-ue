@@ -182,10 +182,10 @@ bool dpdk::set_ldpc_dec_bbdev_data(bbdev_pusch_decoder_configuration& op_cfg,
         uint32_t            saved_flags  = op_cfg.op->ldpc_dec.op_flags;
         op_cfg.op->ldpc_dec.op_flags =
             RTE_BBDEV_LDPC_INTERNAL_HARQ_MEMORY_LOOPBACK + RTE_BBDEV_LDPC_INTERNAL_HARQ_MEMORY_OUT_ENABLE;
-        ::rte_bbdev_enqueue_ldpc_dec_ops(0, 0, &op_cfg.op, 1);
+        ::rte_bbdev_enqueue_ldpc_dec_ops(op_cfg.bbdev_id, op_cfg.queue_id, &op_cfg.op, 1);
         int ret = 0;
         while (ret == 0) {
-          ret = ::rte_bbdev_dequeue_ldpc_dec_ops(0, 0, &op_cfg.op, 1);
+          ret = ::rte_bbdev_dequeue_ldpc_dec_ops(op_cfg.bbdev_id, op_cfg.queue_id, &op_cfg.op, 1);
         }
         op_cfg.op->ldpc_dec.op_flags             = saved_flags;
         op_cfg.op->ldpc_dec.harq_combined_input  = saved_hc_in;
@@ -308,10 +308,10 @@ dpdk::read_ldpc_dec_bbdev_data(span<uint8_t> data, span<int8_t> soft_data, bbdev
       op_cfg.op->ldpc_dec.op_flags =
           RTE_BBDEV_LDPC_INTERNAL_HARQ_MEMORY_LOOPBACK + RTE_BBDEV_LDPC_INTERNAL_HARQ_MEMORY_IN_ENABLE;
       op_cfg.op->ldpc_dec.harq_combined_input.length = new_soft_data_len;
-      ::rte_bbdev_enqueue_ldpc_dec_ops(0, 0, &op_cfg.op, 1);
+      ::rte_bbdev_enqueue_ldpc_dec_ops(op_cfg.bbdev_id, op_cfg.queue_id, &op_cfg.op, 1);
       int ret = 0;
       while (ret == 0) {
-        ret = ::rte_bbdev_dequeue_ldpc_dec_ops(0, 0, &op_cfg.op, 1);
+        ret = ::rte_bbdev_dequeue_ldpc_dec_ops(op_cfg.bbdev_id, op_cfg.queue_id, &op_cfg.op, 1);
       }
       op_cfg.op->ldpc_dec.op_flags   = saved_flags;
       op_cfg.op->status              = saved_status;

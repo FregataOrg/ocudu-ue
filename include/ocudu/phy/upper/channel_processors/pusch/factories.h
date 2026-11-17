@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "ocudu/hal/phy/upper/channel_processors/pusch/hw_accelerator_pusch_dec_backend.h"
 #include "ocudu/hal/phy/upper/channel_processors/pusch/hw_accelerator_pusch_dec_factory.h"
 #include "ocudu/ocudulog/logger.h"
 #include "ocudu/phy/generic_functions/transform_precoding/transform_precoding_factories.h"
@@ -60,6 +61,10 @@ struct pusch_decoder_factory_hw_configuration {
   std::shared_ptr<hal::hw_accelerator_pusch_dec_factory> hw_decoder_factory;
   unsigned                                               nof_pusch_decoder_threads = 1;
   task_executor*                                         executor                  = nullptr;
+  /// \brief Optional shared hardware decoder backend.
+  ///
+  /// If set, the decoders submit each code block to the backend and \c hw_decoder_factory is not used.
+  std::shared_ptr<hal::hw_accelerator_pusch_dec_backend> hw_decoder_backend;
 };
 
 std::shared_ptr<pusch_decoder_factory>

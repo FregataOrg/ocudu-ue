@@ -245,6 +245,11 @@ struct hwacc_pusch_appconfig {
   /// \brief Type of hardware queue usage (dedicated = true [default], shared = false). In case of a shared usage, the
   /// accelerated function needs to reserve a hardware-queue for each operation.
   bool dedicated_queue = true;
+  /// \brief Shared decoder backend (disabled by default).
+  ///
+  /// If enabled, a single backend owns all the PUSCH decoder hardware queues and the PUSCH decoders submit each code
+  /// block to it.
+  bool shared_backend = false;
 };
 
 /// BBDEV configuration of the DU low.

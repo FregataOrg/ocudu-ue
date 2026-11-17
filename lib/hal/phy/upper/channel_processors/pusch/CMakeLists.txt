@@ -14,6 +14,7 @@ set(SOURCES
   hw_accelerator_factories.cpp
   hw_accelerator_pusch_dec_impl.cpp
   hw_accelerator_pusch_dec_acc100_impl.cpp
+  hw_accelerator_pusch_dec_acc100_backend.cpp
   ext_harq_buffer_context_repository_factory.cpp
 )
 

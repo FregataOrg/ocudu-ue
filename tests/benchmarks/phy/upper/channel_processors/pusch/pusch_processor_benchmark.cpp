@@ -127,6 +127,9 @@ static unsigned                                                 nof_pusch_decode
 static std::unique_ptr<task_worker_pool<queue_policy>>          worker_pool               = nullptr;
 static std::unique_ptr<task_worker_pool_executor<queue_policy>> executor                  = nullptr;
 static inline_task_executor                                     ch_est_executor;
+static bool                                                     shared_backend   = false;
+static std::unique_ptr<task_worker_pool<queue_policy>>          poll_worker_pool = nullptr;
+static std::unique_ptr<task_worker_pool_executor<queue_policy>> poll_executor    = nullptr;
 
 // Thread shared variables.
 static std::atomic<bool>     thread_quit   = {};
@@ -223,7 +226,8 @@ static void usage(const char* prog)
   fmt::print("\t-t Number of concurrent PUSCH decoder threads. Set to zero for no concurrency. [Default {}, max. {}]\n",
              nof_pusch_decoder_threads,
              max_nof_threads);
-  fmt::print("\t-D LDPC decoder type. [Default {}]\n", ldpc_decoder_type);
+  fmt::print("\t-D LDPC decoder type, acc100_shared selects the shared ACC100 decoder backend. [Default {}]\n",
+             ldpc_decoder_type);
   fmt::print("\t-M Rate dematcher type. [Default {}]\n", rate_dematcher_type);
   fmt::print("\t-E Toggle EVM enable/disable. [Default {}]\n", enable_evm ? "enable" : "disable");
   fmt::print("\t-P Benchmark profile. [Default {}]\n", selected_profile_name);
@@ -441,6 +445,9 @@ create_sw_pusch_decoder_factory(std::shared_ptr<crc_calculator_factory> crc_calc
   return create_pusch_decoder_factory_sw(pusch_decoder_factory_sw_config);
 }
 
+// Shared PUSCH decoder backend factory, set when the shared backend is selected.
+static std::shared_ptr<hal::hw_accelerator_pusch_dec_backend_factory> shared_backend_factory = nullptr;
+
 static std::shared_ptr<hal::hw_accelerator_pusch_dec_factory> create_hw_accelerator_pusch_dec_factory()
 {
 #ifdef HWACC_PUSCH_ENABLED
@@ -469,6 +476,18 @@ static std::shared_ptr<hal::hw_accelerator_pusch_dec_factory> create_hw_accelera
       hal::create_ext_harq_buffer_context_repository(nof_cbs, acc100_ext_harq_buff_size, false);
   report_fatal_error_if_not(harq_buffer_context, "harq_buffer_context");
 
+  // The shared backend owns all the decoder queues and polls them on the decoder executor, or on a dedicated thread
+  // without decoder threads.
+  if (shared_backend) {
+    hal::bbdev_hwacc_pusch_dec_backend_configuration backend_config;
+    backend_config.acc_type            = "acc100";
+    backend_config.bbdev_accelerator   = bbdev_accelerator;
+    backend_config.force_local_harq    = force_local_harq;
+    backend_config.harq_buffer_context = harq_buffer_context;
+    shared_backend_factory             = hal::create_bbdev_pusch_dec_acc_backend_factory(backend_config);
+    return nullptr;
+  }
+
   // Set the PUSCH decoder hardware-accelerator factory configuration for the ACC100.
   hal::bbdev_hwacc_pusch_dec_factory_configuration hw_decoder_config;
   hw_decoder_config.acc_type            = "acc100";
@@ -491,10 +510,21 @@ create_acc100_pusch_decoder_factory(std::shared_ptr<crc_calculator_factory> crc_
   report_fatal_error_if_not(segmenter_rx_factory, "segmenter_rx_factory");
 
   std::shared_ptr<hal::hw_accelerator_pusch_dec_factory> hw_decoder_factory = create_hw_accelerator_pusch_dec_factory();
-  report_fatal_error_if_not(hw_decoder_factory, "Failed to create a HW acceleration decoder factory.");
+  report_fatal_error_if_not(hw_decoder_factory || shared_backend_factory,
+                            "Failed to create a HW acceleration decoder factory.");
 
   // Set the hardware-accelerated PUSCH decoder configuration.
   pusch_decoder_factory_hw_configuration decoder_hw_factory_config;
+  if (shared_backend_factory) {
+    task_executor* backend_executor = executor.get();
+    if (backend_executor == nullptr) {
+      poll_worker_pool = std::make_unique<task_worker_pool<queue_policy>>("hwacc_poll", 1, 1024);
+      poll_executor    = std::make_unique<task_worker_pool_executor<queue_policy>>(*poll_worker_pool);
+      backend_executor = poll_executor.get();
+    }
+    decoder_hw_factory_config.hw_decoder_backend = shared_backend_factory->create(*backend_executor);
+    report_fatal_error_if_not(decoder_hw_factory_config.hw_decoder_backend, "Failed to create the decoder backend.");
+  }
   decoder_hw_factory_config.segmenter_factory         = segmenter_rx_factory;
   decoder_hw_factory_config.crc_factory               = crc_calculator_factory;
   decoder_hw_factory_config.hw_decoder_factory        = hw_decoder_factory;
@@ -749,6 +779,10 @@ int main(int argc, char** argv)
 #ifdef HWACC_PUSCH_ENABLED
   // Check if we actually need to initialize the EAL.
   static std::unique_ptr<dpdk::dpdk_eal> dpdk_interface = nullptr;
+  if (ldpc_decoder_type == "acc100_shared") {
+    shared_backend    = true;
+    ldpc_decoder_type = "acc100";
+  }
   if (ldpc_decoder_type == "acc100" || rate_dematcher_type == "acc100") {
     ldpc_decoder_type   = "acc100";
     rate_dematcher_type = "acc100";
@@ -767,7 +801,8 @@ int main(int argc, char** argv)
   if (benchmark_mode != benchmark_modes::silent) {
     std::string hwacc_verbose;
     if (ldpc_decoder_type == "acc100") {
-      hwacc_verbose = fmt::format(" ({} VFs)", nof_threads + nof_pusch_decoder_threads + 1);
+      hwacc_verbose = fmt::format(
+          " ({} VFs{})", nof_threads + nof_pusch_decoder_threads + 1, shared_backend ? ", shared backend" : "");
     }
     fmt::print("Launching benchmark for {} threads, {} times per thread, and {} repetitions. Using {} profile, {} LDPC "
                "decoder, and {} rate dematcher{}.\n",
@@ -910,8 +945,14 @@ int main(int argc, char** argv)
   if (worker_pool) {
     worker_pool->stop();
   }
+  if (poll_worker_pool) {
+    poll_worker_pool->stop();
+  }
   processor.reset();
   validator.reset();
+
+  // The shared decoder backend frees DPDK resources, so it must go before the EAL.
+  shared_backend_factory.reset();
 
   return 0;
 }

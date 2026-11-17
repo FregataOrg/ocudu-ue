@@ -20,10 +20,11 @@
 using namespace ocudu;
 
 #if defined(HWACC_PDSCH_ENABLED) && defined(HWACC_PUSCH_ENABLED)
-static bool                                                   hwacc_pxsch_init_done   = false;
-static std::unique_ptr<dpdk::dpdk_eal>                        dpdk_interface          = nullptr;
-static std::shared_ptr<hal::hw_accelerator_pdsch_enc_factory> hwacc_pdsch_enc_factory = nullptr;
-static std::shared_ptr<hal::hw_accelerator_pusch_dec_factory> hwacc_pusch_dec_factory = nullptr;
+static bool                                                           hwacc_pxsch_init_done           = false;
+static std::unique_ptr<dpdk::dpdk_eal>                                dpdk_interface                  = nullptr;
+static std::shared_ptr<hal::hw_accelerator_pdsch_enc_factory>         hwacc_pdsch_enc_factory         = nullptr;
+static std::shared_ptr<hal::hw_accelerator_pusch_dec_factory>         hwacc_pusch_dec_factory         = nullptr;
+static std::shared_ptr<hal::hw_accelerator_pusch_dec_backend_factory> hwacc_pusch_dec_backend_factory = nullptr;
 
 static void create_hwacc_pxsch_factories(const std::string& eal_arguments)
 {
@@ -87,6 +88,17 @@ static void create_hwacc_pxsch_factories(const std::string& eal_arguments)
     // ACC100 hardware-accelerator implementation.
     hwacc_pusch_dec_factory = hal::create_bbdev_pusch_dec_acc_factory(hw_decoder_config);
     if (!hwacc_pusch_dec_factory) {
+      return;
+    }
+
+    // Shared decoder backend, which reserves the decoder queues only when it is created.
+    hal::bbdev_hwacc_pusch_dec_backend_configuration backend_config;
+    backend_config.acc_type            = "acc100";
+    backend_config.bbdev_accelerator   = bbdev_accelerator;
+    backend_config.force_local_harq    = false;
+    backend_config.harq_buffer_context = harq_buffer_context;
+    hwacc_pusch_dec_backend_factory    = hal::create_bbdev_pusch_dec_acc_backend_factory(backend_config);
+    if (!hwacc_pusch_dec_backend_factory) {
       return;
     }
 
@@ -212,7 +224,10 @@ ocudu::create_sw_pusch_processor_factory(task_executor&                         
     decoder_hw_factory_config.hw_decoder_factory        = hwacc_pusch_dec_factory;
     decoder_hw_factory_config.nof_pusch_decoder_threads = max_nof_threads;
     decoder_hw_factory_config.executor                  = &executor;
-    pusch_dec_factory                                   = create_pusch_decoder_factory_hw(decoder_hw_factory_config);
+    if (pxsch_type == "acc100_shared") {
+      decoder_hw_factory_config.hw_decoder_backend = hwacc_pusch_dec_backend_factory->create(executor);
+    }
+    pusch_dec_factory = create_pusch_decoder_factory_hw(decoder_hw_factory_config);
   } else {
 #endif // HWACC_PDSCH_ENABLED && HWACC_PUSCH_ENABLED
     pusch_decoder_factory_sw_configuration pusch_decoder_factory_sw_config;

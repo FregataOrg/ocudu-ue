@@ -4,8 +4,10 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "ocudu/hal/phy/upper/channel_processors/pusch/hw_accelerator_factories.h"
+#include "hw_accelerator_pusch_dec_acc100_backend.h"
 #include "hw_accelerator_pusch_dec_acc100_impl.h"
 #include "hw_accelerator_pusch_dec_impl.h"
+#include <mutex>
 
 using namespace ocudu;
 using namespace hal;
@@ -49,10 +51,52 @@ public:
   }
 };
 
+class hw_accelerator_pusch_dec_backend_factory_bbdev : public hw_accelerator_pusch_dec_backend_factory
+{
+  /// Backend configuration.
+  bbdev_hwacc_pusch_dec_backend_configuration config;
+  /// Protects the backend creation.
+  std::mutex mutex;
+  /// Backend shared by all the PUSCH decoders, since it reserves all the decoder queues of the device.
+  std::shared_ptr<hw_accelerator_pusch_dec_backend> backend;
+
+public:
+  explicit hw_accelerator_pusch_dec_backend_factory_bbdev(const bbdev_hwacc_pusch_dec_backend_configuration& config_) :
+    config(config_)
+  {
+  }
+
+  std::shared_ptr<hw_accelerator_pusch_dec_backend> create(task_executor& poll_executor) override
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    if (backend) {
+      return backend;
+    }
+
+    if (config.acc_type == "acc100" || config.acc_type == "acc200" || config.acc_type == "vrb1") {
+      backend = std::make_shared<hw_accelerator_pusch_dec_acc100_backend>(config.bbdev_accelerator,
+                                                                          config.harq_buffer_context,
+                                                                          config.force_local_harq,
+                                                                          config.max_nof_pending_cbs,
+                                                                          poll_executor);
+      return backend;
+    }
+    report_error("[HAL] unsupported hardware-accelerator type {}, supported values are 'acc100', 'acc200' and 'vrb1'",
+                 config.acc_type);
+    return {};
+  }
+};
+
 } // namespace
 
 std::shared_ptr<hw_accelerator_pusch_dec_factory>
 ocudu::hal::create_bbdev_pusch_dec_acc_factory(const bbdev_hwacc_pusch_dec_factory_configuration& accelerator_config)
 {
   return std::make_unique<hw_accelerator_pusch_dec_factory_bbdev>(accelerator_config);
+}
+
+std::shared_ptr<hw_accelerator_pusch_dec_backend_factory> ocudu::hal::create_bbdev_pusch_dec_acc_backend_factory(
+    const bbdev_hwacc_pusch_dec_backend_configuration& backend_config)
+{
+  return std::make_shared<hw_accelerator_pusch_dec_backend_factory_bbdev>(backend_config);
 }

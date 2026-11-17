@@ -6,6 +6,7 @@
 #include "logging_pusch_processor_decorator.h"
 #include "pusch_codeblock_decoder.h"
 #include "pusch_decoder_empty_impl.h"
+#include "pusch_decoder_hw_backend_impl.h"
 #include "pusch_decoder_hw_impl.h"
 #include "pusch_decoder_impl.h"
 #include "pusch_processor_impl.h"
@@ -98,10 +99,19 @@ class pusch_decoder_factory_hw : public pusch_decoder_factory
 {
 public:
   explicit pusch_decoder_factory_hw(const pusch_decoder_factory_hw_configuration& config) :
-    segmenter_factory(config.segmenter_factory), crc_factory(config.crc_factory), executor(config.executor)
+    segmenter_factory(config.segmenter_factory),
+    crc_factory(config.crc_factory),
+    executor(config.executor),
+    hw_decoder_backend(config.hw_decoder_backend)
   {
     ocudu_assert(segmenter_factory, "Invalid LDPC segmenter factory.");
     ocudu_assert(crc_factory, "Invalid CRC factory.");
+
+    // The decoders submit each code block to the shared backend.
+    if (hw_decoder_backend) {
+      return;
+    }
+
     ocudu_assert(config.hw_decoder_factory, "Invalid hardware accelerator factory.");
 
     // Creates a vector of hardware decoders. These are shared for all the PUSCH decoders.
@@ -122,6 +132,10 @@ public:
         crc_factory->create(crc_generator_poly::CRC24A),
         crc_factory->create(crc_generator_poly::CRC24B),
     };
+    if (hw_decoder_backend) {
+      return std::make_unique<pusch_decoder_hw_backend_impl>(
+          segmenter_factory->create(), crc, hw_decoder_backend, executor);
+    }
     return std::make_unique<pusch_decoder_hw_impl>(segmenter_factory->create(), crc, hw_decoder_pool, executor);
   }
 
@@ -130,6 +144,7 @@ private:
   std::shared_ptr<crc_calculator_factory>                 crc_factory;
   std::shared_ptr<pusch_decoder_hw_impl::hw_decoder_pool> hw_decoder_pool;
   task_executor*                                          executor;
+  std::shared_ptr<hal::hw_accelerator_pusch_dec_backend>  hw_decoder_backend;
 };
 
 class pusch_processor_factory_generic : public pusch_processor_factory

@@ -8,6 +8,7 @@
 #include "ocudu/hal/dpdk/bbdev/bbdev_acc.h"
 #include "ocudu/hal/phy/upper/channel_processors/pusch/ext_harq_buffer_context_repository.h"
 #include "ocudu/hal/phy/upper/channel_processors/pusch/hw_accelerator_pusch_dec.h"
+#include "ocudu/hal/phy/upper/channel_processors/pusch/hw_accelerator_pusch_dec_backend.h"
 #include "ocudu/hal/phy/upper/channel_processors/pusch/hw_accelerator_pusch_dec_factory.h"
 #include <memory>
 
@@ -34,6 +35,28 @@ struct bbdev_hwacc_pusch_dec_factory_configuration {
 /// \return A valid PUSCH decoder hardware accelerator factory on success, otherwise \c nullptr.
 std::shared_ptr<hw_accelerator_pusch_dec_factory>
 create_bbdev_pusch_dec_acc_factory(const bbdev_hwacc_pusch_dec_factory_configuration& accelerator_config);
+
+/// Configuration parameters of the bbdev-based shared PUSCH decoder backend factory.
+struct bbdev_hwacc_pusch_dec_backend_configuration {
+  /// Accelerator type.
+  std::string acc_type;
+  /// Interfacing to a bbdev-based hardware-accelerator.
+  std::shared_ptr<ocudu::dpdk::bbdev_acc> bbdev_accelerator;
+  /// Interfacing to an external HARQ buffer context repository.
+  std::shared_ptr<ext_harq_buffer_context_repository> harq_buffer_context;
+  /// Forces using the host memory to implement the soft-buffer.
+  bool force_local_harq = false;
+  /// Maximum number of code blocks waiting for a hardware queue.
+  unsigned max_nof_pending_cbs = 4096;
+};
+
+/// \brief Creates a bbdev-based shared PUSCH decoder backend factory.
+///
+/// The backend reserves all the free LDPC decoder queues of the device when it is created.
+/// \param[in] backend_config Configuration parameters of the backend.
+/// \return A valid backend factory on success, otherwise \c nullptr.
+std::shared_ptr<hw_accelerator_pusch_dec_backend_factory>
+create_bbdev_pusch_dec_acc_backend_factory(const bbdev_hwacc_pusch_dec_backend_configuration& backend_config);
 
 } // namespace hal
 } // namespace ocudu

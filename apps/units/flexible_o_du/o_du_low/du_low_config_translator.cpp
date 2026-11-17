@@ -298,7 +298,8 @@ void ocudu::fill_du_low_worker_manager_config(worker_manager_config&         con
       }
       if (bbdev_hwacc.pusch_dec.has_value()) {
         const hwacc_pusch_appconfig& pusch_dec = *bbdev_hwacc.pusch_dec;
-        if (max_pusch_and_srs_concurrency != pusch_dec.nof_hwacc) {
+        // The shared decoder backend does not tie the decoder threads to the hardware queues.
+        if (!pusch_dec.shared_backend && (max_pusch_and_srs_concurrency != pusch_dec.nof_hwacc)) {
           fmt::print("Warning: the configured maximum PUSCH and SRS concurrency ({}) is overridden by the number of "
                      "PUSCH decoder hardware accelerated functions ({})\n",
                      max_pusch_and_srs_concurrency,

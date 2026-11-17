@@ -38,6 +38,12 @@ struct data_flow_cplane_scheduling_prach_context {
   unsigned prach_nof_rb;
   /// Time offset to the start of PRACH.
   unsigned time_offset;
+  /// First symbol of the PRACH reception window of the slot, shared by the messages of every occasion.
+  unsigned rx_start_symbol;
+  /// Number of symbols of the PRACH reception window of the slot, up to the end of the last occasion.
+  unsigned rx_nof_symbols;
+  /// Section identifier of the PRACH message.
+  unsigned section_id;
 };
 
 /// Open Fronthaul Control-Plane type 1 context parameters.

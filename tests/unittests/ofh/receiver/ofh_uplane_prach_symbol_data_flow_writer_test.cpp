@@ -118,7 +118,7 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, no_eaxc_found_does_not_
 
   ASSERT_FALSE(context.empty());
   for (unsigned i = 0; i != nof_symbols; ++i) {
-    const auto& sym_data = context.get_symbol_re_written(i);
+    const auto& sym_data = context.get_symbol_re_written(0, i);
     ASSERT_TRUE(std::all_of(sym_data.begin(), sym_data.end(), [](const auto& port) { return port.none(); }));
   }
 }
@@ -135,7 +135,7 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, decoded_prbs_outside_pr
   ASSERT_FALSE(context.empty());
 
   for (unsigned i = 0; i != nof_symbols; ++i) {
-    const auto& sym_data = context.get_symbol_re_written(i);
+    const auto& sym_data = context.get_symbol_re_written(0, i);
     ASSERT_TRUE(std::all_of(sym_data.begin(), sym_data.end(), [](const auto& port) { return port.none(); }));
   }
 }
@@ -159,7 +159,7 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, decoded_prbs_before_pra
   ASSERT_FALSE(context.empty());
 
   for (unsigned i = 0; i != nof_symbols_; ++i) {
-    const auto& sym_data = context.get_symbol_re_written(i);
+    const auto& sym_data = context.get_symbol_re_written(0, i);
     ASSERT_TRUE(std::all_of(sym_data.begin(), sym_data.end(), [](const auto& port) { return port.none(); }));
   }
 }
@@ -183,7 +183,7 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, prbs_at_the_beginning_w
   ASSERT_FALSE(context.empty());
 
   for (unsigned i = 0; i != nof_symbols_; ++i) {
-    const auto& sym_data = context.get_symbol_re_written(i);
+    const auto& sym_data = context.get_symbol_re_written(0, i);
     ASSERT_TRUE(std::all_of(sym_data.begin(), sym_data.end(), [](const auto& port) { return port.all(0, 10); }));
   }
 }
@@ -211,7 +211,7 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, 60kHz_long_format_one_m
   const prach_context& context = repo->get(slot);
   ASSERT_FALSE(context.empty());
   for (unsigned i = 0; i != nof_symbols; ++i) {
-    const auto& sym_data = context.get_symbol_re_written(i);
+    const auto& sym_data = context.get_symbol_re_written(0, i);
     ASSERT_TRUE(std::all_of(sym_data.begin(), sym_data.end(), [](const auto& port) { return port.all(); }));
   }
 }
@@ -239,7 +239,7 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, 60kHz_long_format_one_m
   ASSERT_FALSE(context.empty());
 
   for (unsigned i = 0; i != nof_symbols; ++i) {
-    const auto& sym_data = context.get_symbol_re_written(i);
+    const auto& sym_data = context.get_symbol_re_written(0, i);
     ASSERT_TRUE(std::all_of(sym_data.begin(), sym_data.end(), [](const auto& port) { return port.all(); }));
   }
 }
@@ -259,7 +259,7 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, decoded_prbs_in_one_pac
   ASSERT_FALSE(context.empty());
 
   for (unsigned i = 0; i != nof_symbols; ++i) {
-    const auto& sym_data = context.get_symbol_re_written(i);
+    const auto& sym_data = context.get_symbol_re_written(0, i);
     ASSERT_TRUE(std::all_of(sym_data.begin(), sym_data.end(), [](const auto& port) { return port.all(); }));
   }
 }
@@ -290,7 +290,7 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, decoded_prbs_with_start
   ASSERT_FALSE(context.empty());
 
   for (unsigned i = 0; i != nof_symbols; ++i) {
-    const auto& sym_data = context.get_symbol_re_written(i);
+    const auto& sym_data = context.get_symbol_re_written(0, i);
     ASSERT_TRUE(std::all_of(sym_data.begin(), sym_data.end(), [](const auto& port) { return port.all(); }));
   }
 }
@@ -313,7 +313,7 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, prach_in_three_message_
   ASSERT_FALSE(context.empty());
 
   for (unsigned i = 0; i != nof_symbols_; ++i) {
-    const auto& sym_data = context.get_symbol_re_written(i);
+    const auto& sym_data = context.get_symbol_re_written(0, i);
     ASSERT_TRUE(std::all_of(sym_data.begin(), sym_data.end(), [&](const auto& port) {
       return port.all(0, (format == prach_format_type::zero) ? 286U : 45U);
     }));
@@ -338,7 +338,7 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, prach_in_three_message_
   ASSERT_FALSE(context.empty());
 
   for (unsigned i = 0; i != nof_symbols_; ++i) {
-    const auto& sym_data = context.get_symbol_re_written(i);
+    const auto& sym_data = context.get_symbol_re_written(0, i);
     ASSERT_TRUE(std::all_of(sym_data.begin(), sym_data.end(), [&](const auto& port) {
       return port.all((format == prach_format_type::zero) ? 287U : 46U,
                       (format == prach_format_type::zero) ? 574U : 93U);
@@ -364,7 +364,7 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, prach_in_three_message_
   ASSERT_FALSE(context.empty());
 
   for (unsigned i = 0; i != nof_symbols_; ++i) {
-    const auto& sym_data = context.get_symbol_re_written(i);
+    const auto& sym_data = context.get_symbol_re_written(0, i);
     ASSERT_TRUE(std::all_of(sym_data.begin(), sym_data.end(), [&](const auto& port) {
       return port.all((format == prach_format_type::zero) ? 575U : 94U,
                       (format == prach_format_type::zero) ? 838U : 138U);
@@ -404,7 +404,7 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, symbol_outside_of_prach
   const prach_context& context = repo->get(slot);
   ASSERT_FALSE(context.empty());
   for (unsigned i = 0; i != nof_symbols; ++i) {
-    const auto& sym_data = context.get_symbol_re_written(i);
+    const auto& sym_data = context.get_symbol_re_written(0, i);
     ASSERT_TRUE(std::none_of(sym_data.begin(), sym_data.end(), [](const auto& port) { return port.any(); }));
   }
 }
@@ -430,7 +430,7 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, long_preamble_symbol_ze
   ASSERT_TRUE(writer.write_to_prach_buffer(prach_eaxc[0], results));
 
   const prach_context& context  = repo->get(slot);
-  const auto&          sym_data = context.get_symbol_re_written(0);
+  const auto&          sym_data = context.get_symbol_re_written(0, 0);
   ASSERT_TRUE(std::all_of(sym_data.begin(), sym_data.end(), [](const auto& port) { return port.all(); }));
 }
 
@@ -454,12 +454,12 @@ TEST_P(ofh_uplane_prach_symbol_data_flow_writer_fixture, write_not_fitting_the_s
 
   const prach_context& context = repo->get(slot);
   for (unsigned i = 0; i != nof_symbols; ++i) {
-    const auto& sym_data = context.get_symbol_re_written(i);
+    const auto& sym_data = context.get_symbol_re_written(0, i);
     ASSERT_TRUE(std::none_of(sym_data.begin(), sym_data.end(), [](const auto& port) { return port.any(); }));
   }
 }
 
-TEST(ofh_uplane_prach_symbol_data_flow_writer, short_preamble_with_several_td_occasions_writes_the_first_occasion)
+TEST(ofh_uplane_prach_symbol_data_flow_writer, short_preamble_symbol_is_written_to_its_td_occasion)
 {
   std::vector<std::unique_ptr<prach_buffer>> buffers;
   auto                                       spy_ptr = std::make_unique<prach_buffer_occasion_spy>();
@@ -480,7 +480,11 @@ TEST(ofh_uplane_prach_symbol_data_flow_writer, short_preamble_with_several_td_oc
                                             .nof_td_occasions = prach_buffer_occasion_spy::nof_td_occasions,
                                             .nof_fd_occasions = 1,
                                             .pusch_scs        = subcarrier_spacing::kHz30};
-  repo->add(buffer_context, pool.get(), ocudulog::fetch_basic_logger("TEST"), std::nullopt);
+  repo->add(buffer_context,
+            pool.get(),
+            ocudulog::fetch_basic_logger("TEST"),
+            std::nullopt,
+            prach_buffer_occasion_spy::nof_td_occasions);
   repo->process_pending_contexts();
 
   uplane_message_decoder_results results;
@@ -493,5 +497,11 @@ TEST(ofh_uplane_prach_symbol_data_flow_writer, short_preamble_with_several_td_oc
 
   ASSERT_TRUE(writer.write_to_prach_buffer(prach_eaxc[0], results));
   ASSERT_EQ(spy.last_td_occasion, 0);
+  ASSERT_EQ(spy.last_fd_occasion, 0);
+
+  // Format A1 occupies two symbols per occasion, so symbol 2 is the first symbol of occasion 1.
+  results.params.symbol_id = 2;
+  ASSERT_TRUE(writer.write_to_prach_buffer(prach_eaxc[0], results));
+  ASSERT_EQ(spy.last_td_occasion, 1);
   ASSERT_EQ(spy.last_fd_occasion, 0);
 }

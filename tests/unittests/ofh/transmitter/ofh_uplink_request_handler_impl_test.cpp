@@ -15,6 +15,7 @@
 #include "ocudu/phy/support/resource_grid_mapper.h"
 #include "ocudu/phy/support/resource_grid_reader.h"
 #include "ocudu/phy/support/resource_grid_writer.h"
+#include "ocudu/phy/support/support_factories.h"
 #include <gtest/gtest.h>
 
 using namespace ocudu;
@@ -66,6 +67,16 @@ public:
   bool is_prach_late() const { return prach_late; }
 };
 
+/// Creates a pool holding one short preamble PRACH buffer with every time-domain occasion of a slot.
+static std::unique_ptr<prach_buffer_pool> create_short_prach_buffer_pool()
+{
+  // Two buffers, so that a test can request a second PRACH window while the first is still stored.
+  std::vector<std::unique_ptr<prach_buffer>> buffers;
+  buffers.push_back(create_prach_buffer_short(1, prach_constants::MAX_NOF_PRACH_TD_OCCASIONS, 1));
+  buffers.push_back(create_prach_buffer_short(1, prach_constants::MAX_NOF_PRACH_TD_OCCASIONS, 1));
+  return std::make_unique<prach_buffer_pool>(buffers);
+}
+
 class ofh_uplink_request_handler_impl_fixture : public ::testing::Test
 {
 protected:
@@ -75,6 +86,7 @@ protected:
   tx_window_timing_parameters                tx_timing_params = {0, 0, 8, 5, 0, 0};
   unsigned                                   nof_symbols      = get_nsymb_per_slot(cp);
   std::unique_ptr<prach_buffer_pool>         prach_pool;
+  std::unique_ptr<prach_buffer_pool>         short_prach_pool;
   error_notifier_spy                         notifier_spy;
   uplink_request_handler_impl_config         cfg;
   resource_grid_reader_spy                   reader_spy;
@@ -88,9 +100,11 @@ protected:
   data_flow_cplane_scheduling_commands_spy*               data_flow_prach;
   uplink_request_handler_impl                             handler;
   uplink_request_handler_impl                             handler_prach_cp_en;
+  std::unique_ptr<uplink_request_handler_impl>            td_occasions_handler;
 
   explicit ofh_uplink_request_handler_impl_fixture() :
     prach_pool(create_prach_buffer_pool(1)),
+    short_prach_pool(create_short_prach_buffer_pool()),
     reader_spy(1, 14, 1),
     writer_spy(1, 14, 1),
     grid(reader_spy, writer_spy),
@@ -101,6 +115,42 @@ protected:
     handler(get_config_prach_cp_disabled(), get_dependencies_prach_cp_disabled()),
     handler_prach_cp_en(get_config_prach_cp_enabled(), get_dependencies_prach_cp_enabled())
   {
+  }
+
+  /// \brief Handles the given PRACH request in time with a new handler.
+  ///
+  /// The C-Plane messages of the new handler are recorded by \c data_flow_prach.
+  void handle_prach_request(const prach_buffer_context&                            context,
+                            bool                                                   is_prach_cp_enabled,
+                            bool                                                   is_multiple_td_occasions_enabled,
+                            const static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC>& eaxcs = prach_eaxc)
+  {
+    uplink_request_handler_impl_config config     = get_config_prach_cp_enabled();
+    config.scs                                    = context.pusch_scs;
+    config.prach_eaxc                             = eaxcs;
+    config.is_prach_cp_enabled                    = is_prach_cp_enabled;
+    config.is_prach_multiple_td_occasions_enabled = is_multiple_td_occasions_enabled;
+    td_occasions_handler = std::make_unique<uplink_request_handler_impl>(config, get_dependencies_prach_cp_enabled());
+
+    slot_symbol_point ota_time(context.slot, 0, nof_symbols);
+    ota_time -= get_biggest_min_tx_parameter(tx_timing_params) + 1;
+    td_occasions_handler->get_ota_symbol_boundary_notifier().on_new_symbol({ota_time, {}});
+
+    td_occasions_handler->handle_prach_occasion(context, short_prach_pool->get());
+    ul_prach_repo->process_pending_contexts();
+  }
+
+  /// Returns a format A1 PRACH context at 30 kHz with the given number of time-domain occasions from symbol 0.
+  static prach_buffer_context make_a1_context(unsigned nof_td_occasions)
+  {
+    prach_buffer_context context{};
+    context.nof_fd_occasions = 1;
+    context.nof_td_occasions = nof_td_occasions;
+    context.format           = prach_format_type::A1;
+    context.slot             = slot_point(1, 20, 1);
+    context.pusch_scs        = subcarrier_spacing::kHz30;
+    context.start_symbol     = 0;
+    return context;
   }
 
   uplink_request_handler_impl_dependencies get_dependencies_prach_cp_disabled()
@@ -322,6 +372,25 @@ TEST_F(ofh_uplink_request_handler_impl_fixture, handle_prach_request_generates_c
   ASSERT_FALSE(notifier_spy.is_prach_late());
 }
 
+TEST_F(ofh_uplink_request_handler_impl_fixture, short_preamble_context_is_stored_with_a_single_time_domain_occasion)
+{
+  prach_buffer_context context = make_a1_context(3);
+
+  // Set the OTA to the same slot as the buffer context.
+  slot_symbol_point ota_time(context.slot, 0, nof_symbols);
+
+  // Delay the OTA 3 times the minimum delay requirements.
+  ota_time -= (3 * get_biggest_min_tx_parameter(tx_timing_params));
+  handler.get_ota_symbol_boundary_notifier().on_new_symbol({ota_time, {}});
+
+  handler.handle_prach_occasion(context, prach_pool->get());
+  ul_prach_repo->process_pending_contexts();
+
+  const prach_context stored_entry = ul_prach_repo->get(context.slot);
+  ASSERT_FALSE(stored_entry.empty());
+  ASSERT_EQ(stored_entry.get_context().nof_td_occasions, 1U);
+}
+
 TEST_F(ofh_uplink_request_handler_impl_fixture, handle_late_prach_request_does_not_generate_cplane_message)
 {
   prach_buffer_context context;
@@ -440,5 +509,166 @@ TEST_F(ofh_uplink_request_handler_impl_fixture,
     } else {
       ASSERT_TRUE(ul_slot_repo->get(rg_context.slot, i).empty());
     }
+  }
+}
+
+TEST_F(ofh_uplink_request_handler_impl_fixture, one_cplane_message_is_sent_per_time_domain_occasion)
+{
+  prach_buffer_context context = make_a1_context(3);
+  handle_prach_request(context, true, true);
+
+  span<const data_flow_cplane_scheduling_prach_context> messages = data_flow_prach->get_prach_contexts();
+  ASSERT_EQ(messages.size(), 3U);
+  for (unsigned i_occasion = 0; i_occasion != 3; ++i_occasion) {
+    const data_flow_cplane_scheduling_prach_context& message = messages[i_occasion];
+    EXPECT_EQ(message.slot, context.slot);
+    EXPECT_EQ(message.eaxc, prach_eaxc[0]);
+    EXPECT_EQ(message.filter_type, filter_index_type::ul_prach_preamble_short);
+    EXPECT_EQ(message.start_symbol, 2U * i_occasion);
+    EXPECT_EQ(message.nof_repetitions, 2U);
+    EXPECT_EQ(message.prach_nof_rb, messages[0].prach_nof_rb);
+    EXPECT_EQ(message.prach_start_re, messages[0].prach_start_re);
+    // Every message carries the same burst-wide reception window.
+    EXPECT_EQ(message.rx_start_symbol, 0U);
+    EXPECT_EQ(message.rx_nof_symbols, 6U);
+    // Every occasion has its own section identifier.
+    EXPECT_EQ(message.section_id, i_occasion);
+  }
+  // Time offsets increase strictly with the occasion.
+  EXPECT_LT(messages[0].time_offset, messages[1].time_offset);
+  EXPECT_LT(messages[1].time_offset, messages[2].time_offset);
+}
+
+TEST_F(ofh_uplink_request_handler_impl_fixture, one_cplane_message_is_sent_per_time_domain_occasion_and_eaxc)
+{
+  static const static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> two_prach_eaxc = {4, 5};
+
+  handle_prach_request(make_a1_context(prach_constants::MAX_NOF_PRACH_TD_OCCASIONS), true, true, two_prach_eaxc);
+
+  span<const data_flow_cplane_scheduling_prach_context> messages = data_flow_prach->get_prach_contexts();
+  ASSERT_EQ(messages.size(), 2U * prach_constants::MAX_NOF_PRACH_TD_OCCASIONS);
+  for (unsigned i_occasion = 0; i_occasion != prach_constants::MAX_NOF_PRACH_TD_OCCASIONS; ++i_occasion) {
+    for (unsigned i_eaxc = 0; i_eaxc != two_prach_eaxc.size(); ++i_eaxc) {
+      const data_flow_cplane_scheduling_prach_context& message = messages[i_occasion * two_prach_eaxc.size() + i_eaxc];
+      EXPECT_EQ(message.eaxc, two_prach_eaxc[i_eaxc]);
+      EXPECT_EQ(message.start_symbol, 2U * i_occasion);
+      EXPECT_EQ(message.rx_nof_symbols, 14U);
+    }
+  }
+}
+
+TEST_F(ofh_uplink_request_handler_impl_fixture, stored_context_keeps_every_occasion_when_enabled)
+{
+  prach_buffer_context context = make_a1_context(3);
+  handle_prach_request(context, true, true);
+
+  const prach_context stored_entry = ul_prach_repo->get(context.slot);
+  ASSERT_FALSE(stored_entry.empty());
+  EXPECT_EQ(stored_entry.get_context().nof_td_occasions, 3U);
+}
+
+TEST_F(ofh_uplink_request_handler_impl_fixture, single_message_and_single_occasion_when_disabled)
+{
+  prach_buffer_context context = make_a1_context(3);
+  handle_prach_request(context, true, false);
+
+  span<const data_flow_cplane_scheduling_prach_context> messages = data_flow_prach->get_prach_contexts();
+  ASSERT_EQ(messages.size(), 1U);
+  EXPECT_EQ(messages[0].start_symbol, 0U);
+  EXPECT_EQ(messages[0].nof_repetitions, 2U);
+  EXPECT_EQ(messages[0].rx_start_symbol, 0U);
+  EXPECT_EQ(messages[0].rx_nof_symbols, 2U);
+
+  const prach_context stored_entry = ul_prach_repo->get(context.slot);
+  ASSERT_FALSE(stored_entry.empty());
+  EXPECT_EQ(stored_entry.get_context().nof_td_occasions, 1U);
+}
+
+TEST_F(ofh_uplink_request_handler_impl_fixture, single_occasion_is_requested_when_enabled_without_prach_cplane)
+{
+  prach_buffer_context context = make_a1_context(3);
+  handle_prach_request(context, false, true);
+
+  EXPECT_FALSE(data_flow_prach->has_enqueue_section_type_3_method_been_called());
+  EXPECT_TRUE(data_flow_prach->get_prach_contexts().empty());
+
+  const prach_context stored_entry = ul_prach_repo->get(context.slot);
+  ASSERT_FALSE(stored_entry.empty());
+  EXPECT_EQ(stored_entry.get_context().nof_td_occasions, 1U);
+}
+
+TEST_F(ofh_uplink_request_handler_impl_fixture, single_occasion_message_is_unchanged_when_enabled)
+{
+  prach_buffer_context context = make_a1_context(1);
+  context.start_symbol         = 4;
+  handle_prach_request(context, true, true);
+
+  span<const data_flow_cplane_scheduling_prach_context> messages = data_flow_prach->get_prach_contexts();
+  ASSERT_EQ(messages.size(), 1U);
+  EXPECT_EQ(messages[0].start_symbol, 4U);
+  EXPECT_EQ(messages[0].nof_repetitions, 2U);
+  EXPECT_EQ(messages[0].rx_start_symbol, 4U);
+  EXPECT_EQ(messages[0].rx_nof_symbols, 2U);
+}
+
+TEST_F(ofh_uplink_request_handler_impl_fixture,
+       cyclic_prefix_extension_applies_to_the_occasion_crossing_half_a_subframe)
+{
+  // 15 kHz, format A1, six occasions from symbol 0. Occasion 0 starts at 0 ms and occasion 3 (symbols 6 and 7) holds
+  // 0.5 ms, so both get the 16 kappa cyclic prefix extension (TS 38.211 Section 5.3.2).
+  prach_buffer_context context = make_a1_context(6);
+  context.slot                 = slot_point(0, 20, 0);
+  context.pusch_scs            = subcarrier_spacing::kHz15;
+  handle_prach_request(context, true, true);
+
+  span<const data_flow_cplane_scheduling_prach_context> messages = data_flow_prach->get_prach_contexts();
+  ASSERT_EQ(messages.size(), 6U);
+
+  // At 30.72 MHz, one sample is one kappa unit. Symbols 0 and 7 last 2208 kappa, the others 2192 kappa.
+  static constexpr std::array<unsigned, 6> expected_time_offsets = {304, 4688, 9072, 13472, 17856, 22240};
+  for (unsigned i_occasion = 0; i_occasion != 6; ++i_occasion) {
+    EXPECT_EQ(messages[i_occasion].start_symbol, 2U * i_occasion);
+    EXPECT_EQ(messages[i_occasion].time_offset, expected_time_offsets[i_occasion]);
+  }
+
+  // The step between consecutive occasions is larger by 16 kappa exactly where the extension applies.
+  static constexpr unsigned two_symbols = 2 * 2192;
+  EXPECT_EQ(messages[1].time_offset - messages[0].time_offset, two_symbols);
+  EXPECT_EQ(messages[2].time_offset - messages[1].time_offset, two_symbols);
+  EXPECT_EQ(messages[3].time_offset - messages[2].time_offset, two_symbols + 16);
+  EXPECT_EQ(messages[4].time_offset - messages[3].time_offset, two_symbols);
+  EXPECT_EQ(messages[5].time_offset - messages[4].time_offset, two_symbols);
+}
+
+TEST_F(ofh_uplink_request_handler_impl_fixture, mixed_format_uses_the_b_cyclic_prefix_only_in_the_last_occasion)
+{
+  // Format A1/B1 transmits A1 in every occasion but the last of the slot, which transmits B1 (TS 38.211 Section
+  // 6.3.3.2). The occasions start at the same symbols, so only the cyclic prefix of the last one changes.
+  static constexpr unsigned nof_td_occasions = 3;
+
+  prach_buffer_context a1_context = make_a1_context(nof_td_occasions);
+  handle_prach_request(a1_context, true, true);
+  const std::vector<data_flow_cplane_scheduling_prach_context> a1_messages(
+      data_flow_prach->get_prach_contexts().begin(), data_flow_prach->get_prach_contexts().end());
+
+  prach_buffer_context mixed_context = make_a1_context(nof_td_occasions);
+  mixed_context.format               = prach_format_type::A1_B1;
+  handle_prach_request(mixed_context, true, true);
+  span<const data_flow_cplane_scheduling_prach_context> mixed_messages = data_flow_prach->get_prach_contexts();
+
+  ASSERT_EQ(a1_messages.size(), nof_td_occasions);
+  ASSERT_EQ(mixed_messages.size(), nof_td_occasions);
+
+  const prach_subcarrier_spacing ra_scs = to_ra_subcarrier_spacing(a1_context.pusch_scs);
+  const phy_time_unit cp_difference = get_prach_preamble_short_info(prach_format_type::A1, ra_scs, false).cp_length -
+                                      get_prach_preamble_short_info(prach_format_type::B1, ra_scs, true).cp_length;
+  ASSERT_GT(cp_difference.to_seconds(), 0.0);
+
+  for (unsigned i_occasion = 0; i_occasion != nof_td_occasions; ++i_occasion) {
+    EXPECT_EQ(mixed_messages[i_occasion].start_symbol, a1_messages[i_occasion].start_symbol);
+    const unsigned expected_time_offset = (i_occasion + 1 == nof_td_occasions)
+                                              ? a1_messages[i_occasion].time_offset - cp_difference.to_samples(30.72e6)
+                                              : a1_messages[i_occasion].time_offset;
+    EXPECT_EQ(mixed_messages[i_occasion].time_offset, expected_time_offset) << "occasion=" << i_occasion;
   }
 }

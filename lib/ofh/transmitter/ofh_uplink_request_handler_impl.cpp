@@ -9,6 +9,7 @@
 #include "ocudu/ofh/ofh_error_notifier.h"
 #include "ocudu/phy/support/shared_resource_grid.h"
 #include "ocudu/ran/prach/prach_configuration.h"
+#include "ocudu/ran/prach/prach_constants.h"
 #include "ocudu/ran/prach/prach_frequency_mapping.h"
 #include "ocudu/ran/prach/prach_preamble_information.h"
 #include "ocudu/ran/resource_block.h"
@@ -50,6 +51,7 @@ uplink_request_handler_impl::uplink_request_handler_impl(const uplink_request_ha
                                                          uplink_request_handler_impl_dependencies&& dependencies) :
   logger(dependencies.logger),
   is_prach_cp_enabled(config.is_prach_cp_enabled),
+  is_prach_multiple_td_occasions_enabled(config.is_prach_multiple_td_occasions_enabled),
   cp(config.cp),
   tdd_config(config.tdd_config),
   prach_eaxc(config.prach_eaxc),
@@ -86,7 +88,7 @@ uplink_request_handler_impl::uplink_request_handler_impl(const uplink_request_ha
 /// \return OFDM symbol index that marks the start of PRACH preamble after the cyclic prefix.
 static unsigned get_prach_start_symbol(const prach_buffer_context& context)
 {
-  // Get preamble information (assuming only a single occasion is supported).
+  // Get preamble information.
   prach_preamble_information preamble_info =
       is_long_preamble(context.format)
           ? get_prach_preamble_long_info(context.format)
@@ -197,10 +199,17 @@ void uplink_request_handler_impl::handle_prach_occasion(const prach_buffer_conte
   // Open Fronthaul parameters timeOffset and cpLength are expressed in multiple of \f$T_s\f$ units.
   static constexpr double ref_srate_Hz = 30.72e6;
 
+  // Every time-domain occasion is requested only through PRACH C-Plane, one message per occasion (O-RAN.WG4.CUS
+  // clause 4.4.3).
+  const bool request_every_td_occasion = is_prach_multiple_td_occasions_enabled && is_prach_cp_enabled &&
+                                         is_short_preamble(context.format) && context.nof_td_occasions > 1;
+
+  const unsigned nof_td_occasions = request_every_td_occasion ? context.nof_td_occasions : 1U;
+
   // Store the context in the repository.
   if (is_short_preamble(context.format)) {
-    ul_prach_repo->add(context, std::move(buffer), logger, std::nullopt);
-    if (OCUDU_UNLIKELY(context.nof_td_occasions > 1)) {
+    ul_prach_repo->add(context, std::move(buffer), logger, std::nullopt, nof_td_occasions);
+    if (OCUDU_UNLIKELY(!request_every_td_occasion && context.nof_td_occasions > 1)) {
       logger.info("Sector#{}: PRACH with multiple time-domain occasions is configured, however only the first occasion "
                   "will be used in slot '{}'",
                   context.sector,
@@ -216,7 +225,7 @@ void uplink_request_handler_impl::handle_prach_occasion(const prach_buffer_conte
   if (!is_prach_cp_enabled) {
     return;
   }
-  // Get preamble information (assuming only single occasion is supported).
+  // Get preamble information.
   prach_preamble_information preamble_info =
       is_long_preamble(context.format)
           ? get_prach_preamble_long_info(context.format)
@@ -228,22 +237,47 @@ void uplink_request_handler_impl::handle_prach_occasion(const prach_buffer_conte
 
   unsigned K = (1000 * scs_to_khz(context.pusch_scs)) / ra_scs_to_Hz(preamble_info.scs);
 
+  const unsigned td_occasion_duration = get_preamble_duration(context.format);
+  ocudu_assert(nof_td_occasions <= prach_constants::MAX_NOF_PRACH_TD_OCCASIONS,
+               "Invalid number of PRACH time-domain occasions (i.e., {})",
+               nof_td_occasions);
+
   data_flow_cplane_scheduling_prach_context cp_prach_context;
   cp_prach_context.slot            = context.slot;
   cp_prach_context.nof_repetitions = preamble_info.nof_symbols;
-  cp_prach_context.start_symbol    = get_prach_start_symbol(context);
   cp_prach_context.prach_scs       = preamble_info.scs;
   cp_prach_context.scs             = context.pusch_scs;
   cp_prach_context.prach_nof_rb    = freq_mapping_info.nof_rb_ra * K;
-  cp_prach_context.time_offset     = get_prach_time_offset(context, preamble_info, cp).to_samples(ref_srate_Hz);
   cp_prach_context.prach_start_re  = context.rb_offset * K * NOF_SUBCARRIERS_PER_RB;
+  // The reception window spans from the first symbol of occasion 0 to the end of the last occasion.
+  cp_prach_context.rx_start_symbol = get_prach_start_symbol(context);
+  cp_prach_context.rx_nof_symbols  = (nof_td_occasions - 1) * td_occasion_duration + preamble_info.nof_symbols;
 
   // Determine Open Fronthaul filter index.
   cp_prach_context.filter_type = get_prach_cplane_filter_index(context, preamble_info);
 
-  for (auto eaxc : prach_eaxc) {
-    cp_prach_context.eaxc = eaxc;
-    data_flow->enqueue_section_type_3_prach_message(cp_prach_context);
+  for (unsigned i_td_occasion = 0; i_td_occasion != nof_td_occasions; ++i_td_occasion) {
+    // Occasion n starts at symbol l0 + n * N_dur (TS 38.211 Section 5.3.2).
+    prach_buffer_context occasion_context = context;
+    occasion_context.start_symbol         = context.start_symbol + i_td_occasion * td_occasion_duration;
+
+    // The cyclic prefix of mixed formats depends on whether the occasion is the last of the slot.
+    const bool                 last_occasion = (i_td_occasion + 1 == nof_td_occasions);
+    prach_preamble_information occasion_preamble_info =
+        is_long_preamble(context.format)
+            ? preamble_info
+            : get_prach_preamble_short_info(context.format, to_ra_subcarrier_spacing(context.pusch_scs), last_occasion);
+
+    cp_prach_context.start_symbol = get_prach_start_symbol(occasion_context);
+    // The sectionId is unique within a slot and differs between occasions (O-RAN.WG4.CUS Section 7.5.3.1).
+    cp_prach_context.section_id = i_td_occasion;
+    cp_prach_context.time_offset =
+        get_prach_time_offset(occasion_context, occasion_preamble_info, cp).to_samples(ref_srate_Hz);
+
+    for (auto eaxc : prach_eaxc) {
+      cp_prach_context.eaxc = eaxc;
+      data_flow->enqueue_section_type_3_prach_message(cp_prach_context);
+    }
   }
 }
 

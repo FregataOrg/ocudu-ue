@@ -11,11 +11,14 @@
 #include "ocudu/adt/unique_function.h"
 #include "ocudu/ocudulog/logger.h"
 #include "ocudu/ocuduvec/copy.h"
+#include "ocudu/ocuduvec/zero.h"
 #include "ocudu/ofh/ofh_constants.h"
 #include "ocudu/phy/support/prach_buffer.h"
 #include "ocudu/phy/support/prach_buffer_context.h"
 #include "ocudu/phy/support/shared_prach_buffer.h"
+#include "ocudu/ran/cyclic_prefix.h"
 #include "ocudu/ran/prach/prach_constants.h"
+#include "ocudu/ran/prach/prach_format_type.h"
 #include "ocudu/ran/prach/prach_frequency_mapping.h"
 #include "ocudu/ran/prach/prach_preamble_information.h"
 #include <mutex>
@@ -59,9 +62,11 @@ public:
   /// Constructs an uplink PRACH context with the given PRACH buffer and PRACH buffer context.
   prach_context(const prach_buffer_context& context,
                 shared_prach_buffer         buffer,
-                std::optional<unsigned>     start_symbol_) :
+                std::optional<unsigned>     start_symbol_,
+                unsigned                    nof_td_occasions_) :
     context_info({.context = context, .buffer = std::move(buffer)})
   {
+    ocudu_assert(nof_td_occasions_ >= 1, "At least one time domain occasion must be filled");
     ocudu_assert(context.nof_fd_occasions == 1, "Only supporting one frequency domain occasion");
     ocudu_assert(is_short_preamble(context.format) ||
                      (is_long_preamble(context.format) && context.nof_td_occasions == 1),
@@ -78,9 +83,39 @@ public:
     nof_symbols  = preamble_info.nof_symbols;
     start_symbol = start_symbol_.value_or(context_info.context.start_symbol);
 
-    // Initialize statistics.
-    for (unsigned i = 0; i != nof_symbols; ++i) {
-      buffer_stats.emplace_back(context_info.buffer->get_max_nof_ports(), preamble_info.sequence_length);
+    if (is_long_preamble(context.format)) {
+      nof_td_occasions     = 1;
+      td_occasion_duration = nof_symbols;
+    } else {
+      nof_td_occasions     = nof_td_occasions_;
+      td_occasion_duration = get_preamble_duration(context.format);
+    }
+
+    // The stored context announces the occasions that are filled.
+    context_info.context.nof_td_occasions = nof_td_occasions;
+
+    ocudu_assert(nof_td_occasions <= context_info.buffer->get_max_nof_td_occasions(),
+                 "The number of time domain occasions (i.e., {}) exceeds the PRACH buffer capacity (i.e., {})",
+                 nof_td_occasions,
+                 context_info.buffer->get_max_nof_td_occasions());
+    ocudu_assert(nof_td_occasions * nof_symbols <= buffer_stats.capacity(),
+                 "The number of PRACH symbols (i.e., {}) exceeds the statistics capacity (i.e., {})",
+                 nof_td_occasions * nof_symbols,
+                 buffer_stats.capacity());
+
+    // Unwritten occasions are read by the detector, so every occasion starts zeroed.
+    const unsigned nof_ports = context_info.buffer->get_max_nof_ports();
+    for (unsigned i_port = 0; i_port != nof_ports; ++i_port) {
+      for (unsigned i_td_occasion = 0; i_td_occasion != nof_td_occasions; ++i_td_occasion) {
+        for (unsigned i_symbol = 0; i_symbol != nof_symbols; ++i_symbol) {
+          ocuduvec::zero(context_info.buffer->get_symbol(i_port, i_td_occasion, 0, i_symbol));
+        }
+      }
+    }
+
+    // Initialize statistics, one entry per symbol of each time domain occasion.
+    for (unsigned i = 0, e = nof_td_occasions * nof_symbols; i != e; ++i) {
+      buffer_stats.emplace_back(nof_ports, preamble_info.sequence_length);
     }
   }
 
@@ -92,6 +127,8 @@ public:
     preamble_info        = other.preamble_info;
     freq_mapping_info    = other.freq_mapping_info;
     nof_symbols          = other.nof_symbols;
+    nof_td_occasions     = other.nof_td_occasions;
+    td_occasion_duration = other.td_occasion_duration;
     start_symbol         = other.start_symbol;
   }
 
@@ -103,6 +140,8 @@ public:
     preamble_info        = other.preamble_info;
     freq_mapping_info    = other.freq_mapping_info;
     nof_symbols          = other.nof_symbols;
+    nof_td_occasions     = other.nof_td_occasions;
+    td_occasion_duration = other.td_occasion_duration;
     start_symbol         = other.start_symbol;
 
     return *this;
@@ -123,19 +162,22 @@ public:
   /// Gets the maximum number of ports supported in PRACH buffer.
   unsigned get_max_nof_ports() const { return empty() ? 0U : context_info.buffer->get_max_nof_ports(); }
 
-  /// Returns a span of bitmaps that indicate the REs that have been written for the given symbol. Each element of the
-  /// span corresponds to a port.
-  span<const bounded_bitset<prach_constants::LONG_SEQUENCE_LENGTH>> get_symbol_re_written(unsigned symbol) const
+  /// Returns a span of bitmaps that indicate the REs that have been written for the given symbol of the given time
+  /// domain occasion. Each element of the span corresponds to a port.
+  span<const bounded_bitset<prach_constants::LONG_SEQUENCE_LENGTH>> get_symbol_re_written(unsigned td_occasion,
+                                                                                          unsigned symbol) const
   {
+    ocudu_assert(td_occasion < nof_td_occasions, "Invalid time domain occasion index");
     ocudu_assert(symbol < nof_symbols, "Invalid symbol index");
-    return buffer_stats[symbol].re_written;
+    return buffer_stats[td_occasion * nof_symbols + symbol].re_written;
   }
 
   /// \brief Writes the given IQ buffer corresponding to the given symbol and port.
   ///
-  /// The symbol is the OFDM symbol index within the slot, as received in the User-Plane message.
+  /// The symbol is the OFDM symbol index within the slot, as received in the User-Plane message. It selects the time
+  /// domain occasion, as per O-RAN.WG4.CUS Section 8.3.3.7.
   /// \return \c false if nothing was written, because the context holds no PRACH buffer, the symbol lies outside of the
-  /// PRACH occasion, the port does not fit in the PRACH buffer or the IQ data does not fit in the PRACH symbol.
+  /// PRACH occasions, the port does not fit in the PRACH buffer or the IQ data does not fit in the PRACH symbol.
   /// Otherwise \c true.
   [[nodiscard]] bool write_iq(unsigned port, unsigned symbol, unsigned re_start, span<const cbf16_t> iq_buffer)
   {
@@ -147,6 +189,7 @@ public:
 
     // The symbol comes from the received User-Plane message, which is not checked against the PRACH occasion when the
     // PRACH Control-Plane is disabled.
+    unsigned i_td_occasion = 0;
     if (is_long_preamble(context_info.context.format)) {
       // Some RUs always set PRACH symbolId to 0 when long format is used ignoring the value indicated in C-Plane.
       if (symbol >= start_symbol) {
@@ -156,10 +199,13 @@ public:
       if (symbol < start_symbol) {
         return false;
       }
-      symbol -= start_symbol;
+      // Occasion n starts at the start symbol plus n times the occasion duration, as per TS 38.211 Section 5.3.2.
+      i_td_occasion = (symbol - start_symbol) / td_occasion_duration;
+      symbol        = (symbol - start_symbol) % td_occasion_duration;
     }
 
-    if (symbol >= nof_symbols) {
+    // Formats C0 and C2 have fewer PRACH symbols than the occasion duration.
+    if (i_td_occasion >= nof_td_occasions || symbol >= nof_symbols) {
       return false;
     }
 
@@ -167,8 +213,7 @@ public:
       return false;
     }
 
-    // Updates the buffer. A single time- and frequency-domain occasion is always considered.
-    const unsigned i_td_occasion    = 0;
+    // Updates the buffer. A single frequency domain occasion is always considered.
     const unsigned i_fd_occasion    = 0;
     span<cbf16_t>  prach_out_buffer = context_info.buffer->get_symbol(port, i_td_occasion, i_fd_occasion, symbol);
 
@@ -180,13 +225,13 @@ public:
     ocuduvec::copy(prach_out_buffer.subspan(re_start, iq_buffer.size()), iq_buffer);
 
     // Update statistics.
-    buffer_stats[symbol].re_written[port].fill(re_start, re_start + iq_buffer.size());
+    buffer_stats[i_td_occasion * nof_symbols + symbol].re_written[port].fill(re_start, re_start + iq_buffer.size());
 
     return true;
   }
 
   /// Tries to get a complete PRACH buffer. A PRACH buffer is considered completed when all the PRBs for all the ports
-  /// have been written.
+  /// of every time domain occasion have been written.
   expected<prach_context_information> try_getting_complete_prach_buffer()
   {
     if (!context_info.buffer) {
@@ -209,15 +254,19 @@ private:
   /// PRACH context information
   prach_context_information context_info;
   /// Statistic of written data.
-  static_vector<prach_buffer_writer_stats, prach_constants::SHORT_SEQUENCE_MAX_NOF_SYMBOLS> buffer_stats;
+  static_vector<prach_buffer_writer_stats, MAX_NSYMB_PER_SLOT> buffer_stats;
   /// Preamble info of the PRACH associated with the stored context.
   prach_preamble_information preamble_info;
   /// Stored PRACH frequency mapping.
   prach_frequency_mapping_information freq_mapping_info;
-  /// Number of OFDM symbols used by the stored PRACH.
-  unsigned nof_symbols;
+  /// Number of OFDM symbols of one time domain occasion of the stored PRACH.
+  unsigned nof_symbols = 0;
+  /// Number of time domain occasions of the stored PRACH.
+  unsigned nof_td_occasions = 0;
+  /// Distance, in OFDM symbols, between the starts of two consecutive time domain occasions.
+  unsigned td_occasion_duration = 0;
   /// OFDM symbol index within the slot marking the start of PRACH preamble after the cyclic prefix.
-  unsigned start_symbol;
+  unsigned start_symbol = 0;
 };
 
 /// PRACH context repository.
@@ -248,16 +297,24 @@ class prach_context_repository
 public:
   explicit prach_context_repository(unsigned size_) : pending_context_to_add(size_), buffer(size_) {}
 
-  /// Adds the given entry to the repository at slot.
+  /// Adds the given entry to the repository at slot. \c nof_td_occasions is the number of occasions that are filled.
   void add(const prach_buffer_context& context,
            shared_prach_buffer         buffer_,
            ocudulog::basic_logger&     logger,
-           std::optional<unsigned>     start_symbol)
+           std::optional<unsigned>     start_symbol,
+           unsigned                    nof_td_occasions = 1)
   {
-    if (!pending_context_to_add.try_push([context, prach_buff = std::move(buffer_), start_symbol, this]() mutable {
-          std::lock_guard<std::mutex> lock(mutex);
-          entry(context.slot) = prach_context(context, std::move(prach_buff), start_symbol);
-        })) {
+    // The number of occasions travels in the context: one more capture would not fit the task's inline storage.
+    prach_buffer_context stored_context = context;
+    stored_context.nof_td_occasions     = nof_td_occasions;
+
+    if (!pending_context_to_add.try_push(
+            [context = stored_context, prach_buff = std::move(buffer_), start_symbol, this]() mutable {
+              // The context zeroes the PRACH buffer, which is not yet visible to the writers, outside of the lock.
+              prach_context new_context(context, std::move(prach_buff), start_symbol, context.nof_td_occasions);
+              std::lock_guard<std::mutex> lock(mutex);
+              entry(context.slot) = new_context;
+            })) {
       logger.warning("Failed to enqueue task to add the uplink context to the repository");
     }
   }

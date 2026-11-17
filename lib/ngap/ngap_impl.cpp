@@ -247,6 +247,27 @@ void ngap_impl::start_request_pdu_session_timer(ngap_ue_context& ue_ctxt)
                            ue_ctxt.request_pdu_session_timer.duration().count());
 }
 
+void ngap_impl::start_release_request_timer(ngap_ue_context& ue_ctxt)
+{
+  // A reestablishment can move the UE context to a new UE index while the timer runs, but not to a new RAN UE ID.
+  const ran_ue_id_t ran_ue_id = ue_ctxt.ue_ids.ran_ue_id;
+  ue_ctxt.release_request_timer.set(context.procedure_timeout,
+                                    [this, ran_ue_id]() { on_release_request_timer_expired(ran_ue_id); });
+  ue_ctxt.release_request_timer.run();
+}
+
+void ngap_impl::handle_release_request_answered(ngap_ue_context& ue_ctxt, const char* msg_name)
+{
+  if (not ue_ctxt.release_requested) {
+    return;
+  }
+  // The AMF keeps the UE instead of releasing it if it is aware of pending MT traffic or signalling (TS 23.502 section
+  // 4.2.6). The UE can request its release again later.
+  ue_ctxt.logger.log_info("Cancelling UEContextReleaseRequest. Cause: The AMF answered with {}", msg_name);
+  ue_ctxt.release_requested = false;
+  ue_ctxt.release_request_timer.stop();
+}
+
 bool ngap_impl::send_initial_ue_message(cu_cp_ue_index_t ue_index, ngap_message& ngap_msg)
 {
   // Create NGAP UE.
@@ -884,6 +905,8 @@ void ngap_impl::handle_dl_nas_transport_message(const asn1::ngap::dl_nas_transpo
     return;
   }
 
+  handle_release_request_answered(ue_ctxt, "DLNASTransport");
+
   auto* ue = ue_ctxt.get_cu_cp_ue();
   ocudu_assert(ue != nullptr,
                "ue={} ran_ue={} amf_ue={}: UE for UE context doesn't exist",
@@ -965,6 +988,8 @@ void ngap_impl::handle_initial_context_setup_request(const asn1::ngap::init_cont
                                                                 uint_to_amf_ue_id(request->amf_ue_ngap_id)});
     return;
   }
+
+  handle_release_request_answered(ue_ctxt, "InitialContextSetupRequest");
 
   auto* ue = ue_ctxt.get_cu_cp_ue();
   ocudu_assert(ue != nullptr,
@@ -1084,6 +1109,8 @@ void ngap_impl::handle_ue_context_modification_request(const asn1::ngap::ue_cont
     return;
   }
 
+  handle_release_request_answered(ue_ctxt, "UEContextModificationRequest");
+
   auto* ue = ue_ctxt.get_cu_cp_ue();
   ocudu_assert(ue != nullptr,
                "ue={} ran_ue={} amf_ue={}: UE for UE context modification doesn't exist",
@@ -1147,6 +1174,8 @@ void ngap_impl::handle_pdu_session_resource_setup_request(const asn1::ngap::pdu_
     return;
   }
 
+  handle_release_request_answered(ue_ctxt, "PDUSessionResourceSetupRequest");
+
   auto* ue = ue_ctxt.get_cu_cp_ue();
   ocudu_assert(ue != nullptr,
                "ue={} ran_ue={} amf_ue={}: UE for UE context doesn't exist",
@@ -1206,6 +1235,8 @@ void ngap_impl::handle_pdu_session_resource_modify_request(const asn1::ngap::pdu
                                                                 uint_to_amf_ue_id(request->amf_ue_ngap_id)});
     return;
   }
+
+  handle_release_request_answered(ue_ctxt, "PDUSessionResourceModifyRequest");
 
   // Check for duplicate messages.
   byte_buffer asn1_request_pdu = pack_into_pdu(request);
@@ -1268,6 +1299,8 @@ void ngap_impl::handle_pdu_session_resource_release_command(const asn1::ngap::pd
                                                                 uint_to_amf_ue_id(command->amf_ue_ngap_id)});
     return;
   }
+
+  handle_release_request_answered(ue_ctxt, "PDUSessionResourceReleaseCommand");
 
   auto* ue = ue_ctxt.get_cu_cp_ue();
   ocudu_assert(ue != nullptr,
@@ -1358,6 +1391,7 @@ void ngap_impl::handle_ue_context_release_command(const asn1::ngap::ue_context_r
   }
 
   ue_ctxt.release_scheduled = true;
+  ue_ctxt.release_request_timer.stop();
 
   if (ran_ue_id == ran_ue_id_t::invalid) {
     ran_ue_id = ue_ctxt.ue_ids.ran_ue_id;
@@ -1874,6 +1908,7 @@ async_task<bool> ngap_impl::handle_ue_context_release_request(const cu_cp_ue_con
                      ngap_msg.pdu.init_msg().value.ue_context_release_request()->amf_ue_ngap_id);
         CORO_EARLY_RETURN(false);
       }
+      start_release_request_timer(ue_ctxt_list[msg.ue_index]);
     }
     CORO_RETURN(true);
   });
@@ -2207,6 +2242,46 @@ void ngap_impl::on_request_pdu_session_timer_expired(cu_cp_ue_index_t ue_index)
   } else {
     logger.debug("ue={}: Ignoring expired PDU session setup timer. UE context not found", ue_index);
     return;
+  }
+}
+
+void ngap_impl::on_release_request_timer_expired(ran_ue_id_t ran_ue_id)
+{
+  if (!ue_ctxt_list.contains(ran_ue_id)) {
+    logger.debug("ran_ue={}: Ignoring expired release request timer. UE context not found", fmt::underlying(ran_ue_id));
+    return;
+  }
+  ngap_ue_context& ue_ctxt = ue_ctxt_list[ran_ue_id];
+  if (not ue_ctxt.release_requested or ue_ctxt.release_scheduled) {
+    // The AMF answered, or the UE is released for another reason.
+    return;
+  }
+
+  auto* ue = ue_ctxt.get_cu_cp_ue();
+  ocudu_assert(ue != nullptr,
+               "ue={} ran_ue={} amf_ue={}: UE for UE context doesn't exist",
+               ue_ctxt.ue_ids.ue_index,
+               fmt::underlying(ue_ctxt.ue_ids.ran_ue_id),
+               ue_ctxt.ue_ids.amf_ue_id);
+
+  // Without a release, the UE would hold its resources until the AMF connection is lost.
+  ue_ctxt.logger.log_warning("No UEContextReleaseCommand received after {}ms. Releasing UE locally",
+                             ue_ctxt.release_request_timer.duration().count());
+  ue_ctxt.release_requested = false;
+  ue_ctxt.release_scheduled = true;
+  if (not ue->schedule_async_task(
+          launch_async([this, ue_index = ue_ctxt.ue_ids.ue_index](coro_context<async_task<void>>& ctx) {
+            CORO_BEGIN(ctx);
+            CORO_AWAIT(cu_cp_notifier.on_new_ue_context_release_command(
+                {ue_index, ngap_cause_radio_network_t::release_due_to_ngran_generated_reason, true}));
+            CORO_RETURN();
+          }))) {
+    // Keep waiting for the AMF, and retry the local release when the timer expires again.
+    ue_ctxt.logger.log_warning("Cannot schedule the local release. Retrying in {}ms",
+                               ue_ctxt.release_request_timer.duration().count());
+    ue_ctxt.release_requested = true;
+    ue_ctxt.release_scheduled = false;
+    ue_ctxt.release_request_timer.run();
   }
 }
 

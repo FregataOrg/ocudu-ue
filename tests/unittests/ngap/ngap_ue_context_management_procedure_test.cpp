@@ -8,6 +8,7 @@
 #include "tests/test_doubles/utils/test_rng.h"
 #include "ocudu/adt/format.h"
 #include "ocudu/asn1/ngap/ngap_pdu_contents.h"
+#include "ocudu/ngap/ngap_configuration.h"
 #include "ocudu/ran/rnti.h"
 #include "ocudu/support/async/async_test_utils.h"
 #include <gtest/gtest.h>
@@ -630,6 +631,131 @@ TEST_F(ngap_ue_context_management_procedure_test,
   // Procedure should have succeeded.
   ASSERT_TRUE(t2.get());
   ASSERT_FALSE(was_ue_context_release_request_sent());
+}
+
+/// Test that the UE is released locally when the AMF doesn't answer the UE Context Release Request.
+TEST_F(ngap_ue_context_management_procedure_test,
+       when_amf_does_not_answer_ue_context_release_request_then_ue_is_released_after_procedure_timeout)
+{
+  // Test preamble.
+  cu_cp_ue_index_t ue_index = this->start_procedure();
+
+  auto& ue = test_ues.at(ue_index);
+
+  // Inject Initial Context Setup Request.
+  ngap_message init_context_setup_request =
+      generate_valid_initial_context_setup_request_message(ue.amf_ue_id.value(), ue.ran_ue_id.value());
+  ngap->handle_message(init_context_setup_request);
+
+  ASSERT_TRUE(was_ue_added());
+
+  // Trigger UE context release request.
+  cu_cp_ue_context_release_request release_request;
+  release_request.ue_index = ue_index;
+
+  async_task<bool>         t = ngap->handle_ue_context_release_request(release_request);
+  lazy_task_launcher<bool> t_launcher(t);
+  ASSERT_TRUE(t.ready());
+  ASSERT_TRUE(t.get());
+  ASSERT_TRUE(was_ue_context_release_request_sent());
+
+  // The AMF doesn't answer. The UE is kept until the procedure timeout expires.
+  const auto timeout = ngap_configuration{}.procedure_timeout;
+  for (unsigned msec_elapsed = 1; msec_elapsed < timeout.count(); ++msec_elapsed) {
+    this->tick();
+  }
+  ASSERT_FALSE(was_ue_release_requested(ue));
+  ASSERT_FALSE(was_ue_removed());
+
+  this->tick();
+  ASSERT_TRUE(was_ue_release_requested(ue));
+  ASSERT_TRUE(was_ue_removed());
+}
+
+/// Test that the UE is released locally when its NGAP UE context moves to a new UE index while the AMF doesn't answer
+/// the UE Context Release Request, as on a reestablishment.
+TEST_F(ngap_ue_context_management_procedure_test,
+       when_ue_context_moves_to_new_ue_index_during_release_request_then_new_ue_is_released_after_procedure_timeout)
+{
+  // Test preamble.
+  cu_cp_ue_index_t ue_index = this->start_procedure();
+
+  auto& ue = test_ues.at(ue_index);
+
+  // Inject Initial Context Setup Request.
+  ngap_message init_context_setup_request =
+      generate_valid_initial_context_setup_request_message(ue.amf_ue_id.value(), ue.ran_ue_id.value());
+  ngap->handle_message(init_context_setup_request);
+
+  // Trigger UE context release request.
+  cu_cp_ue_context_release_request release_request;
+  release_request.ue_index = ue_index;
+
+  async_task<bool>         t = ngap->handle_ue_context_release_request(release_request);
+  lazy_task_launcher<bool> t_launcher(t);
+  ASSERT_TRUE(t.ready());
+  ASSERT_TRUE(t.get());
+  ASSERT_TRUE(was_ue_context_release_request_sent());
+
+  // Transfer the NGAP UE context to a new UE.
+  cu_cp_ue_index_t target_ue_index = create_ue_without_init_ue_message(rnti_t::MAX_CRNTI);
+  ASSERT_NE(target_ue_index, cu_cp_ue_index_t::invalid);
+  ASSERT_TRUE(
+      ngap->update_ue_index(target_ue_index, ue_index, ue_mng.find_ue(target_ue_index)->get_ngap_cu_cp_ue_notifier()));
+
+  // The AMF doesn't answer. The new UE is released when the procedure timeout expires.
+  const auto timeout = ngap_configuration{}.procedure_timeout;
+  for (unsigned msec_elapsed = 0; msec_elapsed < timeout.count(); ++msec_elapsed) {
+    this->tick();
+  }
+  ASSERT_TRUE(was_ue_release_requested(test_ues.at(target_ue_index)));
+  ASSERT_TRUE(was_ue_removed());
+}
+
+/// Test that the UE is kept when the AMF answers the UE Context Release Request with DL signalling instead of a UE
+/// Context Release Command, and that the UE can request its release again.
+TEST_F(ngap_ue_context_management_procedure_test,
+       when_amf_answers_ue_context_release_request_with_dl_nas_transport_then_ue_is_kept)
+{
+  // Test preamble.
+  cu_cp_ue_index_t ue_index = this->start_procedure();
+
+  auto& ue = test_ues.at(ue_index);
+
+  // Inject Initial Context Setup Request.
+  ngap_message init_context_setup_request =
+      generate_valid_initial_context_setup_request_message(ue.amf_ue_id.value(), ue.ran_ue_id.value());
+  ngap->handle_message(init_context_setup_request);
+
+  // Trigger UE context release request.
+  cu_cp_ue_context_release_request release_request;
+  release_request.ue_index = ue_index;
+
+  async_task<bool>         t = ngap->handle_ue_context_release_request(release_request);
+  lazy_task_launcher<bool> t_launcher(t);
+  ASSERT_TRUE(t.ready());
+  ASSERT_TRUE(t.get());
+  ASSERT_TRUE(was_ue_context_release_request_sent());
+
+  // The AMF keeps the UE, e.g. due to pending MT signalling, and sends a DL NAS Transport instead.
+  ngap->handle_message(generate_downlink_nas_transport_message(ue.amf_ue_id.value(), ue.ran_ue_id.value()));
+
+  // The UE is not released when the procedure timeout expires.
+  const auto timeout = ngap_configuration{}.procedure_timeout;
+  for (unsigned msec_elapsed = 0; msec_elapsed < timeout.count(); ++msec_elapsed) {
+    this->tick();
+  }
+  ASSERT_FALSE(was_ue_release_requested(ue));
+  ASSERT_FALSE(was_ue_removed());
+
+  // The UE can request its release again.
+  const size_t             nof_sent_msgs = n2_gw.last_ngap_msgs.size();
+  async_task<bool>         t2            = ngap->handle_ue_context_release_request(release_request);
+  lazy_task_launcher<bool> t2_launcher(t2);
+  ASSERT_TRUE(t2.ready());
+  ASSERT_TRUE(t2.get());
+  ASSERT_EQ(n2_gw.last_ngap_msgs.size(), nof_sent_msgs + 1);
+  ASSERT_TRUE(was_ue_context_release_request_sent());
 }
 
 /// Test when UE Context Release Command with inconsistent NGAP ID pair is received,

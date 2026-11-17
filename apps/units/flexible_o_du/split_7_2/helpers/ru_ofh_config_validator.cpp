@@ -227,6 +227,19 @@ static bool validate_ru_ofh_unit_config(span<const ru_ofh_unit_cell_config>     
     if (!validate_scaling_params(ofh_cell.cell.iq_scaling_config)) {
       return false;
     }
+
+    if (ofh_cell.cell.is_prach_multiple_td_occasions_enabled && !ofh_cell.cell.is_prach_control_plane_enabled) {
+      fmt::print("prach_multiple_td_occasions requires is_prach_cp_enabled.\n");
+      return false;
+    }
+
+    // Without the multiple occasions switch, Open Fronthaul delivers only the first PRACH time-domain occasion.
+    if (!ofh_cell.cell.is_prach_multiple_td_occasions_enabled && cell_cfg.nof_ssb_beams > 1 &&
+        cell_cfg.nof_prach_td_occasions > 1) {
+      fmt::print("Time multiplexed PRACH occasions are not supported with multiple SSB candidates in Open Fronthaul. "
+                 "Enable prach_multiple_td_occasions if the RU supports it.\n");
+      return false;
+    }
   }
 
   return true;

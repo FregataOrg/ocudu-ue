@@ -24,6 +24,10 @@ struct ru_ofh_cell_validation_config {
   unsigned nof_antennas_ul;
   /// PRACH number of ports.
   unsigned nof_prach_ports;
+  /// Number of transmitted SS/PBCH blocks.
+  unsigned nof_ssb_beams;
+  /// Number of PRACH time-domain occasions within a PRACH slot.
+  unsigned nof_prach_td_occasions;
 };
 
 /// Validates the given Open Fronthaul Radio Unit configuration. Returns true on success, false otherwise.

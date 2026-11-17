@@ -10,6 +10,7 @@
 #include "ocudu/ofh/ethernet/ethernet_mac_address.h"
 #include "ocudu/ofh/ethernet/ethernet_vlan_params.h"
 #include "ocudu/ofh/ofh_constants.h"
+#include "ocudu/ofh/ofh_eaxc.h"
 #include "ocudu/ofh/serdes/ofh_cplane_message_properties.h"
 #include "ocudu/ofh/transmitter/ofh_transmitter_timing_parameters.h"
 #include "ocudu/ran/antenna_topology.h"
@@ -42,11 +43,11 @@ struct transmitter_config {
   /// Transmission window timing parameters.
   tx_window_timing_parameters tx_timing_params;
   /// Downlink eAxC.
-  static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> dl_eaxc;
+  static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> dl_eaxc;
   /// Uplink eAxC.
-  static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> ul_eaxc;
+  static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> ul_eaxc;
   /// PRACH eAxC.
-  static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> prach_eaxc;
+  static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> prach_eaxc;
   /// PRACH Contol-Plane enabled flag.
   bool is_prach_cp_enabled;
   /// Destination MAC address.

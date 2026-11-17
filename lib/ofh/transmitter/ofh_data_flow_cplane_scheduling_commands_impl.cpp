@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
 #include "ofh_data_flow_cplane_scheduling_commands_impl.h"
+#include "ocudu/ofh/ofh_eaxc.h"
 #include "ocudu/ran/resource_block.h"
+#include <algorithm>
 
 using namespace ocudu;
 using namespace ofh;
@@ -204,11 +206,10 @@ void data_flow_cplane_scheduling_commands_impl::enqueue_section_type_1_message(
                                            bf_weights_repo.get());
   unsigned bytes_written = cp_builder->build_dl_ul_radio_channel_message(ofh_buffer, ofh_ctrl_params);
 
-  unsigned eaxc = context.eaxc;
   // Register the Control-Plane parameters for uplink messages.
   if (direction == data_direction::uplink) {
     ul_cplane_context_repo->add(slot,
-                                eaxc,
+                                context.eaxc_index,
                                 {ofh_ctrl_params.radio_hdr.filter_index,
                                  ofh_ctrl_params.radio_hdr.start_symbol,
                                  ofh_ctrl_params.section_fields.common_fields.prb_start,
@@ -219,9 +220,10 @@ void data_flow_cplane_scheduling_commands_impl::enqueue_section_type_1_message(
   // Add eCPRI header.
   span<uint8_t> ecpri_buffer =
       span<uint8_t>(buffer).subspan(ether_hdr_size.value(), ecpri_hdr_size.value() + bytes_written);
-  unsigned seq_id =
-      (direction == data_direction::downlink) ? cp_dl_seq_gen.generate(eaxc) : cp_ul_seq_gen.generate(eaxc);
-  ecpri_builder->build_control_packet(ecpri_buffer, generate_ecpri_control_parameters(seq_id, eaxc));
+  // The sequence identifier stream of an eAxC is tracked by the generator of the message direction.
+  unsigned seq_id = (direction == data_direction::downlink) ? cp_dl_seq_gen.generate(context.eaxc_index)
+                                                            : cp_ul_seq_gen.generate(context.eaxc_index);
+  ecpri_builder->build_control_packet(ecpri_buffer, generate_ecpri_control_parameters(seq_id, context.eaxc.value()));
 
   // Update the number of bytes written.
   bytes_written += ecpri_hdr_size.value();
@@ -283,10 +285,9 @@ void data_flow_cplane_scheduling_commands_impl::enqueue_section_type_3_prach_mes
   }
 
   unsigned bytes_written = cp_builder->build_prach_mixed_numerology_message(ofh_buffer, ofh_ctrl_params);
-  unsigned eaxc          = context.eaxc;
 
   prach_cplane_context_repo->add(slot,
-                                 eaxc,
+                                 context.eaxc_index,
                                  {ofh_ctrl_params.radio_hdr.filter_index,
                                   ofh_ctrl_params.radio_hdr.start_symbol,
                                   ofh_ctrl_params.section_fields.common_fields.prb_start,
@@ -295,8 +296,9 @@ void data_flow_cplane_scheduling_commands_impl::enqueue_section_type_3_prach_mes
 
   // Add eCPRI header.
   span<uint8_t> ecpri_buffer = buffer.subspan(ether_hdr_size.value(), ecpri_hdr_size.value() + bytes_written);
-  unsigned      seq_id       = cp_ul_seq_gen.generate(eaxc);
-  ecpri_builder->build_control_packet(ecpri_buffer, generate_ecpri_control_parameters(seq_id, eaxc));
+  // The PRACH sequence identifier streams are tracked by a generator dedicated to the PRACH direction.
+  unsigned seq_id = cp_prach_seq_gen.generate(context.eaxc_index);
+  ecpri_builder->build_control_packet(ecpri_buffer, generate_ecpri_control_parameters(seq_id, context.eaxc.value()));
 
   // Update the number of bytes written.
   bytes_written += ecpri_hdr_size.value();

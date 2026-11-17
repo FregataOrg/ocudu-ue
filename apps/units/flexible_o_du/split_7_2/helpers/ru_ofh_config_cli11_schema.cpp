@@ -8,9 +8,13 @@
 #include "apps/helpers/metrics/metrics_config_cli11_schema.h"
 #include "apps/services/worker_manager/cli11_cpu_affinities_parser_helper.h"
 #include "ru_ofh_config.h"
+#include "ocudu/adt/expected.h"
+#include "ocudu/adt/format.h"
 #include "ocudu/support/cli11_utils.h"
 #include "ocudu/support/config_parsers.h"
 #include "ocudu/support/string_parsing_utils.h"
+#include <array>
+#include <charconv>
 
 using namespace ocudu;
 
@@ -348,6 +352,105 @@ static void configure_cli11_ru_ofh_base_cell_args(CLI::App& app, ru_ofh_unit_bas
   });
 }
 
+/// \brief Parses an eAxC identifier subfield layout in the form '<du_port>/<bandsector>/<cc>/<ru_port>'.
+///
+/// Returns the parsed layout, or an error description when the value is malformed or the subfield widths do not sum
+/// up to the eAxC identifier width.
+static expected<ofh::eaxc_id_bit_layout, std::string> parse_eaxc_id_layout(const std::string& value)
+{
+  std::array<unsigned, 4> widths = {};
+
+  unsigned               parsed = 0;
+  std::string::size_type pos    = 0;
+  while (pos <= value.size() && parsed < widths.size()) {
+    const std::string::size_type end  = value.find('/', pos);
+    const std::string::size_type last = (end == std::string::npos) ? value.size() : end;
+    if (pos == last) {
+      break;
+    }
+
+    auto [ptr, ec] = std::from_chars(value.data() + pos, value.data() + last, widths[parsed]);
+    if (ec != std::errc() || ptr != value.data() + last) {
+      break;
+    }
+
+    ++parsed;
+    pos = (end == std::string::npos) ? value.size() + 1 : end + 1;
+  }
+
+  if (parsed != widths.size() || pos != value.size() + 1) {
+    return make_unexpected(fmt::format("Invalid eAxC identifier layout '{}'. Expected format: "
+                                       "'<du_port>/<bandsector>/<cc>/<ru_port>'",
+                                       value));
+  }
+
+  ofh::eaxc_id_bit_layout layout{widths[0], widths[1], widths[2], widths[3]};
+  if (!ofh::is_valid_eaxc_id_bit_layout(layout)) {
+    return make_unexpected(fmt::format(
+        "Invalid eAxC identifier layout '{}': the subfield widths must sum up to {} bits", value, ofh::EAXC_ID_WIDTH));
+  }
+
+  return layout;
+}
+
+/// \brief Configures the CLI11 arguments of the eAxC identifier composition of a cell.
+///
+/// The composition parameters only apply to the cells that use the \c eaxc_composition subcommand.
+static void configure_cli11_ru_ofh_eaxc_composition_args(CLI::App&                                           app,
+                                                         std::optional<ru_ofh_unit_eaxc_composition_config>& config)
+{
+  // Parse into a separate buffer. The composition parameters only apply to cells that use the subcommand.
+  auto composition_cfg =
+      std::make_shared<ru_ofh_unit_eaxc_composition_config>(config.value_or(ru_ofh_unit_eaxc_composition_config{}));
+
+  CLI::App* eaxc_subcmd = add_subcommand(
+      app,
+      "eaxc_composition",
+      "eAxC identifier composition of the cell. When set, the RU port identifier lists are interpreted as RU Port ID "
+      "subfield values. Omit it if the RU port identifier should represent a complete eAxC identifier");
+  add_option(*eaxc_subcmd, "--du_port_id", composition_cfg->du_port_id, "DU Port ID subfield value")
+      ->capture_default_str();
+  add_option(*eaxc_subcmd, "--bandsector_id", composition_cfg->bandsector_id, "BandSector ID subfield value")
+      ->capture_default_str();
+  add_option(*eaxc_subcmd, "--cc_id", composition_cfg->cc_id, "Component Carrier ID subfield value")
+      ->capture_default_str();
+  // The layout is parsed once, in the option validator, and the parsed value is applied when the subcommand
+  // completes.
+  auto parsed_layout = std::make_shared<std::optional<ofh::eaxc_id_bit_layout>>();
+  auto layout_string = std::make_shared<std::string>();
+  add_option(*eaxc_subcmd,
+             "--layout",
+             *layout_string,
+             "Bit widths of the eAxC identifier subfields in the form '<du_port>/<bandsector>/<cc>/<ru_port>'. "
+             "Default: 2/6/4/4")
+      ->check(CLI::Validator(
+          [parsed_layout](const std::string& value) -> std::string {
+            auto result = parse_eaxc_id_layout(value);
+            if (result.has_value()) {
+              *parsed_layout = result.value();
+
+              return std::string{};
+            }
+
+            return result.error();
+          },
+          "eaxc_layout_validator"));
+
+  eaxc_subcmd->parse_complete_callback([&config, eaxc_subcmd, composition_cfg, parsed_layout, layout_string]() {
+    if (eaxc_subcmd->count() == 0) {
+      return;
+    }
+    // The layout is either parsed by the option validator or left at the default of the composition config. The
+    // fallback covers a non-empty string that the validator already accepted.
+    if (parsed_layout->has_value()) {
+      composition_cfg->layout = **parsed_layout;
+    } else if (!layout_string->empty()) {
+      composition_cfg->layout = parse_eaxc_id_layout(*layout_string).value();
+    }
+    config.emplace(*composition_cfg);
+  });
+}
+
 static void configure_cli11_ru_ofh_cells_args(CLI::App& app, ru_ofh_unit_cell_config& config)
 {
   configure_cli11_ru_ofh_base_cell_args(app, config.cell);
@@ -383,6 +486,8 @@ static void configure_cli11_ru_ofh_cells_args(CLI::App& app, ru_ofh_unit_cell_co
   add_option(app, "--prach_port_id", config.ru_prach_port_id, "RU PRACH port identifier")->capture_default_str();
   add_option(app, "--dl_port_id", config.ru_dl_port_id, "RU downlink port identifier")->capture_default_str();
   add_option(app, "--ul_port_id", config.ru_ul_port_id, "RU uplink port identifier")->capture_default_str();
+
+  configure_cli11_ru_ofh_eaxc_composition_args(app, config.eaxc_composition);
 }
 
 static void configure_cli11_ru_ofh_args(CLI::App& app, ru_ofh_unit_parsed_config& config)

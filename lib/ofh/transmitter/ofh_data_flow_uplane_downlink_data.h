@@ -5,6 +5,7 @@
 #pragma once
 
 #include "ofh_data_flow_cuplane_encoding_metrics_collector.h"
+#include "ocudu/ofh/ofh_eaxc.h"
 #include "ocudu/ofh/transmitter/ofh_transmitter_data_flow_metrics.h"
 #include "ocudu/ran/resource_allocation/ofdm_symbol_range.h"
 #include "ocudu/ran/slot_point.h"
@@ -25,8 +26,10 @@ struct data_flow_uplane_resource_grid_context {
   uint8_t sector;
   /// Provides the port identifier.
   uint8_t port;
-  /// eAxC.
-  uint8_t eaxc;
+  /// eAxC identifier of the message.
+  ofh::eaxc_id_t eaxc;
+  /// Index of the eAxC in the downlink eAxC list of the sector.
+  ofh::eaxc_index_t eaxc_index;
   /// Symbol range.
   ofdm_symbol_range symbol_range;
 };

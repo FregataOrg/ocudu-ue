@@ -56,7 +56,7 @@ public:
       return;
     }
 
-    if (OCUDU_UNLIKELY(!exec_mapper.get_dl_cp_executor(context.eaxc)
+    if (OCUDU_UNLIKELY(!exec_mapper.get_dl_cp_executor(context.eaxc_index)
                             .defer([this, context, tk = std::move(token)]() noexcept OCUDU_RTSAN_NONBLOCKING {
                               data_flow_cplane->enqueue_section_type_1_message(context);
                             }))) {
@@ -79,7 +79,7 @@ public:
 
     // Note: PRACH Control-Plane is not part of the downlink flow, it is handled on the uplink request path. So this
     // method should not be called from downlink data flow.
-    if (!exec_mapper.get_dl_cp_executor(context.eaxc)
+    if (!exec_mapper.get_dl_cp_executor(context.eaxc_index)
              .defer([this, context, tk = std::move(token)]() noexcept OCUDU_RTSAN_NONBLOCKING {
                data_flow_cplane->enqueue_section_type_3_prach_message(context);
              })) {

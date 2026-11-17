@@ -7,6 +7,7 @@
 #include "../../../../lib/ofh/receiver/ofh_message_receiver_impl.h"
 #include "../../../../lib/ofh/receiver/ofh_rx_window_checker.h"
 #include "../../../../lib/ofh/receiver/ofh_sequence_id_checker_dummy_impl.h"
+#include "../../../../lib/ofh/receiver/ofh_sequence_id_checker_impl.h"
 #include "../../support/task_executor_test_doubles.h"
 #include "../compression/ofh_iq_decompressor_test_doubles.h"
 #include "ocudu/ofh/ethernet/ethernet_controller.h"
@@ -52,7 +53,10 @@ class data_flow_uplane_uplink_prach_spy : public data_flow_uplane_uplink_prach
 
 public:
   // See interface for documentation.
-  void decode_type1_message(unsigned eaxc, span<const uint8_t> msg, bool is_seq_id_correct) override
+  void decode_type1_message(eaxc_id_t           eaxc,
+                            eaxc_index_t        eaxc_index,
+                            span<const uint8_t> msg,
+                            bool                is_seq_id_correct) override
   {
     decode_function_called = true;
   }
@@ -72,7 +76,10 @@ class data_flow_uplane_uplink_data_spy : public data_flow_uplane_uplink_data
 
 public:
   // See interface for documentation.
-  void decode_type1_message(unsigned eaxc, span<const uint8_t> msg, bool is_seq_id_correct) override
+  void decode_type1_message(eaxc_id_t           eaxc,
+                            eaxc_index_t        eaxc_index,
+                            span<const uint8_t> msg,
+                            bool                is_seq_id_correct) override
   {
     decode_function_called = true;
   }
@@ -155,22 +162,22 @@ class dummy_eth_receiver : public ether::receiver, public ether::receiver_operat
 class ofh_message_receiver_fixture : public ::testing::Test
 {
 protected:
-  ether::vlan_frame_params                        vlan_params   = {{0x00, 0x00, 0x00, 0x00, 0x00, 0x01},
-                                                                   {0x00, 0x00, 0x00, 0x00, 0x00, 0x02},
-                                                                   ether::vlan_parameters{.tci_vid = 4},
-                                                                   0xaefe};
-  static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> ul_prach_eaxc = {0, 1};
-  static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> ul_eaxc       = {4, 5};
-  manual_task_worker_always_enqueue_tasks         executor;
-  closed_rx_window_handler                        closed_window_handler;
-  rx_window_checker                               window_checker;
-  ecpri::packet_parameters                        ecpri_params;
-  data_flow_uplane_uplink_data_spy*               df_uplink;
-  data_flow_uplane_uplink_prach_spy*              df_prach;
-  ecpri_packet_decoder_spy*                       ecpri_decoder;
-  vlan_frame_decoder_spy*                         vlan_decoder;
-  bool                                            check_seq_id;
-  message_receiver_impl                           ul_handler;
+  ether::vlan_frame_params                         vlan_params   = {{0x00, 0x00, 0x00, 0x00, 0x00, 0x01},
+                                                                    {0x00, 0x00, 0x00, 0x00, 0x00, 0x02},
+                                                                    ether::vlan_parameters{.tci_vid = 4},
+                                                                    0xaefe};
+  static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> ul_prach_eaxc = {eaxc_id_t{0}, eaxc_id_t{1}};
+  static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> ul_eaxc       = {eaxc_id_t{4}, eaxc_id_t{5}};
+  manual_task_worker_always_enqueue_tasks          executor;
+  closed_rx_window_handler                         closed_window_handler;
+  rx_window_checker                                window_checker;
+  ecpri::packet_parameters                         ecpri_params;
+  data_flow_uplane_uplink_data_spy*                df_uplink;
+  data_flow_uplane_uplink_prach_spy*               df_prach;
+  ecpri_packet_decoder_spy*                        ecpri_decoder;
+  vlan_frame_decoder_spy*                          vlan_decoder;
+  bool                                             check_seq_id;
+  message_receiver_impl                            ul_handler;
 
 public:
   explicit ofh_message_receiver_fixture(bool check_seq_id_ = false) :
@@ -223,20 +230,25 @@ public:
       dependencies.eth_frame_decoder = std::move(temp);
     }
     {
+      // The pc_id matches the first entry of the uplink eAxC list of the fixture.
       ecpri_params = {.header      = {.revision       = 1U,
                                       .is_last_packet = true,
                                       .msg_type       = ecpri::message_type::iq_data,
                                       .payload_size   = units::bytes(1)},
-                      .type_params = ecpri::iq_data_parameters{.pc_id = 1, .seq_id = 2}};
+                      .type_params = ecpri::iq_data_parameters{.pc_id = 4, .seq_id = 2}};
 
       auto temp                  = std::make_unique<ecpri_packet_decoder_spy>(ecpri_params);
       ecpri_decoder              = temp.get();
       dependencies.ecpri_decoder = std::move(temp);
     }
     dependencies.eth_receiver = std::make_unique<dummy_eth_receiver>();
-    dependencies.seq_id_checker =
-        check_seq_id ? std::unique_ptr<sequence_id_checker>(std::make_unique<sequence_id_checker_impl>())
-                     : std::unique_ptr<sequence_id_checker>(std::make_unique<sequence_id_checker_dummy_impl>());
+    if (check_seq_id) {
+      dependencies.ul_seq_id_checker    = std::make_unique<sequence_id_checker_impl>();
+      dependencies.prach_seq_id_checker = std::make_unique<sequence_id_checker_impl>();
+    } else {
+      dependencies.ul_seq_id_checker    = std::make_unique<sequence_id_checker_dummy_impl>();
+      dependencies.prach_seq_id_checker = std::make_unique<sequence_id_checker_dummy_impl>();
+    }
 
     return dependencies;
   }
@@ -363,6 +375,10 @@ TEST_F(ofh_message_receiver_fixture, valid_uplink_message_gets_processed_by_data
 
 TEST_F(ofh_message_receiver_fixture, valid_long_prach_message_gets_processed_by_data_flow)
 {
+  ecpri::packet_parameters params                               = ecpri_params;
+  std::get<ecpri::iq_data_parameters>(params.type_params).pc_id = static_cast<uint16_t>(ul_prach_eaxc[0].value());
+  ecpri_decoder->set_ecpri_params(params);
+
   ether::unique_rx_buffer buffer(dummy_eth_rx_buffer(std::vector<uint8_t>{1, 0, 0, 0}));
   ul_handler.on_new_frame(std::move(buffer));
 
@@ -374,6 +390,10 @@ TEST_F(ofh_message_receiver_fixture, valid_long_prach_message_gets_processed_by_
 
 TEST_F(ofh_message_receiver_fixture, valid_short_prach_message_gets_processed_by_data_flow)
 {
+  ecpri::packet_parameters params                               = ecpri_params;
+  std::get<ecpri::iq_data_parameters>(params.type_params).pc_id = static_cast<uint16_t>(ul_prach_eaxc[0].value());
+  ecpri_decoder->set_ecpri_params(params);
+
   ether::unique_rx_buffer buffer(dummy_eth_rx_buffer(std::vector<uint8_t>{3, 0, 0, 0}));
   ul_handler.on_new_frame(std::move(buffer));
 

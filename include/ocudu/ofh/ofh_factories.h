@@ -17,7 +17,8 @@ class task_executor;
 
 namespace ofh {
 
-/// Creates an Open Fronthaul sequence identifier checker.
+/// \brief Creates a sequence identifier checker that tracks the expected sequence identifier of every eAxC of the
+/// given reception eAxC list.
 std::unique_ptr<sequence_id_checker> create_sequence_id_checker();
 
 /// Open Fronthaul controller config.

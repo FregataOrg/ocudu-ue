@@ -5,6 +5,7 @@
 #pragma once
 
 #include "ocudu/ofh/ofh_constants.h"
+#include "ocudu/ofh/ofh_eaxc.h"
 #include "ocudu/support/ocudu_assert.h"
 #include <array>
 #include <atomic>
@@ -12,29 +13,32 @@
 namespace ocudu {
 namespace ofh {
 
-/// Sequence identifier generator.
+/// \brief Sequence identifier generator.
+///
+/// The generator tracks one sequence identifier counter per eAxC stream. Calls with the same eAxC index draw from
+/// the same counter, and eAxCs of different lists or directions use separate generators.
 class sequence_identifier_generator
 {
-  std::array<std::atomic<uint8_t>, MAX_SUPPORTED_EAXC_ID_VALUE> counters;
+  std::array<std::atomic<uint8_t>, MAX_NOF_SUPPORTED_EAXC> counters;
 
 public:
-  /// Default constructor.
+  /// Constructs a generator with one sequence identifier counter per eAxC stream, initialized to the given value.
   explicit sequence_identifier_generator(unsigned init_value = 0)
   {
-    for (unsigned i = 0; i != MAX_SUPPORTED_EAXC_ID_VALUE; ++i) {
+    for (unsigned i = 0; i != MAX_NOF_SUPPORTED_EAXC; ++i) {
       counters[i] = init_value;
     }
   }
 
-  /// Generates a new sequence identifier and returns it.
-  uint8_t generate(unsigned eaxc)
+  /// Generates and returns a new sequence identifier for the eCPRI message stream of the given eAxC index.
+  uint8_t generate(eaxc_index_t eaxc_index)
   {
-    ocudu_assert(eaxc < MAX_SUPPORTED_EAXC_ID_VALUE,
-                 "Invalid eAxC value '{}'. Maximum eAxC value is '{}'",
-                 eaxc,
-                 MAX_SUPPORTED_EAXC_ID_VALUE);
+    ocudu_assert(eaxc_index.value() < MAX_NOF_SUPPORTED_EAXC,
+                 "Invalid eAxC index '{}'. Maximum eAxC index is '{}'",
+                 eaxc_index.value(),
+                 MAX_NOF_SUPPORTED_EAXC - 1U);
 
-    return counters[eaxc].fetch_add(1, std::memory_order_relaxed);
+    return counters[eaxc_index.value()].fetch_add(1, std::memory_order_relaxed);
   }
 };
 

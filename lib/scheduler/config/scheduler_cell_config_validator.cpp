@@ -7,6 +7,7 @@
 #include "../support/dmrs_helpers.h"
 #include "../support/pdcch/search_space_helper.h"
 #include "../support/pdsch/pdsch_default_time_allocation.h"
+#include "../support/pdsch/pdsch_resource_allocation.h"
 #include "../support/prbs_calculator.h"
 #include "ocudu/adt/format.h"
 #include "ocudu/ran/band_helper.h"
@@ -24,6 +25,7 @@
 #include "ocudu/scheduler/config/serving_cell_config_validator.h"
 #include "ocudu/scheduler/config/time_domain_resource_helper.h"
 #include "ocudu/scheduler/sched_consts.h"
+#include "ocudu/scheduler/support/rb_helper.h"
 
 using namespace ocudu;
 using namespace config_validators;
@@ -231,51 +233,99 @@ static error_type<std::string> validate_sib1_cfg(const sched_cell_configuration_
   static constexpr unsigned        nof_layers = 1;
   static constexpr unsigned        nof_oh_prb = 0;
   static constexpr pdsch_mcs_table mcs_table  = ocudu::pdsch_mcs_table::qam64;
+  // TODO: Revise for partial slots, where fewer OFDM symbols may be available for DL.
+  static constexpr unsigned nof_dl_symbols = NOF_OFDM_SYM_PER_SLOT_NORMAL_CP;
 
-  // TODO: Revise the value set for time_resource in case of partial slots where nof. OFDM symbols maybe be less.
-  static constexpr unsigned time_resource = 0;
-  const auto&               pdsch_td_res_alloc_list =
-      get_si_rnti_pdsch_time_domain_list(msg.ran.dl_cfg_common.init_dl_bwp.generic_params.cp, msg.ran.dmrs_typeA_pos);
-  const ofdm_symbol_range sib1_symbols = pdsch_td_res_alloc_list[time_resource].symbols;
-
-  // A PDSCH resource must fit after CORESET#0 for every transmitted SSB beam.
-  const auto&    pdcch_common      = msg.ran.dl_cfg_common.init_dl_bwp.pdcch_common;
-  const auto&    sib1_ss_cfg       = pdcch_common.search_spaces[pdcch_common.sib1_search_space_id];
-  const unsigned coreset0_duration = pdcch_common.coreset0->duration();
-  const unsigned L_max             = msg.ran.ssb_cfg.ssb_beams.get_L_max();
-  for (unsigned ssb_idx = 0; ssb_idx != L_max; ++ssb_idx) {
-    if (not msg.ran.ssb_cfg.ssb_beams.is_transmitted(ssb_idx)) {
-      continue;
-    }
-    const unsigned required_start = sib1_ss_cfg.get_first_symbol_index(ssb_idx) + coreset0_duration;
-    const bool     has_valid_resource =
-        std::any_of(pdsch_td_res_alloc_list.begin(), pdsch_td_res_alloc_list.end(), [required_start](const auto& r) {
-          return r.symbols.start() >= required_start;
-        });
-    VERIFY(has_valid_resource, "No valid PDSCH time-domain resource to schedule SIB1 for SSB beam {}", ssb_idx);
-  }
-
-  const dmrs_information dmrs_info =
-      make_dmrs_info_common(pdsch_td_res_alloc_list, 0, msg.ran.pci, msg.ran.dmrs_typeA_pos);
   const sch_mcs_description mcs_descr = pdsch_mcs_get_config(mcs_table, expert_cfg.si.sib1_mcs_index);
   // See TS 38.214, 5.1.3.1, Modulation order and target code rate determination.
   VERIFY((unsigned)mcs_descr.modulation < (unsigned)modulation_scheme::QAM64,
          "Modulation order for PDSCH scheduled with SI-RNTI cannot be > 2");
-  const sch_prbs_tbs sib1_prbs_tbs =
-      get_nof_prbs(prbs_calculator_sch_config{msg.si_scheduling.sib1_payload_size.value(),
-                                              (unsigned)sib1_symbols.length(),
-                                              calculate_nof_dmrs_per_rb(dmrs_info),
-                                              nof_oh_prb,
-                                              mcs_descr,
-                                              nof_layers});
 
-  VERIFY(sib1_prbs_tbs.nof_prbs <= msg.ran.dl_cfg_common.init_dl_bwp.generic_params.crbs.length(),
-         "Not enough initial DL BWP PRBs ({} > {}) to send SIB1, given the chosen MCS={} and SIB1 payload size={}. "
-         "Consider increasing SIB1 MCS or decrease the SIB1 payload size.",
-         msg.ran.dl_cfg_common.init_dl_bwp.generic_params.crbs.length(),
-         sib1_prbs_tbs.nof_prbs,
-         expert_cfg.si.sib1_mcs_index,
-         msg.si_scheduling.sib1_payload_size);
+  const auto& init_dl_bwp = msg.ran.dl_cfg_common.init_dl_bwp;
+  const auto& pdsch_td_res_alloc_list =
+      get_si_rnti_pdsch_time_domain_list(init_dl_bwp.generic_params.cp, msg.ran.dmrs_typeA_pos);
+  const auto&    sib1_ss_cfg = init_dl_bwp.pdcch_common.search_spaces[init_dl_bwp.pdcch_common.sib1_search_space_id];
+  const unsigned coreset0_duration = init_dl_bwp.pdcch_common.coreset0->duration();
+  // The SIB1 PDSCH is allocated within the CRBs of CORESET#0.
+  const crb_interval crb_lims =
+      pdsch_helper::get_ra_crb_limits_common(init_dl_bwp, init_dl_bwp.pdcch_common.sib1_search_space_id);
+  const auto&    beams            = msg.ran.ssb_cfg.ssb_beams;
+  const unsigned L_max            = beams.get_L_max();
+  const auto     shares_slot_with = [&](unsigned ssb_idx, unsigned other) {
+    return beams.is_transmitted(other) and
+           sib1_ss_cfg.get_monitoring_slot_offset(other) == sib1_ss_cfg.get_monitoring_slot_offset(ssb_idx);
+  };
+
+  // Replay the SIB1 scheduler on an empty slot for each group of SS/PBCH blocks whose Type0-PDCCH monitoring occasions
+  // share a slot: same order of resources, PDSCHs after every occasion of the slot, and each PDSCH on CRBs left free by
+  // the previous ones.
+  for (unsigned first_ssb = 0; first_ssb != L_max; ++first_ssb) {
+    if (not beams.is_transmitted(first_ssb)) {
+      continue;
+    }
+    unsigned min_start         = 0;
+    bool     is_first_of_group = true;
+    for (unsigned i = 0; i != L_max; ++i) {
+      if (shares_slot_with(first_ssb, i)) {
+        is_first_of_group = is_first_of_group and i >= first_ssb;
+        min_start         = std::max(min_start, sib1_ss_cfg.get_first_symbol_index(i) + coreset0_duration);
+      }
+    }
+    if (not is_first_of_group) {
+      continue;
+    }
+
+    std::array<crb_bitmap, NOF_OFDM_SYM_PER_SLOT_NORMAL_CP> used_crbs;
+    used_crbs.fill(crb_bitmap(MAX_NOF_PRBS));
+    for (unsigned ssb_idx = first_ssb; ssb_idx != L_max; ++ssb_idx) {
+      if (not shares_slot_with(first_ssb, ssb_idx)) {
+        continue;
+      }
+      const auto candidates =
+          get_sib1_pdsch_time_resource_candidates(pdsch_td_res_alloc_list, min_start, nof_dl_symbols);
+      VERIFY(not candidates.empty(), "No valid PDSCH time-domain resource to schedule SIB1 for SSB beam {}", ssb_idx);
+
+      bool     allocated    = false;
+      unsigned min_nof_prbs = MAX_NOF_PRBS;
+      for (const unsigned time_resource : candidates) {
+        const ofdm_symbol_range symbols = pdsch_td_res_alloc_list[time_resource].symbols;
+        const dmrs_information  dmrs_info =
+            make_dmrs_info_common(pdsch_td_res_alloc_list, time_resource, msg.ran.pci, msg.ran.dmrs_typeA_pos);
+        const unsigned nof_prbs = get_nof_prbs(prbs_calculator_sch_config{msg.si_scheduling.sib1_payload_size.value(),
+                                                                          (unsigned)symbols.length(),
+                                                                          calculate_nof_dmrs_per_rb(dmrs_info),
+                                                                          nof_oh_prb,
+                                                                          mcs_descr,
+                                                                          nof_layers})
+                                      .nof_prbs;
+        min_nof_prbs = std::min(min_nof_prbs, nof_prbs);
+
+        crb_bitmap used(MAX_NOF_PRBS);
+        used.fill(0, crb_lims.start());
+        used.fill(crb_lims.stop(), MAX_NOF_PRBS);
+        for (unsigned symb = symbols.start(); symb != symbols.stop(); ++symb) {
+          used |= used_crbs[symb];
+        }
+        const crb_interval crbs = rb_helper::find_empty_interval_of_length(used, nof_prbs);
+        if (crbs.length() >= nof_prbs) {
+          for (unsigned symb = symbols.start(); symb != symbols.stop(); ++symb) {
+            used_crbs[symb].fill(crbs.start(), crbs.stop());
+          }
+          allocated = true;
+          break;
+        }
+      }
+      VERIFY(allocated,
+             "Not enough CORESET#0 PRBs ({}) for the SIB1 of SSB beam {}, which needs at least {} with MCS={} and "
+             "payload size={}, next to the SIB1 of any other beam whose Type0-PDCCH occasion is in the same slot. "
+             "Consider increasing SIB1 MCS or decreasing the SIB1 payload size.",
+             crb_lims.length(),
+             ssb_idx,
+             min_nof_prbs,
+             expert_cfg.si.sib1_mcs_index,
+             msg.si_scheduling.sib1_payload_size);
+    }
+  }
 
   return {};
 }

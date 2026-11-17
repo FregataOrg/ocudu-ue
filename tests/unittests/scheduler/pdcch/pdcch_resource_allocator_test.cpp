@@ -520,6 +520,9 @@ TEST(pdcch_resource_allocator_test, sib1_dci_starts_on_the_first_symbol_of_the_s
       sched_config_helper::make_default_sched_cell_configuration_request(params);
   // SS/PBCH blocks at positions 0 and 1 (most-significant-bit first), L_max = 8.
   msg.ran.ssb_cfg.ssb_beams = ssb_beam_mapping(ssb_bitmap_t(0b11000000U, 8U));
+  // Small enough for the SIB1 of both SS/PBCH blocks to fit in CORESET#0 side by side, as the cell config validator
+  // requires when their occasions share a slot.
+  msg.si_scheduling.sib1_payload_size = units::bytes{40};
 
   test_helpers::test_sched_config_manager cfg_mng{config_helpers::make_default_scheduler_expert_config()};
   const cell_configuration&               cfg = *cfg_mng.add_cell(msg);

@@ -12,10 +12,31 @@
 
 using namespace ocudu;
 
-/// Test SRB reestablishment
-TEST_P(pdcp_tx_reestablish_test_srb, when_srb_reestablish_then_pdus_dropped)
+/// Test that an SRB keeps no SDU after its PDU is submitted to lower layers
+TEST_P(pdcp_tx_reestablish_test_srb, when_srb_pdu_submitted_then_sdu_removed_from_window)
 {
-  init(GetParam(), pdcp_rb_type::srb);
+  init(GetParam(), pdcp_rb_type::srb, pdcp_rlc_mode::am, pdcp_discard_timer::infinity);
+
+  pdcp_tx->configure_security(sec_cfg, security::integrity_enabled::on, security::ciphering_enabled::off);
+
+  const uint32_t n_pdus = 5;
+  for (uint32_t i = 0; i < n_pdus; i++) {
+    byte_buffer sdu = byte_buffer::create(sdu1).value();
+    pdcp_tx->handle_sdu(std::move(sdu));
+  }
+  wait_pending_crypto();
+  worker.run_pending_tasks();
+
+  FLUSH_AND_ASSERT_EQ(n_pdus, test_frame.pdu_queue.size());
+  FLUSH_AND_ASSERT_EQ(0, pdcp_tx->nof_pdus_in_window());
+  pdcp_tx_state exp_st{n_pdus, n_pdus, 0, n_pdus, n_pdus};
+  assert_pdcp_state_with_reordering(pdcp_tx->get_state(), exp_st);
+}
+
+/// Test SRB reestablishment
+TEST_P(pdcp_tx_reestablish_test_srb, when_srb_reestablish_then_state_reset)
+{
+  init(GetParam(), pdcp_rb_type::srb, pdcp_rlc_mode::am, pdcp_discard_timer::infinity);
   EXPECT_EQ(pdcp_rohc_factory->get_nof_compressors(), 0);
   EXPECT_EQ(pdcp_rohc_factory->get_nof_decompressors(), 0);
 
@@ -33,7 +54,6 @@ TEST_P(pdcp_tx_reestablish_test_srb, when_srb_reestablish_then_pdus_dropped)
   wait_pending_crypto();
   worker.run_pending_tasks();
 
-  FLUSH_AND_ASSERT_EQ(5, pdcp_tx->nof_pdus_in_window());
   pdcp_tx->reestablish({});
   FLUSH_AND_ASSERT_EQ(0, pdcp_tx->nof_pdus_in_window());
 

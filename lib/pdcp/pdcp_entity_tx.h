@@ -48,7 +48,7 @@ struct pdcp_tx_state {
   /// This state variable indicates the lower edge of the TX window, i.e. the COUNT value of the oldest PDCP SDU in the
   /// TX window for which the discard timer is expected to expire soonest. If TX_NEXT_ACK == TX_NEXT, it means we are
   /// not currently having any discard timers running.
-  /// For UM bearers this value is the same as TX_TRANS.
+  /// For UM bearers this value is the same as TX_TRANS. For SRBs this value is the same as TX_TRANS_CRYPTO.
   /// NOTE: This is a custom state variable, not specified by the standard.
   uint32_t tx_next_ack = 0;
 
@@ -351,7 +351,10 @@ private:
   /// \param count The COUNT value of the PDU to be discarded.
   void discard_pdu(uint32_t count);
 
-  /// \brief Discard timer information and, only for AM, a copy of the SDU for data recovery procedure.
+  /// Removes the SDUs of an SRB from the tx_window once their PDUs are submitted to lower layers.
+  void remove_submitted_srb_sdus();
+
+  /// \brief Discard timer information and, only for AM DRBs, a copy of the SDU for data recovery procedure.
   pdcp_tx_window tx_window;
 
   /// \brief Get estimated size of a PDU from an SDU

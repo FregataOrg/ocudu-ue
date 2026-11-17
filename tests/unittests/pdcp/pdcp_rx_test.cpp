@@ -714,6 +714,50 @@ TEST_P(pdcp_rx_test_srb, rx_zero_padded_mac)
   EXPECT_EQ(pdcp_rohc_factory->get_nof_decompressors(), exp_nof_decompressors);
 }
 
+/// Test that an SRB delivers all PDUs in order when it stores more out-of-order PDUs than its initial window capacity.
+TEST_P(pdcp_rx_test_srb, rx_out_of_order_beyond_initial_window_capacity)
+{
+  set_rb_type(pdcp_rb_type::srb);
+  init();
+
+  // Build an SRB data PDU without security: 12-bit SN header, one payload byte and a zero MAC-I.
+  auto make_pdu = [](uint32_t count) {
+    byte_buffer pdu;
+    EXPECT_TRUE(pdu.append({static_cast<uint8_t>((count >> 8U) & 0x0fU),
+                            static_cast<uint8_t>(count & 0xffU),
+                            static_cast<uint8_t>(count),
+                            0,
+                            0,
+                            0,
+                            0}));
+    return pdu;
+  };
+
+  // Send all PDUs except the first one, so that the PDCP stores them all.
+  const uint32_t nof_pdus = 40;
+  for (uint32_t count = 1; count != nof_pdus; ++count) {
+    pdcp_rx->handle_pdu(byte_buffer_chain::create(make_pdu(count)).value());
+  }
+  wait_pending_crypto();
+  worker.run_pending_tasks();
+  ASSERT_TRUE(test_frame->sdu_queue.empty());
+  ASSERT_EQ(pdcp_rx->nof_pdus_in_window(), nof_pdus - 1);
+
+  pdcp_rx->handle_pdu(byte_buffer_chain::create(make_pdu(0)).value());
+  wait_pending_crypto();
+  worker.run_pending_tasks();
+
+  ASSERT_EQ(test_frame->sdu_queue.size(), nof_pdus);
+  for (uint32_t count = 0; count != nof_pdus; ++count) {
+    const byte_buffer& sdu = test_frame->sdu_queue.front();
+    ASSERT_EQ(sdu.length(), 1);
+    ASSERT_EQ(*sdu.begin(), static_cast<uint8_t>(count));
+    test_frame->sdu_queue.pop();
+  }
+  ASSERT_EQ(pdcp_rx->nof_pdus_in_window(), 0);
+  EXPECT_EQ(test_spy.get_error_counter(), 0);
+}
+
 /// Test reception of SRB PDUs with non zero-padded MAC-I across all integrity modes (off, on, SMC transition mode).
 /// The PDCP should reject all PDUs.
 TEST_P(pdcp_rx_test_srb, rx_non_zero_padded_mac)

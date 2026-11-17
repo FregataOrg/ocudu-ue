@@ -30,6 +30,14 @@ constexpr uint32_t pdcp_window_size(pdcp_sn_size sn_size)
   return pdcp_window_size_12bit;
 }
 
+/// Returns the initial storage capacity of the SDU windows of a bearer.
+constexpr uint32_t pdcp_window_initial_capacity(pdcp_rb_type rb_type, pdcp_sn_size sn_size)
+{
+  // [Implementation-defined] An SRB holds few SDUs at a time. Its windows start small and grow on demand.
+  constexpr uint32_t srb_window_initial_capacity = 16;
+  return rb_type == pdcp_rb_type::srb ? srb_window_initial_capacity : pdcp_window_size(sn_size);
+}
+
 /// Base class used for both TX and RX PDCP entities.
 /// Stores common header and SN/HFN helpers
 class pdcp_entity_tx_rx_base

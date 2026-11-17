@@ -10,6 +10,9 @@
 # UHD_VERSION           UHD version number
 # DPDK_VERSION          DPDK version number
 # ROHC_VERSION          ROHC version number
+# OPENSSL_VERSION       OpenSSL version number, built with SCTP for DTLS. Empty to skip
+#                       (no DTLS on Debian, Ubuntu and Arch)
+# OPENSSL_SHA256        SHA-256 of the OPENSSL_VERSION release tarball
 # MARCH                 gcc/clang compatible arch
 # NUM_JOBS              Number or empty for all
 # EXTRA_CMAKE_ARGS      Extra flags for OCUDU
@@ -23,6 +26,8 @@ ARG OS_VERSION=26.04
 ARG UHD_VERSION=4.9.0.1
 ARG DPDK_VERSION=25.11.2
 ARG ROHC_VERSION=2.3.1
+ARG OPENSSL_VERSION=3.5.9
+ARG OPENSSL_SHA256=603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
 ARG MARCH=native
 ARG NUM_JOBS=""
 ARG TARGETARCH
@@ -43,6 +48,15 @@ RUN --mount=type=secret,id=rh_entitlement_cert,target=/etc/pki/entitlement/entit
     --mount=type=secret,id=rh_rhsm_ca,target=/etc/rhsm/ca/redhat-uep.pem \
     /src/docker/scripts/install_dependencies.sh build && \
     /src/docker/scripts/install_docker_dependencies.sh build
+
+# Debian/Ubuntu/Arch OpenSSL is built without SCTP, which compiles DTLS over SCTP
+# (F1-C, E1, Xn-C) out of OCUDU. Build it statically here; every builder inherits it.
+# Skipped when the system OpenSSL already has SCTP (Red Hat family).
+ARG OPENSSL_VERSION
+ARG OPENSSL_SHA256
+ARG NUM_JOBS
+RUN /src/docker/scripts/build_openssl.sh "${OPENSSL_VERSION}" "${OPENSSL_SHA256}" ${NUM_JOBS}
+ENV OPENSSL_ROOT_DIR=/opt/openssl
 
 #################################
 # Stage 0b: Shared lean base     #
@@ -156,6 +170,7 @@ ARG COMPONENT="ocu ocucp ocuup odu odu_low odu_split_8 odu_split_7_2 gnb gnb_spl
 ARG ENABLE_UHD=On
 ARG ENABLE_DPDK=On
 ARG STRIP_BIN=0
+ARG OPENSSL_VERSION
 
 ENV ROHC_DIR=/opt/rohc
 ENV UHD_DIR=/opt/uhd/${UHD_VERSION}
@@ -183,6 +198,8 @@ RUN if [ -z "$NUM_JOBS" ]; then NUM_JOBS=$(nproc); fi \
     && /src/docker/scripts/builder.sh -c ${COMPILER} -m "-j${NUM_JOBS} ${TARGETS}" \
        -DBUILD_TESTING=False -DENABLE_UHD=${ENABLE_UHD} -DENABLE_DPDK=${ENABLE_DPDK} \
        ${ARCH_FLAG} -DCMAKE_INSTALL_PREFIX=/opt/ocudu ${EXTRA_CMAKE_ARGS} /src \
+    && { [ -z "${OPENSSL_VERSION}" ] || grep -q '^OPENSSL_HAS_DTLS_SCTP:INTERNAL=1$' /src/build/CMakeCache.txt \
+         || { echo "OpenSSL without DTLS/SCTP support, see cmake/modules/FindOpenSSLWithDTLS.cmake" >&2; exit 1; }; } \
     && if [ -n "${BIN}" ]; then \
          cp /src/build/${SRC} /opt/ocudu/bin/${BIN}; \
        else \
@@ -220,6 +237,7 @@ ARG COMPILER=gcc
 ARG EXTRA_CMAKE_ARGS=""
 ARG COMPONENT
 ARG STRIP_BIN=0
+ARG OPENSSL_VERSION
 
 ENV ROHC_DIR=/opt/rohc
 
@@ -237,6 +255,8 @@ RUN if [ -z "$NUM_JOBS" ]; then NUM_JOBS=$(nproc); fi \
     && /src/docker/scripts/builder.sh -c ${COMPILER} -m "-j${NUM_JOBS} ${TARGETS}" \
        -DBUILD_TESTING=False -DENABLE_UHD=Off -DENABLE_DPDK=Off \
        ${ARCH_FLAG} -DCMAKE_INSTALL_PREFIX=/opt/ocudu ${EXTRA_CMAKE_ARGS} /src \
+    && { [ -z "${OPENSSL_VERSION}" ] || grep -q '^OPENSSL_HAS_DTLS_SCTP:INTERNAL=1$' /src/build/CMakeCache.txt \
+         || { echo "OpenSSL without DTLS/SCTP support, see cmake/modules/FindOpenSSLWithDTLS.cmake" >&2; exit 1; }; } \
     && cp /src/build/${SRC} /opt/ocudu/bin/${BIN}
 # Strip OCUDU binaries so runtime-lean receives stripped executables when STRIP_BIN=1.
 RUN if [ "${STRIP_BIN}" = "1" ]; then \
@@ -266,6 +286,7 @@ ARG COMPILER=gcc
 ARG EXTRA_CMAKE_ARGS=""
 ARG COMPONENT
 ARG STRIP_BIN=0
+ARG OPENSSL_VERSION
 
 ENV ROHC_DIR=/opt/rohc
 ENV UHD_DIR=/opt/uhd/${UHD_VERSION}
@@ -283,6 +304,8 @@ RUN if [ -z "$NUM_JOBS" ]; then NUM_JOBS=$(nproc); fi \
     && /src/docker/scripts/builder.sh -c ${COMPILER} -m "-j${NUM_JOBS} ${TARGETS}" \
        -DBUILD_TESTING=False -DENABLE_UHD=On -DENABLE_DPDK=Off \
        ${ARCH_FLAG} -DCMAKE_INSTALL_PREFIX=/opt/ocudu ${EXTRA_CMAKE_ARGS} /src \
+    && { [ -z "${OPENSSL_VERSION}" ] || grep -q '^OPENSSL_HAS_DTLS_SCTP:INTERNAL=1$' /src/build/CMakeCache.txt \
+         || { echo "OpenSSL without DTLS/SCTP support, see cmake/modules/FindOpenSSLWithDTLS.cmake" >&2; exit 1; }; } \
     && cp /src/build/${SRC} /opt/ocudu/bin/${BIN}
 # Strip OCUDU and UHD binaries so runtime-uhd receives stripped executables when STRIP_BIN=1.
 RUN if [ "${STRIP_BIN}" = "1" ]; then \
@@ -315,6 +338,7 @@ ARG COMPILER=gcc
 ARG EXTRA_CMAKE_ARGS=""
 ARG COMPONENT
 ARG STRIP_BIN=0
+ARG OPENSSL_VERSION
 
 ENV ROHC_DIR=/opt/rohc
 ENV DPDK_DIR=/opt/dpdk/${DPDK_VERSION}
@@ -333,6 +357,8 @@ RUN if [ -z "$NUM_JOBS" ]; then NUM_JOBS=$(nproc); fi \
     && /src/docker/scripts/builder.sh -c ${COMPILER} -m "-j${NUM_JOBS} ${TARGETS}" \
        -DBUILD_TESTING=False -DENABLE_UHD=Off -DENABLE_DPDK=On \
        ${ARCH_FLAG} -DCMAKE_INSTALL_PREFIX=/opt/ocudu ${EXTRA_CMAKE_ARGS} /src \
+    && { [ -z "${OPENSSL_VERSION}" ] || grep -q '^OPENSSL_HAS_DTLS_SCTP:INTERNAL=1$' /src/build/CMakeCache.txt \
+         || { echo "OpenSSL without DTLS/SCTP support, see cmake/modules/FindOpenSSLWithDTLS.cmake" >&2; exit 1; }; } \
     && cp /src/build/${SRC} /opt/ocudu/bin/${BIN}
 RUN if [ "${STRIP_BIN}" = "1" ]; then \
         command -v readelf >/dev/null 2>&1 || { echo "STRIP_BIN=1 requires readelf" >&2; exit 1; }; \

@@ -116,29 +116,54 @@ void pusch_decoder_hw_impl::on_end_softbits()
 
 void pusch_decoder_hw_impl::codeblock_decode(unsigned)
 {
-  // Create the asynchronous function.
-  auto asynch_func = [this]() { run_asynch_hw_decoder(); };
+  schedule(decoding_step::start);
+}
 
-  // Try to execute the asynchronous decoder.
-  bool success = false;
-  if (executor != nullptr) {
-    success = executor->defer(asynch_func);
+void pusch_decoder_hw_impl::schedule(decoding_step step)
+{
+  if ((executor != nullptr) && executor->defer([this, step]() { run_step(step); })) {
+    return;
   }
 
-  // Execute the decoder syncrhonously.
-  if (!success) {
-    asynch_func();
+  // Without an executor, or if it rejects the task, the decoding runs to completion in the calling thread.
+  while (step != decoding_step::done) {
+    step = process_step(step);
   }
 }
 
-void pusch_decoder_hw_impl::run_asynch_hw_decoder()
+void pusch_decoder_hw_impl::run_step(decoding_step step)
 {
-  auto decoder = decoder_pool->get();
-  if (!decoder) {
+  step = process_step(step);
+  if (step != decoding_step::done) {
+    schedule(step);
+  }
+}
+
+pusch_decoder_hw_impl::decoding_step pusch_decoder_hw_impl::process_step(decoding_step step)
+{
+  switch (step) {
+    case decoding_step::start:
+      return start_decoding();
+    case decoding_step::resume:
+      return resume_decoding();
+    case decoding_step::done:
+    default:
+      return decoding_step::done;
+  }
+}
+
+pusch_decoder_hw_impl::decoding_step pusch_decoder_hw_impl::start_decoding()
+{
+  hw_decoder = decoder_pool->get();
+  if (!hw_decoder) {
+    // With an executor, other transport blocks hold all the hardware decoders and one becomes free once they complete.
+    if (executor != nullptr) {
+      return decoding_step::start;
+    }
     logger.error("Failed to retrieve HW decoder instance.");
     softbuffer.unlock();
     result_notifier->on_sch_data({});
-    return;
+    return decoding_step::done;
   }
 
   unsigned modulation_order = get_bits_per_symbol(current_config.mod);
@@ -148,7 +173,7 @@ void pusch_decoder_hw_impl::run_asynch_hw_decoder()
                modulation_order);
 
   // Reserve a hardware-queue for the current decoding operation.
-  decoder->reserve_queue();
+  hw_decoder->reserve_queue();
 
   units::bytes tb_size(transport_block.size());
 
@@ -166,186 +191,200 @@ void pusch_decoder_hw_impl::run_asynch_hw_decoder()
   codeblock_llrs.clear();
   segmenter->segment(codeblock_llrs, llrs, segmentation_config);
 
-  unsigned nof_cbs = codeblock_llrs.size();
-  ocudu_assert(nof_cbs == softbuffer->get_nof_codeblocks(),
+  current_nof_cbs = codeblock_llrs.size();
+  ocudu_assert(current_nof_cbs == softbuffer->get_nof_codeblocks(),
                "Wrong number of codeblocks {} (expected {}).",
                softbuffer->get_nof_codeblocks(),
-               nof_cbs);
+               current_nof_cbs);
 
-  unsigned tb_and_crc_size = get_tb_and_crc_size(tb_size.to_bits().value(), nof_cbs);
+  tb_and_crc_size = get_tb_and_crc_size(tb_size.to_bits().value(), current_nof_cbs);
   tmp_tb_bits.resize(tb_and_crc_size);
 
   // Set the CB CRC type to handle it correctly.
-  unsigned                crc_len;
-  hal::hw_dec_cb_crc_type crc_type;
-  std::tie(crc_len, crc_type) = set_crc_type(nof_cbs, tb_size.to_bits().value());
+  std::tie(current_crc_len, current_crc_type) = set_crc_type(current_nof_cbs, tb_size.to_bits().value());
 
   // Reset CRCs if new data is flagged.
-  span<bool> cb_crcs = softbuffer->get_codeblocks_crc();
+  current_cb_crcs = softbuffer->get_codeblocks_crc();
   if (current_config.new_data) {
-    ocuduvec::zero(cb_crcs);
+    ocuduvec::zero(current_cb_crcs);
   }
 
-  // Decode the CBs.
-  unsigned last_enqueued_cb_id = 0, last_dequeued_cb_id = 0, enq_tb_offset = 0, deq_tb_offset = 0;
-  bool     all_enqueued = false, all_dequeued = false;
-  bool     external_harq = decoder->is_harq_external();
+  // Initialize the decoding state.
+  last_enqueued_cb_id = 0;
+  last_dequeued_cb_id = 0;
+  enq_tb_offset       = 0;
+  deq_tb_offset       = 0;
+  all_enqueued        = false;
+  all_dequeued        = false;
+  external_harq       = hw_decoder->is_harq_external();
 
+  return resume_decoding();
+}
+
+pusch_decoder_hw_impl::decoding_step pusch_decoder_hw_impl::resume_decoding()
+{
   // Validate that all CBs have been successfully enqueued and dequeued.
   while (!all_enqueued || !all_dequeued) {
-    // Enqueue each CB in the TB
-    bool enqueued = false;
-
-    for (unsigned cb_id = last_enqueued_cb_id, last_cb_id = nof_cbs; cb_id != last_cb_id; ++cb_id) {
-      // Update the pointer to the CB to be currently enqueued.
-      last_enqueued_cb_id = cb_id;
-      const auto& cb_llrs = codeblock_llrs[cb_id].first;
-      const auto& cb_meta = codeblock_llrs[cb_id].second;
-      ocudu_assert(cb_llrs.size() == cb_meta.cb_specific.rm_length, "Wrong rate-matched codeblock length.");
-
-      // Get codeblock length, without rate matching, the message length and the number of data bits (no CRC, no filler
-      // bits - may contain zero-padding).
-      unsigned cb_length = 0, msg_length = 0, nof_data_bits = 0;
-      std::tie(cb_length, msg_length, nof_data_bits) = get_cblk_bit_breakdown(cb_meta);
-
-      // Number of TB bits still "empty".
-      unsigned free_tb_bits = tb_and_crc_size - enq_tb_offset;
-      // Avoid including zero-padding in the TB.
-      unsigned nof_new_bits = std::min(free_tb_bits, nof_data_bits);
-
-      if (!cb_crcs[cb_id]) {
-        // Get the unique absolute identifier of the current codeblock.
-        absolute_cb_ids[cb_id] = softbuffer->get_absolute_codeblock_id(cb_id);
-
-        // Set the decoding parameters of the CB as required by the hardware-accelerated PUSCH decoder.
-        set_hw_dec_configuration(*decoder,
-                                 nof_cbs,
-                                 cb_meta.cb_specific.rm_length,
-                                 static_cast<unsigned>(cb_meta.tb_common.lifting_size),
-                                 nof_new_bits,
-                                 cb_meta.cb_specific.nof_filler_bits,
-                                 crc_len,
-                                 crc_type,
-                                 cb_id);
-
-        // Get the LLRs from previous transmissions, if any, or a clean buffer.
-        span<log_likelihood_ratio> rm_buffer = {};
-        if (!external_harq) {
-          rm_buffer = softbuffer->get_codeblock_soft_bits(cb_id, cb_length);
-        }
-
-        span<const int8_t> cb_llrs_i8 =
-            span<const int8_t>(reinterpret_cast<const int8_t*>(cb_llrs.data()), cb_llrs.size());
-
-        span<const int8_t> rm_buffer_i8 =
-            span<const int8_t>(reinterpret_cast<const int8_t*>(rm_buffer.data()), rm_buffer.size());
-
-        // Enqueue the hardware-accelerated PUSCH decoding operation.
-        enqueued = decoder->enqueue_operation(cb_llrs_i8, rm_buffer_i8, cb_id);
-        // Exit the enqueing loop in case the operation couldn't be enqueued.
-        if (!enqueued) {
-          break;
-        }
-      }
-
-      // Update the enqueuing offset within the TB.
-      enq_tb_offset += nof_new_bits;
-      // Enqueue a single operation when using the host memory to implement the HARQ buffer.
-      if (!external_harq) {
-        break;
-      }
-    }
-    // The loop is exited when all CBs in the TB have been enqueued, the queue is full or because enqueuing failed for a
-    // given CB.
-    if (enqueued) {
-      // Update the enqueuing point to ensure that each CB is only enqueued once.
-      if (last_enqueued_cb_id == nof_cbs - 1) {
-        ++last_enqueued_cb_id;
-        all_enqueued = true;
-        // Force updating of the last enqueued CB when using the host memory to implement the HARQ buffer.
-      } else if (!external_harq) {
-        ++last_enqueued_cb_id;
-      }
-    }
-
-    // Reset the dequeuing control variables.
-    unsigned num_dequeued = 0;
-    bool     dequeued     = false;
-
-    // Dequeue each CB in the TB
-    for (unsigned cb_id = last_dequeued_cb_id, last_cb_id = last_enqueued_cb_id; cb_id != last_cb_id; ++cb_id) {
-      // Update the pointer to the CB to be currently dequeued.
-      last_dequeued_cb_id = cb_id;
-      const auto& cb_llrs = codeblock_llrs[cb_id].first;
-      const auto& cb_meta = codeblock_llrs[cb_id].second;
-      ocudu_assert(cb_llrs.size() == cb_meta.cb_specific.rm_length, "Wrong rate-matched codeblock length.");
-
-      // Get codeblock length, without rate matching, the message length and the number of data bits (no CRC, no filler
-      // bits - may contain zero-padding).
-      unsigned cb_length = 0, msg_length = 0, nof_data_bits = 0;
-      std::tie(cb_length, msg_length, nof_data_bits) = get_cblk_bit_breakdown(cb_meta);
-
-      // Get data bits from previous transmissions, if any.
-      // Messages are written on a dedicated buffer associated to the softbuffer. By doing this, we keep the decoded
-      // message in memory and we don't need to compute it again if there is a retransmission.
-      bit_buffer message = softbuffer->get_codeblock_data_bits(cb_id, msg_length);
-
-      // Number of TB bits still "empty".
-      unsigned free_tb_bits = tb_and_crc_size - deq_tb_offset;
-      // Avoid including zero-padding in the TB.
-      unsigned nof_new_bits = std::min(free_tb_bits, nof_data_bits);
-
-      if (!cb_crcs[cb_id]) {
-        // Get the LLRs from previous transmissions, if any, or a clean buffer.
-        span<log_likelihood_ratio> codeblock = {};
-        if (!external_harq) {
-          codeblock = softbuffer->get_codeblock_soft_bits(cb_id, cb_length);
-        }
-
-        // Convert buffer to 8-bit integer.
-        span<int8_t> codeblock_i8 = span<int8_t>(reinterpret_cast<int8_t*>(codeblock.data()), codeblock.size());
-
-        // Make sure at least one operation is dequeued.
-        dequeued = false;
-        while (!dequeued) {
-          // Dequeue the hardware-accelerated PUSCH decoding operation (updates the softbuffer too).
-          dequeued = decoder->dequeue_operation(message.get_buffer(), codeblock_i8, cb_id);
-          if (!dequeued) {
-            if (num_dequeued > 0) {
-              break;
-            }
-          } else {
-            ++num_dequeued;
-
-            // Check the CB decoding operation success.
-            check_hw_results(cb_crcs, *decoder, cb_id, crc_type, message.first(nof_new_bits + crc_len));
-          }
-        }
-
-        // Exit the dequeueing loop in case no more operations can be dequeued.
-        if (!dequeued) {
-          break;
-        }
-      }
-
-      // Copy the decoded code block into the transport block buffer.
-      ocuduvec::copy_offset(tmp_tb_bits, deq_tb_offset, message, 0, nof_new_bits);
-
-      // Update the dequeuing offset within the TB.
-      deq_tb_offset += nof_new_bits;
-    }
-    // The loop is exited when all enqueued CBs have been dequeued or because dequeuing failed for a given CB.
-    if (dequeued) {
-      // Dequeueing of a given CB only has to take place once.
-      ++last_dequeued_cb_id;
-      if (last_dequeued_cb_id == nof_cbs) {
-        all_dequeued = true;
-      }
+    // Yield the thread while the hardware has no results ready.
+    if (!enqueue_dequeue_round()) {
+      return decoding_step::resume;
     }
   }
   ocudu_assert(deq_tb_offset == tb_and_crc_size, "All TB bits should be filled at this point.");
 
-  copy_tb_and_notify(std::move(decoder), cb_crcs.first(nof_cbs));
+  copy_tb_and_notify(std::move(hw_decoder), current_cb_crcs.first(current_nof_cbs));
+  return decoding_step::done;
+}
+
+bool pusch_decoder_hw_impl::enqueue_dequeue_round()
+{
+  // Snapshot of the decoding progress, used to detect whether the round made any progress.
+  auto progress = [this]() {
+    return std::make_tuple(
+        last_enqueued_cb_id, last_dequeued_cb_id, enq_tb_offset, deq_tb_offset, all_enqueued, all_dequeued);
+  };
+  auto progress_before = progress();
+
+  // Enqueue each CB in the TB
+  bool enqueued = false;
+
+  for (unsigned cb_id = last_enqueued_cb_id, last_cb_id = current_nof_cbs; cb_id != last_cb_id; ++cb_id) {
+    // Update the pointer to the CB to be currently enqueued.
+    last_enqueued_cb_id = cb_id;
+    const auto& cb_llrs = codeblock_llrs[cb_id].first;
+    const auto& cb_meta = codeblock_llrs[cb_id].second;
+    ocudu_assert(cb_llrs.size() == cb_meta.cb_specific.rm_length, "Wrong rate-matched codeblock length.");
+
+    // Get codeblock length, without rate matching, the message length and the number of data bits (no CRC, no filler
+    // bits - may contain zero-padding).
+    unsigned cb_length = 0, msg_length = 0, nof_data_bits = 0;
+    std::tie(cb_length, msg_length, nof_data_bits) = get_cblk_bit_breakdown(cb_meta);
+
+    // Number of TB bits still "empty".
+    unsigned free_tb_bits = tb_and_crc_size - enq_tb_offset;
+    // Avoid including zero-padding in the TB.
+    unsigned nof_new_bits = std::min(free_tb_bits, nof_data_bits);
+
+    if (!current_cb_crcs[cb_id]) {
+      // Get the unique absolute identifier of the current codeblock.
+      absolute_cb_ids[cb_id] = softbuffer->get_absolute_codeblock_id(cb_id);
+
+      // Set the decoding parameters of the CB as required by the hardware-accelerated PUSCH decoder.
+      set_hw_dec_configuration(*hw_decoder,
+                               current_nof_cbs,
+                               cb_meta.cb_specific.rm_length,
+                               static_cast<unsigned>(cb_meta.tb_common.lifting_size),
+                               nof_new_bits,
+                               cb_meta.cb_specific.nof_filler_bits,
+                               current_crc_len,
+                               current_crc_type,
+                               cb_id);
+
+      // Get the LLRs from previous transmissions, if any, or a clean buffer.
+      span<log_likelihood_ratio> rm_buffer = {};
+      if (!external_harq) {
+        rm_buffer = softbuffer->get_codeblock_soft_bits(cb_id, cb_length);
+      }
+
+      span<const int8_t> cb_llrs_i8 =
+          span<const int8_t>(reinterpret_cast<const int8_t*>(cb_llrs.data()), cb_llrs.size());
+
+      span<const int8_t> rm_buffer_i8 =
+          span<const int8_t>(reinterpret_cast<const int8_t*>(rm_buffer.data()), rm_buffer.size());
+
+      // Enqueue the hardware-accelerated PUSCH decoding operation.
+      enqueued = hw_decoder->enqueue_operation(cb_llrs_i8, rm_buffer_i8, cb_id);
+      // Exit the enqueing loop in case the operation couldn't be enqueued.
+      if (!enqueued) {
+        break;
+      }
+    }
+
+    // Update the enqueuing offset within the TB.
+    enq_tb_offset += nof_new_bits;
+    // Enqueue a single operation when using the host memory to implement the HARQ buffer.
+    if (!external_harq) {
+      break;
+    }
+  }
+  // The loop is exited when all CBs in the TB have been enqueued, the queue is full or because enqueuing failed for a
+  // given CB.
+  if (enqueued) {
+    // Update the enqueuing point to ensure that each CB is only enqueued once.
+    if (last_enqueued_cb_id == current_nof_cbs - 1) {
+      ++last_enqueued_cb_id;
+      all_enqueued = true;
+      // Force updating of the last enqueued CB when using the host memory to implement the HARQ buffer.
+    } else if (!external_harq) {
+      ++last_enqueued_cb_id;
+    }
+  }
+
+  bool dequeued = false;
+
+  // Dequeue each CB in the TB
+  for (unsigned cb_id = last_dequeued_cb_id, last_cb_id = last_enqueued_cb_id; cb_id != last_cb_id; ++cb_id) {
+    // Update the pointer to the CB to be currently dequeued.
+    last_dequeued_cb_id = cb_id;
+    const auto& cb_llrs = codeblock_llrs[cb_id].first;
+    const auto& cb_meta = codeblock_llrs[cb_id].second;
+    ocudu_assert(cb_llrs.size() == cb_meta.cb_specific.rm_length, "Wrong rate-matched codeblock length.");
+
+    // Get codeblock length, without rate matching, the message length and the number of data bits (no CRC, no filler
+    // bits - may contain zero-padding).
+    unsigned cb_length = 0, msg_length = 0, nof_data_bits = 0;
+    std::tie(cb_length, msg_length, nof_data_bits) = get_cblk_bit_breakdown(cb_meta);
+
+    // Get data bits from previous transmissions, if any.
+    // Messages are written on a dedicated buffer associated to the softbuffer. By doing this, we keep the decoded
+    // message in memory and we don't need to compute it again if there is a retransmission.
+    bit_buffer message = softbuffer->get_codeblock_data_bits(cb_id, msg_length);
+
+    // Number of TB bits still "empty".
+    unsigned free_tb_bits = tb_and_crc_size - deq_tb_offset;
+    // Avoid including zero-padding in the TB.
+    unsigned nof_new_bits = std::min(free_tb_bits, nof_data_bits);
+
+    if (!current_cb_crcs[cb_id]) {
+      // Get the LLRs from previous transmissions, if any, or a clean buffer.
+      span<log_likelihood_ratio> codeblock = {};
+      if (!external_harq) {
+        codeblock = softbuffer->get_codeblock_soft_bits(cb_id, cb_length);
+      }
+
+      // Convert buffer to 8-bit integer.
+      span<int8_t> codeblock_i8 = span<int8_t>(reinterpret_cast<int8_t*>(codeblock.data()), codeblock.size());
+
+      // Dequeue the hardware-accelerated PUSCH decoding operation (updates the softbuffer too). A single attempt avoids
+      // blocking the thread while the hardware is busy.
+      dequeued = hw_decoder->dequeue_operation(message.get_buffer(), codeblock_i8, cb_id);
+
+      // Exit the dequeueing loop in case no more operations can be dequeued.
+      if (!dequeued) {
+        break;
+      }
+
+      // Check the CB decoding operation success.
+      check_hw_results(
+          current_cb_crcs, *hw_decoder, cb_id, current_crc_type, message.first(nof_new_bits + current_crc_len));
+    }
+
+    // Copy the decoded code block into the transport block buffer.
+    ocuduvec::copy_offset(tmp_tb_bits, deq_tb_offset, message, 0, nof_new_bits);
+
+    // Update the dequeuing offset within the TB.
+    deq_tb_offset += nof_new_bits;
+  }
+  // The loop is exited when all enqueued CBs have been dequeued or because dequeuing failed for a given CB.
+  if (dequeued) {
+    // Dequeueing of a given CB only has to take place once.
+    ++last_dequeued_cb_id;
+    if (last_dequeued_cb_id == current_nof_cbs) {
+      all_dequeued = true;
+    }
+  }
+
+  return progress() != progress_before;
 }
 
 void pusch_decoder_hw_impl::check_hw_results(span<bool>                     cb_crcs,

@@ -133,6 +133,36 @@ private:
   /// Enqueues code block decoder statistics.
   concurrent_queue<unsigned, concurrent_queue_policy::locking_mpsc, concurrent_queue_wait_policy::sleep> cb_stats;
 
+  /// Decoding steps of a transport block.
+  enum class decoding_step { start, resume, done };
+
+  /// Hardware decoder assigned to the current transport block.
+  hw_decoder_pool::ptr hw_decoder;
+  /// Code block CRC flags of the current transport block.
+  span<bool> current_cb_crcs;
+  /// Number of code blocks in the current transport block.
+  unsigned current_nof_cbs = 0;
+  /// Size of the current transport block in bits, including the transport block CRC if there are multiple code blocks.
+  unsigned tb_and_crc_size = 0;
+  /// Code block CRC length in bits.
+  unsigned current_crc_len = 0;
+  /// Code block CRC type.
+  hal::hw_dec_cb_crc_type current_crc_type = hal::hw_dec_cb_crc_type::CRC16;
+  /// Indicates whether the hardware decoder keeps the soft bits in an external HARQ buffer.
+  bool external_harq = false;
+  /// Next code block to enqueue.
+  unsigned last_enqueued_cb_id = 0;
+  /// Next code block to dequeue.
+  unsigned last_dequeued_cb_id = 0;
+  /// Transport block bit offset of the next code block to enqueue.
+  unsigned enq_tb_offset = 0;
+  /// Transport block bit offset of the next code block to dequeue.
+  unsigned deq_tb_offset = 0;
+  /// Indicates whether all code blocks have been enqueued.
+  bool all_enqueued = false;
+  /// Indicates whether all code blocks have been dequeued.
+  bool all_dequeued = false;
+
   // See interface for the documentation.
   span<log_likelihood_ratio> get_next_block_view(unsigned block_size) override;
 
@@ -142,8 +172,32 @@ private:
   // See interface for the documentation.
   void on_end_softbits() override;
 
-  /// \brief Processes
-  void run_asynch_hw_decoder();
+  /// \brief Schedules a decoding step.
+  ///
+  /// Defers the step to the executor. If there is no executor or it rejects the task, runs the decoding synchronously
+  /// until completion.
+  void schedule(decoding_step step);
+
+  /// Runs a deferred decoding step and schedules the next one, if any.
+  void run_step(decoding_step step);
+
+  /// Runs a decoding step and returns the next one.
+  decoding_step process_step(decoding_step step);
+
+  /// \brief Starts decoding the current transport block.
+  ///
+  /// Gets a hardware decoder, segments the soft bits and initializes the decoding state.
+  /// \return The next decoding step.
+  decoding_step start_decoding();
+
+  /// \brief Enqueues and dequeues code blocks without waiting for the hardware.
+  /// \return decoding_step::resume if the hardware has no results ready, decoding_step::done once the transport block
+  /// is notified.
+  decoding_step resume_decoding();
+
+  /// \brief Runs one round of code block enqueuing and dequeuing.
+  /// \return \c true if the round enqueued or dequeued any code block, \c false otherwise.
+  bool enqueue_dequeue_round();
 
   // See the rx_buffer_decoder_callback interface for the documentation.
   void codeblock_decode(unsigned codeblock_id) override;

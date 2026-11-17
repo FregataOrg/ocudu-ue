@@ -22,3 +22,13 @@ add_executable(pusch_processor_unittest pusch_processor_unittest.cpp)
 target_include_directories(pusch_processor_unittest PRIVATE ${CMAKE_SOURCE_DIR}/tests/unittests)
 target_link_libraries(pusch_processor_unittest ocudu_channel_processors ocudulog GTest::gtest GTest::gtest_main)
 add_test(pusch_processor_unittest pusch_processor_unittest)
+
+add_executable(pusch_decoder_hw_test pusch_decoder_hw_test.cpp)
+target_link_libraries(pusch_decoder_hw_test
+        ocudu_channel_processors
+        ocudu_channel_coding
+        ocudu_upper_phy_support
+        ocudulog
+        GTest::gtest
+        GTest::gtest_main)
+add_test(pusch_decoder_hw_test pusch_decoder_hw_test)

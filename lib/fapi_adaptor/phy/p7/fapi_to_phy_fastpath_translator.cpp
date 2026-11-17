@@ -26,6 +26,8 @@
 #include "ocudu/phy/upper/uplink_pdu_slot_repository.h"
 #include "ocudu/phy/upper/uplink_pdu_validator.h"
 #include "ocudu/phy/upper/uplink_request_processor.h"
+#include "ocudu/ran/cyclic_prefix.h"
+#include "ocudu/ran/prach/prach_format_type.h"
 
 using namespace ocudu;
 using namespace fapi_adaptor;
@@ -387,8 +389,39 @@ static expected<uplink_pdus> translate_ul_tti_pdus_to_phy_pdus(const fapi::ul_tt
   for (const auto& prach_pdu : msg.prach_pdus) {
     prach_buffer_context& context = pdus.prach.emplace_back();
     convert_prach_fapi_to_phy(context, prach_pdu, prach_cfg, carrier_cfg, ports, msg.slot, sector_id);
-    if (error_type<std::string> phy_prach_validation =
-            ul_pdu_validator.is_valid(get_prach_dectector_config_from(context));
+    if (context.nof_td_occasions == 0) {
+      logger.warning("Sector#{}: Skipping UL_TTI.request in slot: PRACH PDU has no time-domain occasion", sector_id);
+
+      return make_unexpected(default_error_t{});
+    }
+
+    // Long preambles have a single occasion per PRACH slot (TS 38.211 Section 5.3.2).
+    if (is_long_preamble(context.format) and (context.nof_td_occasions != 1)) {
+      logger.warning("Sector#{}: Skipping UL_TTI.request in slot: long preamble PRACH PDU has {} time-domain occasions",
+                     sector_id,
+                     context.nof_td_occasions);
+
+      return make_unexpected(default_error_t{});
+    }
+
+    // The short preamble occasions must fit in the slot (TS 38.211 Section 5.3.2).
+    if (is_short_preamble(context.format) and
+        (context.start_symbol + context.nof_td_occasions * get_preamble_duration(context.format) >
+         MAX_NSYMB_PER_SLOT)) {
+      logger.warning("Sector#{}: Skipping UL_TTI.request in slot: PRACH PDU time-domain occasions exceed the slot, "
+                     "start_symbol={} nof_td_occasions={} format={}",
+                     sector_id,
+                     context.start_symbol,
+                     context.nof_td_occasions,
+                     to_string(context.format));
+
+      return make_unexpected(default_error_t{});
+    }
+
+    // Validating the last time-domain occasion also covers the previous ones.
+    prach_detector::configuration last_occasion_config = get_prach_dectector_config_from(context);
+    last_occasion_config.td_occasion                   = context.nof_td_occasions - 1;
+    if (error_type<std::string> phy_prach_validation = ul_pdu_validator.is_valid(last_occasion_config);
         !phy_prach_validation.has_value()) {
       logger.warning(
           "Sector#{}: Skipping UL_TTI.request in slot: PRACH PDU flagged as invalid by the Upper PHY with the "

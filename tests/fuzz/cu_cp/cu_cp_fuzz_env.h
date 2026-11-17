@@ -52,8 +52,10 @@
 #include "ocudu/support/executors/task_worker.h"
 #include "ocudu/support/timers.h"
 #include "ocudu/xnap/gateways/xnc_connection_gateway.h"
+#include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <set>
 #include <string_view>
 
 namespace ocudu::ocucp::fuzz {
@@ -66,6 +68,9 @@ enum class ue_state : uint8_t {
   connected = 1,
   /// AS security activated on SRB1, UE capabilities transferred and SRB2 created.
   secured = 2,
+  /// Secured, and a PDU session setup run up to the RRCReconfiguration adding its DRB, which awaits the
+  /// RRCReconfigurationComplete.
+  awaiting_reconfiguration_complete = 3,
 };
 
 // ---------------------------------------------------------------------------
@@ -288,7 +293,7 @@ class fuzz_du
                                      concurrent_queue_wait_policy::condition_variable>;
 
 public:
-  explicit fuzz_du(cu_cp_f1c_handler& cu_cp_f1c) : dl_pdus(1024)
+  explicit fuzz_du(cu_cp_f1c_handler& cu_cp_f1c) : dl_pdus(1024), requests(64)
   {
     tx_pdu_notifier = cu_cp_f1c.handle_new_du_connection(std::make_unique<rx_pdu_notifier>(*this));
   }
@@ -306,13 +311,28 @@ public:
   /// Pop the next PDU sent by the CU-CP to the DU. Returns false if empty.
   bool try_pop_dl_pdu(f1ap_message& msg) { return dl_pdus.try_pop(msg); }
 
+  /// Pop the next UE Context Modification Request or Release Command the DU has not answered yet. Returns false if
+  /// empty.
+  bool try_pop_request(f1ap_message& msg) { return requests.try_pop(msg); }
+
 private:
   class rx_pdu_notifier : public f1ap_message_notifier
   {
   public:
     explicit rx_pdu_notifier(fuzz_du& parent_) : parent(parent_) {}
 
-    void on_new_message(const f1ap_message& msg) override { parent.dl_pdus.push_blocking(msg); }
+    void on_new_message(const f1ap_message& msg) override
+    {
+      // The requests are also left in the DL queue, since they can carry an RRC message.
+      if (msg.pdu.type().value == asn1::f1ap::f1ap_pdu_c::types_opts::init_msg and
+          (msg.pdu.init_msg().value.type().value ==
+               asn1::f1ap::f1ap_elem_procs_o::init_msg_c::types_opts::ue_context_mod_request or
+           msg.pdu.init_msg().value.type().value ==
+               asn1::f1ap::f1ap_elem_procs_o::init_msg_c::types_opts::ue_context_release_cmd)) {
+        parent.requests.push_blocking(msg);
+      }
+      parent.dl_pdus.push_blocking(msg);
+    }
 
   private:
     fuzz_du& parent;
@@ -320,7 +340,17 @@ private:
 
   std::unique_ptr<f1ap_message_notifier> tx_pdu_notifier;
   pdu_queue                              dl_pdus;
+  pdu_queue                              requests;
 };
+
+/// Build the UE Context Modification Response a DU sends when it accepts the request, as in TS 38.473
+/// section 8.3.4.2.
+inline f1ap_message make_ue_context_modification_response(const f1ap_message& msg)
+{
+  const auto& req = msg.pdu.init_msg().value.ue_context_mod_request();
+  return test_helpers::generate_ue_context_modification_response(int_to_gnb_du_ue_f1ap_id(req->gnb_du_ue_f1ap_id),
+                                                                 int_to_gnb_cu_ue_f1ap_id(req->gnb_cu_ue_f1ap_id));
+}
 
 // ---------------------------------------------------------------------------
 // fuzz_cu_up - replaces the SCTP E1 gateway
@@ -369,6 +399,43 @@ private:
   pdu_queue                              rx_pdus;
 };
 
+/// Build the answer a CU-UP gives to a Bearer Context Setup, Modification or Release, as in TS 38.463
+/// section 8.3. Returns nothing for any other message.
+///
+/// The responses set up PDU session 1 with DRB 1 and QoS flow 1, which is what the PDU session
+/// harness steps request. A request for anything else is answered the same way, and the CU-CP then
+/// runs its failure handling instead.
+inline std::optional<e1ap_message> make_bearer_context_answer(const e1ap_message& msg)
+{
+  if (msg.pdu.type().value != asn1::e1ap::e1ap_pdu_c::types_opts::init_msg) {
+    return std::nullopt;
+  }
+  const auto& init_msg = msg.pdu.init_msg();
+  using init_types     = asn1::e1ap::e1ap_elem_procs_o::init_msg_c::types_opts;
+  switch (init_msg.value.type().value) {
+    case init_types::bearer_context_setup_request: {
+      const uint64_t cu_cp_id = init_msg.value.bearer_context_setup_request()->gnb_cu_cp_ue_e1ap_id;
+      // The CU-UP picks its own UE identifier; reusing the CU-CP one keeps it unique per UE.
+      return generate_bearer_context_setup_response(int_to_gnb_cu_cp_ue_e1ap_id(cu_cp_id),
+                                                    int_to_gnb_cu_up_ue_e1ap_id(cu_cp_id));
+    }
+    case init_types::bearer_context_mod_request: {
+      const auto& req = init_msg.value.bearer_context_mod_request();
+      return generate_bearer_context_modification_response(int_to_gnb_cu_cp_ue_e1ap_id(req->gnb_cu_cp_ue_e1ap_id),
+                                                           int_to_gnb_cu_up_ue_e1ap_id(req->gnb_cu_up_ue_e1ap_id),
+                                                           {},
+                                                           {{uint_to_pdu_session_id(1), drb_id_t::drb1}});
+    }
+    case init_types::bearer_context_release_cmd: {
+      const auto& cmd = init_msg.value.bearer_context_release_cmd();
+      return generate_bearer_context_release_complete(int_to_gnb_cu_cp_ue_e1ap_id(cmd->gnb_cu_cp_ue_e1ap_id),
+                                                      int_to_gnb_cu_up_ue_e1ap_id(cmd->gnb_cu_up_ue_e1ap_id));
+    }
+    default:
+      return std::nullopt;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Persistent harness state
 // ---------------------------------------------------------------------------
@@ -399,6 +466,9 @@ struct fuzz_state {
 
   /// Monotonic DU UE F1AP ID, so that a released UE's identifier is never reused.
   uint64_t next_du_ue_id = 0;
+
+  /// DU UE F1AP IDs of the UEs whose UE Context Release the DU completed, until the UE that waits for it collects them.
+  std::set<uint64_t> released_du_ue_ids;
 
   /// RRC AS security configuration matching the one the CU-CP derives for every UE.
   security::sec_128_as_config rrc_sec_cfg = make_rrc_128_as_config();
@@ -471,15 +541,83 @@ struct fuzz_state {
     }
   }
 
-  /// Run queued CU-CP tasks and advance the clock so that armed timers fire.
+  /// Run queued CU-CP tasks, answer the peers' requests and advance the clock so that armed timers fire.
   void drain()
+  {
+    run_pending_tasks();
+    for (unsigned i = 0; i != nof_timer_ticks; ++i) {
+      worker.push_task_blocking([this]() { timers.tick(); });
+      run_pending_tasks();
+    }
+  }
+
+  /// Advance the clock by \c nof_ticks milliseconds, so that procedure guard timers expire.
+  ///
+  /// The ticks run in batches, each followed by the tasks the expired timers queued. That keeps a long
+  /// advance cheap, at the cost of running the tasks of timers that expire in one batch only after it.
+  void advance_time(unsigned nof_ticks)
+  {
+    static constexpr unsigned batch_size = 16;
+    while (nof_ticks != 0) {
+      const unsigned batch = std::min(nof_ticks, batch_size);
+      worker.push_task_blocking([this, batch]() {
+        for (unsigned i = 0; i != batch; ++i) {
+          timers.tick();
+        }
+      });
+      run_pending_tasks();
+      nof_ticks -= batch;
+    }
+  }
+
+private:
+  /// Upper bound on the request-answer rounds of one drain. A PDU session setup takes four, and the bound only stops a
+  /// CU-CP that keeps asking forever from hanging the harness.
+  static constexpr unsigned max_nof_answer_rounds = 16;
+
+  void run_pending_tasks()
   {
     worker.wait_pending_tasks();
     worker.wait_pending_tasks();
-    for (unsigned i = 0; i != nof_timer_ticks; ++i) {
-      worker.push_task_blocking([this]() { timers.tick(); });
+    for (unsigned i = 0; i != max_nof_answer_rounds and answer_peers(); ++i) {
+      worker.wait_pending_tasks();
       worker.wait_pending_tasks();
     }
+  }
+
+  /// Answer the CU-UP and DU requests the CU-CP sent, so that the procedures waiting on them run to their end. Returns
+  /// whether anything was answered.
+  ///
+  /// The UE Context Setup Request is left to the UE, which steps through it itself. Release Commands are answered here
+  /// rather than by the UE, because the CU-CP also releases UEs of its own accord, and late: on a message it rejects,
+  /// or once a procedure that blocks the release times out. A command left unanswered keeps the UE in the CU-CP, and
+  /// the leaked UEs fill the UE pool until every later input is rejected at admission.
+  bool answer_peers()
+  {
+    bool answered = false;
+    if (cu_up != nullptr) {
+      e1ap_message e1ap_pdu;
+      while (cu_up->try_pop_rx_pdu(e1ap_pdu)) {
+        if (std::optional<e1ap_message> answer = make_bearer_context_answer(e1ap_pdu); answer.has_value()) {
+          cu_up->push_ul_pdu(answer.value());
+          answered = true;
+        }
+      }
+    }
+    if (du != nullptr) {
+      f1ap_message f1ap_pdu;
+      while (du->try_pop_request(f1ap_pdu)) {
+        if (f1ap_pdu.pdu.init_msg().value.type().value ==
+            asn1::f1ap::f1ap_elem_procs_o::init_msg_c::types_opts::ue_context_mod_request) {
+          du->push_ul_pdu(make_ue_context_modification_response(f1ap_pdu));
+        } else {
+          released_du_ue_ids.insert(f1ap_pdu.pdu.init_msg().value.ue_context_release_cmd()->gnb_du_ue_f1ap_id);
+          du->push_ul_pdu(test_helpers::generate_ue_context_release_complete(f1ap_pdu));
+        }
+        answered = true;
+      }
+    }
+    return answered;
   }
 };
 
@@ -507,14 +645,22 @@ public:
 
   ~fuzz_ue()
   {
-    release(du_ue_id, cu_ue_id);
+    if (not du_release_requested) {
+      request_release(du_ue_id, cu_ue_id);
+    }
+    finish_release(du_ue_id, cu_ue_id);
     drain_dl_pdus();
+    // A release the CU-CP completes after its UE stopped waiting for it leaves its ID behind.
+    state.released_du_ue_ids.clear();
   }
 
   bool is_valid() const { return cu_ue_id.has_value(); }
 
   /// Whether AS security was activated, which is what lets a mutated payload reach RRC on a secured UE.
-  bool is_secured() const { return srb2_pdcp != nullptr; }
+  bool is_secured() const { return security_activated; }
+
+  /// Whether the PDU session setup reached the RRCReconfiguration, which is what lets a mutated payload answer it.
+  bool is_awaiting_reconfiguration_complete() const { return reconfig_transaction_id.has_value(); }
 
   /// Identifiers naming this UE over NGAP, once it has sent its Initial UE Message.
   std::optional<ran_ue_id_t> get_ran_ue_id() const { return ran_ue_id; }
@@ -531,6 +677,10 @@ public:
       return;
     }
     activate_security();
+    if (target == ue_state::secured) {
+      return;
+    }
+    start_pdu_session_setup();
   }
 
   void inject_ccch(span<const uint8_t> pdu)
@@ -542,11 +692,14 @@ public:
     state.du->push_ul_pdu(test_helpers::generate_init_ul_rrc_message_transfer(
         ccch_du_ue_id, to_rnti(0x4602), plmn_identity::test_value(), byte_buffer{}, make_buffer(pdu)));
     state.drain();
+    drain_ngap_pdus();
     release(ccch_du_ue_id, pop_cu_ue_id(ccch_du_ue_id));
     drain_dl_pdus();
   }
 
-  void inject_dcch(srb_id_t srb_id, byte_buffer pdu)
+  /// Inject a UL-DCCH message. An \c unprotected message carries a zero MAC-I, as the SecurityModeFailure a UE sends
+  /// without integrity protection (TS 38.331 section 5.3.4.3).
+  void inject_dcch(srb_id_t srb_id, byte_buffer pdu, bool unprotected = false)
   {
     if (!cu_ue_id.has_value()) {
       return;
@@ -563,6 +716,15 @@ public:
     if (pdcp_pdu.empty()) {
       return;
     }
+    // The MAC-I is the last field of an SRB PDCP PDU. The entity still packs the PDU, so that the sequence number
+    // advances as for any other message.
+    if (unprotected and pdcp_pdu.length() >= security::sec_mac_len) {
+      static constexpr security::sec_mac zero_mac = {};
+      pdcp_pdu.trim_tail(security::sec_mac_len);
+      if (not pdcp_pdu.append(span<const uint8_t>(zero_mac))) {
+        return;
+      }
+    }
     state.du->push_ul_pdu(
         test_helpers::generate_ul_rrc_message_transfer(du_ue_id, cu_ue_id.value(), srb_id, std::move(pdcp_pdu)));
     state.drain();
@@ -577,20 +739,23 @@ public:
     return buf.has_value() ? std::move(buf.value()) : byte_buffer{};
   }
 
-private:
-  /// Run the Initial Context Setup exchange, which activates AS security and creates SRB2.
-  ///
-  /// This mirrors cu_cp_test_environment::setup_ue_security_and_ue_capabilities(), except that the
-  /// SecurityModeComplete and the UE capabilities are packed by the DU-side PDCP entity rather than
-  /// replayed from a captured PDU.
-  void activate_security()
+  // -------------------------------------------------------------------------
+  // Events from the AMF and the DU
+  // -------------------------------------------------------------------------
+  //
+  // Each starts a CU-CP procedure that the UE then answers, or tears the UE down. They leave the
+  // procedure waiting on the UE, so that the next UL-DCCH message an input injects reaches it.
+
+  /// Run the Initial Context Setup up to the SecurityModeCommand, and key the DU-side PDCP entities
+  /// as the UE does on receiving it. Returns the transaction ID of the SecurityModeCommand, if it
+  /// was sent.
+  std::optional<uint8_t> start_initial_context_setup()
   {
-    if (!ran_ue_id.has_value()) {
-      return;
+    if (!has_ngap_context()) {
+      return std::nullopt;
     }
 
-    // The AMF answers the Initial UE Message with an Initial Context Setup Request, which carries the
-    // K_gNB the DU-side PDCP entities are keyed with.
+    // The Initial Context Setup Request carries the K_gNB the DU-side PDCP entities are keyed with.
     state.amf.push_tx_pdu(generate_valid_initial_context_setup_request_message(amf_ue_id, ran_ue_id.value()));
     state.drain();
 
@@ -598,18 +763,135 @@ private:
     std::optional<f1ap_message> ue_ctxt_setup =
         pop_dl_pdu(asn1::f1ap::f1ap_elem_procs_o::init_msg_c::types_opts::ue_context_setup_request);
     if (!ue_ctxt_setup.has_value()) {
-      return;
+      return std::nullopt;
     }
     std::optional<uint8_t> smc_transaction_id = get_transaction_id(
         ue_ctxt_setup.value(), asn1::rrc_nr::dl_dcch_msg_type_c::c1_c_::types_opts::security_mode_cmd);
     if (!smc_transaction_id.has_value()) {
-      return;
+      return std::nullopt;
     }
     state.du->push_ul_pdu(test_helpers::generate_ue_context_setup_response(cu_ue_id.value(), du_ue_id));
     state.drain();
+    drain_ngap_pdus();
 
-    // From here the CU-CP verifies the MAC-I of everything arriving on SRB1.
+    // From here the CU-CP verifies the MAC-I of everything arriving on SRB1. SRB2 is set up by the
+    // CU-CP once the UE is registered, and is keyed from the start.
     srb1_pdcp->enable_security(state.rrc_sec_cfg);
+    if (srb2_pdcp == nullptr) {
+      srb2_pdcp = std::make_unique<du_srb_pdcp_tx>(
+          srb_id_t::srb2, to_underlying(du_ue_id), timer_factory{state.timers, *state.exec}, *state.exec);
+      srb2_pdcp->enable_security(state.rrc_sec_cfg);
+    }
+    return smc_transaction_id;
+  }
+
+  /// Run a PDU Session Resource Setup for PDU session 1 up to the RRCReconfiguration that adds its DRB.
+  ///
+  /// The CU-UP and DU stubs answer the E1AP Bearer Context and F1AP UE Context Modification exchanges in between. The
+  /// RRCReconfigurationComplete is left to the input, so that it reaches the procedure that waits for it.
+  void start_pdu_session_setup()
+  {
+    if (!has_ngap_context()) {
+      return;
+    }
+    send_from_amf(generate_valid_pdu_session_resource_setup_request_message(
+        amf_ue_id,
+        ran_ue_id.value(),
+        {{uint_to_pdu_session_id(1), {pdu_session_type_t::ipv4, {{uint_to_qos_flow_id(1), 9}}}}}));
+
+    std::optional<f1ap_message> dl_rrc =
+        pop_dl_pdu(asn1::f1ap::f1ap_elem_procs_o::init_msg_c::types_opts::dl_rrc_msg_transfer);
+    if (dl_rrc.has_value()) {
+      reconfig_transaction_id =
+          get_transaction_id(dl_rrc.value(), asn1::rrc_nr::dl_dcch_msg_type_c::c1_c_::types_opts::rrc_recfg);
+    }
+  }
+
+  /// Modify the QoS flow of PDU session 1, which runs an RRCReconfiguration for the session.
+  void modify_pdu_session()
+  {
+    if (has_ngap_context()) {
+      send_from_amf(generate_valid_pdu_session_resource_modify_request_message(
+          amf_ue_id, ran_ue_id.value(), uint_to_pdu_session_id(1)));
+    }
+  }
+
+  /// Release PDU session 1, which runs an RRCReconfiguration removing its DRB.
+  void release_pdu_session()
+  {
+    if (has_ngap_context()) {
+      send_from_amf(
+          generate_valid_pdu_session_resource_release_command(amf_ue_id, ran_ue_id.value(), uint_to_pdu_session_id(1)));
+    }
+  }
+
+  /// Deliver a NAS PDU, which the CU-CP forwards in a DLInformationTransfer.
+  void send_dl_nas_transport()
+  {
+    // Configuration Update Command, from cu_cp_test_environment::request_pdu_session_resource_setup().
+    static constexpr uint8_t nas_pdu[] = {0x7e, 0x02, 0x05, 0x54, 0x5b, 0xfc, 0x02, 0x7e, 0x00, 0x54,
+                                          0x43, 0x0f, 0x90, 0x00, 0x4f, 0x00, 0x70, 0x00, 0x65, 0x00,
+                                          0x6e, 0x00, 0x35, 0x00, 0x47, 0x00, 0x53, 0x46, 0x00, 0x47,
+                                          0x32, 0x80, 0x01, 0x31, 0x23, 0x52, 0x00, 0x49, 0x01, 0x00};
+    if (has_ngap_context()) {
+      send_from_amf(generate_downlink_nas_transport_message(amf_ue_id, ran_ue_id.value(), make_buffer(nas_pdu)));
+    }
+  }
+
+  /// Modify the UE context from the AMF, as for a new UE-AMBR.
+  void modify_ue_context()
+  {
+    if (has_ngap_context()) {
+      send_from_amf(generate_valid_ue_context_modification_request_message(amf_ue_id, ran_ue_id.value()));
+    }
+  }
+
+  /// Release the UE from the AMF, which runs the RRCRelease and the F1AP UE Context Release.
+  void release_from_amf()
+  {
+    if (has_ngap_context()) {
+      send_from_amf(generate_valid_ue_context_release_command_with_ue_ngap_id_pair(amf_ue_id, ran_ue_id.value()));
+      await_release(du_ue_id);
+      state.released_du_ue_ids.erase(to_underlying(du_ue_id));
+      cu_ue_id.reset();
+    }
+  }
+
+  /// Request the release of the UE from the DU, as on a radio link failure.
+  ///
+  /// The release is only awaited when the input ends, so that the steps after this one run while the CU-CP releases
+  /// the UE, and can answer a procedure that holds the release back.
+  void release_from_du()
+  {
+    if (not du_release_requested) {
+      request_release(du_ue_id, cu_ue_id);
+      du_release_requested = true;
+    }
+  }
+
+private:
+  /// Whether the UE is still up and known to the AMF, so that an AMF message can address it.
+  bool has_ngap_context() const { return cu_ue_id.has_value() and ran_ue_id.has_value(); }
+
+  /// Deliver an AMF message addressed to this UE.
+  void send_from_amf(const ngap_message& msg)
+  {
+    state.amf.push_tx_pdu(msg);
+    state.drain();
+    drain_ngap_pdus();
+  }
+
+  /// Run the Initial Context Setup exchange, which activates AS security and transfers the UE capabilities.
+  ///
+  /// This mirrors cu_cp_test_environment::setup_ue_security_and_ue_capabilities(), except that the
+  /// SecurityModeComplete and the UE capabilities are packed by the DU-side PDCP entity rather than
+  /// replayed from a captured PDU.
+  void activate_security()
+  {
+    std::optional<uint8_t> smc_transaction_id = start_initial_context_setup();
+    if (!smc_transaction_id.has_value()) {
+      return;
+    }
     inject_dcch(
         srb_id_t::srb1,
         test_helpers::pack_ul_dcch_msg(test_helpers::create_security_mode_complete(smc_transaction_id.value())));
@@ -628,11 +910,7 @@ private:
     }
     inject_dcch(srb_id_t::srb1,
                 test_helpers::pack_ul_dcch_msg(test_helpers::create_ue_capability_info(cap_transaction_id.value())));
-
-    // SRB2 is set up by the CU-CP once the UE is registered, and is keyed from the start.
-    srb2_pdcp = std::make_unique<du_srb_pdcp_tx>(
-        srb_id_t::srb2, to_underlying(du_ue_id), timer_factory{state.timers, *state.exec}, *state.exec);
-    srb2_pdcp->enable_security(state.rrc_sec_cfg);
+    security_activated = true;
   }
 
   /// Read the RRC transaction ID out of the DL-DCCH message an F1AP PDU carries, when it is of the
@@ -659,6 +937,8 @@ private:
         return dl_dcch_msg.msg.c1().security_mode_cmd().rrc_transaction_id;
       case asn1::rrc_nr::dl_dcch_msg_type_c::c1_c_::types_opts::ue_cap_enquiry:
         return dl_dcch_msg.msg.c1().ue_cap_enquiry().rrc_transaction_id;
+      case asn1::rrc_nr::dl_dcch_msg_type_c::c1_c_::types_opts::rrc_recfg:
+        return dl_dcch_msg.msg.c1().rrc_recfg().rrc_transaction_id;
       default:
         return std::nullopt;
     }
@@ -678,27 +958,51 @@ private:
     return found;
   }
 
-  /// Release a UE from the DU side, so that UE contexts do not accumulate across inputs.
+  /// Release a UE from the DU side and wait until the CU-CP has released it, so that UE contexts do not accumulate
+  /// across inputs.
   void release(gnb_du_ue_f1ap_id_t released_du_ue_id, std::optional<gnb_cu_ue_f1ap_id_t> released_cu_ue_id)
   {
-    if (!released_cu_ue_id.has_value()) {
-      return;
-    }
-    state.du->push_ul_pdu(
-        test_helpers::generate_ue_context_release_request(released_cu_ue_id.value(), released_du_ue_id));
-    state.drain();
+    request_release(released_du_ue_id, released_cu_ue_id);
+    finish_release(released_du_ue_id, released_cu_ue_id);
+  }
 
-    // A UE the AMF knows about is released over NGAP first. Answer from here rather than from the
-    // AMF stub's notifier, which runs on the CU-CP worker thread inside the CU-CP's own Tx path.
-    ngap_message ngap_pdu;
-    while (state.amf.try_pop_rx_pdu(ngap_pdu)) {
-      if (std::optional<ngap_message> release_cmd = make_release_command(ngap_pdu); release_cmd.has_value()) {
-        state.amf.push_tx_pdu(release_cmd.value());
-        state.drain();
-      }
+  /// Send the UE Context Release Request of the DU for a UE that is not released yet.
+  void request_release(gnb_du_ue_f1ap_id_t released_du_ue_id, std::optional<gnb_cu_ue_f1ap_id_t> released_cu_ue_id)
+  {
+    if (released_cu_ue_id.has_value() and state.released_du_ue_ids.count(to_underlying(released_du_ue_id)) == 0) {
+      state.du->push_ul_pdu(
+          test_helpers::generate_ue_context_release_request(released_cu_ue_id.value(), released_du_ue_id));
+      state.drain();
+      drain_ngap_pdus();
     }
+  }
 
-    answer_release_command();
+  /// Wait until the CU-CP has released a UE whose release was requested.
+  void finish_release(gnb_du_ue_f1ap_id_t released_du_ue_id, std::optional<gnb_cu_ue_f1ap_id_t> released_cu_ue_id)
+  {
+    if (released_cu_ue_id.has_value()) {
+      await_release(released_du_ue_id);
+    }
+    state.released_du_ue_ids.erase(to_underlying(released_du_ue_id));
+  }
+
+  /// Longest wait for the CU-CP to release a UE, in milliseconds. It covers the RRC procedure guard timers, the
+  /// longest of which is the 4 s of the RRCReconfiguration.
+  static constexpr unsigned max_release_wait_ms  = 8192;
+  static constexpr unsigned release_wait_step_ms = 64;
+
+  /// Advance the clock until the DU has completed the release of the UE, or the wait is over.
+  ///
+  /// A procedure in progress, such as an RRCReconfiguration waiting for the UE, holds the release back until it
+  /// ends, which takes until its guard timer expires when the input never answers it.
+  void await_release(gnb_du_ue_f1ap_id_t released_du_ue_id)
+  {
+    for (unsigned waited = 0;
+         state.released_du_ue_ids.count(to_underlying(released_du_ue_id)) == 0 and waited < max_release_wait_ms;
+         waited += release_wait_step_ms) {
+      state.advance_time(release_wait_step_ms);
+      drain_ngap_pdus();
+    }
   }
 
   /// Drain DL PDUs until the one carrying the CU-CP UE ID for the given UE is found.
@@ -720,20 +1024,6 @@ private:
     return found;
   }
 
-  /// Answer the F1AP UE Context Release Command, completing the release at the DU.
-  void answer_release_command()
-  {
-    f1ap_message pdu;
-    while (state.du->try_pop_dl_pdu(pdu)) {
-      if (pdu.pdu.type().value == asn1::f1ap::f1ap_pdu_c::types_opts::init_msg and
-          pdu.pdu.init_msg().value.type().value ==
-              asn1::f1ap::f1ap_elem_procs_o::init_msg_c::types_opts::ue_context_release_cmd) {
-        state.du->push_ul_pdu(test_helpers::generate_ue_context_release_complete(pdu));
-        state.drain();
-      }
-    }
-  }
-
   void drain_dl_pdus()
   {
     f1ap_message f1ap_pdu;
@@ -745,11 +1035,21 @@ private:
     drain_ngap_pdus();
   }
 
-  /// Drain the NGAP queue, picking up the UE's RAN-UE-NGAP-ID on the way.
+  /// Drain the NGAP queue, picking up the UE's RAN-UE-NGAP-ID and answering the UE Context Release Requests on the
+  /// way.
+  ///
+  /// A UE the AMF knows about is released over NGAP first, whether the DU or the CU-CP started the release. The
+  /// requests are answered from here rather than from the AMF stub's notifier, which runs on the CU-CP worker thread
+  /// inside the CU-CP's own Tx path.
   void drain_ngap_pdus()
   {
     ngap_message ngap_pdu;
     while (state.amf.try_pop_rx_pdu(ngap_pdu)) {
+      if (std::optional<ngap_message> release_cmd = make_release_command(ngap_pdu); release_cmd.has_value()) {
+        state.amf.push_tx_pdu(release_cmd.value());
+        state.drain();
+        continue;
+      }
       // The Initial UE Message names the UE over NGAP, which the Initial Context Setup Request has to
       // address to reach this UE.
       if (ngap_pdu.pdu.type().value == asn1::ngap::ngap_pdu_c::types_opts::init_msg and
@@ -766,6 +1066,12 @@ private:
   std::unique_ptr<du_srb_pdcp_tx>    srb1_pdcp;
   std::unique_ptr<du_srb_pdcp_tx>    srb2_pdcp;
   std::optional<ran_ue_id_t>         ran_ue_id;
+  /// RRC transaction ID of the RRCReconfiguration the PDU session setup is waiting on, once it was sent.
+  std::optional<uint8_t> reconfig_transaction_id;
+  /// Whether the canned SecurityModeComplete and UE capabilities of the bring-up were accepted.
+  bool security_activated = false;
+  /// Whether the DU requested the release of the UE, which the end of the input then waits for.
+  bool du_release_requested = false;
   /// Any AMF UE ID works: the stub AMF holds no state of its own.
   static constexpr amf_ue_id_t amf_ue_id = uint_to_amf_ue_id(0x1234);
 };

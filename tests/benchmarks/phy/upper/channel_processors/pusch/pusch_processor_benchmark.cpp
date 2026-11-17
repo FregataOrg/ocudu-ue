@@ -665,16 +665,19 @@ static void thread_process(pusch_processor&              proc,
   // Compute the number of codeblocks.
   unsigned nof_codeblocks = compute_nof_codeblocks(units::bits(tbs), config.codeword.value().ldpc_base_graph);
 
+  // Number of HARQ buffers used alternately by the thread.
+  static constexpr unsigned nof_harq_buffers = 2;
+
   // Buffer pool configuration.
   rx_buffer_pool_config buffer_pool_config = {};
-  buffer_pool_config.nof_buffers           = 1;
-  buffer_pool_config.nof_codeblocks        = nof_codeblocks;
+  buffer_pool_config.nof_buffers           = nof_harq_buffers;
+  buffer_pool_config.nof_codeblocks        = nof_harq_buffers * nof_codeblocks;
   buffer_pool_config.max_codeblock_size    = ldpc::MAX_CODEBLOCK_SIZE;
   buffer_pool_config.expire_timeout_slots =
       100 * get_nof_slots_per_subframe(to_subcarrier_spacing(config.slot.numerology()));
   buffer_pool_config.external_soft_bits = false;
 
-  trx_buffer_identifier buffer_id = trx_buffer_identifier(config.rnti, 0);
+  unsigned harq_id = 0;
 
   // Create buffer pool.
   std::unique_ptr<rx_buffer_pool_controller> buffer_pool = create_rx_buffer_pool(buffer_pool_config);
@@ -700,8 +703,14 @@ static void thread_process(pusch_processor&              proc,
     // Prepare notifier.
     pusch_processor_result_notifier_adaptor result_notifier;
 
-    // Reserve buffer.
-    unique_rx_buffer rm_buffer = buffer_pool->get_pool().reserve(config.slot, buffer_id, nof_codeblocks, true);
+    // Reserve buffer. The decoder notifies the completion before it unlocks the buffer, so an asynchronous decoder can
+    // still hold the buffer of a previous transmission.
+    trx_buffer_identifier buffer_id = trx_buffer_identifier(config.rnti, harq_id);
+    harq_id                         = (harq_id + 1) % nof_harq_buffers;
+    unique_rx_buffer rm_buffer;
+    while (!rm_buffer.is_valid()) {
+      rm_buffer = buffer_pool->get_pool().reserve(config.slot, buffer_id, nof_codeblocks, true);
+    }
 
     // Process PDU.
     [&]() noexcept OCUDU_RTSAN_NONBLOCKING {

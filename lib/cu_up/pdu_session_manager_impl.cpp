@@ -280,6 +280,20 @@ drb_setup_result pdu_session_manager_impl::handle_drb_to_setup_item(pdu_session&
     return drb_result;
   }
 
+  // Reject if the DRB ID is already in use in this or any other PDU session of this UE.
+  bool drb_id_in_use = new_session.drbs.count(drb_to_setup.drb_id) != 0;
+  for (const auto& [psi, session] : pdu_sessions) {
+    if (!drb_id_in_use && session.get() != &new_session) {
+      drb_id_in_use = session->drbs.count(drb_to_setup.drb_id) != 0;
+    }
+  }
+  if (drb_id_in_use) {
+    logger.log_error(
+        "Cannot create {} for {}: DRB ID already in use in this UE", drb_to_setup.drb_id, new_session.pdu_session_id);
+    drb_result.cause = e1ap_cause_radio_network_t::multiple_drb_id_instances;
+    return drb_result;
+  }
+
   // get DRB from list and create context
   new_session.drbs.emplace(
       drb_to_setup.drb_id,
@@ -305,10 +319,15 @@ drb_setup_result pdu_session_manager_impl::handle_drb_to_setup_item(pdu_session&
       auto& new_qos_flow                       = new_drb->qos_flows[qos_flow.qos_flow_id];
       logger.log_debug("Created QoS flow with {} and {}", new_qos_flow->qos_flow_id, new_qos_flow->five_qi);
       sdap_config sdap_cfg = {make_sdap_drb_config(drb_to_setup.sdap_cfg)};
-      new_session.sdap->add_mapping(
-          qos_flow.qos_flow_id, drb_to_setup.drb_id, sdap_cfg, new_qos_flow->sdap_to_pdcp_adapter);
-      flow_result.success = true;
-      nof_flow_success++;
+      if (new_session.sdap->add_mapping(
+              qos_flow.qos_flow_id, drb_to_setup.drb_id, sdap_cfg, new_qos_flow->sdap_to_pdcp_adapter)) {
+        flow_result.success = true;
+        nof_flow_success++;
+      } else {
+        new_drb->qos_flows.erase(qos_flow.qos_flow_id);
+        flow_result.cause = e1ap_cause_radio_network_t::unspecified;
+        logger.log_error("Failed to add SDAP mapping for {}", qos_flow.qos_flow_id);
+      }
     } else {
       // fail if mapping already exists
       flow_result.success = false;
@@ -326,6 +345,7 @@ drb_setup_result pdu_session_manager_impl::handle_drb_to_setup_item(pdu_session&
   if (nof_flow_success == 0) {
     logger.log_error(
         "Failed to create {} for {}: Could not map any QoS flow", drb_to_setup.drb_id, new_session.pdu_session_id);
+    new_session.sdap->remove_mapping(drb_to_setup.drb_id);
     new_session.drbs.erase(drb_to_setup.drb_id);
     drb_result.cause   = e1ap_cause_radio_network_t::unspecified;
     drb_result.success = false;
@@ -336,6 +356,7 @@ drb_setup_result pdu_session_manager_impl::handle_drb_to_setup_item(pdu_session&
   if (qos_cfg.find(five_qi) == qos_cfg.end()) {
     logger.log_error(
         "Failed to create {} for {}: Could not find 5QI. {}", drb_to_setup.drb_id, new_session.pdu_session_id, five_qi);
+    new_session.sdap->remove_mapping(drb_to_setup.drb_id);
     new_session.drbs.erase(drb_to_setup.drb_id);
     drb_result.cause   = e1ap_cause_radio_network_t::not_supported_5qi_value;
     drb_result.success = false;
@@ -407,6 +428,8 @@ drb_setup_result pdu_session_manager_impl::handle_drb_to_setup_item(pdu_session&
   expected<gtpu_teid_t> ret = f1u_teid_allocator.request_teid();
   if (not ret.has_value()) {
     logger.log_error("Could not allocate ul_teid");
+    new_session.sdap->remove_mapping(drb_to_setup.drb_id);
+    new_session.drbs.erase(drb_to_setup.drb_id);
     return drb_result;
   }
   gtpu_teid_t f1u_ul_teid = ret.value();
@@ -424,6 +447,11 @@ drb_setup_result pdu_session_manager_impl::handle_drb_to_setup_item(pdu_session&
   expected<std::string> bind_addr = new_drb->f1u_gw_bearer->get_bind_address();
   if (not bind_addr.has_value()) {
     logger.log_error("Could not get bind address for F1-U tunnel");
+    new_session.sdap->remove_mapping(drb_to_setup.drb_id);
+    new_session.drbs.erase(drb_to_setup.drb_id);
+    if (not f1u_teid_allocator.release_teid(f1u_ul_teid)) {
+      logger.log_error("Could not free F1-U ul_teid={}", f1u_ul_teid);
+    }
     return drb_result;
   }
   up_transport_layer_info f1u_ul_tunnel_addr(transport_layer_address::create_from_string(bind_addr.value()),

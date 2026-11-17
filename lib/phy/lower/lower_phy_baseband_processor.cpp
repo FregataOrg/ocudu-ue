@@ -69,6 +69,9 @@ void lower_phy_baseband_processor::wait_stop()
 {
   rx_state.wait_stop();
   tx_state.wait_stop();
+
+  // Wait for the uplink baseband tasks queued by the receive loop. The tasks that have not run yet skip the processing.
+  ul_task_control.stop();
 }
 
 void lower_phy_baseband_processor::dl_process(baseband_gateway_timestamp timestamp)
@@ -172,15 +175,21 @@ void lower_phy_baseband_processor::ul_process()
   // Update last timestamp.
   last_rx_timestamp.store(rx_metadata.ts + rx_buffer->get_nof_samples(), std::memory_order_release);
 
-  // Queue uplink buffer processing.
-  bool success = uplink_executor.defer([this, ul_buffer = std::move(rx_buffer), rx_metadata]() mutable {
-    trace_point ul_tp = ru_tracer.now();
+  // Queue uplink buffer processing. The task keeps a token until it is destroyed, so stopping waits for it.
+  bool success = uplink_executor.defer(
+      [this, ul_buffer = std::move(rx_buffer), rx_metadata, token = ul_task_control.get_token()]() mutable {
+        // Skip the processing if the processor is stopping.
+        if (token.is_stop_requested()) {
+          return;
+        }
 
-    // Process UL.
-    uplink_processor.process(std::move(ul_buffer), apply_timestamp_sfn0_ref(rx_metadata.ts));
+        trace_point ul_tp = ru_tracer.now();
 
-    ru_tracer << trace_event("uplink_baseband", ul_tp);
-  });
+        // Process UL.
+        uplink_processor.process(std::move(ul_buffer), apply_timestamp_sfn0_ref(rx_metadata.ts));
+
+        ru_tracer << trace_event("uplink_baseband", ul_tp);
+      });
 
   if (!success) {
     logger.warning("Failed to execute uplink processing task. Dropping baseband buffer processing...");

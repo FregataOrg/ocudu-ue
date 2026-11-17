@@ -12,6 +12,7 @@
 #include "ocudu/phy/upper/upper_phy_rx_results_notifier.h"
 #include "ocudu/ran/sch/sch_segmentation.h"
 #include "ocudu/support/rtsan.h"
+#include <algorithm>
 
 using namespace ocudu;
 
@@ -43,7 +44,8 @@ static pucch_uci_message::configuration get_discarded_uci_config(const uplink_pd
 }
 
 /// \brief Returns a PRACH detector slot configuration using the given PRACH buffer context.
-static prach_detector::configuration get_prach_dectector_config_from_prach_context(const prach_buffer_context& context)
+static prach_detector::configuration get_prach_dectector_config_from_prach_context(const prach_buffer_context& context,
+                                                                                   unsigned td_occasion)
 {
   prach_detector::configuration config;
   config.root_sequence_index   = context.root_sequence_index;
@@ -55,6 +57,7 @@ static prach_detector::configuration get_prach_dectector_config_from_prach_conte
   config.ra_scs                = to_ra_subcarrier_spacing(context.pusch_scs, context.format);
   config.nof_rx_ports          = context.ports.size();
   config.slot                  = context.slot;
+  config.td_occasion           = td_occasion;
 
   return config;
 }
@@ -273,12 +276,21 @@ void uplink_processor_impl::process_prach(shared_prach_buffer buffer, const prac
                                              stop_token_ = std::move(stop_token)]() noexcept OCUDU_RTSAN_NONBLOCKING {
         trace_point tp = l1_ul_tracer.now();
 
-        ul_prach_results ul_results;
-        ul_results.context = context_;
-        ul_results.result  = prach->detect(*buffer_, get_prach_dectector_config_from_prach_context(context_));
+        // The FAPI PDU is not validated against the buffer, so never read past the occasions it holds.
+        // A context that reports none still carries one occasion.
+        unsigned nof_td_occasions =
+            std::max(std::min<unsigned>(context_.nof_td_occasions, buffer_->get_max_nof_td_occasions()), 1U);
 
-        // Notify the PRACH results.
-        notifier.on_new_prach_results(ul_results);
+        for (unsigned td_occasion = 0; td_occasion != nof_td_occasions; ++td_occasion) {
+          ul_prach_results ul_results;
+          ul_results.context     = context_;
+          ul_results.td_occasion = td_occasion;
+          ul_results.result =
+              prach->detect(*buffer_, get_prach_dectector_config_from_prach_context(context_, td_occasion));
+
+          // Notify the PRACH results.
+          notifier.on_new_prach_results(ul_results);
+        }
 
         l1_ul_tracer << trace_event("process_prach", tp);
       });

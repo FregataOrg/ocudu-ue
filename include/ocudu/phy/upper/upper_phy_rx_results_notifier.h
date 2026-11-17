@@ -26,6 +26,8 @@ struct ul_prach_results {
   prach_buffer_context context;
   /// PRACH detection result.
   prach_detection_result result;
+  /// Time-domain occasion of the slot the result belongs to.
+  unsigned td_occasion = 0;
 };
 
 /// Data-related PUSCH decoding output.

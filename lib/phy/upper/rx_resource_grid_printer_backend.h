@@ -158,7 +158,8 @@ public:
   /// \brief Triggers writing PRACH samples for a given sector and PRACH buffer context.
   ///
   /// Looks up the buffered PRACH buffer matching the given slot. If found, converts every PRACH symbol from \c cbf16_t
-  /// to \c cf_t and appends all replicas and ports to the binary file. The write is offloaded to the internal task
+  /// to \c cf_t and appends all replicas of every time-domain occasion and port to the binary file. The whole window is
+  /// written once, so later triggers of the same slot find no buffer. The write is offloaded to the internal task
   /// worker. A warning is logged when the sector is invalid, the buffer is missing, or the task queue is full.
   ///
   /// \param sector   Sector identifier.
@@ -206,31 +207,36 @@ public:
             return;
           }
 
-          // Save IQ samples for each of the PRACH ports.
-          unsigned prach_start        = 0;
-          unsigned prach_stop         = prach_buff->get_max_nof_ports();
-          unsigned nof_complex_floats = prach_buff->get_sequence_length() * nof_replicas * (prach_stop - prach_start);
+          // Save IQ samples for each of the PRACH ports and time-domain occasions.
+          unsigned prach_start      = 0;
+          unsigned prach_stop       = prach_buff->get_max_nof_ports();
+          unsigned nof_td_occasions = prach_buff->get_max_nof_td_occasions();
+          unsigned nof_complex_floats =
+              prach_buff->get_sequence_length() * nof_replicas * nof_td_occasions * (prach_stop - prach_start);
           for (unsigned i_port = prach_start; i_port != prach_stop; ++i_port) {
-            for (unsigned i_replica = 0; i_replica != nof_replicas; ++i_replica) {
-              // Select view of the replica.
-              span<const cbf16_t> samples = prach_buff->get_symbol(i_port, 0, 0, i_replica);
+            for (unsigned i_td_occasion = 0; i_td_occasion != nof_td_occasions; ++i_td_occasion) {
+              for (unsigned i_replica = 0; i_replica != nof_replicas; ++i_replica) {
+                // Select view of the replica.
+                span<const cbf16_t> samples = prach_buff->get_symbol(i_port, i_td_occasion, 0, i_replica);
 
-              // Convert samples to complex float.
-              span<cf_t> samples_cf = span<cf_t>(temp_prach_buffer).first(samples.size());
-              ocuduvec::convert(samples_cf, samples);
+                // Convert samples to complex float.
+                span<cf_t> samples_cf = span<cf_t>(temp_prach_buffer).first(samples.size());
+                ocuduvec::convert(samples_cf, samples);
 
-              // Write file.
-              file.write(reinterpret_cast<const char*>(samples_cf.data()), samples.size() * sizeof(cf_t));
+                // Write file.
+                file.write(reinterpret_cast<const char*>(samples_cf.data()), samples.size() * sizeof(cf_t));
+              }
             }
           }
 
           // Log the resource grid information.
           logger.info(slot.sfn(),
                       slot.slot_index(),
-                      "RX_PRACH: sector={} offset={} size={}",
+                      "RX_PRACH: sector={} offset={} size={} nof_td_occasions={}",
                       sector,
                       file_offset,
-                      nof_complex_floats);
+                      nof_complex_floats,
+                      nof_td_occasions);
 
           // Advance file offset.
           file_offset += nof_complex_floats;

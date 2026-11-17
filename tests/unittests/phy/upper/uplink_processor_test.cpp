@@ -373,6 +373,72 @@ TEST_F(UplinkProcessorFixture, concurrent_prach_stop_workflow)
   ASSERT_EQ(tap_spy->get_handle_quiet_grid_count(), 0);
 }
 
+TEST_F(UplinkProcessorFixture, prach_detection_runs_once_per_time_domain_occasion)
+{
+  ul_processor->get_pdu_slot_repository(slot);
+
+  auto prach_buffer_pool = create_spy_prach_buffer_pool(false, 1, 3);
+
+  prach_buffer_context context = {};
+  context.format               = prach_format_type::A1;
+  context.nof_td_occasions     = 3;
+  context.ports.push_back(0);
+
+  ul_processor->get_slot_processor(slot).process_prach(prach_buffer_pool->get(), context);
+  ASSERT_TRUE(prach_executor.run_pending_tasks());
+
+  ASSERT_EQ(prach_spy->get_td_occasions(), (std::vector<unsigned>{0, 1, 2}));
+
+  // Each result is notified with the occasion it was detected in.
+  std::vector<unsigned> notified_td_occasions;
+  for (const ul_prach_results& result : results_notifier.get_prach_results()) {
+    notified_td_occasions.push_back(result.td_occasion);
+  }
+  ASSERT_EQ(notified_td_occasions, (std::vector<unsigned>{0, 1, 2}));
+}
+
+TEST_F(UplinkProcessorFixture, prach_detection_is_bounded_by_the_buffer_occasions)
+{
+  ul_processor->get_pdu_slot_repository(slot);
+
+  auto prach_buffer_pool = create_spy_prach_buffer_pool(false, 1, 2);
+
+  prach_buffer_context context = {};
+  context.format               = prach_format_type::A1;
+  context.nof_td_occasions     = 6;
+  context.ports.push_back(0);
+
+  ul_processor->get_slot_processor(slot).process_prach(prach_buffer_pool->get(), context);
+  ASSERT_TRUE(prach_executor.run_pending_tasks());
+
+  ASSERT_EQ(prach_spy->get_td_occasions(), (std::vector<unsigned>{0, 1}));
+
+  std::vector<unsigned> notified_td_occasions;
+  for (const ul_prach_results& result : results_notifier.get_prach_results()) {
+    notified_td_occasions.push_back(result.td_occasion);
+  }
+  ASSERT_EQ(notified_td_occasions, (std::vector<unsigned>{0, 1}));
+}
+
+TEST_F(UplinkProcessorFixture, context_without_occasions_is_detected_once)
+{
+  ul_processor->get_pdu_slot_repository(slot);
+
+  auto prach_buffer_pool = create_spy_prach_buffer_pool(false, 1, 3);
+
+  // A context that reports no occasion still carries one.
+  prach_buffer_context context = {};
+  context.format               = prach_format_type::A1;
+  context.nof_td_occasions     = 0;
+  context.ports.push_back(0);
+
+  ul_processor->get_slot_processor(slot).process_prach(prach_buffer_pool->get(), context);
+  ASSERT_TRUE(prach_executor.run_pending_tasks());
+
+  ASSERT_EQ(prach_spy->get_td_occasions(), (std::vector<unsigned>{0}));
+  ASSERT_EQ(results_notifier.get_prach_results().size(), 1U);
+}
+
 TEST_F(UplinkProcessorFixture, prach_fail_defer_workflow)
 {
   ul_processor->get_pdu_slot_repository(slot);

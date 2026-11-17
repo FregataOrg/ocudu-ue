@@ -8,6 +8,7 @@
 #include "apps/helpers/metrics/metrics_config_cli11_schema.h"
 #include "apps/services/worker_manager/cli11_cpu_affinities_parser_helper.h"
 #include "ru_sdr_config.h"
+#include "ocudu/ru/sdr/ru_sdr_lower_phy_factory.h"
 #include "ocudu/support/cli11_utils.h"
 #include "ocudu/support/config_parsers.h"
 
@@ -374,6 +375,9 @@ void ocudu::configure_cli11_with_ru_sdr_config_schema(CLI::App& app, ocudu::ru_s
   // Tracer section.
   CLI::App* trace_subcmd = add_subcommand(app, "trace", "General tracer configuration")->configurable();
   configure_cli11_trace_args(*trace_subcmd, parsed_cfg.tracer);
+
+  // Sections of the selected lower PHY library.
+  register_ru_sdr_lower_phy_cli11_schema(app, parsed_cfg);
 }
 
 void ocudu::autoderive_ru_sdr_parameters_after_parsing(CLI::App&           app,

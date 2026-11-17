@@ -95,3 +95,8 @@ std::shared_ptr<lower_phy_factory> ocudu::create_ru_sdr_lower_phy_factory(const 
 
   return create_lower_phy_factory_sw(downlink_proc_factory, uplink_proc_factory);
 }
+
+void ocudu::register_ru_sdr_lower_phy_cli11_schema(CLI::App& /* app */, ru_sdr_unit_config& /* ru_sdr_cfg */)
+{
+  // The OCUDU lower PHY has no configuration of its own.
+}

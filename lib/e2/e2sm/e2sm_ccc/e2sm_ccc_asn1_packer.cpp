@@ -7,6 +7,7 @@
 #include "ocudu/asn1/asn1_openapi_codec.h"
 #include "ocudu/asn1/e2sm_ccc/e2sm_ccc.h"
 #include <algorithm>
+#include <array>
 #include <cctype>
 
 using namespace asn1::e2ap;
@@ -47,7 +48,10 @@ static expected<nlohmann::ordered_json, std::string> octstring_to_json(const asn
   }
 }
 
-e2sm_ccc_asn1_packer::e2sm_ccc_asn1_packer() : logger(ocudulog::fetch_basic_logger("E2SM-CCC")) {}
+e2sm_ccc_asn1_packer::e2sm_ccc_asn1_packer(e2sm_ccc_cfg_provider* cfg_provider_) :
+  logger(ocudulog::fetch_basic_logger("E2SM-CCC")), cfg_provider(cfg_provider_)
+{
+}
 
 bool e2sm_ccc_asn1_packer::add_e2sm_control_service(e2sm_control_service* control_service)
 {
@@ -231,6 +235,33 @@ e2_ric_control_response e2sm_ccc_asn1_packer::pack_ric_control_response(const e2
   return e2_control_response;
 }
 
+/// Returns O-RRMPolicyRatio with the attributes that CONTROL Service Style 2 writes.
+static ran_cfg_structure_s make_rrm_policy_ratio_ctrl_structure()
+{
+  // Attributes of O-RRMPolicyRatio, as per O-RAN.WG3.TS.E2SM-CCC-R005-v08.00, Section 8.8.1.4.
+  static constexpr std::array<const char*, 5> attribute_names = {
+      "resourceType", "rRMPolicyMemberList", "rRMPolicyMaxRatio", "rRMPolicyMinRatio", "rRMPolicyDedicatedRatio"};
+
+  ctrl_style_s ctrl_style;
+  ctrl_style.ctrl_service_style_type = 2;
+  ctrl_style.ctrl_service_style_name.from_string("Cell Configuration and Control");
+  ctrl_style.ctrl_service_hdr_format_type            = 1;
+  ctrl_style.ctrl_service_msg_format_type            = 2;
+  ctrl_style.ric_call_process_id_format_type_present = false;
+  ctrl_style.ctrl_service_ctrl_outcome_format_type   = 2;
+
+  ran_cfg_structure_s out;
+  out.ran_cfg_structure_name.from_string("O-RRMPolicyRatio");
+  for (const char* attribute_name : attribute_names) {
+    attribute_s attribute;
+    attribute.attribute_name.from_string(attribute_name);
+    attribute.supported_services.ctrl_service_present = true;
+    attribute.supported_services.ctrl_service.list_of_supported_ctrl_styles.push_back(ctrl_style);
+    out.list_of_supported_attributes.push_back(attribute);
+  }
+  return out;
+}
+
 asn1::unbounded_octstring<true> e2sm_ccc_asn1_packer::pack_ran_function_description()
 {
   ran_function_definition_s ran_function_desc;
@@ -248,88 +279,15 @@ asn1::unbounded_octstring<true> e2sm_ccc_asn1_packer::pack_ran_function_descript
   // E2 Node level config not supported.
   ran_function_desc.list_of_supported_node_level_cfg_structures.clear();
 
-  // Cell-level configs.
-  ran_function_desc.list_of_cells_for_ran_function_definition.resize(1); /// NUmber of cells
-  auto& cell_desc = ran_function_desc.list_of_cells_for_ran_function_definition.back();
-  auto& nr_cgi    = cell_desc.cell_global_id.set_nr_cgi();
-  // TODO: we need to have cell_ids here. Now will with dummy values.
-  nr_cgi.nr_cell_id.from_number(6733824);
-  nr_cgi.plmn_id.mcc_present = true;
-  nr_cgi.plmn_id.mcc.from_string("001");
-  nr_cgi.plmn_id.mnc_present = true;
-  nr_cgi.plmn_id.mnc.from_string("01");
-
-  // TODO: currently filled statically, it has to be taken from the loaded services.
-  // Now only O-RRMPolicyRatio supported in Control service style 2 (cell-level).
-  cell_desc.list_of_supported_cell_level_ran_cfg_structures.resize(1);
-  auto& rrm_policy_ran_cfg_struct = cell_desc.list_of_supported_cell_level_ran_cfg_structures.back();
-  rrm_policy_ran_cfg_struct.ran_cfg_structure_name.from_string("O-RRMPolicyRatio");
-  rrm_policy_ran_cfg_struct.list_of_supported_attributes.resize(5);
-  // O-RRMPolicyRatio::resourceType. Is-writable = False.
-  attribute_s& resource_type_attribute = rrm_policy_ran_cfg_struct.list_of_supported_attributes[0];
-  resource_type_attribute.attribute_name.from_string("resourceType");
-  resource_type_attribute.supported_services.ctrl_service_present = true;
-  resource_type_attribute.supported_services.ctrl_service.list_of_supported_ctrl_styles.resize(1);
-  auto& resource_type_ctrl_style =
-      resource_type_attribute.supported_services.ctrl_service.list_of_supported_ctrl_styles.back();
-  resource_type_ctrl_style.ctrl_service_style_type = 2;
-  resource_type_ctrl_style.ctrl_service_style_name.from_string("Cell Configuration and Control");
-  resource_type_ctrl_style.ctrl_service_hdr_format_type            = 1;
-  resource_type_ctrl_style.ctrl_service_msg_format_type            = 2;
-  resource_type_ctrl_style.ric_call_process_id_format_type_present = false;
-  resource_type_ctrl_style.ctrl_service_ctrl_outcome_format_type   = 2;
-  // O-RRMPolicyRatio::rRMPolicyMemberList. Is-writable = True.
-  attribute_s& member_list_attribute = rrm_policy_ran_cfg_struct.list_of_supported_attributes[1];
-  member_list_attribute.attribute_name.from_string("rRMPolicyMemberList");
-  member_list_attribute.supported_services.ctrl_service_present = true;
-  member_list_attribute.supported_services.ctrl_service.list_of_supported_ctrl_styles.resize(1);
-  auto& member_list_ctrl_style =
-      member_list_attribute.supported_services.ctrl_service.list_of_supported_ctrl_styles.back();
-  member_list_ctrl_style.ctrl_service_style_type = 2;
-  member_list_ctrl_style.ctrl_service_style_name.from_string("Cell Configuration and Control");
-  member_list_ctrl_style.ctrl_service_hdr_format_type            = 1;
-  member_list_ctrl_style.ctrl_service_msg_format_type            = 2;
-  member_list_ctrl_style.ric_call_process_id_format_type_present = false;
-  member_list_ctrl_style.ctrl_service_ctrl_outcome_format_type   = 2;
-  // O-RRMPolicyRatio::rRMPolicyMaxRatio. Is-writable = True.
-  attribute_s& policy_max_attribute = rrm_policy_ran_cfg_struct.list_of_supported_attributes[2];
-  policy_max_attribute.attribute_name.from_string("rRMPolicyMaxRatio");
-  policy_max_attribute.supported_services.ctrl_service_present = true;
-  policy_max_attribute.supported_services.ctrl_service.list_of_supported_ctrl_styles.resize(1);
-  auto& policy_max_ctrl_style =
-      policy_max_attribute.supported_services.ctrl_service.list_of_supported_ctrl_styles.back();
-  policy_max_ctrl_style.ctrl_service_style_type = 2;
-  policy_max_ctrl_style.ctrl_service_style_name.from_string("Cell Configuration and Control");
-  policy_max_ctrl_style.ctrl_service_hdr_format_type            = 1;
-  policy_max_ctrl_style.ctrl_service_msg_format_type            = 2;
-  policy_max_ctrl_style.ric_call_process_id_format_type_present = false;
-  policy_max_ctrl_style.ctrl_service_ctrl_outcome_format_type   = 2;
-  // O-RRMPolicyRatio::rRMPolicyMinRatio. Is-writable = True.
-  attribute_s& policy_min_attribute = rrm_policy_ran_cfg_struct.list_of_supported_attributes[3];
-  policy_min_attribute.attribute_name.from_string("rRMPolicyMinRatio");
-  policy_min_attribute.supported_services.ctrl_service_present = true;
-  policy_min_attribute.supported_services.ctrl_service.list_of_supported_ctrl_styles.resize(1);
-  auto& policy_min_ctrl_style =
-      policy_min_attribute.supported_services.ctrl_service.list_of_supported_ctrl_styles.back();
-  policy_min_ctrl_style.ctrl_service_style_type = 2;
-  policy_min_ctrl_style.ctrl_service_style_name.from_string("Cell Configuration and Control");
-  policy_min_ctrl_style.ctrl_service_hdr_format_type            = 1;
-  policy_min_ctrl_style.ctrl_service_msg_format_type            = 2;
-  policy_min_ctrl_style.ric_call_process_id_format_type_present = false;
-  policy_min_ctrl_style.ctrl_service_ctrl_outcome_format_type   = 2;
-  // O-RRMPolicyRatio::rRMPolicyDedicatedRatio. Is-writable = True.
-  attribute_s& policy_ded_attribute = rrm_policy_ran_cfg_struct.list_of_supported_attributes[4];
-  policy_ded_attribute.attribute_name.from_string("rRMPolicyDedicatedRatio");
-  policy_ded_attribute.supported_services.ctrl_service_present = true;
-  policy_ded_attribute.supported_services.ctrl_service.list_of_supported_ctrl_styles.resize(1);
-  auto& policy_ded_ctrl_style =
-      policy_ded_attribute.supported_services.ctrl_service.list_of_supported_ctrl_styles.back();
-  policy_ded_ctrl_style.ctrl_service_style_type = 2;
-  policy_ded_ctrl_style.ctrl_service_style_name.from_string("Cell Configuration and Control");
-  policy_ded_ctrl_style.ctrl_service_hdr_format_type            = 1;
-  policy_ded_ctrl_style.ctrl_service_msg_format_type            = 2;
-  policy_ded_ctrl_style.ric_call_process_id_format_type_present = false;
-  policy_ded_ctrl_style.ctrl_service_ctrl_outcome_format_type   = 2;
+  // Cell-level configs: every cell of the DU announces O-RRMPolicyRatio for CONTROL Service Style 2.
+  if (cfg_provider != nullptr) {
+    for (const cell_global_id_c& cell_global_id : cfg_provider->get_cells()) {
+      cell_for_ran_function_definition_s cell_desc;
+      cell_desc.cell_global_id = cell_global_id;
+      cell_desc.list_of_supported_cell_level_ran_cfg_structures.push_back(make_rrm_policy_ratio_ctrl_structure());
+      ran_function_desc.list_of_cells_for_ran_function_definition.push_back(cell_desc);
+    }
+  }
 
   nlohmann::ordered_json json;
   if (not asn1::openapi::to_json(json, ran_function_desc)) {

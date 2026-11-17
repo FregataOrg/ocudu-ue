@@ -6,6 +6,7 @@
 #include "pdsch_default_time_allocation.h"
 #include "ocudu/adt/format.h"
 #include "ocudu/scheduler/config/serving_cell_config.h"
+#include <algorithm>
 
 using namespace ocudu;
 
@@ -137,6 +138,33 @@ ocudu::get_si_rnti_pdsch_time_domain_list(cyclic_prefix cp, dmrs_typeA_position 
   // NOTE: Type0 common PDCCH and multiplexing pattern 1 is assumed to fetch applicable PDSCH time domain resource
   // allocation.
   return pdsch_default_time_allocations_default_A_table(cp, dmrs_typeA_pos);
+}
+
+static_vector<unsigned, MAX_NOF_PDSCH_TD_RESOURCE_ALLOCATIONS>
+ocudu::get_sib1_pdsch_time_resource_candidates(span<const pdsch_time_domain_resource_allocation> td_list,
+                                               unsigned                                          min_start_symbol,
+                                               unsigned                                          nof_dl_symbols)
+{
+  static_vector<unsigned, MAX_NOF_PDSCH_TD_RESOURCE_ALLOCATIONS> candidates;
+  for (const auto map_type : {sch_mapping_type::typeA, sch_mapping_type::typeB}) {
+    const size_t first_of_type = candidates.size();
+    for (unsigned i = 0, e = std::min<unsigned>(td_list.size(), candidates.capacity()); i != e; ++i) {
+      const pdsch_time_domain_resource_allocation& res = td_list[i];
+      if (res.map_type == map_type and res.symbols.start() >= min_start_symbol and
+          res.symbols.stop() <= nof_dl_symbols) {
+        candidates.push_back(i);
+      }
+    }
+    if (map_type == sch_mapping_type::typeB) {
+      // Ties keep the table order. std::sort with an index tie-break instead of std::stable_sort, which may allocate.
+      std::sort(candidates.begin() + first_of_type, candidates.end(), [&td_list](unsigned lhs, unsigned rhs) {
+        const unsigned lhs_len = td_list[lhs].symbols.length();
+        const unsigned rhs_len = td_list[rhs].symbols.length();
+        return lhs_len != rhs_len ? lhs_len > rhs_len : lhs < rhs;
+      });
+    }
+  }
+  return candidates;
 }
 
 span<const pdsch_time_domain_resource_allocation>

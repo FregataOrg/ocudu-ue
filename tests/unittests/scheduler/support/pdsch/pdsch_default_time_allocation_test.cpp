@@ -195,3 +195,50 @@ INSTANTIATE_TEST_SUITE_P(pdsch_default_time_allocation,
                          pdsch_default_time_allocation_test,
                          ::testing::Combine(::testing::Range(0U, 16U),
                                             ::testing::Values(dmrs_typeA_position::pos2, dmrs_typeA_position::pos3)));
+
+// The SIB1 scheduler tries mapping type A resources first, in table order, then mapping type B resources from the
+// longest to the shortest, and only those that fit between the Type0-PDCCH occasions and the end of the DL symbols.
+TEST(sib1_pdsch_time_resource_candidates, lists_every_fitting_resource_type_A_first_then_longest_type_B)
+{
+  for (const dmrs_typeA_position dmrs_pos : {dmrs_typeA_position::pos2, dmrs_typeA_position::pos3}) {
+    const auto td_list = get_si_rnti_pdsch_time_domain_list(cyclic_prefix::NORMAL, dmrs_pos);
+    for (unsigned nof_dl_symbols : {14U, 10U}) {
+      for (unsigned min_start = 0; min_start != 14; ++min_start) {
+        const auto candidates = get_sib1_pdsch_time_resource_candidates(td_list, min_start, nof_dl_symbols);
+        SCOPED_TRACE(fmt::format("dmrs_pos={} nof_dl_symbols={} min_start={}",
+                                 dmrs_pos == dmrs_typeA_position::pos2 ? 2 : 3,
+                                 nof_dl_symbols,
+                                 min_start));
+
+        // Exactly the fitting resources, each once.
+        for (unsigned i = 0; i != td_list.size(); ++i) {
+          const bool fits = td_list[i].symbols.start() >= min_start and td_list[i].symbols.stop() <= nof_dl_symbols;
+          EXPECT_EQ(std::count(candidates.begin(), candidates.end(), i), fits ? 1 : 0) << "row index " << i;
+        }
+
+        // Mapping type A in table order, then mapping type B from the longest to the shortest.
+        for (unsigned k = 1; k < candidates.size(); ++k) {
+          const auto& prev = td_list[candidates[k - 1]];
+          const auto& cur  = td_list[candidates[k]];
+          if (prev.map_type == sch_mapping_type::typeA) {
+            EXPECT_TRUE(cur.map_type == sch_mapping_type::typeB or candidates[k] > candidates[k - 1]);
+          } else {
+            EXPECT_EQ(cur.map_type, sch_mapping_type::typeB);
+            EXPECT_GE(prev.symbols.length(), cur.symbols.length());
+          }
+        }
+      }
+    }
+  }
+}
+
+// After a 2-symbol CORESET#0 occasion starting on symbol 2, no mapping type A resource fits, and a 7-symbol mapping
+// type B resource is preferred over row 6 (S=9, L=4), which comes first in the table.
+TEST(sib1_pdsch_time_resource_candidates, late_occasion_prefers_a_seven_symbol_type_B_resource)
+{
+  const auto td_list    = get_si_rnti_pdsch_time_domain_list(cyclic_prefix::NORMAL, dmrs_typeA_position::pos2);
+  const auto candidates = get_sib1_pdsch_time_resource_candidates(td_list, 4, 14);
+  ASSERT_FALSE(candidates.empty());
+  EXPECT_EQ(td_list[candidates.front()].map_type, sch_mapping_type::typeB);
+  EXPECT_EQ(td_list[candidates.front()].symbols.length(), 7U);
+}

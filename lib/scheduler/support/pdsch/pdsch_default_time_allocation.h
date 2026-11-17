@@ -6,10 +6,12 @@
 #pragma once
 
 #include "ocudu/adt/span.h"
+#include "ocudu/adt/static_vector.h"
 #include "ocudu/ran/cyclic_prefix.h"
 #include "ocudu/ran/dmrs/dmrs.h"
 #include "ocudu/ran/pdsch/pdsch_time_domain_resource.h"
 #include "ocudu/scheduler/config/sched_bwp_config.h"
+#include "ocudu/scheduler/sched_consts.h"
 
 namespace ocudu {
 
@@ -59,6 +61,22 @@ get_c_rnti_pdsch_time_domain_list(const search_space_configuration& ss_cfg,
 /// \return A list of valid PDSCH time-domain allocation configurations to choose from.
 span<const pdsch_time_domain_resource_allocation>
 get_si_rnti_pdsch_time_domain_list(cyclic_prefix cp, dmrs_typeA_position dmrs_typeA_pos);
+
+/// \brief Lists the PDSCH time-domain resources that can carry SIB1, in the order the SIB1 scheduler tries them.
+///
+/// A resource qualifies when it starts at or after \c min_start_symbol, i.e. after the Type0-PDCCH monitoring
+/// occasions of the slot, and ends within the first \c nof_dl_symbols symbols of the slot. Mapping type A resources
+/// come first, in table order, being the longer and therefore more robust allocations. Mapping type B resources follow,
+/// longest first, since a shorter PDSCH needs more PRBs to carry the same SIB1.
+///
+/// \param[in] td_list          PDSCH time-domain resources for SI-RNTI, see \c get_si_rnti_pdsch_time_domain_list.
+/// \param[in] min_start_symbol First symbol a SIB1 PDSCH may start on.
+/// \param[in] nof_dl_symbols   Number of DL symbols of the slot.
+/// \return Indices of the qualifying resources in \c td_list.
+static_vector<unsigned, MAX_NOF_PDSCH_TD_RESOURCE_ALLOCATIONS>
+get_sib1_pdsch_time_resource_candidates(span<const pdsch_time_domain_resource_allocation> td_list,
+                                        unsigned                                          min_start_symbol,
+                                        unsigned                                          nof_dl_symbols);
 
 /// \brief Determines the time domain resource allocation table to be used for PDSCH scheduled with SI-RNTI Type0A
 /// common as per TS 38.214, clause 5.1.2.1.1-1.

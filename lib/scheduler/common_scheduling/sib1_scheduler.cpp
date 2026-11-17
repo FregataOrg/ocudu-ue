@@ -105,41 +105,35 @@ void sib1_scheduler::run_slot(cell_slot_resource_allocator& res_grid)
         handle_pending_sib1_update();
       }
 
-      unsigned                          time_resource = 0;
       const search_space_configuration& ss_cfg =
           cell_cfg.params.dl_cfg_common.init_dl_bwp.pdcch_common
               .search_spaces[cell_cfg.params.dl_cfg_common.init_dl_bwp.pdcch_common.sib1_search_space_id];
       const unsigned coreset_duration        = cell_cfg.get_common_coreset(ss_cfg.get_coreset_id()).duration();
       const auto&    pdsch_td_res_alloc_list = get_si_rnti_pdsch_time_domain_list(
           cell_cfg.params.dl_cfg_common.init_dl_bwp.generic_params.cp, cell_cfg.params.dmrs_typeA_pos);
-      bool is_sib1_scheduled = false;
-      // Mapping type A is preferred, being the longer and therefore more robust allocation. Mapping type B is what
-      // makes SIB1 schedulable for an SS/PBCH block whose Type0-PDCCH monitoring occasion does not start at symbol 0:
-      // no mapping type A resource of the default table starts late enough to fit after CORESET#0 in that case.
-      for (const auto map_type : {sch_mapping_type::typeA, sch_mapping_type::typeB}) {
-        for (const auto& pdsch_td_res : pdsch_td_res_alloc_list) {
-          // Check whether PDSCH time domain resource fits in DL symbols of the slot.
-          if (pdsch_td_res.symbols.stop() > cell_cfg.get_nof_dl_symbol_per_slot(sl_point)) {
-            continue;
-          }
-          if (pdsch_td_res.map_type != map_type) {
-            continue;
-          }
-          if (pdsch_td_res.symbols.start() >= ss_cfg.get_first_symbol_index(ssb_idx) + coreset_duration) {
-            time_resource = std::distance(pdsch_td_res_alloc_list.begin(), &pdsch_td_res);
-            if (allocate_sib1(res_grid, ssb_idx, time_resource)) {
-              // SIB1 Allocation successful.
-              is_sib1_scheduled = true;
-              break;
-            }
-          }
-        }
-        if (is_sib1_scheduled) {
+      // Mapping type B is what makes SIB1 schedulable for an SS/PBCH block whose Type0-PDCCH monitoring occasion does
+      // not start at symbol 0: no mapping type A resource of the default table starts late enough to fit after
+      // CORESET#0 in that case.
+      const auto candidates =
+          get_sib1_pdsch_time_resource_candidates(pdsch_td_res_alloc_list,
+                                                  ss_cfg.get_first_symbol_index(ssb_idx) + coreset_duration,
+                                                  cell_cfg.get_nof_dl_symbol_per_slot(sl_point));
+      if (candidates.empty()) {
+        logger.error("No valid PDSCH time domain resource exists to schedule SIB1 for SSB index {}", ssb_idx);
+        continue;
+      }
+      alloc_outcome outcome = alloc_outcome::no_pdsch_space;
+      for (const unsigned time_resource : candidates) {
+        outcome = allocate_sib1(res_grid, ssb_idx, time_resource);
+        // The DCI does not depend on the PDSCH resource, so only a lack of PDSCH space is worth another resource.
+        if (outcome != alloc_outcome::no_pdsch_space) {
           break;
         }
       }
-      if (not is_sib1_scheduled) {
-        logger.error("No valid PDSCH time domain resource exists to schedule SIB1");
+      if (outcome == alloc_outcome::no_pdsch_space) {
+        logger.error("Not enough PDSCH space for SIB1 for SSB index {}", ssb_idx);
+      } else if (outcome == alloc_outcome::no_pdcch) {
+        logger.warning("Could not allocated SIB1's DCI in PDCCH for SSB index {}", ssb_idx);
       }
     }
   }
@@ -153,7 +147,8 @@ void sib1_scheduler::stop()
 
 //  ------   Private methods   ------ .
 
-bool sib1_scheduler::allocate_sib1(cell_slot_resource_allocator& res_grid, unsigned ssb_idx, unsigned time_resource)
+sib1_scheduler::alloc_outcome
+sib1_scheduler::allocate_sib1(cell_slot_resource_allocator& res_grid, unsigned ssb_idx, unsigned time_resource)
 {
   const auto& pdsch_td_res_alloc_list = get_si_rnti_pdsch_time_domain_list(
       cell_cfg.params.dl_cfg_common.init_dl_bwp.generic_params.cp, cell_cfg.params.dmrs_typeA_pos);
@@ -182,9 +177,8 @@ bool sib1_scheduler::allocate_sib1(cell_slot_resource_allocator& res_grid, unsig
         cell_cfg.params.dl_cfg_common.init_dl_bwp.generic_params.scs, crb_lims, sib1_ofdm_symbols);
     sib1_crbs = rb_helper::find_empty_interval_of_length(used_crbs, nof_sib1_rbs);
     if (sib1_crbs.length() < nof_sib1_rbs) {
-      // early exit
-      logger.error("Not enough PDSCH space for SIB1 for SSB index {}", ssb_idx);
-      return false;
+      // Early exit. The caller may try another PDSCH time domain resource.
+      return alloc_outcome::no_pdsch_space;
     }
   }
 
@@ -197,8 +191,7 @@ bool sib1_scheduler::allocate_sib1(cell_slot_resource_allocator& res_grid, unsig
                                         cell_cfg.params.ssb_cfg.ssb_beams.get_beam(ssb_idx),
                                         ssb_idx);
   if (pdcch == nullptr) {
-    logger.warning("Could not allocated SIB1's DCI in PDCCH for SSB index {}", ssb_idx);
-    return false;
+    return alloc_outcome::no_pdcch;
   }
 
   // 3. Now that we are sure there is space in both PDCCH and PDSCH, set SIB1 CRBs as used.
@@ -210,7 +203,7 @@ bool sib1_scheduler::allocate_sib1(cell_slot_resource_allocator& res_grid, unsig
 
   // 4. Delegate filling SIB1 grants to helper function.
   fill_sib1_grant(res_grid, ssb_idx, sib1_crbs, time_resource, dmrs_info, sib1_prbs_tbs.tbs_bytes);
-  return true;
+  return alloc_outcome::success;
 }
 
 void sib1_scheduler::fill_sib1_grant(cell_slot_resource_allocator& res_grid,

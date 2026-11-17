@@ -33,12 +33,15 @@ public:
   void stop();
 
 private:
+  /// Outcome of a SIB1 allocation attempt.
+  enum class alloc_outcome { success, no_pdsch_space, no_pdcch };
+
   /// \brief Searches in PDSCH and PDCCH for space to allocate SIB1 and SIB1's DCI, respectively.
   ///
   /// \param[out,in] res_grid Resource grid with current allocations and scheduling results.
   /// \param[in] ssb_idx SSB candidate index which the SIB1 corresponds to.
   /// \param[in] time_resource PDSCH time domain resource.
-  bool allocate_sib1(cell_slot_resource_allocator& res_grid, unsigned ssb_idx, unsigned time_resource);
+  alloc_outcome allocate_sib1(cell_slot_resource_allocator& res_grid, unsigned ssb_idx, unsigned time_resource);
 
   /// \brief Fills the SIB1 slots, at which each SSB candidate's SIB1 is allocated.
   ///

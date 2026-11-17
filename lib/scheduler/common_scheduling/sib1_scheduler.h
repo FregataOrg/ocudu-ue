@@ -83,6 +83,10 @@ private:
   /// Array of Type0-PDCCH CSS slots (1 per SSB candidate) used for SIB1 scheduling [TS 38.213, Section 13].
   std::array<slot_point, MAX_NOF_SSB_CANDIDATES> sib1_type0_pdcch_css_slots;
 
+  /// First symbol a SIB1 PDSCH may start on (1 per SSB candidate), i.e. after all the Type0-PDCCH monitoring occasions
+  /// of its slot.
+  std::array<unsigned, MAX_NOF_SSB_CANDIDATES> sib1_pdsch_min_start_symbol{};
+
   /// Pending new SIB1 PDU to be applied.
   unsigned     pending_version = 0;
   units::bytes pending_sib1_len;

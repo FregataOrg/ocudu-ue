@@ -243,6 +243,26 @@ private:
   void do_run_slot() override { sib1_sched.run_slot(res_grid[0]); }
 };
 
+/// Variant of the SIB1 test bench with the real PDCCH allocator, so that the DCIs take resource grid space.
+class sib1_with_pdcch_allocator_setup : public sub_scheduler_test_environment
+{
+public:
+  sib1_with_pdcch_allocator_setup(const scheduler_expert_config&                  expert_cfg,
+                                  const sched_cell_configuration_request_message& cell_req) :
+    sub_scheduler_test_environment(expert_cfg, cell_req),
+    sib1_sched(cell_cfg, *pdcch_alloc, cell_req.si_scheduling.sib1_payload_size)
+  {
+    // SIB1 n0 values are pre-computed relative to SFN 0 — override the random base start.
+    next_slot = slot_point_extended{slot_point{to_numerology_value(cell_cfg.scs_common()), 0}};
+  }
+  ~sib1_with_pdcch_allocator_setup() override { flush_events(); }
+
+private:
+  void do_run_slot() override { sib1_sched.run_slot(res_grid[0]); }
+
+  sib1_scheduler sib1_sched;
+};
+
 /// Variant of sib1_scheduler_setup that also runs the SSB scheduler per slot (for collision tests).
 class sib1_ssb_collision_setup : public sib1_scheduler_setup
 {
@@ -785,4 +805,42 @@ TEST(sib1_scheduler_non_zero_ssb_position, sib1_is_scheduled_with_a_mapping_type
   }
 
   ASSERT_TRUE(sib1_scheduled) << "SIB1 was never scheduled for a non-zero SS/PBCH block position";
+}
+
+// With M = 1/2, SS/PBCH blocks 0 and 1 have their Type0-PDCCH monitoring occasions in the same slot, block 1's starting
+// on symbol N^CORESET_symb (TS 38.213 Table 13-11). The SIB1 PDSCH of block 0 must then leave room for the DCI of
+// block 1.
+TEST(sib1_scheduler_non_zero_ssb_position, both_ssbs_of_a_shared_slot_get_sib1)
+{
+  // Search Space index 5 is one of the rows with M = 1/2.
+  constexpr uint8_t pdcch_config_sib1 = 5U;
+  constexpr uint8_t ssb_beam_bitmap   = 0b11000000;
+  constexpr uint8_t l_max             = 8U;
+
+  sib1_with_pdcch_allocator_setup t_bench{
+      sib1_scheduler_setup::make_scheduler_expert_cfg({10, aggregation_level::n4, 10, aggregation_level::n4}),
+      sib1_scheduler_setup::make_cell_cfg_req_for_sib_sched(subcarrier_spacing::kHz30,
+                                                            pdcch_config_sib1,
+                                                            ssb_beam_bitmap,
+                                                            l_max,
+                                                            ssb_periodicity::ms5,
+                                                            20,
+                                                            duplex_mode::FDD)};
+
+  const auto&    pdcch_common     = t_bench.cell_cfg.params.dl_cfg_common.init_dl_bwp.pdcch_common;
+  const auto&    ss_cfg           = pdcch_common.search_spaces[pdcch_common.sib1_search_space_id];
+  const unsigned coreset_duration = pdcch_common.coreset0->duration();
+  ASSERT_EQ(ss_cfg.get_monitoring_slot_offset(0), ss_cfg.get_monitoring_slot_offset(1))
+      << "the occasions of SS/PBCH blocks 0 and 1 are not in the same slot";
+  const unsigned occasions_end = ss_cfg.get_first_symbol_index(1) + coreset_duration;
+  // Otherwise the first default mapping type A row, starting on symbol 2, would not reach the DCI of block 1.
+  ASSERT_GT(occasions_end, 2U) << "block 1's occasion ends too early for this test to show the conflict";
+
+  ASSERT_TRUE(t_bench.run_slot_until([&t_bench]() { return not t_bench.last_sched_result().dl().sibs().empty(); }))
+      << "SIB1 was never scheduled";
+  const auto sibs = t_bench.last_sched_result().dl().sibs();
+  ASSERT_EQ(sibs.size(), 2U) << "SIB1 was not scheduled for both SS/PBCH blocks of the slot";
+  for (const sib_information& sib1 : sibs) {
+    EXPECT_GE(sib1.pdsch_cfg.symbols.start(), occasions_end) << "a SIB1 PDSCH overlaps a Type0-PDCCH occasion";
+  }
 }

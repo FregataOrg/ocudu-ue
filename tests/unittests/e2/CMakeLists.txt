@@ -124,3 +124,8 @@ target_link_libraries(e2sm_ccc_control_executor_test ocudulog ocudu_e2 e2ap_asn1
 )
 target_include_directories(e2sm_ccc_control_executor_test PRIVATE ${CMAKE_SOURCE_DIR})
 gtest_discover_tests(e2sm_ccc_control_executor_test)
+
+add_executable(e2sm_ccc_cfg_provider_test e2sm_ccc_cfg_provider_test.cpp)
+target_link_libraries(e2sm_ccc_cfg_provider_test ocudulog ocudu_e2 ocudu_support GTest::gtest GTest::gtest_main)
+target_include_directories(e2sm_ccc_cfg_provider_test PRIVATE ${CMAKE_SOURCE_DIR})
+gtest_discover_tests(e2sm_ccc_cfg_provider_test)

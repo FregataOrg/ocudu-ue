@@ -688,6 +688,27 @@ TEST_P(gtpu_tunnel_psup_rx_test_cfg_sn, rx_stop)
   EXPECT_EQ(test_spy.get_error_counter(), 0);
 }
 
+/// \brief Test end marker reception
+TEST_P(gtpu_tunnel_psup_rx_test_cfg_sn, rx_end_marker)
+{
+  bool warn_on_drop = std::get<bool>(GetParam());
+  create_gtpu_rx_entity(warn_on_drop);
+  ASSERT_NE(rx, nullptr);
+
+  sockaddr_storage src_addr;
+
+  std::array<uint8_t, 16> end_marker_bytes = {
+      0x34, 0xfe, 0x0, 0x8, 0x0, 0x0, 0x0, 0x1, 0x0, 0x0, 0x0, 0x85, 0x1, 0x0, 0x1, 0x0};
+  byte_buffer pdu;
+  EXPECT_TRUE(pdu.append(end_marker_bytes));
+  gtpu_tunnel_base_rx* rx_base = rx.get();
+  rx_base->handle_pdu(std::move(pdu), src_addr);
+
+  EXPECT_EQ(rx_lower.rx_sdus.size(), 0);
+  EXPECT_EQ(rx_upper_ctrl.rx_qfis.size(), 1);
+  EXPECT_EQ(rx_upper_ctrl.rx_qfis[0], qos_flow_id_t{1});
+}
+
 ///////////////////////////////////////////////////////////////////
 // Finally, instantiate all testcases for each supported SN size //
 ///////////////////////////////////////////////////////////////////

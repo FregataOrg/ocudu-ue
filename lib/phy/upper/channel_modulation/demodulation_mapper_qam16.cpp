@@ -7,6 +7,12 @@
 #include "ocudu/phy/upper/log_likelihood_ratio.h"
 #include "ocudu/support/math/complex_math_utils.h"
 
+#if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512DQ__) &&                                          \
+    ((defined(__clang__) && (__clang_major__ > 4)) || (defined(__GNUC__) && (__GNUC__ > 9)))
+#define HAVE_AVX512
+#include "avx512_helpers.h"
+#endif
+
 #ifdef __AVX2__
 #include "avx2_helpers.h"
 #endif // __AVX2__
@@ -21,86 +27,126 @@ using namespace ocudu;
 static constexpr float RANGE_LIMIT_FLOAT = 20;
 
 // Square root of 1/10.
-static const float M_SQRT1_10 = 1.0F / std::sqrt(10.0F);
+static constexpr float M_SQRT1_10 = 0x1.43d136p-2F;
 
-#ifdef __AVX2__
-static void demod_QAM16_avx2(log_likelihood_ratio* llr, const cf_t* symbol, const float* noise_var)
+#if defined(HAVE_AVX512) || defined(__AVX2__)
+// Scaling of the log-likelihood ratios prior to quantization.
+static constexpr float LLR_SCALE = log_likelihood_ratio::max().to_int() / RANGE_LIMIT_FLOAT;
+#endif // defined(HAVE_AVX512) || defined(__AVX2__)
+
+#ifdef HAVE_AVX512
+// Maximum magnitude of the real and imaginary parts considered by the AVX512 implementation. The log-likelihood ratios
+// of larger values are clipped regardless of the noise variance.
+static constexpr float MAX_ABS_SYMBOL = 1e30F;
+
+/// \brief Computes the scaled log-likelihood ratios of eight 16-QAM symbols.
+/// \param[in]  symbols   Interleaved real and imaginary parts of the symbols.
+/// \param[in]  rcp_noise Scaled noise variance reciprocal corresponding to each value of \c symbols.
+/// \param[out] llr_01    Quantized log-likelihood ratios of bits 0 and 1.
+/// \param[out] llr_23    Quantized log-likelihood ratios of bits 2 and 3.
+OCUDU_FORCE_INLINE static void demod_QAM16_avx512(__m512 symbols, __m512 rcp_noise, __m512i& llr_01, __m512i& llr_23)
 {
-  // Load symbols.
-  __m256 symbols_0 = _mm256_loadu_ps(reinterpret_cast<const float*>(symbol + 0));
-  __m256 symbols_1 = _mm256_loadu_ps(reinterpret_cast<const float*>(symbol + 4));
+  // Limiting the magnitude of the symbols keeps the scaled values finite. Then, invalid noise variances (that is, zero
+  // reciprocals) do not result in NaN. The minimum propagates NaN symbols, which are not selected by the mask.
+  __m512    abs_symbols = _mm512_min_ps(_mm512_set1_ps(MAX_ABS_SYMBOL), mm512::abs_ps(symbols));
+  __mmask16 valid       = _mm512_cmp_ps_mask(abs_symbols, _mm512_set1_ps(near_zero), _CMP_GT_OQ);
 
-  __m256 abs_symbols_0 = mm256::abs_ps(symbols_0);
-  __m256 abs_symbols_1 = mm256::abs_ps(symbols_1);
-
-  // Load noise.
-  __m256 noise_0 = _mm256_loadu_ps(noise_var + 0);
-
-  // Take the reciprocal of the noise variance.
-  __m256 rcp_noise_0 = mm256::safe_div(_mm256_set1_ps(1), noise_0);
-
-  // Repeat noise values for real and imaginary parts.
-  __m256 rcp_noise_1 = _mm256_unpackhi_ps(rcp_noise_0, rcp_noise_0);
-  rcp_noise_0        = _mm256_unpacklo_ps(rcp_noise_0, rcp_noise_0);
-
-  // Re-collocate SSE registers.
-  __m256 rcp_noise_0_ = _mm256_permute2f128_ps(rcp_noise_0, rcp_noise_1, 0x20);
-  __m256 rcp_noise_1_ = _mm256_permute2f128_ps(rcp_noise_0, rcp_noise_1, 0x31);
-
-  // Calculate l_value for bits 0 and 1.
-  __m256 GAIN_FIRST         = _mm256_set1_ps(4.0F * M_SQRT1_10);
-  __m256 GAIN_LARGE         = _mm256_set1_ps(2.0F);
-  __m256 CONST_0_8          = _mm256_set1_ps(0.8F);
-  __m256 l_value_01_first_0 = _mm256_mul_ps(GAIN_FIRST, symbols_0);
-  __m256 l_value_01_first_1 = _mm256_mul_ps(GAIN_FIRST, symbols_1);
-  __m256 l_value_01_second_0 =
-      _mm256_sub_ps(_mm256_mul_ps(GAIN_LARGE, l_value_01_first_0), mm256::copysign_ps(CONST_0_8, symbols_0));
-  __m256 l_value_01_second_1 =
-      _mm256_sub_ps(_mm256_mul_ps(GAIN_LARGE, l_value_01_first_1), mm256::copysign_ps(CONST_0_8, symbols_1));
-
-  // Calculate threshold mask.
-  __m256 THRESHOLD_ABS    = _mm256_set1_ps(2 * M_SQRT1_10);
-  __m256 threshold_mask_0 = _mm256_cmp_ps(abs_symbols_0, THRESHOLD_ABS, _CMP_GT_OS);
-  __m256 threshold_mask_1 = _mm256_cmp_ps(abs_symbols_1, THRESHOLD_ABS, _CMP_GT_OS);
-
-  // Select l_value for bits 0 and 1.
-  __m256 l_value_01_0 = _mm256_blendv_ps(l_value_01_first_0, l_value_01_second_0, threshold_mask_0);
-  __m256 l_value_01_1 = _mm256_blendv_ps(l_value_01_first_1, l_value_01_second_1, threshold_mask_1);
+  // Calculate l_value for bits 0 and 1 from the magnitude, then apply the sign of the symbols.
+  __m512    l_value_first = _mm512_mul_ps(_mm512_set1_ps(4.0F * M_SQRT1_10), abs_symbols);
+  __mmask16 threshold     = _mm512_cmp_ps_mask(abs_symbols, _mm512_set1_ps(2 * M_SQRT1_10), _CMP_GT_OS);
+  __m512    l_value_01    = _mm512_mask_fmsub_ps(l_value_first, threshold, _mm512_set1_ps(2.0F), _mm512_set1_ps(0.8F));
+  l_value_01              = mm512::apply_sign_ps(l_value_01, symbols);
 
   // Calculate l_value for bits 2 and 3.
-  __m256 l_value_23_0 = _mm256_sub_ps(CONST_0_8, mm256::abs_ps(l_value_01_first_0));
-  __m256 l_value_23_1 = _mm256_sub_ps(CONST_0_8, mm256::abs_ps(l_value_01_first_1));
+  __m512 l_value_23 = _mm512_sub_ps(_mm512_set1_ps(0.8F), l_value_first);
 
-  // Multiply by noise reciprocal.
-  l_value_01_0 = _mm256_mul_ps(l_value_01_0, rcp_noise_0_);
-  l_value_01_1 = _mm256_mul_ps(l_value_01_1, rcp_noise_1_);
-  l_value_23_0 = _mm256_mul_ps(l_value_23_0, rcp_noise_0_);
-  l_value_23_1 = _mm256_mul_ps(l_value_23_1, rcp_noise_1_);
+  // Scale by the noise variance reciprocal, force zero if the input is near zero, and quantize.
+  llr_01 = mm512::quantize_ps(_mm512_maskz_mul_ps(valid, l_value_01, rcp_noise));
+  llr_23 = mm512::quantize_ps(_mm512_maskz_mul_ps(valid, l_value_23, rcp_noise));
+}
 
-  // Force zero values if the inputs are near zero.
-  __m256 zero_thr    = _mm256_set1_ps(near_zero);
-  __m256 zero_mask_0 = _mm256_cmp_ps(mm256::abs_ps(symbols_0), zero_thr, _CMP_LE_OQ);
-  __m256 zero_mask_1 = _mm256_cmp_ps(mm256::abs_ps(symbols_1), zero_thr, _CMP_LE_OQ);
-  l_value_01_0       = _mm256_blendv_ps(l_value_01_0, _mm256_setzero_ps(), zero_mask_0);
-  l_value_01_1       = _mm256_blendv_ps(l_value_01_1, _mm256_setzero_ps(), zero_mask_1);
-  l_value_23_0       = _mm256_blendv_ps(l_value_23_0, _mm256_setzero_ps(), zero_mask_0);
-  l_value_23_1       = _mm256_blendv_ps(l_value_23_1, _mm256_setzero_ps(), zero_mask_1);
+/// \brief Demodulates a batch of up to 16 16-QAM symbols.
+/// \param[out] llr         Resultant log-likelihood ratios.
+/// \param[in]  symbol      Input constellation symbols.
+/// \param[in]  rcp_noise   Scaled noise variance reciprocal of each symbol.
+/// \param[in]  nof_symbols Number of symbols.
+OCUDU_FORCE_INLINE static void
+demod_QAM16_batch_avx512(log_likelihood_ratio* llr, const cf_t* symbol, __m512 rcp_noise, unsigned nof_symbols)
+{
+  __m512i llr_01_0, llr_23_0, llr_01_1, llr_23_1;
+  demod_QAM16_avx512(
+      mm512::load_symbols(symbol, std::min(nof_symbols, 8U)), mm512::repeat_lo(rcp_noise), llr_01_0, llr_23_0);
+  demod_QAM16_avx512(
+      mm512::load_symbols(symbol + 8, std::max(nof_symbols, 8U) - 8), mm512::repeat_hi(rcp_noise), llr_01_1, llr_23_1);
 
-  // Re-collocate values.
-  __m256 l_value_0 = _mm256_shuffle_ps(l_value_01_0, l_value_23_0, _MM_SHUFFLE(1, 0, 1, 0));
-  __m256 l_value_1 = _mm256_shuffle_ps(l_value_01_0, l_value_23_0, _MM_SHUFFLE(3, 2, 3, 2));
-  __m256 l_value_2 = _mm256_shuffle_ps(l_value_01_1, l_value_23_1, _MM_SHUFFLE(1, 0, 1, 0));
-  __m256 l_value_3 = _mm256_shuffle_ps(l_value_01_1, l_value_23_1, _MM_SHUFFLE(3, 2, 3, 2));
+#ifdef __AVX512VBMI__
+  // The output byte i_byte corresponds to symbol i_byte / 4, bit pair (i_byte % 4) / 2 and real or imaginary part
+  // i_byte % 2. The first gather selects the first eight symbols and the second gather selects the last eight.
+  static constexpr std::array<uint8_t, 64> gather_index = mm512::make_gather_index<64>(
+      [](unsigned i_byte) { return std::make_pair((i_byte % 4) / 2, 2 * ((i_byte / 4) % 8) + i_byte % 2); });
+  __m512i packed = _mm512_mask_blend_epi8(_cvtu64_mask64(0xffffffff00000000),
+                                          mm512::gather_llr(llr_01_0, llr_23_0, gather_index),
+                                          mm512::gather_llr(llr_01_1, llr_23_1, gather_index));
+#else  // __AVX512VBMI__
+  // Each 128-bit lane contains four LLRs (two symbols) per bit pair and per group of eight symbols. Group them by
+  // symbol, and then sort the pairs of symbols.
+  __m512i packed = mm512::pack_llr(llr_01_0, llr_23_0, llr_01_1, llr_23_1);
+  packed         = _mm512_shuffle_epi8(
+      packed, _mm512_broadcast_i32x4(_mm_setr_epi8(0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15)));
+  packed = _mm512_permutexvar_epi64(_mm512_setr_epi64(0, 2, 4, 6, 1, 3, 5, 7), packed);
+#endif // __AVX512VBMI__
 
-  // Re-collocate SSE registers.
-  __m256 l_value_0_ = _mm256_permute2f128_ps(l_value_0, l_value_1, 0x20);
-  __m256 l_value_1_ = _mm256_permute2f128_ps(l_value_0, l_value_1, 0x31);
-  __m256 l_value_2_ = _mm256_permute2f128_ps(l_value_2, l_value_3, 0x20);
-  __m256 l_value_3_ = _mm256_permute2f128_ps(l_value_2, l_value_3, 0x31);
+  mm512::store_llr(llr, packed, 4 * nof_symbols);
+}
+#endif // HAVE_AVX512
 
-  // Store result.
-  _mm256_storeu_si256(reinterpret_cast<__m256i*>(llr),
-                      mm256::quantize_ps(l_value_0_, l_value_1_, l_value_2_, l_value_3_, RANGE_LIMIT_FLOAT));
+#ifdef __AVX2__
+/// \brief Computes the scaled log-likelihood ratios of four 16-QAM symbols.
+/// \param[in]  symbols   Interleaved real and imaginary parts of the symbols.
+/// \param[in]  rcp_noise Scaled noise variance reciprocal corresponding to each value of \c symbols.
+/// \param[out] llr_01    Quantized log-likelihood ratios of bits 0 and 1.
+/// \param[out] llr_23    Quantized log-likelihood ratios of bits 2 and 3.
+OCUDU_FORCE_INLINE static void demod_QAM16_avx2(__m256 symbols, __m256 rcp_noise, __m256i& llr_01, __m256i& llr_23)
+{
+  __m256 abs_symbols = mm256::abs_ps(symbols);
+  __m256 valid       = mm256::valid_mask(abs_symbols, rcp_noise);
+
+  // Calculate l_value for bits 0 and 1 from the magnitude, then apply the sign of the symbols.
+  __m256 l_value_first  = _mm256_mul_ps(_mm256_set1_ps(4.0F * M_SQRT1_10), abs_symbols);
+  __m256 l_value_second = _mm256_sub_ps(_mm256_add_ps(l_value_first, l_value_first), _mm256_set1_ps(0.8F));
+  __m256 threshold      = _mm256_cmp_ps(abs_symbols, _mm256_set1_ps(2 * M_SQRT1_10), _CMP_GT_OS);
+  __m256 l_value_01     = _mm256_blendv_ps(l_value_first, l_value_second, threshold);
+  l_value_01            = mm256::apply_sign_ps(l_value_01, symbols);
+
+  // Calculate l_value for bits 2 and 3.
+  __m256 l_value_23 = _mm256_sub_ps(_mm256_set1_ps(0.8F), l_value_first);
+
+  // Scale by the noise variance reciprocal, force zero if the input is near zero, and quantize.
+  llr_01 = mm256::quantize_ps(_mm256_and_ps(valid, _mm256_mul_ps(l_value_01, rcp_noise)));
+  llr_23 = mm256::quantize_ps(_mm256_and_ps(valid, _mm256_mul_ps(l_value_23, rcp_noise)));
+}
+
+/// \brief Demodulates a batch of eight 16-QAM symbols.
+/// \param[out] llr       Resultant log-likelihood ratios.
+/// \param[in]  symbol    Input constellation symbols.
+/// \param[in]  noise_var Noise variance of each symbol.
+OCUDU_FORCE_INLINE static void
+demod_QAM16_batch_avx2(log_likelihood_ratio* llr, const cf_t* symbol, const float* noise_var)
+{
+  __m256  rcp_noise = mm256::rcp_noise(_mm256_loadu_ps(noise_var), LLR_SCALE);
+  __m256i llr_01_0, llr_23_0, llr_01_1, llr_23_1;
+  demod_QAM16_avx2(mm256::load_symbols(symbol), mm256::repeat_lo(rcp_noise), llr_01_0, llr_23_0);
+  demod_QAM16_avx2(mm256::load_symbols(symbol + 4), mm256::repeat_hi(rcp_noise), llr_01_1, llr_23_1);
+
+  // Each 128-bit lane contains four LLRs (two symbols) per bit pair and per group of four symbols. Group them by
+  // symbol, and then sort the pairs of symbols.
+  __m256i llr_i8 = mm256::pack_llr(llr_01_0, llr_23_0, llr_01_1, llr_23_1);
+  llr_i8         = _mm256_shuffle_epi8(
+      llr_i8,
+      _mm256_setr_epi8(
+          0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15, 0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15));
+  llr_i8 = _mm256_permute4x64_epi64(llr_i8, _MM_SHUFFLE(3, 1, 2, 0));
+  _mm256_storeu_si256(reinterpret_cast<__m256i*>(llr), llr_i8);
 }
 #endif // __AVX2__
 
@@ -211,21 +257,23 @@ void ocudu::demodulate_soft_QAM16(span<log_likelihood_ratio> llrs,
                                   span<const cf_t>           symbols,
                                   span<const float>          noise_vars)
 {
+#ifdef HAVE_AVX512
+  // For AVX512, all the symbols are processed in batches of 16 symbols, including the remainder.
+  mm512::demodulate(
+      llrs.data(), symbols.data(), noise_vars.data(), symbols.size(), LLR_SCALE, 4, demod_QAM16_batch_avx512);
+  return;
+#endif // HAVE_AVX512
+
+#ifdef __AVX2__
+  // For AVX2, all the symbols are processed in batches of 8 symbols, including the remainder.
+  mm256::demodulate<8, 4>(llrs.data(), symbols.data(), noise_vars.data(), symbols.size(), demod_QAM16_batch_avx2);
+  return;
+#endif // __AVX2__
+
   const cf_t*           symbols_it   = symbols.begin();
   const float*          noise_it     = noise_vars.begin();
   log_likelihood_ratio* llr_it       = llrs.begin();
   std::size_t           symbol_index = 0;
-
-#ifdef __AVX2__
-  // For AVX2, it generates 32 LLRs simultaneously. The input is read in batches of 8 symbols.
-  for (std::size_t symbol_index_end = (symbols.size() / 8) * 8; symbol_index != symbol_index_end; symbol_index += 8) {
-    demod_QAM16_avx2(llr_it, symbols_it, noise_it);
-
-    llr_it += 32;
-    symbols_it += 8;
-    noise_it += 8;
-  }
-#endif // __AVX2__
 
 #ifdef __ARM_NEON
   // For NEON, it generates 16 LLRs simultaneously. The input is read in batches of 4 symbols.

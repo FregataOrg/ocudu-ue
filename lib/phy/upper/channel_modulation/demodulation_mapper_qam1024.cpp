@@ -8,11 +8,13 @@
 #include "ocudu/phy/upper/log_likelihood_ratio.h"
 #include "ocudu/support/math/complex_math_utils.h"
 
-#if defined(__AVX512F__) && defined(__AVX512BW__) &&                                                                   \
+#if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512DQ__) &&                                          \
     ((defined(__clang__) && (__clang_major__ > 4)) || (defined(__GNUC__) && (__GNUC__ > 9)))
 #define HAVE_AVX512
 #include "avx512_helpers.h"
-#elif defined(__AVX2__)
+#endif
+
+#ifdef __AVX2__
 #include "avx2_helpers.h"
 #endif // __AVX2__
 
@@ -23,13 +25,13 @@
 using namespace ocudu;
 
 // Square root of 1/682.
-static const float M_SQRT1_682 = 1.0F / std::sqrt(682.0F);
+static constexpr float M_SQRT1_682 = 0x1.39b01ap-5F;
 
 // Maximum (absolute) value considered for quantization. Larger values will be clipped.
-static constexpr float                           RANGE_LIMIT_FLOAT = 20;
-static const float                               INTERVAL_WIDTH_01 = 2.0F * M_SQRT1_682;
-static constexpr unsigned                        NOF_INTERVALS_01  = 32;
-static const std::array<float, NOF_INTERVALS_01> SLOPE_01          = {
+static constexpr float                               RANGE_LIMIT_FLOAT = 20;
+static constexpr float                               INTERVAL_WIDTH_01 = 2.0F * M_SQRT1_682;
+static constexpr unsigned                            NOF_INTERVALS_01  = 32;
+static constexpr std::array<float, NOF_INTERVALS_01> SLOPE_01          = {
     64.0F * M_SQRT1_682, 60.0F * M_SQRT1_682, 56.0F * M_SQRT1_682, 52.0F * M_SQRT1_682, 48.0F * M_SQRT1_682,
     44.0F * M_SQRT1_682, 40.0F * M_SQRT1_682, 36.0F * M_SQRT1_682, 32.0F * M_SQRT1_682, 28.0F * M_SQRT1_682,
     24.0F * M_SQRT1_682, 20.0F * M_SQRT1_682, 16.0F * M_SQRT1_682, 12.0F * M_SQRT1_682, 8.0F * M_SQRT1_682,
@@ -73,9 +75,9 @@ static constexpr std::array<float, NOF_INTERVALS_01> INTERCEPT_01 = {
     -480.0F / 341.0F,
 };
 
-static const float                               INTERVAL_WIDTH_23 = 2.0F * M_SQRT1_682;
-static constexpr unsigned                        NOF_INTERVALS_23  = 32;
-static const std::array<float, NOF_INTERVALS_23> SLOPE_23          = {
+static constexpr float                               INTERVAL_WIDTH_23 = 2.0F * M_SQRT1_682;
+static constexpr unsigned                            NOF_INTERVALS_23  = 32;
+static constexpr std::array<float, NOF_INTERVALS_23> SLOPE_23          = {
     32.0F * M_SQRT1_682,  28.0F * M_SQRT1_682,  24.0F * M_SQRT1_682,  20.0F * M_SQRT1_682,  16.0F * M_SQRT1_682,
     12.0F * M_SQRT1_682,  8.0F * M_SQRT1_682,   4.0F * M_SQRT1_682,   4.0F * M_SQRT1_682,   8.0F * M_SQRT1_682,
     12.0F * M_SQRT1_682,  16.0F * M_SQRT1_682,  20.0F * M_SQRT1_682,  24.0F * M_SQRT1_682,  28.0F * M_SQRT1_682,
@@ -93,9 +95,9 @@ static constexpr std::array<float, NOF_INTERVALS_23> INTERCEPT_23 = {
     28.0F / 31.0F,   368.0F / 341.0F,
 };
 
-static const float                               INTERVAL_WIDTH_45 = 2.0F * M_SQRT1_682;
-static constexpr unsigned                        NOF_INTERVALS_45  = 32;
-static const std::array<float, NOF_INTERVALS_45> SLOPE_45          = {
+static constexpr float                               INTERVAL_WIDTH_45 = 2.0F * M_SQRT1_682;
+static constexpr unsigned                            NOF_INTERVALS_45  = 32;
+static constexpr std::array<float, NOF_INTERVALS_45> SLOPE_45          = {
     16.0F * M_SQRT1_682,  12.0F * M_SQRT1_682,  8.0F * M_SQRT1_682,  4.0F * M_SQRT1_682,   4.0F * M_SQRT1_682,
     8.0F * M_SQRT1_682,   12.0F * M_SQRT1_682,  16.0F * M_SQRT1_682, -16.0F * M_SQRT1_682, -12.0F * M_SQRT1_682,
     -8.0F * M_SQRT1_682,  -4.0F * M_SQRT1_682,  -4.0F * M_SQRT1_682, -8.0F * M_SQRT1_682,  -12.0F * M_SQRT1_682,
@@ -113,9 +115,9 @@ static constexpr std::array<float, NOF_INTERVALS_45> INTERCEPT_45 = {
     156.0F / 341.0F, 216.0F / 341.0F,
 };
 
-static const float                               INTERVAL_WIDTH_67 = 2.0F * M_SQRT1_682;
-static constexpr unsigned                        NOF_INTERVALS_67  = 32;
-static const std::array<float, NOF_INTERVALS_67> SLOPE_67          = {
+static constexpr float                               INTERVAL_WIDTH_67 = 2.0F * M_SQRT1_682;
+static constexpr unsigned                            NOF_INTERVALS_67  = 32;
+static constexpr std::array<float, NOF_INTERVALS_67> SLOPE_67          = {
     8.0F * M_SQRT1_682,  4.0F * M_SQRT1_682,  4.0F * M_SQRT1_682,  8.0F * M_SQRT1_682,  -8.0F * M_SQRT1_682,
     -4.0F * M_SQRT1_682, -4.0F * M_SQRT1_682, -8.0F * M_SQRT1_682, 8.0F * M_SQRT1_682,  4.0F * M_SQRT1_682,
     4.0F * M_SQRT1_682,  8.0F * M_SQRT1_682,  -8.0F * M_SQRT1_682, -4.0F * M_SQRT1_682, -4.0F * M_SQRT1_682,
@@ -134,9 +136,9 @@ static constexpr std::array<float, NOF_INTERVALS_67> INTERCEPT_67 = {
     56.0F / 341.0F,  116.0F / 341.0F,
 };
 
-static const float                               INTERVAL_WIDTH_89 = 4.0F * M_SQRT1_682;
-static constexpr unsigned                        NOF_INTERVALS_89  = 16;
-static const std::array<float, NOF_INTERVALS_89> SLOPE_89          = {
+static constexpr float                               INTERVAL_WIDTH_89 = 4.0F * M_SQRT1_682;
+static constexpr unsigned                            NOF_INTERVALS_89  = 16;
+static constexpr std::array<float, NOF_INTERVALS_89> SLOPE_89          = {
     4.0F * M_SQRT1_682,
     -4.0F * M_SQRT1_682,
     4.0F * M_SQRT1_682,
@@ -173,178 +175,234 @@ static constexpr std::array<float, NOF_INTERVALS_89> INTERCEPT_89 = {
     60.0F / 341.0F,
 };
 
+#if defined(HAVE_AVX512) || defined(__AVX2__)
+/// \brief Creates a sixteen-entry look-up table for evaluating a function on the magnitude of its input.
+///
+/// The functions above are odd (bits 0 and 1) or even (the other bits). The AVX512 and AVX2 implementations evaluate
+/// them on the magnitude of the real and imaginary parts, using the positive half of the tables with a common interval
+/// width of 2/sqrt(682). The tables with sixteen intervals of width 4/sqrt(682) repeat each entry twice.
+template <std::size_t N>
+static constexpr std::array<float, 16> make_abs_table(const std::array<float, N>& table)
+{
+  std::array<float, 16> abs_table = {};
+  for (unsigned i_entry = 0; i_entry != 16; ++i_entry) {
+    abs_table[i_entry] = table[N / 2 + (i_entry * N) / 32];
+  }
+  return abs_table;
+}
+
+static constexpr std::array<float, 16> ABS_SLOPE_01     = make_abs_table(SLOPE_01);
+static constexpr std::array<float, 16> ABS_INTERCEPT_01 = make_abs_table(INTERCEPT_01);
+static constexpr std::array<float, 16> ABS_SLOPE_23     = make_abs_table(SLOPE_23);
+static constexpr std::array<float, 16> ABS_INTERCEPT_23 = make_abs_table(INTERCEPT_23);
+static constexpr std::array<float, 16> ABS_SLOPE_45     = make_abs_table(SLOPE_45);
+static constexpr std::array<float, 16> ABS_INTERCEPT_45 = make_abs_table(INTERCEPT_45);
+static constexpr std::array<float, 16> ABS_SLOPE_67     = make_abs_table(SLOPE_67);
+static constexpr std::array<float, 16> ABS_INTERCEPT_67 = make_abs_table(INTERCEPT_67);
+static constexpr std::array<float, 16> ABS_SLOPE_89     = make_abs_table(SLOPE_89);
+static constexpr std::array<float, 16> ABS_INTERCEPT_89 = make_abs_table(INTERCEPT_89);
+
+// Scaling of the log-likelihood ratios prior to quantization.
+static constexpr float LLR_SCALE = log_likelihood_ratio::max().to_int() / RANGE_LIMIT_FLOAT;
+#endif // defined(HAVE_AVX512) || defined(__AVX2__)
+
 #ifdef HAVE_AVX512
-
-static void demod_QAM1024_avx512(log_likelihood_ratio* llr, const cf_t* symbol, const float* noise_var)
+#ifdef __AVX512VBMI__
+/// \brief Creates the byte index that places the log-likelihood ratios of eight symbols in output order.
+///
+/// The first source register contains the bits 0 to 7 packed by \ref mm512::pack_llr. The second source register
+/// contains the bits 8 and 9 as 32-bit integers. The first 64 entries select the first output register and the
+/// following 16 entries select the second one.
+static constexpr std::array<uint8_t, 128> make_QAM1024_index()
 {
-  // Indices for collocating the LLRs of each symbol contiguously. The first source register contains the LLRs for bits
-  // 0 to 7 and the second source register contains the LLRs for bits 8 and 9, in symbol order (offset 0x20). Only the
-  // first sixteen LLRs of the second reordered register are stored.
-  alignas(64) static constexpr std::array<uint16_t, 32> idx0_ = {
-      0x00, 0x02, 0x04, 0x06, 0x20, // 0 - 9
-      0x01, 0x03, 0x05, 0x07, 0x21, // 10 - 19
-      0x08, 0x0a, 0x0c, 0x0e, 0x22, // 20 - 29
-      0x09, 0x0b, 0x0d, 0x0f, 0x23, // 30 - 39
-      0x10, 0x12, 0x14, 0x16, 0x24, // 40 - 49
-      0x11, 0x13, 0x15, 0x17, 0x25, // 50 - 59
-      0x18, 0x1a,                   // 60 - 63
-  };
-  alignas(64) static constexpr std::array<uint16_t, 32> idx1_ = {
-      0x1c,
-      0x1e,
-      0x26, // 0 - 5
-      0x19,
-      0x1b,
-      0x1d,
-      0x1f,
-      0x27, // 6 - 15
-  };
-
-  __m512i rcp_noise_idx = _mm512_setr_epi32(0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7);
-
-  // Load symbols.
-  __m512 symbols = _mm512_loadu_ps(reinterpret_cast<const float*>(symbol));
-
-  // Load noise. 8 values only.
-  __m256 noise = _mm256_loadu_ps(noise_var);
-
-  // Take the reciprocal of the noise variance.
-  __m256 rcp_noise = mm512::safe_div(_mm256_set1_ps(1), noise);
-
-  // Repeat noise values for real and imaginary parts and put the results in an AVX512 register.
-  __m512 rcp_noise_ = _mm512_permutexvar_ps(rcp_noise_idx, _mm512_zextps256_ps512(rcp_noise));
-
-  // Calculate l_value for bits 0 and 1.
-  __m512 l_value_01 =
-      mm512::interval_function(symbols, rcp_noise_, INTERVAL_WIDTH_01, NOF_INTERVALS_01, SLOPE_01, INTERCEPT_01);
-
-  // Calculate l_value for bits 2 and 3.
-  __m512 l_value_23 =
-      mm512::interval_function(symbols, rcp_noise_, INTERVAL_WIDTH_23, NOF_INTERVALS_23, SLOPE_23, INTERCEPT_23);
-
-  // Calculate l_value for bits 4 and 5.
-  __m512 l_value_45 =
-      mm512::interval_function(symbols, rcp_noise_, INTERVAL_WIDTH_45, NOF_INTERVALS_45, SLOPE_45, INTERCEPT_45);
-
-  // Calculate l_value for bits 6 and 7.
-  __m512 l_value_67 =
-      mm512::interval_function(symbols, rcp_noise_, INTERVAL_WIDTH_67, NOF_INTERVALS_67, SLOPE_67, INTERCEPT_67);
-
-  // Calculate l_value for bits 8 and 9.
-  __m512 l_value_89 =
-      mm512::interval_function(symbols, rcp_noise_, INTERVAL_WIDTH_89, NOF_INTERVALS_89, SLOPE_89, INTERCEPT_89);
-
-  // Quantize LLRs for bits 0 to 7.
-  __m512i llr_i8_0 = mm512::quantize_ps(l_value_01, l_value_23, l_value_45, l_value_67, RANGE_LIMIT_FLOAT);
-
-  // Quantize LLRs for bits 8 and 9. A single register needs no packing, the conversion to 8 bit keeps the order.
-  __m512  SCALE       = _mm512_set1_ps(static_cast<float>(log_likelihood_ratio::max().to_int()) / RANGE_LIMIT_FLOAT);
-  __m512  RANGE_CEIL  = _mm512_set1_ps(log_likelihood_ratio::max().to_int());
-  __m512  RANGE_FLOOR = _mm512_set1_ps(log_likelihood_ratio::min().to_int());
-  __m512  l_value_89_ = mm512::scale_clip_and_round_ps(l_value_89, SCALE, RANGE_CEIL, RANGE_FLOOR);
-  __m512i llr_i8_1    = _mm512_zextsi128_si512(_mm512_cvtsepi32_epi8(_mm512_cvtps_epi32(l_value_89_)));
-
-  // Recolocate LLRs within two 512-bit registers.
-  __m512i idx0       = _mm512_load_si512(idx0_.data());
-  __m512i idx1       = _mm512_load_si512(idx1_.data());
-  __m512i reordered0 = _mm512_permutex2var_epi16(llr_i8_0, idx0, llr_i8_1);
-  __m512i reordered1 = _mm512_permutex2var_epi16(llr_i8_0, idx1, llr_i8_1);
-
-  // Store 80 LLRs.
-  _mm512_storeu_si512(reinterpret_cast<__m512i*>(llr), reordered0);
-  _mm_storeu_si128(reinterpret_cast<__m128i*>(llr + 64), _mm512_castsi512_si128(reordered1));
+  std::array<uint8_t, 128> index = {};
+  for (unsigned i_byte = 0; i_byte != 80; ++i_byte) {
+    unsigned i_symbol = i_byte / 10;
+    unsigned i_pair   = (i_byte % 10) / 2;
+    unsigned i_part   = i_byte % 2;
+    if (i_pair < 4) {
+      // Each 128-bit lane contains four LLRs (two symbols) per bit pair.
+      index[i_byte] = static_cast<uint8_t>(16 * (i_symbol / 2) + 4 * i_pair + 2 * (i_symbol % 2) + i_part);
+    } else {
+      index[i_byte] = static_cast<uint8_t>(64 + 4 * (2 * i_symbol + i_part));
+    }
+  }
+  return index;
 }
-#elif defined(__AVX2__)
-// Computes the l_values of four symbols and collocates them contiguously in five AVX registers.
-static void demod_QAM1024_avx2_four_symbols(__m256  symbols,
-                                            __m256  rcp_noise,
-                                            __m256& l_value_0_,
-                                            __m256& l_value_1_,
-                                            __m256& l_value_2_,
-                                            __m256& l_value_3_,
-                                            __m256& l_value_4_)
+#else  // __AVX512VBMI__
+/// \brief Creates the 16-bit index that places the log-likelihood ratios of eight symbols in output order.
+///
+/// Each 16-bit word contains the real and imaginary parts of a bit pair. The first source register contains the bits
+/// 0 to 7 packed by \ref mm512::pack_llr. The second source register contains the bits 8 and 9 in symbol order. The
+/// first 32 entries select the first output register and the following 8 entries select the second one.
+static constexpr std::array<uint16_t, 64> make_QAM1024_index()
 {
-  // Calculate l_value for bits 0 and 1.
-  __m256 l_value_01 =
-      mm256::interval_function(symbols, rcp_noise, INTERVAL_WIDTH_01, NOF_INTERVALS_01, SLOPE_01, INTERCEPT_01);
+  std::array<uint16_t, 64> index = {};
+  for (unsigned i_word = 0; i_word != 40; ++i_word) {
+    unsigned i_symbol = i_word / 5;
+    unsigned i_pair   = i_word % 5;
+    if (i_pair < 4) {
+      // Each 128-bit lane contains two words (two symbols) per bit pair.
+      index[i_word] = static_cast<uint16_t>(8 * (i_symbol / 2) + 2 * i_pair + i_symbol % 2);
+    } else {
+      index[i_word] = static_cast<uint16_t>(32 + i_symbol);
+    }
+  }
+  return index;
+}
+#endif // __AVX512VBMI__
 
-  // Calculate l_value for bits 2 and 3.
-  __m256 l_value_23 =
-      mm256::interval_function(symbols, rcp_noise, INTERVAL_WIDTH_23, NOF_INTERVALS_23, SLOPE_23, INTERCEPT_23);
+/// \brief Demodulates up to eight 1024-QAM symbols.
+/// \param[out] llr         Resultant log-likelihood ratios.
+/// \param[in]  symbols     Interleaved real and imaginary parts of the symbols.
+/// \param[in]  rcp_noise   Scaled noise variance reciprocal corresponding to each value of \c symbols.
+/// \param[in]  nof_symbols Number of symbols.
+OCUDU_FORCE_INLINE static void
+demod_QAM1024_avx512(log_likelihood_ratio* llr, __m512 symbols, __m512 rcp_noise, unsigned nof_symbols)
+{
+  __m512    abs_symbols = mm512::abs_ps(symbols);
+  __mmask16 valid       = mm512::valid_mask(abs_symbols, rcp_noise);
+  __m512i   index       = mm512::abs_interval_index(abs_symbols, 1.0F / INTERVAL_WIDTH_01, 15);
 
-  // Calculate l_value for bits 4 and 5.
-  __m256 l_value_45 =
-      mm256::interval_function(symbols, rcp_noise, INTERVAL_WIDTH_45, NOF_INTERVALS_45, SLOPE_45, INTERCEPT_45);
+  __m512 l_value_01 = mm512::interval_function(
+      abs_symbols, index, mm512::load_table(ABS_SLOPE_01), mm512::load_table(ABS_INTERCEPT_01));
+  l_value_01        = mm512::apply_sign_ps(l_value_01, symbols);
+  __m512 l_value_23 = mm512::interval_function(
+      abs_symbols, index, mm512::load_table(ABS_SLOPE_23), mm512::load_table(ABS_INTERCEPT_23));
+  __m512 l_value_45 = mm512::interval_function(
+      abs_symbols, index, mm512::load_table(ABS_SLOPE_45), mm512::load_table(ABS_INTERCEPT_45));
+  __m512 l_value_67 = mm512::interval_function(
+      abs_symbols, index, mm512::load_table(ABS_SLOPE_67), mm512::load_table(ABS_INTERCEPT_67));
+  __m512 l_value_89 = mm512::interval_function(
+      abs_symbols, index, mm512::load_table(ABS_SLOPE_89), mm512::load_table(ABS_INTERCEPT_89));
 
-  // Calculate l_value for bits 6 and 7.
-  __m256 l_value_67 =
-      mm256::interval_function(symbols, rcp_noise, INTERVAL_WIDTH_67, NOF_INTERVALS_67, SLOPE_67, INTERCEPT_67);
+  // Scale by the noise variance reciprocal, force zero if the input is near zero, and quantize.
+  __m512i llr_01 = mm512::quantize_ps(_mm512_maskz_mul_ps(valid, l_value_01, rcp_noise));
+  __m512i llr_23 = mm512::quantize_ps(_mm512_maskz_mul_ps(valid, l_value_23, rcp_noise));
+  __m512i llr_45 = mm512::quantize_ps(_mm512_maskz_mul_ps(valid, l_value_45, rcp_noise));
+  __m512i llr_67 = mm512::quantize_ps(_mm512_maskz_mul_ps(valid, l_value_67, rcp_noise));
+  __m512i llr_89 = mm512::quantize_ps(_mm512_maskz_mul_ps(valid, l_value_89, rcp_noise));
 
-  // Calculate l_value for bits 8 and 9.
-  __m256 l_value_89 =
-      mm256::interval_function(symbols, rcp_noise, INTERVAL_WIDTH_89, NOF_INTERVALS_89, SLOPE_89, INTERCEPT_89);
+  // Pack the bits 0 to 7 and place all the LLRs in output order, see make_QAM1024_index.
+  __m512i                     llr_07       = mm512::pack_llr(llr_01, llr_23, llr_45, llr_67);
+  static constexpr std::array output_index = make_QAM1024_index();
+#ifdef __AVX512VBMI__
+  __m512i output_0 = _mm512_permutex2var_epi8(llr_07, _mm512_loadu_si512(output_index.data()), llr_89);
+  __m512i output_1 = _mm512_permutex2var_epi8(llr_07, _mm512_loadu_si512(output_index.data() + 64), llr_89);
+#else  // __AVX512VBMI__
+  __m512i llr_89_i8 = _mm512_castsi128_si512(_mm512_cvtepi32_epi8(llr_89));
+  __m512i output_0  = _mm512_permutex2var_epi16(llr_07, _mm512_loadu_si512(output_index.data()), llr_89_i8);
+  __m512i output_1  = _mm512_permutex2var_epi16(llr_07, _mm512_loadu_si512(output_index.data() + 32), llr_89_i8);
+#endif // __AVX512VBMI__
 
-  // Re-collocate values.
-  __m256 l_value_0 = _mm256_shuffle_ps(l_value_01, l_value_23, _MM_SHUFFLE(1, 0, 1, 0));
-  __m256 l_value_1 = _mm256_shuffle_ps(l_value_45, l_value_67, _MM_SHUFFLE(1, 0, 1, 0));
-  __m256 l_value_2 = _mm256_shuffle_ps(l_value_89, l_value_01, _MM_SHUFFLE(3, 2, 1, 0));
-  __m256 l_value_3 = _mm256_shuffle_ps(l_value_23, l_value_45, _MM_SHUFFLE(3, 2, 3, 2));
-  __m256 l_value_4 = _mm256_shuffle_ps(l_value_67, l_value_89, _MM_SHUFFLE(3, 2, 3, 2));
-
-  // Re-collocate SSE registers.
-  l_value_0_ = _mm256_permute2f128_ps(l_value_0, l_value_1, 0x20);
-  l_value_1_ = _mm256_permute2f128_ps(l_value_2, l_value_3, 0x20);
-  l_value_2_ = _mm256_permute2f128_ps(l_value_4, l_value_0, 0x30);
-  l_value_3_ = _mm256_permute2f128_ps(l_value_1, l_value_2, 0x31);
-  l_value_4_ = _mm256_permute2f128_ps(l_value_3, l_value_4, 0x31);
+  unsigned nof_bytes = 10 * nof_symbols;
+  mm512::store_llr(llr, output_0, std::min(nof_bytes, 64U));
+  if (nof_bytes > 64) {
+    mm512::store_llr(llr + 64, output_1, nof_bytes - 64);
+  }
 }
 
-static void demod_QAM1024_avx2(log_likelihood_ratio* llr, const cf_t* symbol, const float* noise_var)
+/// \brief Demodulates a batch of up to 16 1024-QAM symbols.
+/// \param[out] llr         Resultant log-likelihood ratios.
+/// \param[in]  symbol      Input constellation symbols.
+/// \param[in]  rcp_noise   Scaled noise variance reciprocal of each symbol.
+/// \param[in]  nof_symbols Number of symbols.
+OCUDU_FORCE_INLINE static void
+demod_QAM1024_batch_avx512(log_likelihood_ratio* llr, const cf_t* symbol, __m512 rcp_noise, unsigned nof_symbols)
 {
-  // Load symbols.
-  __m256 symbols_0 = _mm256_loadu_ps(reinterpret_cast<const float*>(symbol + 0));
-  __m256 symbols_1 = _mm256_loadu_ps(reinterpret_cast<const float*>(symbol + 4));
-
-  // Load noise.
-  __m256 noise = _mm256_loadu_ps(noise_var);
-
-  // Take the reciprocal of the noise variance.
-  __m256 rcp_noise = mm256::safe_div(_mm256_set1_ps(1), noise);
-
-  // Repeat noise values for real and imaginary parts.
-  __m256 rcp_noise_lo = _mm256_unpacklo_ps(rcp_noise, rcp_noise);
-  __m256 rcp_noise_hi = _mm256_unpackhi_ps(rcp_noise, rcp_noise);
-
-  // Re-collocate SSE registers.
-  __m256 rcp_noise_0 = _mm256_permute2f128_ps(rcp_noise_lo, rcp_noise_hi, 0x20);
-  __m256 rcp_noise_1 = _mm256_permute2f128_ps(rcp_noise_lo, rcp_noise_hi, 0x31);
-
-  // Calculate the l_values of the first four symbols.
-  __m256 l_value_0;
-  __m256 l_value_1;
-  __m256 l_value_2;
-  __m256 l_value_3;
-  __m256 l_value_4;
-  demod_QAM1024_avx2_four_symbols(symbols_0, rcp_noise_0, l_value_0, l_value_1, l_value_2, l_value_3, l_value_4);
-
-  // Calculate the l_values of the last four symbols.
-  __m256 l_value_5;
-  __m256 l_value_6;
-  __m256 l_value_7;
-  __m256 l_value_8;
-  __m256 l_value_9;
-  demod_QAM1024_avx2_four_symbols(symbols_1, rcp_noise_1, l_value_5, l_value_6, l_value_7, l_value_8, l_value_9);
-
-  // Store 80 LLRs.
-  _mm256_storeu_si256(reinterpret_cast<__m256i*>(llr + 0),
-                      mm256::quantize_ps(l_value_0, l_value_1, l_value_2, l_value_3, RANGE_LIMIT_FLOAT));
-  _mm256_storeu_si256(reinterpret_cast<__m256i*>(llr + 32),
-                      mm256::quantize_ps(l_value_4, l_value_5, l_value_6, l_value_7, RANGE_LIMIT_FLOAT));
-  __m256i llr_i8_2 =
-      mm256::quantize_ps(l_value_8, l_value_9, _mm256_setzero_ps(), _mm256_setzero_ps(), RANGE_LIMIT_FLOAT);
-  _mm_storeu_si128(reinterpret_cast<__m128i*>(llr + 64), _mm256_castsi256_si128(llr_i8_2));
+  unsigned nof_symbols_0 = std::min(nof_symbols, 8U);
+  demod_QAM1024_avx512(llr, mm512::load_symbols(symbol, nof_symbols_0), mm512::repeat_lo(rcp_noise), nof_symbols_0);
+  if (nof_symbols > 8) {
+    demod_QAM1024_avx512(
+        llr + 80, mm512::load_symbols(symbol + 8, nof_symbols - 8), mm512::repeat_hi(rcp_noise), nof_symbols - 8);
+  }
 }
 #endif // HAVE_AVX512
+
+#ifdef __AVX2__
+/// Scaled log-likelihood ratios of four 1024-QAM symbols in output order, prior to quantization.
+struct qam1024_avx2_l_values {
+  __m256 value[5];
+};
+
+/// \brief Computes the scaled log-likelihood ratios of four 1024-QAM symbols.
+/// \param[in] symbols   Interleaved real and imaginary parts of the symbols.
+/// \param[in] rcp_noise Scaled noise variance reciprocal corresponding to each value of \c symbols.
+/// \return The 40 log-likelihood ratios in output order, prior to quantization.
+OCUDU_FORCE_INLINE static qam1024_avx2_l_values demod_QAM1024_avx2(__m256 symbols, __m256 rcp_noise)
+{
+  __m256  abs_symbols = mm256::abs_ps(symbols);
+  __m256  valid       = mm256::valid_mask(abs_symbols, rcp_noise);
+  __m256i index       = mm256::abs_interval_index(abs_symbols, 1.0F / INTERVAL_WIDTH_01, 15);
+  __m256  upper       = mm256::upper_index_mask(index);
+
+  __m256 l_value_01 = mm256::interval_function(
+      abs_symbols, index, upper, mm256::load_table(ABS_SLOPE_01), mm256::load_table(ABS_INTERCEPT_01));
+  l_value_01        = mm256::apply_sign_ps(l_value_01, symbols);
+  __m256 l_value_23 = mm256::interval_function(
+      abs_symbols, index, upper, mm256::load_table(ABS_SLOPE_23), mm256::load_table(ABS_INTERCEPT_23));
+  __m256 l_value_45 = mm256::interval_function(
+      abs_symbols, index, upper, mm256::load_table(ABS_SLOPE_45), mm256::load_table(ABS_INTERCEPT_45));
+  __m256 l_value_67 = mm256::interval_function(
+      abs_symbols, index, upper, mm256::load_table(ABS_SLOPE_67), mm256::load_table(ABS_INTERCEPT_67));
+  __m256 l_value_89 = mm256::interval_function(
+      abs_symbols, index, upper, mm256::load_table(ABS_SLOPE_89), mm256::load_table(ABS_INTERCEPT_89));
+
+  // Scale by the noise variance reciprocal and force zero if the input is near zero.
+  l_value_01 = _mm256_and_ps(valid, _mm256_mul_ps(l_value_01, rcp_noise));
+  l_value_23 = _mm256_and_ps(valid, _mm256_mul_ps(l_value_23, rcp_noise));
+  l_value_45 = _mm256_and_ps(valid, _mm256_mul_ps(l_value_45, rcp_noise));
+  l_value_67 = _mm256_and_ps(valid, _mm256_mul_ps(l_value_67, rcp_noise));
+  l_value_89 = _mm256_and_ps(valid, _mm256_mul_ps(l_value_89, rcp_noise));
+
+  // Each register contains the real and imaginary parts of a bit pair for the four symbols. Transpose the pairs so
+  // that the LLRs of each symbol are contiguous.
+  __m256 pairs_0 = _mm256_shuffle_ps(l_value_01, l_value_23, _MM_SHUFFLE(1, 0, 1, 0));
+  __m256 pairs_1 = _mm256_shuffle_ps(l_value_45, l_value_67, _MM_SHUFFLE(1, 0, 1, 0));
+  __m256 pairs_2 = _mm256_shuffle_ps(l_value_89, l_value_01, _MM_SHUFFLE(3, 2, 1, 0));
+  __m256 pairs_3 = _mm256_shuffle_ps(l_value_23, l_value_45, _MM_SHUFFLE(3, 2, 3, 2));
+  __m256 pairs_4 = _mm256_shuffle_ps(l_value_67, l_value_89, _MM_SHUFFLE(3, 2, 3, 2));
+  return {{_mm256_permute2f128_ps(pairs_0, pairs_1, 0x20),
+           _mm256_permute2f128_ps(pairs_2, pairs_3, 0x20),
+           _mm256_permute2f128_ps(pairs_4, pairs_0, 0x30),
+           _mm256_permute2f128_ps(pairs_1, pairs_2, 0x31),
+           _mm256_permute2f128_ps(pairs_3, pairs_4, 0x31)}};
+}
+
+/// \brief Quantizes four registers of log-likelihood ratios and packs them in the order of the arguments.
+OCUDU_FORCE_INLINE static __m256i quantize_QAM1024_avx2(__m256 value_0, __m256 value_1, __m256 value_2, __m256 value_3)
+{
+  __m256i llr = mm256::pack_llr(mm256::quantize_ps(value_0),
+                                mm256::quantize_ps(value_1),
+                                mm256::quantize_ps(value_2),
+                                mm256::quantize_ps(value_3));
+
+  // The packing interleaves the 128-bit lanes of the inputs.
+  return _mm256_permutevar8x32_epi32(llr, _mm256_setr_epi32(0, 4, 1, 5, 2, 6, 3, 7));
+}
+
+/// \brief Demodulates a batch of eight 1024-QAM symbols.
+/// \param[out] llr       Resultant log-likelihood ratios.
+/// \param[in]  symbol    Input constellation symbols.
+/// \param[in]  noise_var Noise variance of each symbol.
+OCUDU_FORCE_INLINE static void
+demod_QAM1024_batch_avx2(log_likelihood_ratio* llr, const cf_t* symbol, const float* noise_var)
+{
+  __m256                rcp_noise = mm256::rcp_noise(_mm256_loadu_ps(noise_var), LLR_SCALE);
+  qam1024_avx2_l_values l_value_0 = demod_QAM1024_avx2(mm256::load_symbols(symbol), mm256::repeat_lo(rcp_noise));
+  qam1024_avx2_l_values l_value_1 = demod_QAM1024_avx2(mm256::load_symbols(symbol + 4), mm256::repeat_hi(rcp_noise));
+
+  _mm256_storeu_si256(
+      reinterpret_cast<__m256i*>(llr),
+      quantize_QAM1024_avx2(l_value_0.value[0], l_value_0.value[1], l_value_0.value[2], l_value_0.value[3]));
+  _mm256_storeu_si256(
+      reinterpret_cast<__m256i*>(llr + 32),
+      quantize_QAM1024_avx2(l_value_0.value[4], l_value_1.value[0], l_value_1.value[1], l_value_1.value[2]));
+  _mm_storeu_si128(reinterpret_cast<__m128i*>(llr + 64),
+                   _mm256_castsi256_si128(quantize_QAM1024_avx2(
+                       l_value_1.value[3], l_value_1.value[4], l_value_1.value[3], l_value_1.value[4])));
+}
+#endif // __AVX2__
 
 #ifdef __ARM_NEON
 // Computes the l_values of two symbols and collocates them contiguously in five NEON registers.
@@ -483,30 +541,23 @@ void ocudu::demodulate_soft_QAM1024(span<log_likelihood_ratio> llrs,
                                     span<const cf_t>           symbols,
                                     span<const float>          noise_vars)
 {
+#ifdef HAVE_AVX512
+  // For AVX512, all the symbols are processed in batches of 16 symbols, including the remainder.
+  mm512::demodulate(
+      llrs.data(), symbols.data(), noise_vars.data(), symbols.size(), LLR_SCALE, 10, demod_QAM1024_batch_avx512);
+  return;
+#endif // HAVE_AVX512
+
+#ifdef __AVX2__
+  // For AVX2, all the symbols are processed in batches of 8 symbols, including the remainder.
+  mm256::demodulate<8, 10>(llrs.data(), symbols.data(), noise_vars.data(), symbols.size(), demod_QAM1024_batch_avx2);
+  return;
+#endif // __AVX2__
+
   const cf_t*           symbols_it   = symbols.begin();
   const float*          noise_it     = noise_vars.begin();
   log_likelihood_ratio* llr_it       = llrs.begin();
   std::size_t           symbol_index = 0;
-
-#ifdef HAVE_AVX512
-  // For AVX512, it generates 80 LLRs simultaneously. The input is read in batches of 8 symbols.
-  for (std::size_t symbol_index_end = (symbols.size() / 8) * 8; symbol_index != symbol_index_end; symbol_index += 8) {
-    demod_QAM1024_avx512(llr_it, symbols_it, noise_it);
-
-    llr_it += 80;
-    symbols_it += 8;
-    noise_it += 8;
-  }
-#elif defined(__AVX2__)
-  // For AVX2, it generates 80 LLRs simultaneously. The input is read in batches of 8 symbols.
-  for (std::size_t symbol_index_end = (symbols.size() / 8) * 8; symbol_index != symbol_index_end; symbol_index += 8) {
-    demod_QAM1024_avx2(llr_it, symbols_it, noise_it);
-
-    llr_it += 80;
-    symbols_it += 8;
-    noise_it += 8;
-  }
-#endif // HAVE_AVX512
 
 #ifdef __ARM_NEON
   // For NEON, it generates 80 LLRs simultaneously. The input is read in batches of 8 symbols.

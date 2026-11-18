@@ -6,6 +6,12 @@
 #include "demodulation_mapper_qpsk.h"
 #include <cmath>
 
+#if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512DQ__) &&                                          \
+    ((defined(__clang__) && (__clang_major__ > 4)) || (defined(__GNUC__) && (__GNUC__ > 9)))
+#define HAVE_AVX512
+#include "avx512_helpers.h"
+#endif
+
 #ifdef __AVX2__
 #include "avx2_helpers.h"
 #endif // __AVX2__
@@ -19,48 +25,73 @@ using namespace ocudu;
 // Maximum (absolute) value considered for quantization. Larger values will be clipped.
 static constexpr float RANGE_LIMIT_FLOAT = 24;
 
-#ifdef __AVX2__
+#if defined(HAVE_AVX512) || defined(__AVX2__)
+// Gain of the log-likelihood ratios, including the scaling prior to quantization.
+static constexpr float LLR_GAIN = 2.0F * M_SQRT2f32 * log_likelihood_ratio::max().to_int() / RANGE_LIMIT_FLOAT;
+#endif // defined(HAVE_AVX512) || defined(__AVX2__)
 
-static void demod_QPSK_avx2(log_likelihood_ratio* llr, const cf_t* symbol, const float* noise_var)
+#ifdef HAVE_AVX512
+/// \brief Computes the quantized log-likelihood ratios of eight QPSK symbols.
+/// \param[in] symbols   Interleaved real and imaginary parts of the symbols.
+/// \param[in] rcp_noise Noise variance reciprocal corresponding to each value of \c symbols, including the gain and
+///                      the quantization scaling.
+OCUDU_FORCE_INLINE static __m512i demod_QPSK_avx512(__m512 symbols, __m512 rcp_noise)
 {
-  // Load symbols.
-  __m256 symbols_0 = _mm256_loadu_ps(reinterpret_cast<const float*>(symbol + 0));
-  __m256 symbols_1 = _mm256_loadu_ps(reinterpret_cast<const float*>(symbol + 4));
-  __m256 symbols_2 = _mm256_loadu_ps(reinterpret_cast<const float*>(symbol + 8));
-  __m256 symbols_3 = _mm256_loadu_ps(reinterpret_cast<const float*>(symbol + 12));
-
-  // Load noise.
-  __m256 noise_0 = _mm256_loadu_ps(noise_var + 0);
-  __m256 noise_1 = _mm256_loadu_ps(noise_var + 8);
-
-  // Compute noise inverses.
-  __m256 rcp_noise_0 = mm256::safe_div(_mm256_set1_ps(1), noise_0);
-  __m256 rcp_noise_1 = mm256::safe_div(_mm256_set1_ps(1), noise_1);
-
-  // Repeat noise values for real and imaginary parts.
-  __m256 rcp_noise_3 = _mm256_unpackhi_ps(rcp_noise_1, rcp_noise_1);
-  __m256 rcp_noise_2 = _mm256_unpacklo_ps(rcp_noise_1, rcp_noise_1);
-  rcp_noise_1        = _mm256_unpackhi_ps(rcp_noise_0, rcp_noise_0);
-  rcp_noise_0        = _mm256_unpacklo_ps(rcp_noise_0, rcp_noise_0);
-
-  // Re-collocate SSE registers.
-  __m256 rcp_noise_0_ = _mm256_permute2f128_ps(rcp_noise_0, rcp_noise_1, 0x20);
-  __m256 rcp_noise_1_ = _mm256_permute2f128_ps(rcp_noise_0, rcp_noise_1, 0x31);
-  __m256 rcp_noise_2_ = _mm256_permute2f128_ps(rcp_noise_2, rcp_noise_3, 0x20);
-  __m256 rcp_noise_3_ = _mm256_permute2f128_ps(rcp_noise_2, rcp_noise_3, 0x31);
-
-  // Calculate l_value.
-  __m256 GAIN      = _mm256_set1_ps(2.0F * M_SQRT2f32);
-  __m256 l_value_0 = _mm256_mul_ps(_mm256_mul_ps(GAIN, symbols_0), rcp_noise_0_);
-  __m256 l_value_1 = _mm256_mul_ps(_mm256_mul_ps(GAIN, symbols_1), rcp_noise_1_);
-  __m256 l_value_2 = _mm256_mul_ps(_mm256_mul_ps(GAIN, symbols_2), rcp_noise_2_);
-  __m256 l_value_3 = _mm256_mul_ps(_mm256_mul_ps(GAIN, symbols_3), rcp_noise_3_);
-
-  // Store result.
-  _mm256_storeu_si256(reinterpret_cast<__m256i*>(llr),
-                      mm256::quantize_ps(l_value_0, l_value_1, l_value_2, l_value_3, RANGE_LIMIT_FLOAT));
+  // NaN symbols and infinite symbols with invalid noise variance result in NaN, which is quantized to zero.
+  return mm512::quantize_nan_ps(_mm512_mul_ps(symbols, rcp_noise));
 }
 
+/// \brief Demodulates a batch of up to 16 QPSK symbols.
+/// \param[out] llr         Resultant log-likelihood ratios.
+/// \param[in]  symbol      Input constellation symbols.
+/// \param[in]  rcp_noise   Scaled noise variance reciprocal of each symbol.
+/// \param[in]  nof_symbols Number of symbols.
+OCUDU_FORCE_INLINE static void
+demod_QPSK_batch_avx512(log_likelihood_ratio* llr, const cf_t* symbol, __m512 rcp_noise, unsigned nof_symbols)
+{
+  __m512i llr_0 =
+      demod_QPSK_avx512(mm512::load_symbols(symbol, std::min(nof_symbols, 8U)), mm512::repeat_lo(rcp_noise));
+  __m512i llr_1 =
+      demod_QPSK_avx512(mm512::load_symbols(symbol + 8, std::max(nof_symbols, 8U) - 8), mm512::repeat_hi(rcp_noise));
+
+#ifdef __AVX512VBMI__
+  // The output byte i_byte corresponds to symbol i_byte / 2 and real or imaginary part i_byte % 2.
+  static constexpr std::array<uint8_t, 64> gather_index =
+      mm512::make_gather_index<32>([](unsigned i_byte) { return std::make_pair(i_byte / 16, i_byte % 16); });
+  __m512i packed = mm512::gather_llr(llr_0, llr_1, gather_index);
+#else  // __AVX512VBMI__
+  // Each 128-bit lane contains four LLRs of each input register, sort them.
+  __m512i packed = mm512::pack_llr(llr_0, llr_1, llr_0, llr_1);
+  packed = _mm512_permutexvar_epi32(_mm512_setr_epi32(0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15), packed);
+#endif // __AVX512VBMI__
+
+  mm512::store_llr(llr, packed, 2 * nof_symbols);
+}
+#endif // HAVE_AVX512
+
+#ifdef __AVX2__
+/// \brief Demodulates a batch of sixteen QPSK symbols.
+/// \param[out] llr       Resultant log-likelihood ratios.
+/// \param[in]  symbol    Input constellation symbols.
+/// \param[in]  noise_var Noise variance of each symbol.
+OCUDU_FORCE_INLINE static void
+demod_QPSK_batch_avx2(log_likelihood_ratio* llr, const cf_t* symbol, const float* noise_var)
+{
+  __m256 rcp_noise_0 = mm256::rcp_noise(_mm256_loadu_ps(noise_var), LLR_GAIN);
+  __m256 rcp_noise_1 = mm256::rcp_noise(_mm256_loadu_ps(noise_var + 8), LLR_GAIN);
+
+  // NaN symbols and infinite symbols with invalid noise variance result in NaN, which is quantized to zero.
+  __m256i llr_0 = mm256::quantize_nan_ps(_mm256_mul_ps(mm256::load_symbols(symbol), mm256::repeat_lo(rcp_noise_0)));
+  __m256i llr_1 = mm256::quantize_nan_ps(_mm256_mul_ps(mm256::load_symbols(symbol + 4), mm256::repeat_hi(rcp_noise_0)));
+  __m256i llr_2 = mm256::quantize_nan_ps(_mm256_mul_ps(mm256::load_symbols(symbol + 8), mm256::repeat_lo(rcp_noise_1)));
+  __m256i llr_3 =
+      mm256::quantize_nan_ps(_mm256_mul_ps(mm256::load_symbols(symbol + 12), mm256::repeat_hi(rcp_noise_1)));
+
+  // Each 128-bit lane contains four LLRs of each input register, sort them.
+  __m256i llr_i8 = mm256::pack_llr(llr_0, llr_1, llr_2, llr_3);
+  llr_i8         = _mm256_permutevar8x32_epi32(llr_i8, _mm256_setr_epi32(0, 4, 1, 5, 2, 6, 3, 7));
+  _mm256_storeu_si256(reinterpret_cast<__m256i*>(llr), llr_i8);
+}
 #endif // __AVX2__
 
 #ifdef __ARM_NEON
@@ -117,22 +148,23 @@ void ocudu::demodulate_soft_QPSK(span<log_likelihood_ratio> llrs,
                                  span<const cf_t>           symbols,
                                  span<const float>          noise_vars)
 {
+#ifdef HAVE_AVX512
+  // For AVX512, all the symbols are processed in batches of 16 symbols, including the remainder.
+  mm512::demodulate(
+      llrs.data(), symbols.data(), noise_vars.data(), symbols.size(), LLR_GAIN, 2, demod_QPSK_batch_avx512);
+  return;
+#endif // HAVE_AVX512
+
+#ifdef __AVX2__
+  // For AVX2, all the symbols are processed in batches of 16 symbols, including the remainder.
+  mm256::demodulate<16, 2>(llrs.data(), symbols.data(), noise_vars.data(), symbols.size(), demod_QPSK_batch_avx2);
+  return;
+#endif // __AVX2__
+
   const cf_t*           symbols_it   = symbols.begin();
   const float*          noise_it     = noise_vars.begin();
   log_likelihood_ratio* llr_it       = llrs.begin();
   std::size_t           symbol_index = 0;
-
-#ifdef __AVX2__
-  // For AVX2, it generates 32 LLRs simultaneously. The input is read in batches of 16 symbols.
-  for (std::size_t symbol_index_end = (symbols.size() / 16) * 16; symbol_index != symbol_index_end;
-       symbol_index += 16) {
-    demod_QPSK_avx2(llr_it, symbols_it, noise_it);
-
-    llr_it += 32;
-    symbols_it += 16;
-    noise_it += 16;
-  }
-#endif // __AVX2__
 
 #ifdef __ARM_NEON
   // For NEON, it generates 16 LLRs simultaneously. The input is read in batches of 8 symbols.

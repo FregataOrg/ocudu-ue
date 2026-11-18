@@ -19,6 +19,8 @@
 
 namespace ocudu {
 
+class radio_capabilities_registry;
+
 class lower_phy_timing_notifier;
 
 /// \brief Lower physical layer baseband gateway buffer size policy.
@@ -122,6 +124,11 @@ struct lower_phy_dependencies {
   task_executor& ul_demod_task_executor;
   /// PRACH asynchronous task executor.
   task_executor& prach_async_executor;
+  /// \brief Optional capabilities registry of the radio that provides the baseband gateway.
+  ///
+  /// Lets a lower PHY implementation use radio capabilities beyond the baseband gateway. It is \c nullptr if the lower
+  /// PHY is not connected to a radio session.
+  radio_capabilities_registry* radio_capabilities = nullptr;
 };
 
 /// Returns true if the given lower PHY configuration is valid, otherwise false.

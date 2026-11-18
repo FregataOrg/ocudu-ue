@@ -97,3 +97,9 @@ void ocudu::register_ru_sdr_lower_phy_cli11_schema(CLI::App& /* app */, ru_sdr_u
 {
   // The OCUDU lower PHY has no configuration of its own.
 }
+
+std::unique_ptr<radio_factory> ocudu::decorate_ru_sdr_radio_factory(std::unique_ptr<radio_factory> base)
+{
+  // The OCUDU lower PHY uses the radio as it is.
+  return base;
+}

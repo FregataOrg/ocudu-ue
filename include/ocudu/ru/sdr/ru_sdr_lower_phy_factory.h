@@ -6,6 +6,7 @@
 #pragma once
 
 #include "ocudu/phy/lower/lower_phy_factory.h"
+#include "ocudu/radio/radio_factory.h"
 #include <memory>
 
 namespace CLI {
@@ -39,5 +40,15 @@ std::shared_ptr<lower_phy_factory> create_ru_sdr_lower_phy_factory(const lower_p
 /// \param[in] ru_sdr_cfg SDR Radio Unit application configuration. It is parsed after the call, and it must outlive the
 ///                       lower physical layer factories that the library creates.
 void register_ru_sdr_lower_phy_cli11_schema(CLI::App& app, ru_sdr_unit_config& ru_sdr_cfg);
+
+/// \brief Decorates the radio factory of the SDR Radio Unit for the selected lower physical layer.
+///
+/// Lets the library selected through the \c OCUDU_LOWER_PHY_FACTORY_LIBRARY property of the \c ocudu_ru_sdr target wrap
+/// the radio factory, for example to provide radio capabilities that its lower physical layer uses. The SDR Radio Unit
+/// calls it before adding its own radio decorators.
+///
+/// \param[in] base Radio factory of the device driver.
+/// \return The radio factory to use, which can be \c base itself.
+std::unique_ptr<radio_factory> decorate_ru_sdr_radio_factory(std::unique_ptr<radio_factory> base);
 
 } // namespace ocudu

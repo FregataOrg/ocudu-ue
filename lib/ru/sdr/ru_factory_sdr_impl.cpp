@@ -10,6 +10,7 @@
 #include "ocudu/radio/radio_factory.h"
 #include "ocudu/ru/sdr/ru_sdr_configuration.h"
 #include "ocudu/ru/sdr/ru_sdr_factory.h"
+#include "ocudu/ru/sdr/ru_sdr_lower_phy_factory.h"
 
 using namespace ocudu;
 
@@ -27,6 +28,10 @@ create_radio_session(task_executor&                                             
   if (!factory) {
     return nullptr;
   }
+
+  // Let the lower PHY library decorate the radio factory, before the radio baseband metrics decorator.
+  factory = decorate_ru_sdr_radio_factory(std::move(factory));
+  report_error_if_not(factory, "Failed to decorate the radio factory.");
 
   // Create optional radio baseband metrics decorator.
   if (!metric_notifiers.empty()) {
@@ -82,7 +87,8 @@ std::unique_ptr<radio_unit> ocudu::create_sdr_ru(const ru_sdr_configuration& con
         // Only the first sector is used to report timing events using the RU notifier.
         .timing_notifier    = sector_id ? nullptr : &ru->get_timing_notifier(),
         .bb_gateway         = ru->get_baseband_gateway(sector_id),
-        .rx_symbol_notifier = ru->get_rx_symbol_notifier()};
+        .rx_symbol_notifier = ru->get_rx_symbol_notifier(),
+        .radio_capabilities = &ru->get_radio_capabilities()};
 
     phy_sectors.push_back(create_lower_phy_sector(lower_phy_cfg, lophy_sector_deps));
   }

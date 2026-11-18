@@ -26,6 +26,7 @@ struct lower_phy_sector_dependencies {
   lower_phy_timing_notifier*    timing_notifier;
   baseband_gateway&             bb_gateway;
   lower_phy_rx_symbol_notifier& rx_symbol_notifier;
+  radio_capabilities_registry*  radio_capabilities = nullptr;
 };
 
 /// Helper class that creates the lower PHY sector using the given configuration.

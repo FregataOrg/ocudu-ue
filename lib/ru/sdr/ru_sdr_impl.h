@@ -95,6 +95,13 @@ public:
     return radio->get_baseband_gateway(sector_id);
   }
 
+  /// Returns the capabilities registry of the radio.
+  radio_capabilities_registry& get_radio_capabilities()
+  {
+    ocudu_assert(radio, "Invalid radio");
+    return radio->get_capabilities_registry();
+  }
+
 private:
   const bool                                     are_metrics_enabled;
   ru_radio_metrics_collector                     radio_metrics_collector;

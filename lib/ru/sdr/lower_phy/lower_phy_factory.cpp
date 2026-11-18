@@ -23,7 +23,8 @@ std::unique_ptr<lower_phy_sector> ocudu::create_lower_phy_sector(const lower_phy
                                          .dl_task_executor       = sector_deps.dl_task_executor,
                                          .ul_task_executor       = sector_deps.ul_task_executor,
                                          .ul_demod_task_executor = sector_deps.ul_demod_task_executor,
-                                         .prach_async_executor   = sector_deps.prach_async_executor};
+                                         .prach_async_executor   = sector_deps.prach_async_executor,
+                                         .radio_capabilities     = sector_deps.radio_capabilities};
 
   // Create lower PHY factory.
   auto lphy_factory = create_ru_sdr_lower_phy_factory(lower_phy_config, dependencies.prach_async_executor);

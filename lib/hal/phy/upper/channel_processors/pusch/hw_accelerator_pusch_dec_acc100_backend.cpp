@@ -11,7 +11,11 @@
 #include "fmt/format.h"
 #include <array>
 #include <rte_bbdev.h>
+#include <rte_malloc.h>
+#include <rte_mbuf.h>
+#include <rte_memory.h>
 #include <thread>
+#include <vector>
 
 using namespace ocudu;
 using namespace hal;
@@ -19,6 +23,39 @@ using namespace hal;
 // Maximum per-core cache size of the operation pool. DPDK limits it to the smaller of RTE_MEMPOOL_CACHE_MAX_SIZE and
 // the number of elements divided by 1.5.
 static constexpr unsigned max_op_pool_cache_size = 256;
+
+// Releases nothing, since the decoder owns the external buffers attached to the input mbufs.
+static void external_buffer_free_cb(void* /**/, void* /**/) {}
+
+namespace {
+
+/// Soft bit buffer in DPDK memory, which the accelerator reads without copying.
+class dpdk_softbits_buffer : public hw_pusch_decoder_softbits_buffer
+{
+public:
+  explicit dpdk_softbits_buffer(span<int8_t> buffer_) : buffer(buffer_) {}
+
+  ~dpdk_softbits_buffer() override { ::rte_free(buffer.data()); }
+
+  span<int8_t> get() override { return buffer; }
+
+private:
+  span<int8_t> buffer;
+};
+
+/// Soft bit buffer in host memory, which the accelerator reads through a copy.
+class host_softbits_buffer : public hw_pusch_decoder_softbits_buffer
+{
+public:
+  explicit host_softbits_buffer(unsigned nof_bytes) : buffer(nof_bytes) {}
+
+  span<int8_t> get() override { return buffer; }
+
+private:
+  std::vector<int8_t> buffer;
+};
+
+} // namespace
 
 // Gives each backend unique DPDK pool names.
 static std::atomic<unsigned> backend_instance_count = {0};
@@ -28,12 +65,14 @@ hw_accelerator_pusch_dec_acc100_backend::hw_accelerator_pusch_dec_acc100_backend
     std::shared_ptr<ext_harq_buffer_context_repository> harq_buffer_context_,
     bool                                                force_local_harq_,
     unsigned                                            max_nof_pending_cbs,
+    bool                                                zero_copy_input_,
     task_executor&                                      executor_) :
   logger(bbdev_accelerator_->get_logger()),
   bbdev_accelerator(std::move(bbdev_accelerator_)),
   harq_buffer_context(std::move(harq_buffer_context_)),
   has_harq_memory(bbdev_accelerator->get_harq_buff_size_bytes() != 0),
   force_local_harq(force_local_harq_),
+  zero_copy_input(zero_copy_input_),
   device_id(static_cast<uint16_t>(bbdev_accelerator->get_device_id())),
   executor(executor_),
   pending(max_nof_pending_cbs)
@@ -109,6 +148,9 @@ hw_accelerator_pusch_dec_acc100_backend::hw_accelerator_pusch_dec_acc100_backend
     slot.out_mbuf                = out_mbufs[i_slot];
     slot.harq_out_mbuf           = harq_out_mbufs[i_slot];
     slot.harq_entry              = nullptr;
+    slot.input_attached          = false;
+    slot.input_shinfo.free_cb    = external_buffer_free_cb;
+    slot.input_shinfo.fcb_opaque = nullptr;
     free_slots.push_back(nof_slots - 1 - i_slot);
   }
 
@@ -128,6 +170,27 @@ hw_accelerator_pusch_dec_acc100_backend::~hw_accelerator_pusch_dec_acc100_backen
   for (const queue_state& queue : queues) {
     bbdev_accelerator->free_queue(RTE_BBDEV_OP_LDPC_DEC, queue.id);
   }
+
+  logger.info("[acc100] shared decoder backend: {} code blocks read without copy, {} copied.",
+              nof_zero_copy_cbs,
+              nof_copied_cbs);
+}
+
+std::unique_ptr<hw_pusch_decoder_softbits_buffer>
+hw_accelerator_pusch_dec_acc100_backend::create_softbits_buffer(unsigned nof_bytes)
+{
+  if (zero_copy_input) {
+    // DPDK heap memory is mapped for the device DMA.
+    void* buffer =
+        ::rte_malloc_socket("pusch_softbits", nof_bytes, RTE_CACHE_LINE_SIZE, bbdev_accelerator->get_socket_id());
+    if (buffer != nullptr) {
+      return std::make_unique<dpdk_softbits_buffer>(span<int8_t>(static_cast<int8_t*>(buffer), nof_bytes));
+    }
+    logger.warning("[acc100] shared decoder backend: failed to allocate {} bytes of DPDK memory, the soft bits are "
+                   "copied instead.",
+                   nof_bytes);
+  }
+  return std::make_unique<host_softbits_buffer>(nof_bytes);
 }
 
 bool hw_accelerator_pusch_dec_acc100_backend::submit(hw_pusch_decoder_cb_request&& request)
@@ -262,6 +325,20 @@ void hw_accelerator_pusch_dec_acc100_backend::enqueue(op_slot& slot, queue_state
   // slot did not necessarily run.
   slot.op_cfg.op->ldpc_dec.harq_combined_output.length = soft_data_len;
 
+  // Soft bits in DPDK memory go to the accelerator through an external buffer, without a copy.
+  void* llrs_addr = const_cast<int8_t*>(slot.request.llrs.data());
+  if (zero_copy_input && (::rte_mem_virt2memseg(llrs_addr, nullptr) != nullptr)) {
+    uint16_t llrs_len = static_cast<uint16_t>(slot.request.llrs.size());
+    ::rte_mbuf_ext_refcnt_set(&slot.input_shinfo, 1);
+    ::rte_pktmbuf_attach_extbuf(slot.in_mbuf, llrs_addr, ::rte_mem_virt2iova(llrs_addr), llrs_len, &slot.input_shinfo);
+    slot.in_mbuf->data_len = llrs_len;
+    slot.in_mbuf->pkt_len  = llrs_len;
+    slot.input_attached    = true;
+    ++nof_zero_copy_cbs;
+  } else {
+    ++nof_copied_cbs;
+  }
+
   bool data_ok = dpdk::set_ldpc_dec_bbdev_data(slot.op_cfg,
                                                *slot.in_mbuf,
                                                *slot.harq_in_mbuf,
@@ -273,7 +350,8 @@ void hw_accelerator_pusch_dec_acc100_backend::enqueue(op_slot& slot, queue_state
                                                soft_data_len,
                                                0,
                                                config.absolute_cb_id,
-                                               logger);
+                                               logger,
+                                               slot.input_attached);
 
   slot.op_cfg.op->opaque_data = &slot;
   if (!data_ok || (::rte_bbdev_enqueue_ldpc_dec_ops(device_id, queue.id, &slot.op_cfg.op, 1) != 1)) {
@@ -309,6 +387,12 @@ void hw_accelerator_pusch_dec_acc100_backend::complete(op_slot& slot, const hw_p
   hw_pusch_decoder_cb_callback callback = std::move(slot.request.on_complete);
   slot.request                          = {};
   slot.harq_entry                       = nullptr;
+
+  // Restore the input mbuf buffer.
+  if (slot.input_attached) {
+    ::rte_pktmbuf_detach_extbuf(slot.in_mbuf);
+    slot.input_attached = false;
+  }
   free_slots.push_back(&slot - slots.data());
 
   callback(outputs);

@@ -30,12 +30,18 @@ pusch_decoder_hw_backend_impl::pusch_decoder_hw_backend_impl(
   segmenter(std::move(seg)),
   crc_set({std::move(crcs.crc16), std::move(crcs.crc24A), std::move(crcs.crc24B)}),
   backend(std::move(backend_)),
-  executor(executor_),
-  softbits_buffer(pdsch_constants::CODEWORD_MAX_SIZE.value())
+  executor(executor_)
 {
   ocudu_assert(segmenter, "Invalid LDPC segmenter.");
   ocudu_assert(crc_set.crc16 && crc_set.crc24A && crc_set.crc24B, "Invalid CRC calculators.");
   ocudu_assert(backend, "Invalid hardware-accelerated PUSCH decoder backend.");
+
+  // A log-likelihood ratio takes one byte, as the accelerator expects.
+  static_assert(sizeof(log_likelihood_ratio) == sizeof(int8_t), "Unexpected log-likelihood ratio size.");
+  softbits_storage = backend->create_softbits_buffer(pdsch_constants::CODEWORD_MAX_SIZE.value());
+  report_fatal_error_if_not(softbits_storage, "Failed to create the PUSCH decoder soft bit buffer.");
+  span<int8_t> storage = softbits_storage->get();
+  softbits_buffer = span<log_likelihood_ratio>(reinterpret_cast<log_likelihood_ratio*>(storage.data()), storage.size());
 }
 
 pusch_decoder_buffer& pusch_decoder_hw_backend_impl::new_data(span<uint8_t>                       transport_block_,

@@ -34,11 +34,13 @@ public:
   /// \param[in] harq_buffer_context_ External HARQ buffer context repository.
   /// \param[in] force_local_harq_    Forces using the host memory to implement the soft-buffer.
   /// \param[in] max_nof_pending_cbs  Maximum number of code blocks waiting for a hardware queue.
+  /// \param[in] zero_copy_input_     Reads the code block soft bits from DPDK memory without copying them.
   /// \param[in] executor_            Executor of the polling task.
   hw_accelerator_pusch_dec_acc100_backend(std::shared_ptr<dpdk::bbdev_acc>                    bbdev_accelerator_,
                                           std::shared_ptr<ext_harq_buffer_context_repository> harq_buffer_context_,
                                           bool                                                force_local_harq_,
                                           unsigned                                            max_nof_pending_cbs,
+                                          bool                                                zero_copy_input_,
                                           task_executor&                                      executor_);
 
   /// Waits for the polling task to finish and frees the hardware queues.
@@ -52,6 +54,9 @@ public:
 
   // See interface for documentation.
   void free_harq_context_entry(unsigned absolute_cb_id) override { harq_buffer_context->free(absolute_cb_id); }
+
+  // See interface for documentation.
+  std::unique_ptr<hw_pusch_decoder_softbits_buffer> create_softbits_buffer(unsigned nof_bytes) override;
 
 private:
   /// Hardware queue state.
@@ -78,6 +83,10 @@ private:
     hw_pusch_decoder_cb_request request;
     /// HARQ context entry of the code block.
     ext_harq_buffer_context_entry* harq_entry;
+    /// Shared information of the external buffer attached to the input mbuf.
+    ::rte_mbuf_ext_shared_info input_shinfo;
+    /// Indicates whether the input mbuf holds the code block soft bits in an external buffer.
+    bool input_attached;
   };
 
   /// Runs polling passes until there is no work left, deferring each pass to the executor.
@@ -109,6 +118,8 @@ private:
   bool has_harq_memory;
   /// Forces using the host memory to implement the soft-buffer.
   bool force_local_harq;
+  /// Reads the code block soft bits from DPDK memory without copying them.
+  bool zero_copy_input;
   /// Device identifier.
   uint16_t device_id;
   /// Executor of the polling task.
@@ -140,6 +151,10 @@ private:
       pending;
   /// Indicates whether a polling task is scheduled or running.
   std::atomic<bool> polling = {false};
+  /// Number of code blocks read without copying their soft bits.
+  uint64_t nof_zero_copy_cbs = 0;
+  /// Number of code blocks whose soft bits were copied.
+  uint64_t nof_copied_cbs = 0;
 };
 
 } // namespace hal

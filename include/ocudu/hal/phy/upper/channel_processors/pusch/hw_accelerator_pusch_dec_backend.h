@@ -38,6 +38,17 @@ struct hw_pusch_decoder_cb_request {
   hw_pusch_decoder_cb_callback on_complete;
 };
 
+/// Soft bit buffer of a PUSCH decoder, allocated by the backend.
+class hw_pusch_decoder_softbits_buffer
+{
+public:
+  /// Frees the buffer.
+  virtual ~hw_pusch_decoder_softbits_buffer() = default;
+
+  /// Returns a view of the buffer.
+  virtual span<int8_t> get() = 0;
+};
+
 /// \brief Hardware-accelerated PUSCH decoder backend shared by all PUSCH decoders.
 ///
 /// The backend owns all the hardware decoding queues. It decodes individual code blocks and keeps the requests that do
@@ -60,6 +71,13 @@ public:
 
   /// Frees the HARQ context entry of a code block.
   virtual void free_harq_context_entry(unsigned absolute_cb_id) = 0;
+
+  /// \brief Creates a soft bit buffer.
+  ///
+  /// The backend reads the code block soft bits of requests that point into this buffer without copying them.
+  /// \param[in] nof_bytes Buffer size in bytes.
+  /// \return A valid buffer on success, otherwise \c nullptr.
+  virtual std::unique_ptr<hw_pusch_decoder_softbits_buffer> create_softbits_buffer(unsigned nof_bytes) = 0;
 };
 
 /// Hardware-accelerated PUSCH decoder backend factory.

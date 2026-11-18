@@ -48,6 +48,11 @@ struct bbdev_hwacc_pusch_dec_backend_configuration {
   bool force_local_harq = false;
   /// Maximum number of code blocks waiting for a hardware queue.
   unsigned max_nof_pending_cbs = 4096;
+  /// \brief Reads the code block soft bits from the decoder buffers without copying them.
+  ///
+  /// \warning Disable it if the bbdev driver modifies the decoder input, which the ACC100 driver does when DPDK is
+  /// built with the FlexRAN SDK.
+  bool zero_copy_input = true;
 };
 
 /// \brief Creates a bbdev-based shared PUSCH decoder backend factory.

@@ -85,8 +85,10 @@ private:
   std::shared_ptr<hal::hw_accelerator_pusch_dec_backend> backend;
   /// Optional executor of the transport block completion.
   task_executor* executor;
+  /// Storage of the soft bits, allocated by the backend so that it reads them without copying.
+  std::unique_ptr<hal::hw_pusch_decoder_softbits_buffer> softbits_storage;
   /// Soft bits of the current transport block.
-  std::vector<log_likelihood_ratio> softbits_buffer;
+  span<log_likelihood_ratio> softbits_buffer;
   /// Number of soft bits in the buffer.
   unsigned softbits_count = 0;
   /// Destination of the decoded transport block.

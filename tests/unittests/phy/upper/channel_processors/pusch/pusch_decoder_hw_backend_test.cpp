@@ -53,6 +53,21 @@ public:
 
   void free_harq_context_entry(unsigned absolute_cb_id) override { freed_ids.push_back(absolute_cb_id); }
 
+  std::unique_ptr<hal::hw_pusch_decoder_softbits_buffer> create_softbits_buffer(unsigned nof_bytes) override
+  {
+    /// Soft bit buffer in host memory.
+    class host_buffer : public hal::hw_pusch_decoder_softbits_buffer
+    {
+    public:
+      explicit host_buffer(unsigned size) : buffer(size) {}
+      span<int8_t> get() override { return buffer; }
+
+    private:
+      std::vector<int8_t> buffer;
+    };
+    return std::make_unique<host_buffer>(nof_bytes);
+  }
+
   /// Rejects all the submissions if \c true.
   bool reject = false;
   /// Submitted requests.

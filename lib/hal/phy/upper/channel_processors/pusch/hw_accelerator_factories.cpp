@@ -78,6 +78,7 @@ public:
                                                                           config.harq_buffer_context,
                                                                           config.force_local_harq,
                                                                           config.max_nof_pending_cbs,
+                                                                          config.zero_copy_input,
                                                                           poll_executor);
       return backend;
     }

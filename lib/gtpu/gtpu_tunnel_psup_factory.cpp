@@ -13,5 +13,5 @@ using namespace ocudu;
 std::unique_ptr<gtpu_tunnel_psup> ocudu::create_gtpu_tunnel_psup(gtpu_tunnel_psup_creation_message& msg)
 {
   return std::make_unique<gtpu_tunnel_psup_impl>(
-      msg.ue_index, msg.cfg, *msg.gtpu_pcap, *msg.rx_lower, *msg.tx_upper, msg.ue_ctrl_timer_factory);
+      msg.ue_index, msg.cfg, *msg.gtpu_pcap, *msg.rx_lower, *msg.rx_ctrl, *msg.tx_upper, msg.ue_ctrl_timer_factory);
 }

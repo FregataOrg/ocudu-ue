@@ -51,4 +51,24 @@ public:
   virtual void on_new_sdu(byte_buffer sdu, qos_flow_id_t qfi) = 0;
 };
 
+/// This interface represents the control exit point of the receiving side of a GTP-U PSUP entity.
+/// The GTP-U will use this notifier to notify the control plane of the reception of the end-marker.
+class gtpu_tunnel_psup_rx_upper_control_layer_notifier
+{
+public:
+  gtpu_tunnel_psup_rx_upper_control_layer_notifier()                                                        = default;
+  virtual ~gtpu_tunnel_psup_rx_upper_control_layer_notifier()                                               = default;
+  gtpu_tunnel_psup_rx_upper_control_layer_notifier(const gtpu_tunnel_psup_rx_upper_control_layer_notifier&) = delete;
+  gtpu_tunnel_psup_rx_upper_control_layer_notifier&
+  operator=(const gtpu_tunnel_psup_rx_upper_control_layer_notifier&)                                   = delete;
+  gtpu_tunnel_psup_rx_upper_control_layer_notifier(gtpu_tunnel_psup_rx_upper_control_layer_notifier&&) = delete;
+  gtpu_tunnel_psup_rx_upper_control_layer_notifier&
+  operator=(gtpu_tunnel_psup_rx_upper_control_layer_notifier&&) = delete;
+
+  /// \brief Interface for the GTP-U to pass a SDU (i.e. NG-U PDU) into the lower layer.
+  /// \param sdu SDU to be passed down.
+  /// \param qfi QoS flow ID that is associated with the SDU.
+  virtual void on_end_marker_received(qos_flow_id_t qfi) = 0;
+};
+
 } // namespace ocudu

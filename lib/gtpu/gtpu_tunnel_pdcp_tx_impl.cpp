@@ -37,7 +37,7 @@ void gtpu_tunnel_pdcp_tx_impl::stop()
  * SDU/PDU handlers
  */
 
-void gtpu_tunnel_pdcp_tx_impl::handle_sdu(byte_buffer buf, uint32_t pdcp_pdu_number)
+void gtpu_tunnel_pdcp_tx_impl::handle_sdu(byte_buffer buf, std::optional<uint32_t> pdcp_pdu_number)
 {
   if (stopped) {
     return;
@@ -53,29 +53,31 @@ void gtpu_tunnel_pdcp_tx_impl::handle_sdu(byte_buffer buf, uint32_t pdcp_pdu_num
   hdr.next_ext_hdr_type   = cfg_pdcp_pdu_number_extension_type;
 
   // Put PDCP PDU number.
-  byte_buffer ext_buf;
-  if (cfg_pdcp_pdu_number_extension_type == gtpu_extension_header_type::pdcp_pdu_number) {
-    if (!pdcp_pdu_number_packer.pack(ext_buf, pdcp_pdu_number)) {
-      logger.log_error("Dropped T-PDU, error writing PDCP PDU number to GTP-U extension header. teid={} ext_len={}",
-                       hdr.teid,
-                       ext_buf.length());
-      return;
+  if (pdcp_pdu_number.has_value()) {
+    byte_buffer ext_buf;
+    if (cfg_pdcp_pdu_number_extension_type == gtpu_extension_header_type::pdcp_pdu_number) {
+      if (!pdcp_pdu_number_packer.pack(ext_buf, *pdcp_pdu_number)) {
+        logger.log_error("Dropped T-PDU, error writing PDCP PDU number to GTP-U extension header. teid={} ext_len={}",
+                         hdr.teid,
+                         ext_buf.length());
+        return;
+      }
+    } else {
+      if (!long_pdcp_pdu_number_packer.pack(ext_buf, *pdcp_pdu_number)) {
+        logger.log_error(
+            "Dropped T-PDU, error writing long PDCP PDU number to GTP-U extension header. teid={} ext_len={}",
+            hdr.teid,
+            ext_buf.length());
+        return;
+      }
     }
-  } else {
-    if (!long_pdcp_pdu_number_packer.pack(ext_buf, pdcp_pdu_number)) {
-      logger.log_error(
-          "Dropped T-PDU, error writing long PDCP PDU number to GTP-U extension header. teid={} ext_len={}",
-          hdr.teid,
-          ext_buf.length());
-      return;
-    }
+
+    gtpu_extension_header ext;
+    ext.extension_header_type = cfg_pdcp_pdu_number_extension_type;
+    ext.container             = ext_buf;
+
+    hdr.ext_list.push_back(ext);
   }
-
-  gtpu_extension_header ext;
-  ext.extension_header_type = cfg_pdcp_pdu_number_extension_type;
-  ext.container             = ext_buf;
-
-  hdr.ext_list.push_back(ext);
 
   bool write_ok = gtpu_write_header(buf, hdr, logger);
 

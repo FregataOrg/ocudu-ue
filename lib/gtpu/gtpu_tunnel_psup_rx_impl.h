@@ -44,6 +44,7 @@ public:
   gtpu_tunnel_psup_rx_impl(cu_up_ue_index_t                                    ue_index,
                            gtpu_tunnel_psup_config::gtpu_tunnel_psup_rx_config cfg,
                            gtpu_tunnel_psup_rx_lower_layer_notifier&           rx_lower_,
+                           gtpu_tunnel_psup_rx_upper_control_layer_notifier&   ctrl_upper_,
                            timer_factory                                       ue_ctrl_timer_factory_) :
     gtpu_tunnel_base_rx(gtpu_tunnel_log_prefix{cfg.lif, ue_index, cfg.local_teid, "DL"}, cfg.test_mode),
     psup_packer(logger.get_basic_logger()),
@@ -136,7 +137,17 @@ protected:
       return;
     }
 
-    logger.log_debug(pdu.buf.begin(), pdu.buf.end(), "RX PDU. pdu_len={} rx_state=[{}]", pdu_len, rx_state);
+    logger.log_debug(pdu.buf.begin(),
+                     pdu.buf.end(),
+                     "RX PDU. msg_type={} pdu_len={} rx_state=[{}]",
+                     pdu.hdr.message_type,
+                     pdu_len,
+                     rx_state);
+
+    if (pdu.hdr.message_type == GTPU_MSG_END_MARKER) {
+      logger.log_info("Received GTP-U end marker. qos={}", pdu_session_info.qos_flow_id);
+      fmt::println("Received GTP-U end marker. qos={}", pdu_session_info.qos_flow_id);
+    }
 
     if (!pdu.hdr.flags.seq_number || config.t_reordering.count() == 0) {
       // Forward this SDU straight away.

@@ -125,6 +125,16 @@ public:
   std::vector<qos_flow_id_t> rx_qfis;
 };
 
+class gtpu_tunnel_rx_upper_ctrl_dummy final : public gtpu_tunnel_psup_rx_upper_control_layer_notifier
+{
+  void on_end_marker_received(qos_flow_id_t qos_flow_id) override { rx_qfis.push_back(qos_flow_id); }
+
+public:
+  void clear() { rx_qfis.clear(); }
+
+  std::vector<qos_flow_id_t> rx_qfis;
+};
+
 class gtpu_tunnel_rx_upper_dummy : public gtpu_tunnel_common_rx_upper_layer_interface
 {
 public:
@@ -184,7 +194,8 @@ protected:
     rx_cfg.t_reordering                                        = std::chrono::milliseconds{10};
     rx_cfg.warn_on_drop                                        = warn_on_drop;
 
-    rx = std::make_unique<gtpu_tunnel_psup_rx_impl>(cu_up_ue_index_t::MIN_CU_UP_UE_INDEX, rx_cfg, rx_lower, timers);
+    rx = std::make_unique<gtpu_tunnel_psup_rx_impl>(
+        cu_up_ue_index_t::MIN_CU_UP_UE_INDEX, rx_cfg, rx_lower, rx_upper_ctrl, timers);
   }
 
   /// \brief Helper to advance the timers
@@ -215,7 +226,8 @@ protected:
   std::unique_ptr<gtpu_tunnel_psup_rx_impl> rx;
 
   // Surrounding tester
-  gtpu_tunnel_rx_lower_dummy rx_lower = {};
+  gtpu_tunnel_rx_lower_dummy      rx_lower      = {};
+  gtpu_tunnel_rx_upper_ctrl_dummy rx_upper_ctrl = {};
 
   gtpu_teid_t local_teid{0x1};
 };

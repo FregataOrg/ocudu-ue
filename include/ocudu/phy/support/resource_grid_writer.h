@@ -13,6 +13,10 @@
 
 namespace ocudu {
 
+namespace cuda {
+class device_grid_mapping;
+} // namespace cuda
+
 /// \brief Resource grid writer interface.
 ///
 /// Contains the necessary functions to write resource elements in a resource grid.
@@ -96,6 +100,14 @@ public:
   ///
   /// \return A span containing the entire data of the resource grid.
   virtual span<cbf16_t> get_buffer() = 0;
+
+  /// \brief Gets the device mapping of the grid.
+  ///
+  /// A writer that keeps the grid on the device lets a kernel write into it directly. The mapping
+  /// carries the device grid and the ordering the caller needs around its own kernel.
+  ///
+  /// \return The device mapping, or \c nullptr when the writer works on the host only.
+  virtual cuda::device_grid_mapping* get_device_grid_mapping() { return nullptr; }
 };
 
 } // namespace ocudu

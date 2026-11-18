@@ -33,6 +33,30 @@ target_include_directories(downlink_processor_test PRIVATE ${CMAKE_SOURCE_DIR}/t
 target_link_libraries(downlink_processor_test ocudu_downlink_processor ocudulog GTest::gtest GTest::gtest_main)
 gtest_discover_tests(downlink_processor_test)
 
+add_executable(pdsch_grid_output_strategy_test pdsch_grid_output_strategy_test.cpp)
+target_include_directories(pdsch_grid_output_strategy_test PRIVATE ${CMAKE_SOURCE_DIR}/lib/phy/upper)
+target_link_libraries(pdsch_grid_output_strategy_test
+        ocudu_downlink_processor
+        ocudu_phy_support
+        ocudulog
+        GTest::gtest
+        GTest::gtest_main)
+gtest_discover_tests(pdsch_grid_output_strategy_test)
+
+if (ENABLE_CUDA)
+    add_executable(pdsch_grid_output_strategy_cuda_test pdsch_grid_output_strategy_cuda_test.cpp)
+    target_include_directories(pdsch_grid_output_strategy_cuda_test PRIVATE ${CMAKE_SOURCE_DIR}/lib/phy/upper)
+    target_link_libraries(pdsch_grid_output_strategy_cuda_test
+            ocudu_downlink_processor
+            ocudu_phy_support
+            ocudu_cuda_adt
+            ocudulog
+            CUDA::cudart
+            GTest::gtest
+            GTest::gtest_main)
+    add_cuda_test(pdsch_grid_output_strategy_cuda_test pdsch_grid_output_strategy_cuda_test)
+endif (ENABLE_CUDA)
+
 add_executable(hard_decision_test hard_decision_test.cpp)
 target_link_libraries(hard_decision_test log_likelihood_ratio ocudulog GTest::gtest GTest::gtest_main)
 gtest_discover_tests(hard_decision_test)

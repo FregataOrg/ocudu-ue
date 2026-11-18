@@ -31,7 +31,8 @@ downlink_processor_multi_executor_impl::downlink_processor_multi_executor_impl(
     task_executor&                        ssb_executor_,
     task_executor&                        csi_rs_executor_,
     task_executor&                        prs_executor_,
-    ocudulog::basic_logger&               logger_) :
+    ocudulog::basic_logger&               logger_,
+    const pdsch_grid_output_config&       pdsch_grid_output_cfg_) :
   gateway(gateway_),
   pdcch_proc(std::move(pdcch_proc_)),
   pdsch_proc(std::move(pdsch_proc_)),
@@ -44,6 +45,7 @@ downlink_processor_multi_executor_impl::downlink_processor_multi_executor_impl(
   csi_rs_executor(csi_rs_executor_),
   prs_executor(prs_executor_),
   logger(logger_),
+  pdsch_grid_output(create_pdsch_grid_output_strategy(logger_, pdsch_grid_output_cfg_)),
   pdsch_notifier(*this)
 {
   ocudu_assert(pdcch_proc, "Invalid PDCCH processor received.");
@@ -52,6 +54,8 @@ downlink_processor_multi_executor_impl::downlink_processor_multi_executor_impl(
   ocudu_assert(csi_rs_proc, "Invalid CSI-RS processor received.");
   ocudu_assert(prs_gen, "Invalid PRS generator received.");
 }
+
+downlink_processor_multi_executor_impl::~downlink_processor_multi_executor_impl() = default;
 
 void downlink_processor_multi_executor_impl::process_pdcch(const pdcch_processor::pdu_t& pdu)
 {
@@ -101,7 +105,10 @@ void downlink_processor_multi_executor_impl::process_pdsch(
 
     // Do not execute if the grid is not available.
     if (current_grid) {
-      pdsch_proc->process(current_grid.get_writer(), pdsch_notifier, std::move(pdsch_args.data), pdsch_args.pdu);
+      pdsch_proc->process(pdsch_grid_output->get_pdsch_writer(current_grid),
+                          pdsch_notifier,
+                          std::move(pdsch_args.data),
+                          pdsch_args.pdu);
 
       l1_dl_tracer << trace_event("process_pdsch", process_pdsch_tp);
     } else {
@@ -235,6 +242,7 @@ downlink_processor_multi_executor_impl::configure_resource_grid(const resource_g
 
   current_grid = std::move(grid);
   rg_context   = context;
+  pdsch_grid_output->configure(context, current_grid);
 
   // Clear temporary transmission PDUs and configurations.
   pdcch_list.clear();
@@ -262,9 +270,14 @@ void downlink_processor_multi_executor_impl::send_resource_grid()
 {
   l1_dl_tracer << instant_trace_event("send_resource_grid", instant_trace_event::cpu_scope::global);
 
-  // Send the resource grid if available.
+  // Send the resource grid if available, unless finishing it failed. A grid the PDSCH output
+  // strategy could not finish is released rather than sent.
   if (current_grid.is_valid()) {
-    gateway.send(rg_context, std::move(current_grid));
+    if (pdsch_grid_output->before_send_grid()) {
+      gateway.send(rg_context, std::move(current_grid));
+    } else {
+      current_grid.release();
+    }
   }
 
   // Notify the resource grid sent.

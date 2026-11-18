@@ -6,6 +6,7 @@
 #pragma once
 
 #include "downlink_processor_multi_executor_state.h"
+#include "pdsch_grid_output_strategy.h"
 #include "ocudu/adt/unique_function.h"
 #include "ocudu/instrumentation/traces/du_traces.h"
 #include "ocudu/ocudulog/logger.h"
@@ -79,7 +80,10 @@ public:
                                          task_executor&                        ssb_executor_,
                                          task_executor&                        csi_rs_executor_,
                                          task_executor&                        prs_executor_,
-                                         ocudulog::basic_logger&               logger_);
+                                         ocudulog::basic_logger&               logger_,
+                                         const pdsch_grid_output_config&       pdsch_grid_output_cfg_ = {});
+
+  ~downlink_processor_multi_executor_impl() override;
 
   // See downlink_processor_base interface for documentation.
   downlink_processor_controller& get_controller() override { return *this; }
@@ -201,6 +205,8 @@ private:
   /// @}
   /// Logger.
   ocudulog::basic_logger& logger;
+  /// Selects the writer PDSCH uses and finishes the grid before it is sent.
+  std::unique_ptr<pdsch_grid_output_strategy> pdsch_grid_output;
   /// DL processor internal state.
   downlink_processor_multi_executor_state state;
   /// PDSCH notifier wrapper.

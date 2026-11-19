@@ -19,9 +19,10 @@ public:
   virtual ~pdxch_processor_modulator_notifier() = default;
 
   /// \brief Notifies the completion of the OFDM modulation for a given slot.
-  /// \param[in] buffer  Baseband buffer containing the modulated slot.
+  /// \param[in] result  Baseband buffer containing the modulated slot and its transmission length.
   /// \param[in] context Modulated resource grid context.
-  virtual void on_modulation_completion(baseband_gateway_buffer_ptr buffer, const resource_grid_context& context) = 0;
+  virtual void on_modulation_completion(pdxch_processor_baseband::slot_result result,
+                                        const resource_grid_context&          context) = 0;
 };
 
 } // namespace ocudu

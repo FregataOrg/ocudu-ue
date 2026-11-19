@@ -172,7 +172,9 @@ protected:
     ofdm_mod_spy = ofdm_mod_factory_spy->get_modulators().back();
   }
 
-  shared_resource_grid get_shared_grid()
+  /// \brief Gets a resource grid with allocations in all ports.
+  /// \param[in] last_symbol Last OFDM symbol within the slot that has an allocation in the first port.
+  shared_resource_grid get_shared_grid(unsigned last_symbol = 0)
   {
     unsigned nof_tx_ports = get_total_nof_ports(tx_ant_topology);
     unsigned nof_tx_beams = get_total_nof_beams(tx_ant_topology);
@@ -187,6 +189,11 @@ protected:
       entry.subcarrier = 0;
       entry.value      = cf_t(0.0F, 0.0F);
       rg_reader_spy.write(entry);
+    }
+
+    // Add an entry in the last symbol of the first port.
+    if (last_symbol != 0) {
+      rg_reader_spy.write({.port = 0, .symbol = static_cast<uint8_t>(last_symbol), .subcarrier = 0, .value = 0.0F});
     }
 
     return shared_rg_spy.get_grid();
@@ -268,7 +275,7 @@ TEST_P(LowerPhyDownlinkProcessorFixture, FlowNoRequest)
     pdxch_processor_baseband::slot_context context = {.slot = slot, .sector = dist_sector_id(rgen)};
 
     // Process baseband.
-    baseband_gateway_buffer_ptr buffer = pdxch_proc->get_baseband().process_slot(context);
+    baseband_gateway_buffer_ptr buffer = pdxch_proc->get_baseband().process_slot(context).buffer;
 
     // Verify buffer pointer.
     ASSERT_EQ(buffer, nullptr);
@@ -341,7 +348,7 @@ TEST_P(LowerPhyDownlinkProcessorFixture, FlowFloodRequest)
     }
 
     // Process baseband.
-    auto result = pdxch_proc->get_baseband().process_slot(proc_context);
+    baseband_gateway_buffer_ptr result = pdxch_proc->get_baseband().process_slot(proc_context).buffer;
 
     // Assert the baseband buffer contains the OFDM modulator output without further processing.
     ASSERT_TRUE(result);
@@ -358,6 +365,39 @@ TEST_P(LowerPhyDownlinkProcessorFixture, FlowFloodRequest)
 
     // Assert notification.
     ASSERT_EQ(pdxch_proc_notifier_spy.get_request_late().size(), 0);
+  }
+}
+
+TEST_P(LowerPhyDownlinkProcessorFixture, TransmissionLength)
+{
+  unsigned   nof_tx_ports = get_total_nof_ports(tx_ant_topology);
+  unsigned   sector_id    = dist_sector_id(rgen);
+  slot_point slot(to_numerology_value(scs), initial_slot_index);
+
+  // Create notifiers and connect.
+  pdxch_processor_notifier_spy pdxch_proc_notifier_spy;
+  pdxch_proc->connect(pdxch_proc_notifier_spy);
+
+  for (unsigned nof_tx_symbols = 1; nof_tx_symbols <= nof_symbols_per_slot; ++nof_tx_symbols, ++slot) {
+    ofdm_mod_spy->clear_modulate_entries();
+
+    // Request the modulation of a grid whose last allocated symbol is nof_tx_symbols - 1.
+    pdxch_proc->get_request_handler().handle_request(get_shared_grid(nof_tx_symbols - 1),
+                                                     {.slot = slot, .sector = sector_id});
+    while (modulation_executor.try_run_next()) {
+    }
+
+    // The expected transmission length is the size of the first nof_tx_symbols OFDM symbols.
+    const auto& ofdm_mod_entries    = ofdm_mod_spy->get_modulate_entries();
+    unsigned    expected_nof_tx_sps = 0;
+    for (unsigned i_symbol = 0; i_symbol != nof_tx_symbols; ++i_symbol) {
+      expected_nof_tx_sps += ofdm_mod_entries[i_symbol * nof_tx_ports].output.size();
+    }
+
+    pdxch_processor_baseband::slot_result result =
+        pdxch_proc->get_baseband().process_slot({.slot = slot, .sector = sector_id});
+    ASSERT_NE(result.buffer, nullptr);
+    ASSERT_EQ(result.nof_tx_samples, expected_nof_tx_sps);
   }
 }
 
@@ -415,7 +455,7 @@ TEST_P(LowerPhyDownlinkProcessorFixture, LateRequest)
     pdxch_processor_baseband::slot_context proc_context = {.slot = slot, .sector = sector_id};
 
     // Process baseband.
-    baseband_gateway_buffer_ptr buffer = pdxch_proc->get_baseband().process_slot(proc_context);
+    baseband_gateway_buffer_ptr buffer = pdxch_proc->get_baseband().process_slot(proc_context).buffer;
 
     // Assert results. Only two of the three request must have been processed.
     if ((slot == initial_rg_context.slot) || (slot == next_rg_context.slot)) {
@@ -509,7 +549,7 @@ TEST_P(LowerPhyDownlinkProcessorFixture, OverflowWithRequest)
     pdxch_processor_baseband::slot_context proc_context = {.slot = slot, .sector = sector_id};
 
     // Process baseband.
-    baseband_gateway_buffer_ptr tx_buffer = pdxch_proc->get_baseband().process_slot(proc_context);
+    baseband_gateway_buffer_ptr tx_buffer = pdxch_proc->get_baseband().process_slot(proc_context).buffer;
 
     // Process baseband.
     if (static_cast<unsigned>(slot - slot_begin) < max_nof_concurrent_requests) {
@@ -544,7 +584,7 @@ TEST_P(LowerPhyDownlinkProcessorFixture, StopDiscardsRequests)
   ASSERT_TRUE(ofdm_mod_spy->get_modulate_entries().empty());
 
   // There is no result for the slot.
-  ASSERT_EQ(pdxch_proc->get_baseband().process_slot({.slot = slot, .sector = sector_id}), nullptr);
+  ASSERT_EQ(pdxch_proc->get_baseband().process_slot({.slot = slot, .sector = sector_id}).buffer, nullptr);
   ASSERT_EQ(pdxch_proc_notifier_spy.get_nof_notifications(), 0);
 }
 
@@ -596,7 +636,7 @@ TEST_P(LowerPhyDownlinkProcessorFixture, StopWaitsPendingTasks)
   ASSERT_TRUE(stopped);
 
   // The modulation result is released by the stop.
-  ASSERT_EQ(processor->get_baseband().process_slot({.slot = slot, .sector = sector_id}), nullptr);
+  ASSERT_EQ(processor->get_baseband().process_slot({.slot = slot, .sector = sector_id}).buffer, nullptr);
   ASSERT_EQ(notifier_spy.get_nof_notifications(), 0);
 
   // Further requests are discarded.

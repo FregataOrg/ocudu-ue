@@ -27,11 +27,21 @@ public:
     unsigned sector;
   };
 
+  /// Baseband slot processing result.
+  struct slot_result {
+    /// Slot downlink baseband buffer. It is invalid if there is no transmission in the slot.
+    baseband_gateway_buffer_ptr buffer;
+    /// \brief Number of samples from the beginning of the buffer that contain the transmit signal.
+    ///
+    /// The samples past this point are zero.
+    unsigned nof_tx_samples = 0;
+  };
+
   /// \brief Processes a baseband OFDM slot.
   ///
   /// \param[in] context OFDM Symbol context.
-  /// \return Slot downlink baseband buffer.
-  virtual baseband_gateway_buffer_ptr process_slot(slot_context context) = 0;
+  /// \return Slot downlink baseband buffer and its transmission length.
+  virtual slot_result process_slot(slot_context context) = 0;
 };
 
 } // namespace ocudu

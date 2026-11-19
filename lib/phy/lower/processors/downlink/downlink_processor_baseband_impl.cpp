@@ -78,6 +78,22 @@ static void fill_buffer_from_tail(baseband_gateway_buffer_writer&       destinat
   }
 }
 
+/// \brief Sets the transmission end of a baseband buffer.
+///
+/// The buffer is flagged as empty if it does not contain any transmit signal. The transmission end is set if the
+/// transmit signal ends before the end of the buffer.
+///
+/// \param[out] md             Baseband buffer metadata.
+/// \param[in]  nof_tx_samples Number of samples from the beginning of the buffer that contain transmit signal.
+/// \param[in]  nof_samples    Number of samples in the buffer.
+static void set_tx_end(baseband_gateway_transmitter_metadata& md, unsigned nof_tx_samples, unsigned nof_samples)
+{
+  md.is_empty = (nof_tx_samples == 0);
+  if (!md.is_empty && (nof_tx_samples < nof_samples)) {
+    md.tx_end = nof_tx_samples;
+  }
+}
+
 downlink_processor_baseband::processing_result
 downlink_processor_baseband_impl::process(baseband_gateway_timestamp timestamp)
 {
@@ -125,6 +141,7 @@ downlink_processor_baseband_impl::process(baseband_gateway_timestamp timestamp)
   // the slot boundary only if no previous slot has been processed before or the new slot is different from the
   // previous.
   baseband_gateway_buffer_ptr tx_buffer;
+  unsigned                    nof_tx_samples = 0;
   if (slot_point_extended slot(scs, i_slot); !previous_slot.has_value() || (*previous_slot != slot)) {
     ocudu_assert(notifier != nullptr, "Timing notifier is not connected.");
     trace_point tp = ru_tracer.now();
@@ -136,7 +153,10 @@ downlink_processor_baseband_impl::process(baseband_gateway_timestamp timestamp)
 
     // Obtain the downlink baseband processing for the slot independently of the sample alignment. This avoids leaving
     // resource grids in the PDxCH processor.
-    tx_buffer = pdxch_proc_baseband.process_slot({.slot = slot.without_hyper_sfn(), .sector = sector_id});
+    pdxch_processor_baseband::slot_result pdxch_result =
+        pdxch_proc_baseband.process_slot({.slot = slot.without_hyper_sfn(), .sector = sector_id});
+    tx_buffer      = std::move(pdxch_result.buffer);
+    nof_tx_samples = pdxch_result.nof_tx_samples;
   }
 
   // Apply carrier frequency offset for the entire transmit slot buffer if available.
@@ -161,7 +181,10 @@ downlink_processor_baseband_impl::process(baseband_gateway_timestamp timestamp)
     // Fill the baseband buffer with the generated PDxCH if possible. Otherwise, fill it with zeros.
     if (tx_buffer) {
       fill_buffer_from_tail(result.buffer->get_writer(), tx_buffer->get_reader());
-      result.metadata.is_empty = false;
+
+      // The buffer starts at sample i_sample_slot of the slot, so its transmission length is shifted by that amount.
+      unsigned nof_buffer_tx_samples = (nof_tx_samples > i_sample_slot) ? (nof_tx_samples - i_sample_slot) : 0;
+      set_tx_end(result.metadata, nof_buffer_tx_samples, nof_samples_to_next_slot);
     } else {
       fill_zeros(result.buffer->get_writer(), result.metadata);
       result.metadata.is_empty = true;
@@ -171,7 +194,9 @@ downlink_processor_baseband_impl::process(baseband_gateway_timestamp timestamp)
   }
 
   // Prepare result metadata.
-  return processing_result{.metadata = {.ts = timestamp, .is_empty = false}, .buffer = std::move(tx_buffer)};
+  processing_result result = {.metadata = {.ts = timestamp, .is_empty = false}, .buffer = std::move(tx_buffer)};
+  set_tx_end(result.metadata, nof_tx_samples, result.buffer->get_nof_samples());
+  return result;
 }
 
 void downlink_processor_baseband_impl::set_tx_time_offset(phy_time_unit tx_time_offset_)

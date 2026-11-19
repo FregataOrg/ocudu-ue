@@ -26,6 +26,7 @@ public:
   struct entry_t {
     slot_context                      context;
     baseband_gateway_buffer_read_only samples;
+    unsigned                          nof_tx_samples;
   };
 
   // Constructs a PDxCH processor baseband spy that processes all slots and symbols.
@@ -33,6 +34,7 @@ public:
     nof_ports(nof_ports_),
     nof_slots_per_subframe(get_nof_slots_per_subframe(scs)),
     nof_symbols_per_slot(get_nsymb_per_slot(cp)),
+    nof_tx_symbols(nof_symbols_per_slot),
     buffer_pool(1, nof_ports, srate.to_kHz()),
     random_data_index(0),
     random_data(1009)
@@ -50,7 +52,7 @@ public:
     }
   }
 
-  baseband_gateway_buffer_ptr process_slot(slot_context context) override
+  slot_result process_slot(slot_context context) override
   {
     // Obtain buffer from the pool.
     baseband_gateway_buffer_ptr buffer = buffer_pool.get();
@@ -77,12 +79,28 @@ public:
       });
     }
 
-    // Save results.
-    entry_t& entry = entries.emplace_back();
-    entry.context  = context;
-    entry.samples  = baseband_gateway_buffer_read_only(buffer->get_reader());
+    // Calculate the number of samples containing transmit signal and zero the rest.
+    unsigned nof_tx_samples = std::accumulate(
+        symbol_sizes_sf.begin() + i_symbol_sf_begin, symbol_sizes_sf.begin() + i_symbol_sf_begin + nof_tx_symbols, 0);
+    for (unsigned i_port = 0; i_port != nof_ports; ++i_port) {
+      span<ci16_t> buffer_view = buffer->get_writer()[i_port];
+      std::fill(buffer_view.begin() + nof_tx_samples, buffer_view.end(), ci16_t());
+    }
 
-    return buffer;
+    // Save results.
+    entry_t& entry       = entries.emplace_back();
+    entry.context        = context;
+    entry.samples        = baseband_gateway_buffer_read_only(buffer->get_reader());
+    entry.nof_tx_samples = nof_tx_samples;
+
+    return {.buffer = std::move(buffer), .nof_tx_samples = nof_tx_samples};
+  }
+
+  /// Sets the number of OFDM symbols from the beginning of the slot that contain transmit signal.
+  void set_nof_tx_symbols(unsigned nof_tx_symbols_)
+  {
+    ocudu_assert(nof_tx_symbols_ <= nof_symbols_per_slot, "Invalid number of symbols.");
+    nof_tx_symbols = nof_tx_symbols_;
   }
 
   const std::vector<entry_t>& get_entries() const { return entries; }
@@ -98,6 +116,7 @@ private:
   unsigned                                           nof_ports;
   unsigned                                           nof_slots_per_subframe;
   unsigned                                           nof_symbols_per_slot;
+  unsigned                                           nof_tx_symbols;
   std::array<unsigned, max_nof_symbols_per_subframe> symbol_sizes_sf;
 
   baseband_gateway_buffer_pool buffer_pool;
@@ -142,6 +161,8 @@ public:
   }
 
   void clear() { baseband.clear(); }
+
+  void set_nof_tx_symbols(unsigned nof_tx_symbols) { baseband.set_nof_tx_symbols(nof_tx_symbols); }
 
 private:
   // See interface for documentation.

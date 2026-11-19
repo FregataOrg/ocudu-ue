@@ -53,7 +53,7 @@ span<const cf_t> resource_grid_writer_impl::put(unsigned                        
 
   unsigned mask_count = mask.count();
   if (mask_count != 0) {
-    alloc_mask.update_crb_range(
+    alloc_mask.update_allocation(
         port, l, subc_range_to_crb_range(k_init + mask.find_lowest(), k_init + mask.find_highest() + 1));
   }
 
@@ -95,7 +95,7 @@ span<const cbf16_t> resource_grid_writer_impl::put(unsigned                     
 
   unsigned mask_count = mask.count();
   if (mask_count != 0) {
-    alloc_mask.update_crb_range(
+    alloc_mask.update_allocation(
         port, l, subc_range_to_crb_range(k_init + mask.find_lowest(), k_init + mask.find_highest() + 1));
   }
 
@@ -141,7 +141,7 @@ void resource_grid_writer_impl::put(unsigned port, unsigned l, unsigned k_init, 
   // Copy resource elements.
   ocuduvec::convert(rg_symbol.subspan(k_init, symbols.size()), symbols);
   if (!symbols.empty()) {
-    alloc_mask.update_crb_range(port, l, subc_range_to_crb_range(k_init, k_init + symbols.size()));
+    alloc_mask.update_allocation(port, l, subc_range_to_crb_range(k_init, k_init + symbols.size()));
   }
 }
 
@@ -176,7 +176,7 @@ void resource_grid_writer_impl::put(unsigned            port,
 
   if (nof_symbols != 0) {
     unsigned last_subc = k_init + ((nof_symbols - 1) * stride);
-    alloc_mask.update_crb_range(port, l, subc_range_to_crb_range(k_init, last_subc + 1));
+    alloc_mask.update_allocation(port, l, subc_range_to_crb_range(k_init, last_subc + 1));
   }
 }
 
@@ -190,6 +190,6 @@ span<cbf16_t> resource_grid_writer_impl::get_view(unsigned port, unsigned l)
                "Port index (i.e., {}) exceeds the maximum number of ports (i.e., {})",
                port,
                get_nof_ports());
-  alloc_mask.update_crb_range(port, l);
+  alloc_mask.update_allocation(port, l);
   return data.get_view({l, port});
 }

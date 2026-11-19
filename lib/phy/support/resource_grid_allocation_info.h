@@ -5,10 +5,13 @@
 
 #pragma once
 
+#include "ocudu/adt/interval.h"
 #include "ocudu/ran/resource_allocation/rb_interval.h"
+#include "ocudu/support/math/bit_ops.h"
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <limits>
 #include <memory>
 
 namespace ocudu {
@@ -21,6 +24,8 @@ namespace ocudu {
 ///
 /// The 64-bit value packs two \c uint32_t fields into one word: upper 32 bits hold the starting CRB index, lower 32
 /// bits hold the stopping CRB index (exclusive). A value of zero represents an empty range.
+///
+/// It also keeps an atomic bitmask of the OFDM symbols that have an allocation in any port.
 class resource_grid_allocation_info
 {
 public:
@@ -31,16 +36,19 @@ public:
   ///
   /// \param[in] nof_ports  Number of antenna ports.
   /// \param[in] nof_symb   Number of OFDM symbols per slot.
-  /// \param[in] nof_crbs   Total number of CRBs used as the default range when \p update_crb_range is called with an
+  /// \param[in] nof_crbs   Total number of CRBs used as the default range when \p update_allocation is called with an
   ///                       empty interval.
-  /// \remark An assertion is triggered if the number of ports times the number of symbols exceeds the maximum
-  /// number of (port, symbol) pairs that can be tracked.
+  /// \remark An assertion is triggered if the number of symbols exceeds the number of bits of the symbol mask.
   resource_grid_allocation_info(unsigned nof_ports_, unsigned nof_symb_, unsigned nof_crbs_) :
     nof_ports(nof_ports_),
     nof_symb(nof_symb_),
     nof_crbs(nof_crbs_),
     crb_ranges(std::make_unique<std::atomic<uint64_t>[]>(nof_ports * nof_symb))
   {
+    ocudu_assert(nof_symb <= std::numeric_limits<symbol_mask_type>::digits,
+                 "The number of symbols (i.e., {}) exceeds the maximum (i.e., {}).",
+                 nof_symb,
+                 std::numeric_limits<symbol_mask_type>::digits);
     reset_all();
   }
 
@@ -56,6 +64,18 @@ public:
     // Acquire semantics: the iteration loop in is_empty()/is_port_empty() reads from these slots without
     // acquiring them directly; this ensures visibility of concurrent writes in the hot-path check.
     return unpack_crb_interval(crb_ranges[get_index(i_port, i_symbol)].load(std::memory_order_acquire));
+  }
+
+  /// \brief Gets the range of OFDM symbols that have an allocation in any port.
+  ///
+  /// \return Allocated OFDM symbol interval, or empty if nothing is allocated.
+  interval<unsigned> get_symbol_range() const
+  {
+    symbol_mask_type mask = symbol_mask.load(std::memory_order_acquire);
+    if (mask == 0) {
+      return {};
+    }
+    return {zero_lsb_count(mask), std::numeric_limits<symbol_mask_type>::digits - zero_msb_count(mask)};
   }
 
   /// \brief Checks if a specific (port, symbol) pair is allocated.
@@ -103,18 +123,19 @@ public:
   /// symbol index is greater than or equal to the number of symbols.
   bool is_empty(unsigned i_port, unsigned i_symbol) const { return get_allocation_range(i_port, i_symbol).empty(); }
 
-  /// \brief Atomically expands the packed min/max CRB range for a (port, symbol) pair.
+  /// \brief Atomically records an allocation for a (port, symbol) pair.
   ///
-  /// The new range is the union of the provided interval and the current stored interval. If \p new_crb_range is empty,
-  /// the full span \c [0, \p nof_crbs) is used as a proxy for "everything is allocated." This avoids having to pass
-  /// explicit range parameters when the only goal is to mark the position as written.
+  /// The packed min/max CRB range of the pair becomes the union of the provided interval and the current stored
+  /// interval, and the symbol is flagged in the symbol mask. If \p new_crb_range is empty, the full span
+  /// \c [0, \p nof_crbs) is used as a proxy for "everything is allocated." This avoids having to pass explicit range
+  /// parameters when the only goal is to mark the position as written.
   ///
   /// \param[in] i_port        Port index.
   /// \param[in] i_symbol      Symbol index.
   /// \param[in] new_crb_range CRB interval to merge, or empty to signal the full span.
   /// \remark An assertion is triggered if the port index is greater than or equal to the number of ports, or the
   ///         symbol index is greater than or equal to the number of symbols.
-  void update_crb_range(unsigned i_port, unsigned i_symbol, crb_interval new_crb_range = {})
+  void update_allocation(unsigned i_port, unsigned i_symbol, crb_interval new_crb_range = {})
   {
     if (new_crb_range.empty()) {
       new_crb_range = {0, nof_crbs};
@@ -129,9 +150,15 @@ public:
         std::memory_order_release,
         std::memory_order_relaxed)) {
     }
+
+    // Skip the read-modify-write if the symbol is already flagged, as most writes are to symbols already allocated.
+    symbol_mask_type symbol_bit = symbol_mask_type{1} << i_symbol;
+    if ((symbol_mask.load(std::memory_order_relaxed) & symbol_bit) == 0) {
+      symbol_mask.fetch_or(symbol_bit, std::memory_order_release);
+    }
   }
 
-  /// \brief Marks all (port, symbol) pairs as deallocated and resets the CRB range.
+  /// \brief Marks all (port, symbol) pairs as deallocated and resets the CRB ranges and the symbol mask.
   ///
   /// Also called by the constructor so that newly-created masks start in a clean state.
   void reset_all()
@@ -139,9 +166,13 @@ public:
     for (unsigned i = 0, end = nof_ports * nof_symb; i != end; ++i) {
       crb_ranges[i].store(empty_packed_crb_interval, std::memory_order_release);
     }
+    symbol_mask.store(0, std::memory_order_release);
   }
 
 private:
+  /// Bitmask of OFDM symbols, where bit \c i corresponds to symbol \c i.
+  using symbol_mask_type = uint32_t;
+
   /// \brief Packed 64-bit representation of a CRB interval.
   ///
   /// Upper 32 bits: start index, lower 32 bits: stop index. A value of zero denotes an empty interval.
@@ -211,6 +242,8 @@ private:
   unsigned                                 nof_symb;
   unsigned                                 nof_crbs;
   std::unique_ptr<std::atomic<uint64_t>[]> crb_ranges;
+  /// OFDM symbols that have an allocation in any port.
+  std::atomic<symbol_mask_type> symbol_mask = 0;
 };
 
 } // namespace ocudu

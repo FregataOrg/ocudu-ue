@@ -22,6 +22,7 @@
 #include <complex>
 #include <gtest/gtest.h>
 #include <map>
+#include <optional>
 #include <tuple>
 
 namespace ocudu {
@@ -306,8 +307,16 @@ public:
 
   crb_interval get_allocation_range(unsigned port, unsigned symbol) const override
   {
+    // Without grid storage, derive the range from the written entries, which are sorted by port, symbol and subcarrier.
     if (grid.empty()) {
-      return {};
+      auto first_it = entries.lower_bound(entry_key_t{static_cast<uint8_t>(port), static_cast<uint8_t>(symbol), 0});
+      auto end_it   = entries.lower_bound(entry_key_t{static_cast<uint8_t>(port), static_cast<uint8_t>(symbol + 1), 0});
+      if (first_it == end_it) {
+        return {};
+      }
+      unsigned first_subc = std::get<2>(first_it->first);
+      unsigned last_subc  = std::get<2>(std::prev(end_it)->first);
+      return {first_subc / NOF_SUBCARRIERS_PER_RB, divide_ceil(last_subc + 1, NOF_SUBCARRIERS_PER_RB)};
     }
 
     // Find the first and last non-NaN resource element for the given port and symbol.
@@ -324,6 +333,28 @@ public:
     unsigned last_subc  = static_cast<unsigned>(re.size() - 1 - std::distance(re.rbegin(), last_it));
 
     return {first_subc / NOF_SUBCARRIERS_PER_RB, divide_ceil(last_subc + 1, NOF_SUBCARRIERS_PER_RB)};
+  }
+
+  interval<unsigned> get_time_allocation_range() const override
+  {
+    std::optional<unsigned> first_symbol;
+    unsigned                last_symbol = 0;
+    for (unsigned symbol = 0; symbol != max_symb; ++symbol) {
+      for (unsigned port = 0; port != max_ports; ++port) {
+        if (!get_allocation_range(port, symbol).empty()) {
+          if (!first_symbol.has_value()) {
+            first_symbol = symbol;
+          }
+          last_symbol = symbol;
+          break;
+        }
+      }
+    }
+
+    if (!first_symbol.has_value()) {
+      return {};
+    }
+    return {*first_symbol, last_symbol + 1};
   }
 
   bool is_empty() const override { return entries.empty(); }

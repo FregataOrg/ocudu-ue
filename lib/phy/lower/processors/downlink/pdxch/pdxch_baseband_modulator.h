@@ -139,6 +139,11 @@ public:
     // Prepare baseband buffer.
     current_buffer->resize(nof_samples_slot);
 
+    // The transmission ends with the last OFDM symbol that has an allocation in any port.
+    unsigned nof_tx_symbols = current_grid.get_reader().get_time_allocation_range().stop();
+    current_nof_tx_samples  = std::accumulate(
+        symbol_sizes_sf.begin() + i_symbol_sf_begin, symbol_sizes_sf.begin() + i_symbol_sf_begin + nof_tx_symbols, 0);
+
     unsigned i_symbol_start = 0;
     for (unsigned i_symbol = 0; i_symbol != nof_symbols_per_slot; ++i_symbol) {
       // Calculate OFDM symbol within the subframe.
@@ -215,16 +220,17 @@ private:
     // The resource grid is no longer necessary.
     current_grid = {};
 
-    // Move context and buffer to the stack.
-    resource_grid_context       this_context = current_context;
-    baseband_gateway_buffer_ptr this_buffer  = std::move(current_buffer);
+    // Move context and result to the stack.
+    resource_grid_context                 this_context = current_context;
+    pdxch_processor_baseband::slot_result this_result  = {.buffer         = std::move(current_buffer),
+                                                          .nof_tx_samples = current_nof_tx_samples};
 
     // Transition modulator state to idle which becomes available for the next use.
     [[maybe_unused]] uint32_t expected_mask = current_state.exchange(state_idle);
     ocudu_assert(expected_mask == state_modulate_mask, "Unexpected state 0x{:08x}.", prev);
 
     // Notify completion of the OFDM modulation.
-    notifier.on_modulation_completion(std::move(this_buffer), this_context);
+    notifier.on_modulation_completion(std::move(this_result), this_context);
   }
 
   /// State value for when the modulator is not processing any transmisson request.
@@ -255,6 +261,8 @@ private:
   shared_resource_grid current_grid;
   /// Keeps the reference of the current processing buffer.
   baseband_gateway_buffer_ptr current_buffer;
+  /// Number of samples of the current processing buffer that contain the transmit signal.
+  unsigned current_nof_tx_samples = 0;
   /// Executor for asynchronously modulating.
   task_executor& executor;
   /// OFDM modulator. Its implementation must be thread safe.

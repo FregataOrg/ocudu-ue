@@ -383,6 +383,50 @@ TEST_P(LowerPhyDownlinkProcessorFixture, UnalignedFlow)
   }
 }
 
+TEST_P(LowerPhyDownlinkProcessorFixture, TransmissionEnd)
+{
+  // Create notifiers and connect.
+  downlink_processor_notifier_spy downlink_proc_notifier_spy;
+  pdxch_processor_notifier_spy    pdxch_proc_notifier_spy;
+  dl_processor->connect(downlink_proc_notifier_spy, pdxch_proc_notifier_spy);
+
+  downlink_processor_baseband& dl_proc_baseband = dl_processor->get_baseband();
+
+  // Start one sample after the first slot boundary, so the first buffer is not aligned with the slot.
+  baseband_gateway_timestamp timestamp = 1;
+
+  // Process slots with all possible transmission lengths, the first slot is not aligned.
+  for (unsigned i_slot = 0; i_slot != 2 * (nof_symbols_per_slot + 1); ++i_slot) {
+    unsigned nof_tx_symbols = (i_slot + 1) % (nof_symbols_per_slot + 1);
+    pdxch_proc_spy->clear();
+    pdxch_proc_spy->set_nof_tx_symbols(nof_tx_symbols);
+
+    downlink_processor_baseband::processing_result result = dl_proc_baseband.process(timestamp);
+    ASSERT_TRUE(result.buffer);
+
+    // Calculate the expected number of transmit samples within the resulting buffer.
+    auto& pdxch_proc_entries = pdxch_proc_spy->get_baseband_entries();
+    ASSERT_EQ(pdxch_proc_entries.size(), 1);
+    unsigned nof_samples       = result.buffer->get_nof_samples();
+    unsigned nof_skipped_sps   = pdxch_proc_entries.back().samples.get_nof_samples() - nof_samples;
+    unsigned slot_nof_tx_sps   = pdxch_proc_entries.back().nof_tx_samples;
+    unsigned expected_nof_tx   = (slot_nof_tx_sps > nof_skipped_sps) ? (slot_nof_tx_sps - nof_skipped_sps) : 0;
+    bool     expected_is_empty = (expected_nof_tx == 0);
+
+    // Assert metadata.
+    ASSERT_EQ(result.metadata.is_empty, expected_is_empty);
+    ASSERT_FALSE(result.metadata.tx_start.has_value());
+    if (expected_is_empty || (expected_nof_tx == nof_samples)) {
+      ASSERT_FALSE(result.metadata.tx_end.has_value());
+    } else {
+      ASSERT_EQ(result.metadata.tx_end, expected_nof_tx);
+    }
+
+    timestamp += nof_samples;
+    result.buffer.reset();
+  }
+}
+
 // Creates test suite that combines all possible parameters.
 INSTANTIATE_TEST_SUITE_P(
     LowerPhyDownlinkProcessor,

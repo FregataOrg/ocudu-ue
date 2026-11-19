@@ -4,6 +4,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "cu_cp_test_environment.h"
+#include "lib/cu_cp/routines/mobility/mobility_helpers.h"
 #include "tests/ocudu_test_requirements.h"
 #include "tests/test_doubles/e1ap/e1ap_cu_cp_test_messages.h"
 #include "tests/test_doubles/e1ap/e1ap_test_message_validators.h"
@@ -108,7 +109,8 @@ public:
   }
 
   [[nodiscard]] bool
-  send_bearer_context_setup_response_and_await_ue_context_setup_request(bool with_data_forwarding_info = false)
+  send_bearer_context_setup_response_and_await_ue_context_setup_request(bool with_data_forwarding_info = false,
+                                                                        bool cell_group_config_present = false)
   {
     // Inject Bearer Context Setup Response and wait for UE Context Setup Request.
     get_cu_up(cu_up_idx).push_tx_pdu(generate_bearer_context_setup_response(
@@ -119,7 +121,7 @@ public:
         with_data_forwarding_info));
     report_fatal_error_if_not(this->wait_for_f1ap_tx_pdu(du_idx, f1ap_pdu),
                               "Failed to receive UE Context Setup Request");
-    report_fatal_error_if_not(test_helpers::is_valid_ue_context_setup_request(f1ap_pdu),
+    report_fatal_error_if_not(test_helpers::is_valid_ue_context_setup_request(f1ap_pdu, cell_group_config_present),
                               "Invalid UE Context Setup Request");
 
     report_fatal_error_if_not(f1ap_pdu.pdu.init_msg().value.ue_context_setup_request()->serving_cell_mo_present,
@@ -221,6 +223,8 @@ public:
     // Inject UL RRC Message (containing RRC Measurement Report) and wait for Handover Required.
     get_du(du_idx).push_ul_pdu(test_helpers::generate_ul_rrc_message_transfer(
         f1ap_du_ue_id, f1ap_cu_ue_id, srb_id_t::srb1, std::move(rrc_meas_report)));
+    report_fatal_error_if_not(await_gnb_du_cfg_query_and_send_ue_context_modification_response(du_idx),
+                              "Failed to answer the gNB-DU Configuration Query");
     report_fatal_error_if_not(this->wait_for_ngap_tx_pdu(ngap_pdu), "Failed to receive Handover Required");
     report_fatal_error_if_not(test_helpers::is_valid_handover_required(ngap_pdu), "Invalid Handover Required");
     report_fatal_error_if_not(
@@ -474,6 +478,26 @@ TEST_F(cu_cp_inter_cu_ng_handover_test, when_handover_preparation_failure_is_rec
   // STATUS: Handover Preparation failed and no further messages are sent to the AMF.
   report_fatal_error_if_not(not this->get_amf().try_pop_rx_pdu(ngap_pdu),
                             "there are still NGAP messages to pop from AMF");
+}
+
+TEST_F(cu_cp_inter_cu_ng_handover_test,
+       when_handover_is_required_then_as_config_contains_master_cell_group_of_source_du)
+{
+  // Attach UE.
+  ASSERT_TRUE(attach_ue());
+
+  // Inject RRC Measurement Report. The source DU answers the gNB-DU Configuration Query, and the CU-CP sends the
+  // Handover Required.
+  ASSERT_TRUE(
+      send_rrc_measurement_report_and_await_handover_required(ue_ctx->cu_ue_id.value(), ue_ctx->du_ue_id.value()));
+
+  // The AS-Config of the HandoverPreparationInformation carries the cell group configuration of the source DU.
+  ASSERT_EQ(get_master_cell_group_from_as_config(test_helpers::get_rrc_container(ngap_pdu),
+                                                 ocudulog::fetch_basic_logger("TEST")),
+            test_helpers::create_cell_group_config());
+
+  // Inject Handover Preparation Failure to end the handover.
+  ASSERT_TRUE(send_handover_preparation_failure());
 }
 
 TEST_F(cu_cp_inter_cu_ng_handover_test, when_handover_command_times_out_then_handover_cancel_is_sent)
@@ -778,6 +802,29 @@ TEST_F(cu_cp_inter_cu_ng_handover_test, when_handover_request_received_then_hand
   get_du(du_idx).push_ul_pdu(ul_rrc_msg_transfer);
   ASSERT_TRUE(this->wait_for_ngap_tx_pdu(ngap_pdu));
   ASSERT_TRUE(test_helpers::is_valid_ul_nas_transport_message(ngap_pdu));
+}
+
+TEST_F(cu_cp_inter_cu_ng_handover_test, when_as_config_contains_master_cell_group_then_target_du_receives_it)
+{
+  // Inject Handover Request with a masterCellGroup in the AS-Config and await Bearer Context Setup Request.
+  handover_request_params ho_params;
+  ho_params.master_cell_group = test_helpers::create_cell_group_config();
+  ASSERT_TRUE(send_handover_request_and_await_bearer_context_setup_request(ho_params));
+
+  // Inject Bearer Context Setup Response and await UE Context Setup Request.
+  ASSERT_TRUE(send_bearer_context_setup_response_and_await_ue_context_setup_request(false, true));
+
+  // The UE Context Setup Request carries the cell group configuration of the source.
+  ASSERT_EQ(f1ap_pdu.pdu.init_msg().value.ue_context_setup_request()->cu_to_du_rrc_info.ie_exts.cell_group_cfg,
+            ho_params.master_cell_group);
+
+  // Complete the handover.
+  ASSERT_TRUE(send_ue_context_setup_response_and_await_bearer_context_modification_request());
+  ASSERT_TRUE(send_bearer_context_modification_response_and_await_handover_request_ack());
+  ASSERT_TRUE(send_dl_ran_status_transfer_and_await_bearer_context_modification_request());
+  ASSERT_TRUE(send_bearer_context_modification_response());
+  ASSERT_TRUE(send_rrc_reconfiguration_complete_and_await_handover_notify_and_ue_context_modification_request());
+  ASSERT_TRUE(send_ue_context_modification_response_empty(cu_ue_id, du_ue_id));
 }
 
 // A UE that accesses this target through an inter-CU handover applies the AS security configuration signalled in the

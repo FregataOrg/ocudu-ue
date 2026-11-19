@@ -7,6 +7,7 @@
 
 #include "ocudu/adt/bounded_bitset.h"
 #include "ocudu/adt/complex.h"
+#include "ocudu/adt/interval.h"
 #include "ocudu/adt/span.h"
 #include "ocudu/phy/support/resource_grid_base.h"
 #include "ocudu/ran/resource_allocation/rb_interval.h"
@@ -51,6 +52,13 @@ public:
   /// \param[in] symbol OFDM symbol index.
   /// \return The allocated CRB range or an empty interval if the given symbol is empty.
   virtual crb_interval get_allocation_range(unsigned port, unsigned symbol) const = 0;
+
+  /// \brief Gets the range of OFDM symbols that have an allocation in any port.
+  ///
+  /// The range spans the first and last OFDM symbols written by a \c put method in any port since the last zero set.
+  ///
+  /// \return The allocated OFDM symbol range or an empty interval if the resource grid is empty.
+  virtual interval<unsigned> get_time_allocation_range() const = 0;
 
   /// \brief Gets a number of resource elements in the resource grid at the given port and symbol using a bounded bitset
   /// to indicate which subcarriers are allocated and which are not.

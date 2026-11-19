@@ -140,17 +140,8 @@ public:
     current_buffer->resize(nof_samples_slot);
 
     // The transmission ends with the last OFDM symbol that has an allocation in any port.
-    const resource_grid_reader& reader         = current_grid.get_reader();
-    unsigned                    nof_tx_symbols = 0;
-    for (unsigned i_symbol = 0; i_symbol != nof_symbols_per_slot; ++i_symbol) {
-      for (unsigned i_beam = 0; i_beam != nof_beams; ++i_beam) {
-        if (!reader.get_allocation_range(i_beam, i_symbol).empty()) {
-          nof_tx_symbols = i_symbol + 1;
-          break;
-        }
-      }
-    }
-    current_nof_tx_samples = std::accumulate(
+    unsigned nof_tx_symbols = current_grid.get_reader().get_time_allocation_range().stop();
+    current_nof_tx_samples  = std::accumulate(
         symbol_sizes_sf.begin() + i_symbol_sf_begin, symbol_sizes_sf.begin() + i_symbol_sf_begin + nof_tx_symbols, 0);
 
     unsigned i_symbol_start = 0;

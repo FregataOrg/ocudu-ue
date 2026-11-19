@@ -111,6 +111,40 @@ TEST_P(ResourceGridFixture, PerPortSymbolEmptiness)
 }
 
 // Test masked (bitset) access with varying numbers of elements.
+// Test the tracking of the range of OFDM symbols with an allocation in any port.
+TEST_P(ResourceGridFixture, TimeAllocationRange)
+{
+  // A newly created grid has no allocated symbols.
+  ASSERT_TRUE(grid->get_reader().get_time_allocation_range().empty());
+
+  std::vector                         symbols(nof_elements, cf_t{1.0F, 2.0F});
+  bounded_bitset<MAX_NOF_SUBCARRIERS> mask(nof_subc);
+  mask.fill(0, nof_elements);
+
+  // A single symbol in the last port.
+  unsigned last_port = nof_ports - 1;
+  grid->get_writer().put(last_port, 5, 0, mask, symbols);
+  ASSERT_EQ(grid->get_reader().get_time_allocation_range(), interval<unsigned>(5, 6));
+
+  // Symbols that are not contiguous and in different ports. The range spans from the first to the last symbol.
+  grid->get_writer().put(0, 2, 0, mask, symbols);
+  grid->get_writer().put(last_port, 9, 0, mask, symbols);
+  ASSERT_EQ(grid->get_reader().get_time_allocation_range(), interval<unsigned>(2, 10));
+
+  // The first and last symbols of the slot.
+  grid->get_writer().put(0, 0, 0, mask, symbols);
+  grid->get_writer().put(0, nof_symbols - 1, 0, mask, symbols);
+  ASSERT_EQ(grid->get_reader().get_time_allocation_range(), interval<unsigned>(0, nof_symbols));
+
+  // Setting the grid to zero clears the range.
+  grid->set_all_zero();
+  ASSERT_TRUE(grid->get_reader().get_time_allocation_range().empty());
+
+  // The range only spans the symbols written after the reset.
+  grid->get_writer().put(0, 7, 0, mask, symbols);
+  ASSERT_EQ(grid->get_reader().get_time_allocation_range(), interval<unsigned>(7, 8));
+}
+
 TEST_P(ResourceGridFixture, MaskBitset)
 {
   std::uniform_int_distribution<unsigned> port_dist(0, nof_ports - 1);

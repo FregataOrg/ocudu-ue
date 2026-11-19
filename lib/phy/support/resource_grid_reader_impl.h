@@ -39,6 +39,9 @@ public:
   crb_interval get_allocation_range(unsigned port, unsigned l) const override;
 
   // See interface for documentation.
+  interval<unsigned> get_time_allocation_range() const override;
+
+  // See interface for documentation.
   bool is_empty() const override;
 
   // See interface for documentation.

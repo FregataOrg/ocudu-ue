@@ -38,6 +38,11 @@ crb_interval resource_grid_reader_impl::get_allocation_range(unsigned port, unsi
   return alloc_mask.get_allocation_range(port, l);
 }
 
+interval<unsigned> resource_grid_reader_impl::get_time_allocation_range() const
+{
+  return alloc_mask.get_symbol_range();
+}
+
 bool resource_grid_reader_impl::is_empty() const
 {
   for (unsigned i_port = 0, i_port_end = get_nof_ports(); i_port != i_port_end; ++i_port) {

@@ -22,6 +22,7 @@
 #include <complex>
 #include <gtest/gtest.h>
 #include <map>
+#include <optional>
 #include <tuple>
 
 namespace ocudu {
@@ -332,6 +333,28 @@ public:
     unsigned last_subc  = static_cast<unsigned>(re.size() - 1 - std::distance(re.rbegin(), last_it));
 
     return {first_subc / NOF_SUBCARRIERS_PER_RB, divide_ceil(last_subc + 1, NOF_SUBCARRIERS_PER_RB)};
+  }
+
+  interval<unsigned> get_time_allocation_range() const override
+  {
+    std::optional<unsigned> first_symbol;
+    unsigned                last_symbol = 0;
+    for (unsigned symbol = 0; symbol != max_symb; ++symbol) {
+      for (unsigned port = 0; port != max_ports; ++port) {
+        if (!get_allocation_range(port, symbol).empty()) {
+          if (!first_symbol.has_value()) {
+            first_symbol = symbol;
+          }
+          last_symbol = symbol;
+          break;
+        }
+      }
+    }
+
+    if (!first_symbol.has_value()) {
+      return {};
+    }
+    return {*first_symbol, last_symbol + 1};
   }
 
   bool is_empty() const override { return entries.empty(); }

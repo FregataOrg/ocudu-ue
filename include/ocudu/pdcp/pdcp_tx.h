@@ -61,7 +61,8 @@ public:
   pdcp_tx_forward_notifier& operator=(pdcp_tx_forward_notifier&&)      = delete;
 
   /// Forward DL PDCP SDU to GTP-U tunnel, along the sequence number.
-  virtual void on_new_pdu(byte_buffer pdu, uint32_t pdcp_sn) = 0;
+  /// Only SDUs with an already assigned SN pass the SN.
+  virtual void on_new_pdu(byte_buffer pdu, std::optional<uint32_t> pdcp_sn) = 0;
 };
 
 /// This interface represents the notification entry point of the transmitting side of a PDCP entity.

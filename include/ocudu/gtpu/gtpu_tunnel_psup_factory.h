@@ -19,12 +19,13 @@
 namespace ocudu {
 
 struct gtpu_tunnel_psup_creation_message {
-  cu_up_ue_index_t                            ue_index;
-  gtpu_tunnel_psup_config                     cfg;
-  dlt_pcap*                                   gtpu_pcap;
-  gtpu_tunnel_psup_rx_lower_layer_notifier*   rx_lower;
-  gtpu_tunnel_common_tx_upper_layer_notifier* tx_upper;
-  timer_factory                               ue_ctrl_timer_factory;
+  cu_up_ue_index_t                                  ue_index;
+  gtpu_tunnel_psup_config                           cfg;
+  dlt_pcap*                                         gtpu_pcap;
+  gtpu_tunnel_psup_rx_lower_layer_notifier*         rx_lower;
+  gtpu_tunnel_psup_rx_upper_control_layer_notifier* rx_ctrl;
+  gtpu_tunnel_common_tx_upper_layer_notifier*       tx_upper;
+  timer_factory                                     ue_ctrl_timer_factory;
 };
 
 /// Creates an instance of a GTP-U entity.

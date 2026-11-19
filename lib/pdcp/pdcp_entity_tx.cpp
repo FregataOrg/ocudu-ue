@@ -315,9 +315,8 @@ void pdcp_entity_tx::handle_sdu(byte_buffer buf)
 
   // Forwarding is enabled. Forward the SDU target gNB and return.
   if (forward_dn) {
-    forward_dn->on_new_pdu(std::move(buf), SN(st.tx_next));
-    logger.log_info("Forward SDU. count={}", st.tx_next);
-    st.tx_next++;
+    forward_dn->on_new_pdu(std::move(buf), std::nullopt);
+    logger.log_info("Forward SDU. tx_next={}", st.tx_next);
     return;
   }
 

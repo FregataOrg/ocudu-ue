@@ -108,7 +108,7 @@ public:
     }
   }
 
-  void on_new_pdu(byte_buffer pdu, uint32_t pdcp_sn) override { forwarding_queue.push(std::move(pdu)); }
+  void on_new_pdu(byte_buffer pdu, std::optional<uint32_t> pdcp_sn) override { forwarding_queue.push(std::move(pdu)); }
 
   void on_discard_pdu(uint32_t pdcp_sn) final { sdu_discard_queue.push(pdcp_sn); }
 };
@@ -260,8 +260,8 @@ private:
   unsigned           crypto_queue_size = 128;
 
   task_worker_pool<concurrent_queue_policy::lockfree_mpmc>          crypto_worker_pool{"crypto",
-                                                                              nof_crypto_threads,
-                                                                              crypto_queue_size};
+                                                                                       nof_crypto_threads,
+                                                                                       crypto_queue_size};
   task_worker_pool_executor<concurrent_queue_policy::lockfree_mpmc> crypto_worker =
       task_worker_pool_executor<concurrent_queue_policy::lockfree_mpmc>(crypto_worker_pool);
 };

@@ -18,15 +18,16 @@ namespace ocudu {
 class gtpu_tunnel_psup_impl : public gtpu_tunnel_psup
 {
 public:
-  gtpu_tunnel_psup_impl(cu_up_ue_index_t                            ue_index,
-                        gtpu_tunnel_psup_config                     cfg,
-                        dlt_pcap&                                   gtpu_pcap,
-                        gtpu_tunnel_psup_rx_lower_layer_notifier&   rx_lower,
-                        gtpu_tunnel_common_tx_upper_layer_notifier& tx_upper,
-                        timer_factory                               ue_ctrl_timer_factory) :
+  gtpu_tunnel_psup_impl(cu_up_ue_index_t                                  ue_index,
+                        gtpu_tunnel_psup_config                           cfg,
+                        dlt_pcap&                                         gtpu_pcap,
+                        gtpu_tunnel_psup_rx_lower_layer_notifier&         rx_lower,
+                        gtpu_tunnel_psup_rx_upper_control_layer_notifier& rx_ctrl,
+                        gtpu_tunnel_common_tx_upper_layer_notifier&       tx_upper,
+                        timer_factory                                     ue_ctrl_timer_factory) :
     logger(ocudulog::fetch_basic_logger("GTPU"))
   {
-    rx = std::make_unique<gtpu_tunnel_psup_rx_impl>(ue_index, cfg.rx, rx_lower, ue_ctrl_timer_factory);
+    rx = std::make_unique<gtpu_tunnel_psup_rx_impl>(ue_index, cfg.rx, rx_lower, rx_ctrl, ue_ctrl_timer_factory);
     tx = std::make_unique<gtpu_tunnel_psup_tx_impl>(ue_index, cfg.tx, gtpu_pcap, tx_upper);
   }
   ~gtpu_tunnel_psup_impl() override = default;

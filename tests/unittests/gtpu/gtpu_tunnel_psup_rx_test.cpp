@@ -125,6 +125,16 @@ public:
   std::vector<qos_flow_id_t> rx_qfis;
 };
 
+class gtpu_tunnel_rx_upper_ctrl_dummy final : public gtpu_tunnel_psup_rx_upper_control_layer_notifier
+{
+  void on_end_marker_received(qos_flow_id_t qos_flow_id) override { rx_qfis.push_back(qos_flow_id); }
+
+public:
+  void clear() { rx_qfis.clear(); }
+
+  std::vector<qos_flow_id_t> rx_qfis;
+};
+
 class gtpu_tunnel_rx_upper_dummy : public gtpu_tunnel_common_rx_upper_layer_interface
 {
 public:
@@ -184,7 +194,8 @@ protected:
     rx_cfg.t_reordering                                        = std::chrono::milliseconds{10};
     rx_cfg.warn_on_drop                                        = warn_on_drop;
 
-    rx = std::make_unique<gtpu_tunnel_psup_rx_impl>(cu_up_ue_index_t::MIN_CU_UP_UE_INDEX, rx_cfg, rx_lower, timers);
+    rx = std::make_unique<gtpu_tunnel_psup_rx_impl>(
+        cu_up_ue_index_t::MIN_CU_UP_UE_INDEX, rx_cfg, rx_lower, rx_upper_ctrl, timers);
   }
 
   /// \brief Helper to advance the timers
@@ -215,7 +226,8 @@ protected:
   std::unique_ptr<gtpu_tunnel_psup_rx_impl> rx;
 
   // Surrounding tester
-  gtpu_tunnel_rx_lower_dummy rx_lower = {};
+  gtpu_tunnel_rx_lower_dummy      rx_lower      = {};
+  gtpu_tunnel_rx_upper_ctrl_dummy rx_upper_ctrl = {};
 
   gtpu_teid_t local_teid{0x1};
 };
@@ -674,6 +686,27 @@ TEST_P(gtpu_tunnel_psup_rx_test_cfg_sn, rx_stop)
   unsigned warnings = warn_on_drop && start_sn != 0 ? 1 : 0;
   EXPECT_EQ(test_spy.get_warning_counter(), warnings);
   EXPECT_EQ(test_spy.get_error_counter(), 0);
+}
+
+/// \brief Test end marker reception
+TEST_P(gtpu_tunnel_psup_rx_test_cfg_sn, rx_end_marker)
+{
+  bool warn_on_drop = std::get<bool>(GetParam());
+  create_gtpu_rx_entity(warn_on_drop);
+  ASSERT_NE(rx, nullptr);
+
+  sockaddr_storage src_addr;
+
+  std::array<uint8_t, 16> end_marker_bytes = {
+      0x34, 0xfe, 0x0, 0x8, 0x0, 0x0, 0x0, 0x1, 0x0, 0x0, 0x0, 0x85, 0x1, 0x0, 0x1, 0x0};
+  byte_buffer pdu;
+  EXPECT_TRUE(pdu.append(end_marker_bytes));
+  gtpu_tunnel_base_rx* rx_base = rx.get();
+  rx_base->handle_pdu(std::move(pdu), src_addr);
+
+  EXPECT_EQ(rx_lower.rx_sdus.size(), 0);
+  EXPECT_EQ(rx_upper_ctrl.rx_qfis.size(), 1);
+  EXPECT_EQ(rx_upper_ctrl.rx_qfis[0], qos_flow_id_t{1});
 }
 
 ///////////////////////////////////////////////////////////////////

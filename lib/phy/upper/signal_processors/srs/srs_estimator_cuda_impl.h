@@ -42,6 +42,9 @@ public:
   /// Gets the number of estimates handed to the software estimator instead of the GPU.
   unsigned get_nof_host_fallbacks() const { return nof_host_fallbacks; }
 
+  /// Gets the number of estimates that read a device snapshot of a CUDA-visible grid instead of the live grid.
+  unsigned get_nof_snapshot_reads() const { return nof_snapshot_reads; }
+
   /// Gets the number of estimates the forced GPU path dropped because the GPU could not produce them.
   unsigned get_nof_dropped_estimates() const { return nof_dropped_estimates; }
 
@@ -79,6 +82,9 @@ private:
 
   unsigned nof_host_fallbacks    = 0;
   unsigned nof_dropped_estimates = 0;
+
+  /// Number of estimates that read a device snapshot of a CUDA-visible grid instead of the live grid.
+  unsigned nof_snapshot_reads = 0;
 
   /// Keeps the estimator off the GPU after a GPU wait timed out, until the work that timed out has finished.
   std::shared_ptr<cuda_gpu_wait_quarantine> gpu_wait_quarantine;

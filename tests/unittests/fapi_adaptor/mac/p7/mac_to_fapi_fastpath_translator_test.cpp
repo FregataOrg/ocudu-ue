@@ -15,89 +15,11 @@
 #include "ocudu/fapi_adaptor/uci_part2_correspondence_generator.h"
 #include "ocudu/ocudulog/ocudulog.h"
 #include <gtest/gtest.h>
-#include <ostream>
 #include <vector>
 
 using namespace ocudu;
 using namespace fapi_adaptor;
 using namespace unittests;
-
-namespace {
-
-/// Kind of a DL_TTI.request PDU.
-enum class dl_pdu_kind { pdcch, pdsch, csi_rs, ssb, prs };
-
-/// Kind of an UL_TTI.request PDU.
-enum class ul_pdu_kind { prach, pusch, pucch, srs };
-
-/// Prints the given DL PDU kind, so that gtest shows a readable value on failure.
-std::ostream& operator<<(std::ostream& os, dl_pdu_kind kind)
-{
-  switch (kind) {
-    case dl_pdu_kind::pdcch:
-      return os << "PDCCH";
-    case dl_pdu_kind::pdsch:
-      return os << "PDSCH";
-    case dl_pdu_kind::csi_rs:
-      return os << "CSI-RS";
-    case dl_pdu_kind::ssb:
-      return os << "SSB";
-    case dl_pdu_kind::prs:
-      return os << "PRS";
-  }
-  return os << "invalid";
-}
-
-/// Prints the given UL PDU kind, so that gtest shows a readable value on failure.
-std::ostream& operator<<(std::ostream& os, ul_pdu_kind kind)
-{
-  switch (kind) {
-    case ul_pdu_kind::prach:
-      return os << "PRACH";
-    case ul_pdu_kind::pusch:
-      return os << "PUSCH";
-    case ul_pdu_kind::pucch:
-      return os << "PUCCH";
-    case ul_pdu_kind::srs:
-      return os << "SRS";
-  }
-  return os << "invalid";
-}
-
-/// Visitor that returns the kind of a PDU, with one overload per PDU type so that an unhandled type does not compile.
-struct pdu_kind_visitor {
-  dl_pdu_kind operator()(const fapi::dl_pdcch_pdu& /**/) const { return dl_pdu_kind::pdcch; }
-  dl_pdu_kind operator()(const fapi::dl_pdsch_pdu& /**/) const { return dl_pdu_kind::pdsch; }
-  dl_pdu_kind operator()(const fapi::dl_csi_rs_pdu& /**/) const { return dl_pdu_kind::csi_rs; }
-  dl_pdu_kind operator()(const fapi::dl_ssb_pdu& /**/) const { return dl_pdu_kind::ssb; }
-  dl_pdu_kind operator()(const fapi::dl_prs_pdu& /**/) const { return dl_pdu_kind::prs; }
-  ul_pdu_kind operator()(const fapi::ul_prach_pdu& /**/) const { return ul_pdu_kind::prach; }
-  ul_pdu_kind operator()(const fapi::ul_pusch_pdu& /**/) const { return ul_pdu_kind::pusch; }
-  ul_pdu_kind operator()(const fapi::ul_pucch_pdu& /**/) const { return ul_pdu_kind::pucch; }
-  ul_pdu_kind operator()(const fapi::ul_srs_pdu& /**/) const { return ul_pdu_kind::srs; }
-};
-
-} // namespace
-
-/// Returns the kinds of the PDUs of the given DL_TTI.request, in order.
-static std::vector<dl_pdu_kind> get_pdu_kinds(const fapi::dl_tti_request& msg)
-{
-  std::vector<dl_pdu_kind> kinds;
-  for (const auto& pdu : msg.pdus) {
-    kinds.push_back(std::visit(pdu_kind_visitor{}, pdu.pdu));
-  }
-  return kinds;
-}
-
-/// Returns the kinds of the PDUs of the given UL_TTI.request, in order.
-static std::vector<ul_pdu_kind> get_pdu_kinds(const fapi::ul_tti_request& msg)
-{
-  std::vector<ul_pdu_kind> kinds;
-  for (const auto& pdu : msg.pdus) {
-    kinds.push_back(std::visit(pdu_kind_visitor{}, pdu.pdu));
-  }
-  return kinds;
-}
 
 namespace {
 
@@ -145,20 +67,27 @@ protected:
   {
   }
 
-  /// Returns a data result with one PDU of the given codewords for each kind of PDSCH grant, in the order SIB, RAR, UE
-  /// and paging.
-  static mac_dl_data_result_test_helper make_data_result(span<const unsigned> si_codewords,
-                                                         span<const unsigned> rar_codewords,
-                                                         span<const unsigned> ue_codewords,
-                                                         span<const unsigned> paging_codewords)
+  /// \brief Returns a data result with one PDU of the given codewords for each kind of PDSCH grant, in the order SIB,
+  /// RAR, UE and paging.
+  ///
+  /// The transport block of each PDU is a single byte holding the position of the PDU in that order, so that the PDUs
+  /// can be told apart.
+  mac_dl_data_result_test_helper make_data_result(span<const unsigned> si_codewords,
+                                                  span<const unsigned> rar_codewords,
+                                                  span<const unsigned> ue_codewords,
+                                                  span<const unsigned> paging_codewords)
   {
     mac_dl_data_result_test_helper helper;
-    helper.data        = std::make_unique<std::array<uint8_t, 1>>();
     helper.result.slot = slot_point(subcarrier_spacing::kHz30, 1, 1);
 
-    auto add_pdus = [&helper](auto& pdus, span<const unsigned> codewords) {
+    unsigned pdu_position = 0;
+    auto     add_pdus     = [this, &pdu_position](auto& pdus, span<const unsigned> codewords) {
       for (unsigned cw : codewords) {
-        pdus.emplace_back(cw, shared_transport_block(*helper.data));
+        ocudu_assert(pdu_position < tb_payloads.size(), "Not enough transport block payloads for the PDUs");
+        uint8_t& payload = tb_payloads[pdu_position];
+        payload          = static_cast<uint8_t>(pdu_position);
+        pdus.emplace_back(cw, shared_transport_block(span<const uint8_t>(&payload, 1)));
+        ++pdu_position;
       }
     };
     add_pdus(helper.result.si_pdus, si_codewords);
@@ -168,6 +97,8 @@ protected:
     return helper;
   }
 
+  /// Storage of the transport blocks of the data results built by \ref make_data_result.
+  std::array<uint8_t, 16>        tb_payloads = {};
   p7_requests_gateway_spy        gateway_spy;
   slot_last_message_notifier_spy notifier_spy;
   precoding_tools pm_tools  = generate_precoding_codebooks(pmi_codebook_one_port{}, antenna_topology::one_port, 0);
@@ -184,14 +115,12 @@ TEST_F(mac_to_fapi_translator_fixture, valid_dl_sched_results_generate_correct_d
 
   // Four PDCCH, two SSB and one PDSCH PDUs.
   ASSERT_TRUE(gateway_spy.dl_tti_msg.has_value());
-  std::vector<dl_pdu_kind> expected = {dl_pdu_kind::pdcch,
-                                       dl_pdu_kind::pdcch,
-                                       dl_pdu_kind::pdcch,
-                                       dl_pdu_kind::pdcch,
-                                       dl_pdu_kind::ssb,
-                                       dl_pdu_kind::ssb,
-                                       dl_pdu_kind::pdsch};
-  EXPECT_EQ(expected, get_pdu_kinds(*gateway_spy.dl_tti_msg));
+  const fapi::dl_tti_request& msg = *gateway_spy.dl_tti_msg;
+  EXPECT_EQ(4U, msg.pdcch_pdus.size());
+  EXPECT_EQ(2U, msg.ssb_pdus.size());
+  EXPECT_EQ(1U, msg.pdsch_pdus.size());
+  EXPECT_TRUE(msg.csi_rs_pdus.empty());
+  EXPECT_TRUE(msg.prs_pdus.empty());
 }
 
 TEST_F(mac_to_fapi_translator_fixture, valid_ul_sched_results_generate_correct_ul_tti_request)
@@ -201,8 +130,11 @@ TEST_F(mac_to_fapi_translator_fixture, valid_ul_sched_results_generate_correct_u
 
   // One PRACH, one PUSCH and two PUCCH PDUs.
   ASSERT_TRUE(gateway_spy.ul_tti_msg.has_value());
-  std::vector<ul_pdu_kind> expected = {ul_pdu_kind::prach, ul_pdu_kind::pusch, ul_pdu_kind::pucch, ul_pdu_kind::pucch};
-  EXPECT_EQ(expected, get_pdu_kinds(*gateway_spy.ul_tti_msg));
+  const fapi::ul_tti_request& msg = *gateway_spy.ul_tti_msg;
+  EXPECT_EQ(1U, msg.prach_pdus.size());
+  EXPECT_EQ(1U, msg.pusch_pdus.size());
+  EXPECT_EQ(2U, msg.pucch_pdus.size());
+  EXPECT_TRUE(msg.srs_pdus.empty());
 }
 
 TEST_F(mac_to_fapi_translator_fixture, valid_dl_data_results_generate_correct_tx_data_request)
@@ -242,7 +174,13 @@ TEST_F(mac_to_fapi_translator_fixture, dl_tti_message_with_all_pdus_passes)
   ASSERT_TRUE(gateway_spy.ul_dci_msg.has_value());
   EXPECT_EQ(MAX_UL_PDCCH_PDUS_PER_SLOT, gateway_spy.ul_dci_msg->pdus.size());
   ASSERT_TRUE(gateway_spy.dl_tti_msg.has_value());
-  EXPECT_EQ(MAX_DL_PDUS_PER_SLOT, gateway_spy.dl_tti_msg->pdus.size());
+  const fapi::dl_tti_request& msg = *gateway_spy.dl_tti_msg;
+  EXPECT_EQ(MAX_DL_PDCCH_PDUS_PER_SLOT, msg.pdcch_pdus.size());
+  EXPECT_EQ(MAX_SSB_PER_SLOT, msg.ssb_pdus.size());
+  EXPECT_EQ(MAX_CSI_RS_PDUS_PER_SLOT, msg.csi_rs_pdus.size());
+  EXPECT_EQ(MAX_PRS_PDUS_PER_SLOT, msg.prs_pdus.size());
+  EXPECT_EQ(MAX_SI_PDUS_PER_SLOT + MAX_RAR_PDUS_PER_SLOT + MAX_UE_PDUS_PER_SLOT + MAX_PAGING_PDUS_PER_SLOT,
+            msg.pdsch_pdus.size());
 }
 
 TEST_F(mac_to_fapi_translator_fixture, tx_data_message_with_all_pdus_passes)
@@ -263,39 +201,11 @@ TEST_F(mac_to_fapi_translator_fixture, ul_tti_message_with_all_pdus_passes)
   translator.on_new_uplink_scheduler_results(result_test.result);
 
   ASSERT_TRUE(gateway_spy.ul_tti_msg.has_value());
-  EXPECT_EQ(MAX_UL_PDUS_PER_SLOT, gateway_spy.ul_tti_msg->pdus.size());
-}
-
-TEST_F(mac_to_fapi_translator_fixture, dl_tti_pdus_are_ordered_by_channel_kind)
-{
-  mac_dl_sched_result_test_helper result_test = build_valid_mac_dl_sched_result_with_all_supported_pdus();
-  translator.on_new_downlink_scheduler_results(result_test.result);
-
-  // PDCCH, SSB, CSI-RS and PRS PDUs come first, followed by all the PDSCH PDUs (SIB, RAR, UE and paging).
-  std::vector<dl_pdu_kind> expected;
-  expected.insert(expected.end(), MAX_DL_PDCCH_PDUS_PER_SLOT, dl_pdu_kind::pdcch);
-  expected.insert(expected.end(), MAX_SSB_PER_SLOT, dl_pdu_kind::ssb);
-  expected.insert(expected.end(), MAX_CSI_RS_PDUS_PER_SLOT, dl_pdu_kind::csi_rs);
-  expected.insert(expected.end(), MAX_PRS_PDUS_PER_SLOT, dl_pdu_kind::prs);
-  expected.insert(expected.end(),
-                  MAX_SI_PDUS_PER_SLOT + MAX_RAR_PDUS_PER_SLOT + MAX_UE_PDUS_PER_SLOT + MAX_PAGING_PDUS_PER_SLOT,
-                  dl_pdu_kind::pdsch);
-  ASSERT_TRUE(gateway_spy.dl_tti_msg.has_value());
-  EXPECT_EQ(expected, get_pdu_kinds(*gateway_spy.dl_tti_msg));
-}
-
-TEST_F(mac_to_fapi_translator_fixture, ul_tti_pdus_are_ordered_by_channel_kind)
-{
-  mac_ul_sched_result_test_helper result_test = build_valid_mac_ul_sched_result_with_all_supported_pdus();
-  translator.on_new_uplink_scheduler_results(result_test.result);
-
-  std::vector<ul_pdu_kind> expected;
-  expected.insert(expected.end(), MAX_PRACH_OCCASIONS_PER_SLOT, ul_pdu_kind::prach);
-  expected.insert(expected.end(), MAX_PUSCH_PDUS_PER_SLOT, ul_pdu_kind::pusch);
-  expected.insert(expected.end(), MAX_PUCCH_PDUS_PER_SLOT, ul_pdu_kind::pucch);
-  expected.insert(expected.end(), MAX_SRS_PDUS_PER_SLOT, ul_pdu_kind::srs);
-  ASSERT_TRUE(gateway_spy.ul_tti_msg.has_value());
-  EXPECT_EQ(expected, get_pdu_kinds(*gateway_spy.ul_tti_msg));
+  const fapi::ul_tti_request& msg = *gateway_spy.ul_tti_msg;
+  EXPECT_EQ(MAX_PRACH_OCCASIONS_PER_SLOT, msg.prach_pdus.size());
+  EXPECT_EQ(MAX_PUSCH_PDUS_PER_SLOT, msg.pusch_pdus.size());
+  EXPECT_EQ(MAX_PUCCH_PDUS_PER_SLOT, msg.pucch_pdus.size());
+  EXPECT_EQ(MAX_SRS_PDUS_PER_SLOT, msg.srs_pdus.size());
 }
 
 TEST_F(mac_to_fapi_translator_fixture, scheduler_results_slot_is_forwarded_in_every_request)
@@ -326,7 +236,7 @@ TEST_F(mac_to_fapi_translator_fixture, ul_dci_request_is_not_sent_when_there_are
   translator.on_new_downlink_scheduler_results(result_test.result);
 
   ASSERT_TRUE(gateway_spy.dl_tti_msg.has_value());
-  EXPECT_TRUE(gateway_spy.dl_tti_msg->pdus.empty());
+  EXPECT_TRUE(gateway_spy.dl_tti_msg->empty());
   EXPECT_FALSE(gateway_spy.ul_dci_msg.has_value());
 }
 
@@ -334,10 +244,8 @@ TEST_F(mac_to_fapi_translator_fixture, ul_dci_request_is_not_sent_when_there_are
 static std::vector<unsigned> get_nof_csi_pdus_for_rm(const fapi::dl_tti_request& msg)
 {
   std::vector<unsigned> nof_csi_pdus;
-  for (const auto& pdu : msg.pdus) {
-    if (const auto* pdsch = std::get_if<fapi::dl_pdsch_pdu>(&pdu.pdu)) {
-      nof_csi_pdus.push_back(pdsch->nof_csi_pdus_for_rm);
-    }
+  for (const auto& pdsch : msg.pdsch_pdus) {
+    nof_csi_pdus.push_back(pdsch.nof_csi_pdus_for_rm);
   }
   return nof_csi_pdus;
 }
@@ -364,26 +272,7 @@ TEST_F(mac_to_fapi_translator_fixture, pdsch_pdus_carry_no_csi_rs_pdus_when_the_
   EXPECT_EQ(std::vector<unsigned>(nof_csi_pdus.size(), 0U), nof_csi_pdus);
 }
 
-TEST_F(mac_to_fapi_translator_fixture, tx_data_pdus_are_indexed_in_the_order_of_the_dl_tti_pdsch_pdus)
-{
-  // One grant of each kind, except for two UE grants, all of them with a single codeword.
-  static constexpr std::array<unsigned, 1> one_grant  = {0};
-  static constexpr std::array<unsigned, 2> two_grants = {0, 0};
-
-  mac_dl_data_result_test_helper data_result = make_data_result(one_grant, one_grant, two_grants, one_grant);
-  translator.on_new_downlink_data(data_result.result);
-
-  ASSERT_TRUE(gateway_spy.tx_data_msg.has_value());
-  const auto& pdus = gateway_spy.tx_data_msg->pdus;
-  ASSERT_EQ(5U, pdus.size());
-  for (unsigned i = 0, e = pdus.size(); i != e; ++i) {
-    SCOPED_TRACE(i);
-    EXPECT_EQ(i, pdus[i].pdu_index);
-    EXPECT_EQ(0U, pdus[i].cw_index);
-  }
-}
-
-TEST_F(mac_to_fapi_translator_fixture, tx_data_pdus_of_the_same_pdsch_pdu_share_its_index)
+TEST_F(mac_to_fapi_translator_fixture, tx_data_pdus_keep_the_order_and_codeword_of_the_mac_pdus)
 {
   // One SIB, then a UE grant with two codewords, a UE grant with one codeword and a paging grant.
   static constexpr std::array<unsigned, 1> one_cw    = {0};
@@ -395,12 +284,14 @@ TEST_F(mac_to_fapi_translator_fixture, tx_data_pdus_of_the_same_pdsch_pdu_share_
   ASSERT_TRUE(gateway_spy.tx_data_msg.has_value());
   const auto& pdus = gateway_spy.tx_data_msg->pdus;
   ASSERT_EQ(5U, pdus.size());
-  static constexpr std::array<std::pair<unsigned, unsigned>, 5> expected_index_and_codeword = {
-      {{0, 0}, {1, 0}, {1, 1}, {2, 0}, {3, 0}}};
+  static constexpr std::array<unsigned, 5> expected_codewords = {0, 0, 1, 0, 0};
   for (unsigned i = 0, e = pdus.size(); i != e; ++i) {
     SCOPED_TRACE(i);
-    EXPECT_EQ(expected_index_and_codeword[i].first, pdus[i].pdu_index);
-    EXPECT_EQ(expected_index_and_codeword[i].second, pdus[i].cw_index);
+    // Each transport block holds the position of its PDU in the MAC data result.
+    span<const uint8_t> payload = pdus[i].pdu.get_buffer();
+    ASSERT_EQ(1U, payload.size());
+    EXPECT_EQ(i, payload.front());
+    EXPECT_EQ(expected_codewords[i], pdus[i].cw_index);
   }
 }
 

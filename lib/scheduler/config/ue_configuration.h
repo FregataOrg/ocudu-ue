@@ -204,24 +204,30 @@ public:
     return cell_cfg_common.bwp_res[to_bwp_id(0)].dl().csi.value().report(init_bwp().ul.ue_cfg()->csi.codebook);
   }
 
-  /// PDSCH parameters common to all BWPs.
-  const pdsch_serving_cell_config* pdsch_serving_cell_cfg() const
+  /// \brief Number of PRBs of overhead that the PDSCH scheduling of the UE assumes.
+  ///
+  /// It is \c xOverhead of the PDSCH-ServingCellConfig, as per TS 38.214, Section 5.1.3.2. A UE without dedicated
+  /// configuration has none.
+  unsigned pdsch_nof_oh_prb() const
   {
-    return cell_ded->pdsch_serv_cell_cfg.has_value() ? &*cell_ded->pdsch_serv_cell_cfg.value() : nullptr;
+    return has_dedicated_cfg() ? static_cast<unsigned>(cell_cfg_common.bwp_res[to_bwp_id(0)].dl().pdsch.x_ov_head)
+                               : static_cast<unsigned>(x_overhead::not_set);
+  }
+
+  /// \brief Number of PRBs of overhead that the PUSCH scheduling of the UE assumes.
+  ///
+  /// It is \c xOverhead of the PUSCH-ServingCellConfig, as per TS 38.214, Section 6.1.4.2. A UE without dedicated
+  /// configuration has none.
+  unsigned pusch_nof_oh_prb() const
+  {
+    return has_dedicated_cfg() ? static_cast<unsigned>(cell_cfg_common.bwp_res[to_bwp_id(0)].ul().pusch.x_ov_head)
+                               : static_cast<unsigned>(x_overhead::not_set);
   }
 
   /// \brief Transport block size for limited buffer rate matching of the UE PDSCHs.
   ///
   /// Parameter \f$TBS_{LBRM}\f$ of TS 38.212, Section 5.4.2.1, derived from the UE configuration.
   units::bytes pdsch_tbs_lbrm() const { return pdsch_tbs_lbrm_value; }
-
-  /// PUSCH parameters common to all BWPs.
-  const pusch_serving_cell_config* pusch_serving_cell_cfg() const
-  {
-    return cell_ded->pusch_serv_cell_cfg.has_value() ? &*cell_ded->pusch_serv_cell_cfg.value() : nullptr;
-  }
-
-  time_alignment_group::id_t tag_id() const { return cell_ded->tag_id; }
 
   /// Determines the use of transform precoding for DCI Format 0_1 for C-RNTI.
   bool use_pusch_transform_precoding_dci_0_1() const

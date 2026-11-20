@@ -22,6 +22,7 @@ private:
   unsigned                                 idft_long_size;
   unsigned                                 idft_short_size;
   float                                    threshold_scaling;
+  bool                                     short_window;
 
 public:
   prach_detector_factory_sw(std::shared_ptr<dft_processor_factory>         dft_factory_,
@@ -31,7 +32,8 @@ public:
     prach_gen_factory(std::move(prach_gen_factory_)),
     idft_long_size(config.idft_long_size),
     idft_short_size(config.idft_short_size),
-    threshold_scaling(config.threshold_scaling)
+    threshold_scaling(config.threshold_scaling),
+    short_window(config.short_window)
   {
     ocudu_assert(dft_factory, "Invalid DFT factory.");
     ocudu_assert(prach_gen_factory, "Invalid PRACH generator factory.");
@@ -48,7 +50,8 @@ public:
     return std::make_unique<prach_detector_generic_impl>(dft_factory->create(idft_long_config),
                                                          dft_factory->create(idft_short_config),
                                                          prach_gen_factory->create(),
-                                                         threshold_scaling);
+                                                         threshold_scaling,
+                                                         short_window);
   }
 
   std::unique_ptr<prach_detector_validator> create_validator() override

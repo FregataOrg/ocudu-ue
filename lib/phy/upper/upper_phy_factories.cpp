@@ -664,6 +664,7 @@ create_ul_processor_factory(const upper_phy_factory_configuration& config,
   // scaling factor to the configured value.
   prach_detector_factory_sw_configuration prach_detector_factory_cfg;
   prach_detector_factory_cfg.threshold_scaling = config.prach_th_correction_factor;
+  prach_detector_factory_cfg.short_window      = config.prach_short_window;
   std::shared_ptr<prach_detector_factory> prach_factory =
       create_prach_detector_factory_sw(dft_factory, prach_gen_factory, prach_detector_factory_cfg);
   report_fatal_error_if_not(prach_factory, "Invalid PRACH detector factory.");

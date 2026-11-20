@@ -225,6 +225,8 @@ static void configure_cli11_expert_phy_args(CLI::App& app, du_low_unit_expert_up
              "Correction factor of the PRACH detection threshold")
       ->capture_default_str()
       ->non_negative();
+  add_option(app, "--prach_short_window", expert_phy_params.prach_short_window, "Uses a shorter PRACH detection window")
+      ->capture_default_str();
   add_option(app,
              "--pusch_dec_max_iterations",
              expert_phy_params.pusch_decoder_max_iterations,

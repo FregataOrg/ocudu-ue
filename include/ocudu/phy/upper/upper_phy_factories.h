@@ -327,6 +327,11 @@ struct upper_phy_factory_configuration {
   ///
   /// Scales the default PRACH detection threshold for the current configuration by the given value.
   float prach_th_correction_factor;
+  /// \brief Small PRACH detection window flag.
+  ///
+  /// Set to true to use a shorter observation window in the PRACH detector, which may help detection when a lot of UEs
+  /// try to access at the same time.
+  bool prach_short_window = false;
   /// \brief PUSCH channel estimator frequency-domain smoothing strategy.
   ///
   /// Use one of these options:

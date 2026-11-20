@@ -68,3 +68,10 @@ add_executable(udp_network_gateway_benchmark_test udp_network_gateway_benchmark_
 target_link_libraries(udp_network_gateway_benchmark_test ocudu_gateway ocudu_support ocudulog gtest gtest_main)
 target_include_directories(udp_network_gateway_benchmark_test PRIVATE ${CMAKE_SOURCE_DIR})
 gtest_discover_tests(udp_network_gateway_benchmark_test PROPERTIES "LABELS;tsan")
+
+find_package(Python3 QUIET COMPONENTS Interpreter)
+if (Python3_Interpreter_FOUND)
+  add_test(NAME udp_benchmark_runner_test
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/udp_benchmark_runner_test.py)
+  set_tests_properties(udp_benchmark_runner_test PROPERTIES LABELS "gateways")
+endif ()

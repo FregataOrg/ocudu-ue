@@ -10,5 +10,5 @@ using namespace ocudu;
 std::unique_ptr<udp_network_gateway> ocudu::create_udp_network_gateway(const udp_network_gateway_creation_message& msg)
 {
   return std::make_unique<udp_network_gateway_impl>(
-      msg.config, msg.data_notifier, msg.io_tx_executor, msg.io_rx_executor);
+      msg.config, msg.data_notifier, msg.io_tx_executor, msg.io_rx_executor, msg.metrics);
 }

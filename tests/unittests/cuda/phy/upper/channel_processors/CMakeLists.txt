@@ -3,3 +3,4 @@
 # Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 add_subdirectory(pdsch)
+add_subdirectory(pusch)

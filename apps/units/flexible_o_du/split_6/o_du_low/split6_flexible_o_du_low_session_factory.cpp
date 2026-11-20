@@ -229,6 +229,10 @@ static flexible_o_du_ru_config generate_o_du_ru_config(const fapi::cell_configur
   out_cell.bw              = MHz_to_bs_channel_bandwidth(config.carrier_cfg.dl_bandwidth);
   out_cell.cp              = config.cp;
   out_cell.freq_range      = split6_du_low::freq_range;
+  out_cell.prach_format    = prach_configuration_get(split6_du_low::freq_range,
+                                                  config.duplex,
+                                                  config.prach_cfg.rach_cfg_generic.prach_config_index)
+                              .format;
 
   // TDD pattern.
   out_cell.tdd_config = config.tdd_ul_dl_cfg_common;

@@ -181,7 +181,7 @@ public:
                            std::make_shared<prach_context_repository>(20),
                            std::make_shared<uplink_context_repository>(20),
                            std::make_shared<dummy_uplane_rx_symbol_notifier>()}),
-    window_checker(false, {}),
+    window_checker(false, {}, false),
     check_seq_id(check_seq_id_),
     ul_handler(generate_config(), generate_dependencies())
   {

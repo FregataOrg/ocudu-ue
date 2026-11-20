@@ -18,6 +18,12 @@ struct rx_window_timing_parameters {
   /// Offset from the current OTA symbol to the last symbol at which UL User-Plane message can be received within its
   /// reception window. Must be calculated based on \c Ta4_max parameter.
   unsigned sym_end;
+  /// Offset from the current OTA symbol to the first symbol at which long format PRACH User-Plane message can be
+  /// received within its reception window. Must be calculated based on \c prach_Ta4_min parameter.
+  unsigned sym_long_prach_start;
+  /// Offset from the current OTA symbol to the last symbol at which long format PRACH User-Plane message can be
+  /// received within its reception window. Must be calculated based on \c prach_Ta4_max parameter.
+  unsigned sym_long_prach_end;
 };
 
 } // namespace ofh

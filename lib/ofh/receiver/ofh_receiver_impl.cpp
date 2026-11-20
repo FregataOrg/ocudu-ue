@@ -92,7 +92,7 @@ receiver_impl::receiver_impl(const receiver_config& config, receiver_impl_depend
                         generate_closed_rx_window_dependencies(std::move(dependencies.window_handler_dependencies),
                                                                *dependencies.logger,
                                                                *dependencies.executor)),
-  window_checker(config.are_metrics_enabled, config.rx_timing_params),
+  window_checker(config.are_metrics_enabled, config.rx_timing_params, config.ignore_prach_start_symbol),
   symbol_boundary_dispatcher([](closed_rx_window_handler& handler, rx_window_checker& checker) {
     std::vector<ota_symbol_boundary_notifier*> handlers;
     if (!checker.disabled()) {

@@ -7,6 +7,7 @@
 #include "ocudu/ocudulog/logger.h"
 #include "ocudu/ofh/receiver/ofh_receiver_metrics.h"
 #include "ocudu/ofh/receiver/ofh_receiver_timing_parameters.h"
+#include "ocudu/ofh/serdes/ofh_message_properties.h"
 #include "ocudu/ofh/timing/ofh_ota_symbol_boundary_notifier.h"
 #include <atomic>
 
@@ -58,11 +59,12 @@ class rx_window_checker : public ota_symbol_boundary_notifier
 
   const rx_window_timing_parameters timing_parameters;
   const bool                        is_disabled;
+  const bool                        ignore_prach_start_symbol;
   rx_window_checker_statistics      statistics;
   std::atomic<uint32_t>             slot_raw_value;
 
 public:
-  rx_window_checker(bool is_enabled, const rx_window_timing_parameters& params);
+  rx_window_checker(bool is_enabled, const rx_window_timing_parameters& params, bool ignore_prach_start_symbol_);
 
   // See interface for documentation.
   void on_new_symbol(const slot_symbol_point_context& symbol_point_context) override;
@@ -74,7 +76,7 @@ public:
   bool disabled() const { return is_disabled; }
 
   /// Updates the Rx window statistics.
-  void update_rx_window_statistics(slot_symbol_point symbol_point);
+  void update_rx_window_statistics(slot_symbol_point symbol_point, filter_index_type filter_index);
 
   /// Getters to the number of messages.
   uint64_t nof_on_time_messages() const { return statistics.nof_on_time_messages(); }

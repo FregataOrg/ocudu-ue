@@ -8,3 +8,4 @@ target_link_libraries(ocudu_cuda_channel_coding ocudu_cuda_adt ocudu_support CUD
 
 add_to_exported_libs(ocudu_cuda_channel_coding)
 add_subdirectory(ldpc)
+add_subdirectory(polar)

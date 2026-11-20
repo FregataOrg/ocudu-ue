@@ -88,6 +88,33 @@ cmake .. \
 make -j$(nproc) fuzz_targets
 ```
 
+With a compiler other than the AFL++ wrappers and outside OSS-Fuzz, `ENABLE_FUZZTESTS` compiles every source with
+`-fsanitize=fuzzer-no-link`, so that libFuzzer gets coverage feedback from the libraries under test and not only from
+the harness sources.
+
+### Restricting the instrumentation (optional)
+
+By default every source of the build is instrumented, including the support libraries and the external dependencies that
+a harness links. Restricting the instrumentation to the layer under test keeps the coverage map small, which makes each
+new edge stand out to the fuzzer. List the sources to instrument in an allowlist. Use a separate build directory per
+allowlist, as the other harnesses of the build then get no feedback from their own layers.
+
+For AFL++, pass the allowlist with `AFL_LLVM_ALLOWLIST=/path/to/allowlist.txt` in the environment of the build. A
+function is instrumented when either its source file or its name matches an entry, so list only the source files:
+
+```text
+src:*/lib/ofh/*
+```
+
+For libFuzzer, pass it with `-DCMAKE_C_FLAGS=-fsanitize-coverage-allowlist=/path/to/allowlist.txt` and the same
+`CMAKE_CXX_FLAGS`. Clang reads the format of the sanitizer special case lists, in which a function is instrumented only
+when both a `src:` and a `fun:` entry match, so the list also needs a `fun:` entry matching every function:
+
+```text
+src:*/lib/ofh/*
+fun:*
+```
+
 ---
 
 ## Seed corpus
@@ -130,12 +157,11 @@ python3 tests/fuzz/gen_corpus.py tests/fuzz/*/seeds.py --zip-dir $OUT
 
 ```bash
 # Default: findings/ inside the build directory
-mkdir -p findings/{mac_ul,ofh_uplane,ofh_ecpri,ofh_vlan,ofh_rx,ngap,ngap_cu_cp,rrc_ue,rrc_cu_cp,gtpu,e1ap,f1ap}
+mkdir -p findings/{mac_ul,ofh_rx,ngap,ngap_cu_cp,rrc_ue,rrc_cu_cp,gtpu,e1ap,f1ap}
 
 # Alternative: any absolute path
 export FUZZ_OUTPUT_DIR=/tmp/fuzz_findings
-mkdir -p $FUZZ_OUTPUT_DIR/mac_ul $FUZZ_OUTPUT_DIR/ofh_uplane $FUZZ_OUTPUT_DIR/ofh_ecpri \
-         $FUZZ_OUTPUT_DIR/ofh_vlan $FUZZ_OUTPUT_DIR/ofh_rx $FUZZ_OUTPUT_DIR/ngap \
+mkdir -p $FUZZ_OUTPUT_DIR/mac_ul $FUZZ_OUTPUT_DIR/ofh_rx $FUZZ_OUTPUT_DIR/ngap \
          $FUZZ_OUTPUT_DIR/ngap_cu_cp $FUZZ_OUTPUT_DIR/rrc_ue $FUZZ_OUTPUT_DIR/rrc_cu_cp \
          $FUZZ_OUTPUT_DIR/gtpu $FUZZ_OUTPUT_DIR/e1ap $FUZZ_OUTPUT_DIR/f1ap
 ```
@@ -188,33 +214,6 @@ context is filled.
 Logs are routed to `/dev/null` at debug level rather than switched off, because the subPDU formatter decodes the MAC CEs
 it prints, which makes it part of the surface under test.
 
-### OFH U-Plane decoder fuzzer
-
-```bash
-afl-fuzz \
-    -i tests/fuzz/corpus/ofh_uplane \
-    -o findings/ofh_uplane \
-    -- ./tests/fuzz/ofh/ofh_uplane_decoder_fuzzer @@
-```
-
-### OFH eCPRI decoder fuzzer
-
-```bash
-afl-fuzz \
-    -i tests/fuzz/corpus/ofh_ecpri \
-    -o findings/ofh_ecpri \
-    -- ./tests/fuzz/ofh/ofh_ecpri_decoder_fuzzer @@
-```
-
-### OFH VLAN frame decoder fuzzer
-
-```bash
-afl-fuzz \
-    -i tests/fuzz/corpus/ofh_vlan \
-    -o findings/ofh_vlan \
-    -- ./tests/fuzz/ofh/ofh_vlan_frame_decoder_fuzzer @@
-```
-
 ### OFH receiver fuzzer
 
 ```bash
@@ -224,12 +223,13 @@ afl-fuzz \
     -- ./tests/fuzz/ofh/ofh_receiver_fuzzer @@
 ```
 
-The decoder fuzzers above stop once a message is decoded, and every value that fits in a field decodes. Whether a
-decoded symbol, PRB range or eAxC may be used depends on the contexts that the PHY has requested and on the
-configuration, which is where the receiver indexes its buffers. This harness wires the receiver and the uplink request
-handler of a sector to shared context repositories, as `create_ofh_sector()` does, and replays an input made of uplink
-requests, received Ethernet frames and OTA symbols on a single thread. Only the Ethernet receiver, the executors and the
-PHY-facing notifier are replaced.
+The receiver runs every received frame through the VLAN Ethernet, eCPRI and U-Plane decoders, so this one harness covers
+all of them, under each decoder variant that the configuration selects. A decoder alone stops once a message is decoded,
+and every value that fits in a field decodes. Whether a decoded symbol, PRB range or eAxC may be used depends on the
+contexts that the PHY has requested and on the configuration, which is where the receiver indexes its buffers. This
+harness wires the receiver and the uplink request handler of a sector to shared context repositories, as
+`create_ofh_sector()` does, and replays an input made of uplink requests, received Ethernet frames and OTA symbols on a
+single thread. Only the Ethernet receiver, the executors and the PHY-facing notifier are replaced.
 
 The downlink side of the transmitter is not built: its Ethernet frame pools take most of the time to build a sector, and
 none of it is reachable from received frames. The uplink C-Plane frame pool and the PHY buffers are built once and
@@ -255,20 +255,20 @@ time advances until every reception window has closed.
 | 0    | 4    | Metrics enabled                                                                        |
 | 0    | 5    | Dynamic uplink compression header, instead of the static one                           |
 | 0    | 6    | 30 kHz subcarrier spacing, instead of 15 kHz                                           |
-| 0    | 7    | RU operating bandwidth of 50 MHz, instead of the cell bandwidth                        |
+| 0    | 7    | RU operating bandwidth of 50 MHz at 15 kHz or 100 MHz at 30 kHz, not the cell one      |
 | 1    | 0-7  | Uplink compression: bit 7 selects BFP, bits 0-3 the bit width (from 2 to 16, or BFP's) |
 | 2    | 0-7  | PRACH compression, as byte 1                                                           |
 | 3    | 0-1  | Number of antennas minus one                                                           |
 | 3    | 2-3  | Cell bandwidth: 5, 10, 20 or 40 MHz                                                    |
 | 3    | 4    | O-RAN FS_Offset configured, with the value of bits 5-7                                 |
 
-| Op  | Arguments                                                   | Effect                                                                   |
-| --- | ----------------------------------------------------------- | ------------------------------------------------------------------------ |
-| 0   | slot delta                                                  | Uplink request for the OTA slot plus the delta, with a resource grid     |
-| 1   | slot delta, format, start symbol, RB offset, TD occasions   | PRACH request with a PRACH buffer, the arguments reduced to valid values |
-| 2   | eAxC, flags, [SEQ_ID], [eCPRI size, 2 bytes], length, bytes | U-Plane message wrapped in valid Ethernet and eCPRI headers              |
-| 3   | length (2 bytes), bytes                                     | Ethernet frame received as is                                            |
-| 4   | number of symbols minus one                                 | OTA time advanced symbol by symbol                                       |
+| Op  | Arguments                                                                            | Effect                                                                   |
+| --- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| 0   | slot delta                                                                           | Uplink request for the OTA slot plus the delta, with a resource grid     |
+| 1   | slot delta, format, start symbol, RB offset, TD occasions                            | PRACH request with a PRACH buffer, the arguments reduced to valid values |
+| 2   | eAxC, flags, [SEQ_ID], [eCPRI size, 2 bytes], [eCPRI header, 2 bytes], length, bytes | U-Plane message wrapped in valid Ethernet and eCPRI headers              |
+| 3   | length (2 bytes), bytes                                                              | Ethernet frame received as is                                            |
+| 4   | number of symbols minus one                                                          | OTA time advanced symbol by symbol                                       |
 
 The slot delta is reduced modulo the processing delay of two slots plus two, so that a request can come one slot too
 early and reuse a repository entry. A request becomes visible to the receiver at the next OTA symbol, as in the DU.
@@ -281,6 +281,7 @@ bit 7 set, the eAxC value of bits 0-6. The flags are:
 | 0-1 | Slot written into the message header: 0 = as in the message, 1 = last uplink request, 2 = last PRACH request, 3 = OTA slot |
 | 2   | Sequence identifier generated by the harness, in order for each eAxC. Otherwise it is read from the input                  |
 | 3   | eCPRI payload size read from the input. Otherwise it is set from the message length                                        |
+| 4   | First two bytes of the eCPRI header (revision, C bit and message type) read from the input. Otherwise 0x10 0x00            |
 
 ### NGAP PDU decoder fuzzer (ASN.1 only)
 
@@ -538,29 +539,65 @@ pointing at the same output directory:
 ```bash
 # Terminal 1 - main instance
 afl-fuzz -M main \
-    -i tests/fuzz/corpus/ofh_uplane \
-    -o findings/ofh_uplane \
-    -- ./tests/fuzz/ofh/ofh_uplane_decoder_fuzzer @@
+    -i tests/fuzz/corpus/ofh_rx \
+    -o findings/ofh_rx \
+    -- ./tests/fuzz/ofh/ofh_receiver_fuzzer @@
 
 # Terminal 2 - secondary instance
 afl-fuzz -S worker1 \
-    -i tests/fuzz/corpus/ofh_uplane \
-    -o findings/ofh_uplane \
-    -- ./tests/fuzz/ofh/ofh_uplane_decoder_fuzzer @@
+    -i tests/fuzz/corpus/ofh_rx \
+    -o findings/ofh_rx \
+    -- ./tests/fuzz/ofh/ofh_receiver_fuzzer @@
 ```
 
-In parallel mode, AFL++ writes each instance's findings to a named subdirectory: `findings/ofh_uplane/main/`,
-`findings/ofh_uplane/worker1/`, etc.
+In parallel mode, AFL++ writes each instance's findings to a named subdirectory: `findings/ofh_rx/main/`,
+`findings/ofh_rx/worker1/`, etc.
 
 ### Monitoring progress
 
 ```bash
 # Live dashboard for a running instance
-afl-whatsup findings/ofh_uplane
+afl-whatsup findings/ofh_rx
 
 # Plot data over time
-afl-plot findings/ofh_uplane/main plot_dir && open plot_dir/index.html
+afl-plot findings/ofh_rx/main plot_dir && open plot_dir/index.html
 ```
+
+---
+
+## Measuring coverage
+
+The edge counts that AFL++ and libFuzzer report include every instrumented source, so they say little about how much of
+the layer under test a corpus reaches. A source-based coverage report restricted to that layer does. It needs a separate
+libFuzzer build with clang's coverage mapping, which replays a corpus without fuzzing it:
+
+```bash
+mkdir build_cov && cd build_cov
+
+CXX=clang++ CC=clang \
+cmake .. \
+    -DCMAKE_BUILD_TYPE=Debug \
+    -DENABLE_FUZZTESTS=ON \
+    -DBUILD_TESTING=OFF \
+    -DCMAKE_C_FLAGS="-fprofile-instr-generate -fcoverage-mapping" \
+    -DCMAKE_CXX_FLAGS="-fprofile-instr-generate -fcoverage-mapping"
+
+make -j$(nproc) ofh_receiver_fuzzer
+
+# Replay the queue of a fuzzing run (or a seed corpus) once, writing the execution counts.
+LLVM_PROFILE_FILE=ofh_rx.profraw ./tests/fuzz/ofh/ofh_receiver_fuzzer -runs=0 \
+    ../build_fuzz/findings/ofh_rx/default/queue
+llvm-profdata merge -sparse ofh_rx.profraw -o ofh_rx.profdata
+
+# Summary per source file, restricted to the layer under test.
+llvm-cov report ./tests/fuzz/ofh/ofh_receiver_fuzzer -instr-profile=ofh_rx.profdata ../lib/ofh
+
+# Annotated sources, to see which branches the corpus misses.
+llvm-cov show ./tests/fuzz/ofh/ofh_receiver_fuzzer -instr-profile=ofh_rx.profdata -format=html \
+    -output-dir=coverage_ofh ../lib/ofh
+```
+
+`llvm-profdata` and `llvm-cov` come with the `llvm` package and must match the version of clang.
 
 ---
 
@@ -570,11 +607,11 @@ afl-plot findings/ofh_uplane/main plot_dir && open plot_dir/index.html
 
 Crash inputs are written to `findings/<target>/<instance>/crashes/`. The instance is `default` for single-instance runs,
 including those of `run_fuzzers.sh`, and the name given with `-M` or `-S` for parallel runs (e.g.
-`findings/ofh_uplane/main/crashes/`). To reproduce a crash:
+`findings/ofh_rx/main/crashes/`). To reproduce a crash:
 
 ```bash
-./tests/fuzz/ofh/ofh_uplane_decoder_fuzzer \
-    findings/ofh_uplane/default/crashes/id:000000,*
+./tests/fuzz/ofh/ofh_receiver_fuzzer \
+    findings/ofh_rx/default/crashes/id:000000,*
 ```
 
 ### Minimising a crash
@@ -583,9 +620,9 @@ Reduce a crashing input to its smallest reproducing form before filing a bug:
 
 ```bash
 afl-tmin \
-    -i findings/ofh_uplane/default/crashes/id:000000,* \
+    -i findings/ofh_rx/default/crashes/id:000000,* \
     -o minimised_crash \
-    -- ./tests/fuzz/ofh/ofh_uplane_decoder_fuzzer @@
+    -- ./tests/fuzz/ofh/ofh_receiver_fuzzer @@
 ```
 
 ### Symbolising ASAN output
@@ -594,8 +631,8 @@ ASAN prints a full stack trace when the crash is reproduced. Pipe through `llvm-
 
 ```bash
 ASAN_SYMBOLIZER_PATH=$(which llvm-symbolizer) \
-    ./tests/fuzz/ofh/ofh_uplane_decoder_fuzzer \
-    findings/ofh_uplane/default/crashes/id:000000,*
+    ./tests/fuzz/ofh/ofh_receiver_fuzzer \
+    findings/ofh_rx/default/crashes/id:000000,*
 ```
 
 ### Converting a crash to a unit-test literal
@@ -605,11 +642,11 @@ ASAN_SYMBOLIZER_PATH=$(which llvm-symbolizer) \
 ```bash
 # Print a C array literal for a single crash file
 python3 ../tests/fuzz/crash_to_hex.py --format c \
-    findings/ofh_uplane/default/crashes/id:000000,*
+    findings/ofh_rx/default/crashes/id:000000,*
 
 # Convert all crashes in a directory at once
 python3 ../tests/fuzz/crash_to_hex.py --format c \
-    findings/ofh_uplane/default/crashes/
+    findings/ofh_rx/default/crashes/
 ```
 
 Available formats: `hex` (default), `xxd` (annotated hex dump), `c` (C/C++ `uint8_t` array literal). Add the resulting
@@ -625,9 +662,9 @@ base:
 ```bash
 # Merge and deduplicate queue entries into the seed corpus
 afl-cmin \
-    -i findings/ofh_uplane/default/queue \
-    -o tests/fuzz/corpus/ofh_uplane \
-    -- ./tests/fuzz/ofh/ofh_uplane_decoder_fuzzer @@
+    -i findings/ofh_rx/default/queue \
+    -o tests/fuzz/corpus/ofh_rx \
+    -- ./tests/fuzz/ofh/ofh_receiver_fuzzer @@
 ```
 
 The corpus in the build tree is not tracked and `fuzz_corpus` rewrites the generated seeds whenever a `seeds.py`
@@ -694,19 +731,15 @@ After the run, `findings/` in the build directory contains:
 
 ```text
 findings/
-├── ofh_uplane_decoder_fuzzer.log   afl-fuzz stdout for this target
-├── ofh_ecpri_decoder_fuzzer.log
-├── ofh_vlan_frame_decoder_fuzzer.log
+├── ofh_receiver_fuzzer.log         afl-fuzz stdout for this target
 ├── ngap_pdu_decoder_fuzzer.log
 ├── ngap_cu_cp_fuzzer.log
-├── ofh_uplane/                     AFL++ output directory
+├── ofh_rx/                         AFL++ output directory
 │   └── default/                    AFL++ instance directory
 │       ├── crashes/                inputs that caused a crash
 │       ├── hangs/                  inputs that caused a hang
 │       ├── queue/                  all corpus entries found
 │       └── fuzzer_stats            run statistics
-├── ofh_ecpri/
-├── ofh_vlan/
 ├── ngap/
 └── ngap_cu_cp/
 ```

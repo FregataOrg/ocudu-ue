@@ -52,9 +52,14 @@ static void parse_args(int argc, char** argv, bench_params& params)
       case 'b':
         params.bind_addr = std::string(optarg);
         break;
-      case 'n':
-        params.nof_pdus = std::strtol(optarg, nullptr, 10);
+      case 'n': {
+        auto value = parse_int<uint64_t>(optarg);
+        if (not value.has_value()) {
+          report_error("Invalid number of PDUs");
+        }
+        params.nof_pdus = value.value();
         break;
+      }
       case 'l': {
         auto value = parse_int<unsigned>(optarg);
         if (not value.has_value()) {
@@ -63,9 +68,14 @@ static void parse_args(int argc, char** argv, bench_params& params)
         params.pdu_len = value.value();
         break;
       }
-      case 'm':
-        params.rx_mmsg = std::strtol(optarg, nullptr, 10);
+      case 'm': {
+        auto value = parse_int<unsigned>(optarg);
+        if (not value.has_value()) {
+          report_error("Invalid RX max mmsg");
+        }
+        params.rx_mmsg = value.value();
         break;
+      }
       case 'u':
         params.slow_inter_rx_us = std::strtol(optarg, nullptr, 10);
         break;

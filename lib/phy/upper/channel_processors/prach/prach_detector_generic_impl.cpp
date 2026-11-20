@@ -37,6 +37,8 @@ struct window_peak {
   unsigned position;
   /// Correlation energy in the main lobe around the peak.
   float lobe_energy;
+  /// True if the peak lies on the slope of a higher peak outside the window.
+  bool on_slope;
 };
 
 /// Correlation energy and number of samples of a reference window that are covered by main lobes.
@@ -412,7 +414,20 @@ prach_detection_result prach_detector_generic_impl::detect(const prach_buffer& i
       unsigned lobe_start  = ((window_start + delay + dft_size) - lobe_width / 2) % dft_size;
       float    lobe_energy = accumulate_circular(mod_square_global, lobe_start, lobe_width);
 
-      windows[i_window] = {delay, window_start + delay, lobe_energy};
+      // With tiled windows, a maximum on the first sample of the window that is lower than the sample before it lies on
+      // the slope of a late preamble of another window, since the window starts no later than the zero-delay position
+      // of its own preamble. The same holds for a maximum on the last sample, lower than the sample after it, since
+      // window i_window ends where window i_window - 1 starts. The first window is followed by the samples left over by
+      // the last cyclic shift, where a peak is a late preamble of the first window itself, so its end is not checked.
+      bool on_slope = false;
+      if (tile_windows) {
+        float sample_before = mod_square_global[(window_start + dft_size - 1) % dft_size];
+        float sample_after  = mod_square_global[(window_start + width) % dft_size];
+        on_slope = ((delay == 0) && (sample_before > window_mod_square[0])) ||
+                   ((i_window != 0) && (delay == width - 1) && (sample_after > window_mod_square[width - 1]));
+      }
+
+      windows[i_window] = {delay, window_start + delay, lobe_energy, on_slope};
     }
 
     span<const window_peak> sequence_windows = span<const window_peak>(windows).first(nof_windows);
@@ -451,7 +466,9 @@ prach_detection_result prach_detector_generic_impl::detect(const prach_buffer& i
       float metric = ((noise > 0) && (nof_noise_samples > 0))
                          ? (candidate.lobe_energy * nof_noise_samples) / (noise * lobe_width)
                          : 0.0F;
-      if (!(metric > threshold)) {
+      // A peak on the slope of a peak outside the window is not detected, but it still masks the other windows and its
+      // lobe is still excluded from the noise reference.
+      if (!(metric > threshold) || candidate.on_slope) {
         continue;
       }
 

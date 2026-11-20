@@ -7,6 +7,7 @@
 #include "udp_network_gateway_logger.h"
 #include "ocudu/adt/batched_dispatch_queue.h"
 #include "ocudu/gateways/udp_network_gateway.h"
+#include "ocudu/gateways/udp_network_gateway_metrics.h"
 #include "ocudu/support/executors/task_executor.h"
 #include "ocudu/support/io/unique_fd.h"
 #include <netdb.h>
@@ -52,7 +53,8 @@ public:
   explicit udp_network_gateway_impl(udp_network_gateway_config                   config_,
                                     network_gateway_data_notifier_with_src_addr& data_notifier_,
                                     task_executor&                               io_tx_executor_,
-                                    task_executor&                               io_rx_executor_);
+                                    task_executor&                               io_rx_executor_,
+                                    udp_network_gateway_metrics*                 metrics_);
   ~udp_network_gateway_impl() override { io_subcriber.reset(); }
 
   void stop() override;
@@ -90,6 +92,7 @@ private:
   udp_gateway_logger                           logger;
   task_executor&                               io_tx_executor;
   task_executor&                               io_rx_executor;
+  udp_network_gateway_metrics*                 metrics;
 
   unique_fd             sock_fd;
   io_broker::subscriber io_subcriber;

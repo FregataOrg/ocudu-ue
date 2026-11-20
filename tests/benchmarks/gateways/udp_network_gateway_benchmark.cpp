@@ -160,14 +160,25 @@ int main(int argc, char** argv)
   inline_task_executor io_rx_executor;
   inline_task_executor io_tx_executor;
 
-  gw1 = create_udp_network_gateway({gw1_cfg, gw1_dn, io_tx_executor, io_rx_executor});
-  gw2 = create_udp_network_gateway({gw2_cfg, gw2_dn, io_tx_executor, io_rx_executor});
+  udp_network_gateway_metrics          tx_metrics;
+  udp_network_gateway_metrics          rx_metrics;
+  udp_network_gateway_creation_message tx_creation{gw1_cfg, gw1_dn, io_tx_executor, io_rx_executor};
+  udp_network_gateway_creation_message rx_creation{gw2_cfg, gw2_dn, io_tx_executor, io_rx_executor};
+  tx_creation.metrics = &tx_metrics;
+  rx_creation.metrics = &rx_metrics;
+  gw1                 = create_udp_network_gateway(tx_creation);
+  gw2                 = create_udp_network_gateway(rx_creation);
 
   if (!gw1->create_and_bind()) {
     report_error("Failed to bind UDP network gateway 1. bind_port={}", params.tx_port);
   }
   if (!gw2->create_and_bind()) {
     report_error("Failed to bind UDP network gateway 2. bind_port={}", params.rx_port);
+  }
+  unique_fd tx_snapshot{::dup(gw1->get_socket_fd())};
+  unique_fd rx_snapshot{::dup(gw2->get_socket_fd())};
+  if (not tx_snapshot.is_open() || not rx_snapshot.is_open()) {
+    report_error("Failed to duplicate benchmark sockets for final counters");
   }
 
   std::unique_ptr<io_broker> epoll_broker;
@@ -192,7 +203,10 @@ int main(int argc, char** argv)
   auto duration = std::chrono::duration<double, std::micro>(t_end - t_start);
   fmt::print("Tx done\n\n");
 
-  const bool received = gw2_dn.activity.wait_for_quiet(params.quiet, params.startup);
+  const auto quiet    = effective_udp_benchmark_quiet(params.quiet, params.rate, params.burst_size);
+  const bool received = gw2_dn.activity.wait_for_quiet(quiet, params.startup);
+  gw1->stop();
+  gw2->stop();
   gw1.reset();
   gw2.reset();
   fmt::print("Completion: {}\n", received ? "receiver quiet" : "startup timeout (no traffic)");
@@ -237,4 +251,7 @@ int main(int argc, char** argv)
   }
   fmt::print("PDU interarrival intervals > {} us: {}\n", params.slow_inter_rx_us, gw2_dn.get_nof_slow_intervals());
   gw2_dn.payload.print();
+  fmt::print("TX loss: {}\nRX loss: {}\n",
+             udp_benchmark_metrics_json(tx_metrics, tx_snapshot.value()),
+             udp_benchmark_metrics_json(rx_metrics, rx_snapshot.value()));
 }

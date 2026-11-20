@@ -151,12 +151,18 @@ int main(int argc, char** argv)
   inline_task_executor io_rx_executor;
   inline_task_executor io_tx_executor;
 
-  gw1 = create_udp_network_gateway({gw1_cfg, gw1_dn, io_tx_executor, io_rx_executor});
+  udp_network_gateway_metrics          metrics;
+  udp_network_gateway_creation_message creation{gw1_cfg, gw1_dn, io_tx_executor, io_rx_executor};
+  creation.metrics = &metrics;
+  gw1              = create_udp_network_gateway(creation);
 
   if (!gw1->create_and_bind()) {
     report_error("Failed to bind UDP network gateway. bind_port={}", gw1_cfg.bind_port);
   }
-  unique_fd socket_owner{gw1->get_socket_fd()};
+  unique_fd socket_owner{::dup(gw1->get_socket_fd())};
+  if (not socket_owner.is_open()) {
+    report_error("Failed to duplicate transmit socket for final counters");
+  }
 
   fmt::print("Offered load: {} PDU/s (0 = unpaced), {} PDUs/burst\n", params.rate, params.burst_size);
 
@@ -181,6 +187,9 @@ int main(int argc, char** argv)
              tx_duration_us > 0 ? (long double)tx_bits / tx_duration_us : 0);
   fmt::print(tx_duration_us > 0 ? "Tx PDU rate: {:.2f} PDU/s\n" : "Tx PDU rate: N/A\n",
              tx_duration_us > 0 ? params.nof_pdus / (tx_duration_us * 1e-6) : 0);
-  fmt::print("RESULT {{\"submitted\":{},\"tx_seconds\":{}}}\n", params.nof_pdus, tx_duration_us / 1e6);
+  fmt::print("RESULT {{\"submitted\":{},\"tx_seconds\":{},\"loss\":{}}}\n",
+             params.nof_pdus,
+             tx_duration_us / 1e6,
+             udp_benchmark_metrics_json(metrics, socket_owner.value()));
   std::fflush(stdout);
 }

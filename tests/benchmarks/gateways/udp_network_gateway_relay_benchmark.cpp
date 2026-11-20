@@ -189,9 +189,12 @@ int main(int argc, char** argv)
   }
   notifier.set_gateway(*gw);
 
-  // The gateway borrows its socket; the broker owns only a duplicate so RX teardown preserves queued TX work.
-  unique_fd gateway_socket{gw->get_socket_fd()};
-  int       rx_fd = ::dup(gateway_socket.value());
+  // The gateway owns its socket; snapshot a duplicate for final counters.
+  unique_fd gateway_socket{::dup(gw->get_socket_fd())};
+  if (not gateway_socket.is_open()) {
+    report_error("Failed to duplicate UDP relay socket for final counters");
+  }
+  int rx_fd = ::dup(gateway_socket.value());
   if (rx_fd < 0) {
     report_error("Failed to duplicate UDP relay socket: {}", std::strerror(errno));
   }
@@ -234,9 +237,6 @@ int main(int argc, char** argv)
   const auto loss = udp_benchmark_metrics_json(metrics, gateway_socket.value());
   gw.reset();
   broker.reset();
-  if (!gateway_socket.close()) {
-    report_error("Failed to close UDP relay socket: {}", std::strerror(errno));
-  }
 
   fmt::print("RESULT {{\"forwarded\":{},\"received\":{},\"completion\":\"{}\",\"loss\":{}}}\n",
              notifier.get_forwarded(),

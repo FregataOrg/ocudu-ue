@@ -136,7 +136,10 @@ int main(int argc, char** argv)
   if (!gw1->create_and_bind()) {
     report_error("Failed to bind UDP network gateway. bind_port={}", gw1_cfg.bind_port);
   }
-  unique_fd socket_owner{gw1->get_socket_fd()};
+  unique_fd socket_owner{::dup(gw1->get_socket_fd())};
+  if (not socket_owner.is_open()) {
+    report_error("Failed to duplicate transmit socket for final counters");
+  }
 
   sockaddr_storage gw2_addr = to_sockaddr_storage(params.dest_addr, params.dest_port);
   if (gw2_addr.ss_family != AF_INET && gw2_addr.ss_family != AF_INET6) {

@@ -93,24 +93,32 @@ void udp_network_gateway_impl::handle_pdu_impl(span<udp_tx_pdu_t> pdus)
     return;
   }
 
-  unsigned msg_index     = 0;
-  unsigned segment_index = 0;
+  unsigned msg_index = 0;
   for (const auto& pdu : pdus) {
     if (pdu.pdu.length() > network_gateway_udp_max_len) {
       logger.log_error(
           "PDU of {} bytes exceeds maximum length of {} bytes", pdu.pdu.length(), network_gateway_udp_max_len);
       break;
     }
+    if (msg_index >= config.tx_max_mmsg) {
+      logger.log_error("Too many SDUs to send in a single burst, dropping.");
+      break;
+    }
+
+    unsigned segment_index     = 0;
+    bool     too_many_segments = false;
     for (span segment : pdu.pdu.segments()) {
-      const unsigned char* data                      = segment.begin();
-      unsigned             size                      = segment.size();
-      tx_ctx.msgs[msg_index][segment_index].iov_base = (void*)data;
-      tx_ctx.msgs[msg_index][segment_index].iov_len  = size;
-      segment_index++;
       if (segment_index >= config.tx_max_segments) {
-        logger.log_error("Too many segments. Truncating PDU.");
+        too_many_segments = true;
         break;
       }
+      tx_ctx.msgs[msg_index][segment_index].iov_base = (void*)segment.begin();
+      tx_ctx.msgs[msg_index][segment_index].iov_len  = segment.size();
+      ++segment_index;
+    }
+    if (too_many_segments) {
+      logger.log_error("PDU of {} bytes exceeds {} segments, dropping.", pdu.pdu.length(), config.tx_max_segments);
+      break;
     }
 
     tx_ctx.mmsg[msg_index].msg_hdr.msg_iov        = tx_ctx.msgs[msg_index].data();
@@ -121,12 +129,7 @@ void udp_network_gateway_impl::handle_pdu_impl(span<udp_tx_pdu_t> pdus)
     tx_ctx.mmsg[msg_index].msg_hdr.msg_controllen = 0;
     tx_ctx.mmsg[msg_index].msg_hdr.msg_flags      = 0;
 
-    segment_index = 0;
-    msg_index++;
-    if (msg_index > 256) {
-      logger.log_error("Too many SDUs to send in a single burst, dropping.");
-      break;
-    }
+    ++msg_index;
     if (logger.get_basic_logger().debug.enabled()) {
       std::string local_addr_str;
       std::string dest_addr_str;

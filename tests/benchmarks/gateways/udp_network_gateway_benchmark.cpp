@@ -204,6 +204,8 @@ int main(int argc, char** argv)
   fmt::print("Tx done\n\n");
 
   const bool received = gw2_dn.activity.wait_for_quiet(params.quiet, params.startup);
+  gw1->stop();
+  gw2->stop();
   gw1.reset();
   gw2.reset();
   fmt::print("Completion: {}\n", received ? "receiver quiet" : "startup timeout (no traffic)");

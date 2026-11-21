@@ -13,7 +13,9 @@
 #include "ocudu/ntn/ntn_time_provider.h"
 #include "ocudu/support/executors/manual_task_worker.h"
 #include "ocudu/support/timers.h"
+#include <atomic>
 #include <gtest/gtest.h>
+#include <thread>
 
 using namespace ocudu;
 using namespace ocudu_ntn;
@@ -70,8 +72,9 @@ protected:
 
   static constexpr unsigned update_period_ms = 32;
 
-  /// Fixed reference time (2025-06-24T09:00:00 UTC) used as satellite epoch and current time.
-  const time_point t0{std::chrono::seconds{1750755600}};
+  /// Reference time used as satellite epoch and current time. Taken from the host clock, against which the manager
+  /// measures the age of an ephemeris, truncated to a second so a slot mapping lands on a subframe boundary.
+  const time_point t0 = std::chrono::time_point_cast<std::chrono::seconds>(std::chrono::system_clock::now());
 
   void create_manager(const ntn_configuration_manager_config& cfg)
   {
@@ -177,6 +180,71 @@ protected:
   ntn_time_slot_mapping make_mapping(unsigned sfn = 100) const
   {
     return ntn_time_slot_mapping{slot_point{subcarrier_spacing::kHz15, sfn, 0}, t0};
+  }
+
+  /// Mapping of SFN 0, slot 0 to the time point t.
+  ntn_time_slot_mapping make_mapping_at(time_point t) const
+  {
+    return ntn_time_slot_mapping{slot_point{subcarrier_spacing::kHz15, 0, 0}, t};
+  }
+
+  /// Ticks one update period of a SIB19 cell scheduled with si_period_rf = 1, with the node timeline mapped to t.
+  void tick_sib19_at(time_point t)
+  {
+    time_provider->mapping = make_mapping_at(t);
+    tick(10);
+  }
+
+  /// Ephemeris of the fixture satellite, west of the Greenwich meridian (negative ECEF x).
+  static ecef_coordinates_t sat_a_ecef() { return {-3621225.25, -5839350.24, 101120.52, 3498.87, -2055.89, 6104.62}; }
+
+  /// Ephemeris of another satellite, mirrored to positive ECEF x.
+  static ecef_coordinates_t sat_b_ecef() { return {3621225.25, -5839350.24, 101120.52, -3498.87, -2055.89, 6104.62}; }
+
+  /// Adds to cfg a second satellite, 1, with the ephemeris of sat_b_ecef.
+  void add_second_satellite(ntn_configuration_manager_config& cfg) const
+  {
+    ntn_satellite_config& sat = cfg.satellites.emplace_back();
+    sat.satellite_index       = 1;
+    sat.epoch_timestamp       = t0;
+    sat.ephemeris_info        = sat_b_ecef();
+  }
+
+  static ntn_satellite_update_info
+  make_satellite(unsigned satellite_idx, const ecef_coordinates_t& ecef, time_point epoch)
+  {
+    return ntn_satellite_update_info{satellite_idx, epoch, ecef, std::nullopt};
+  }
+
+  /// Update of the single cell of the fixture configs, changing nothing.
+  ntn_cell_config_update_info make_cell_update() const
+  {
+    ntn_cell_config_update_info update;
+    update.nr_cgi.plmn_id = plmn_identity::test_value();
+    update.nr_cgi.nci     = nr_cell_identity::create(0x19b0).value();
+    return update;
+  }
+
+  ntn_time_window window_ms(unsigned start_ms, unsigned end_ms) const
+  {
+    return ntn_time_window{t0 + std::chrono::milliseconds(start_ms), t0 + std::chrono::milliseconds(end_ms)};
+  }
+
+  /// Returns the ECEF x position of the serving satellite in the last SIB19 sent.
+  std::optional<double> last_serving_position_x() const
+  {
+    if (sib19_handler->reqs.empty() or not sib19_handler->reqs.back().sib19.ntn_cfg or
+        not sib19_handler->reqs.back().sib19.ntn_cfg->ephemeris_info) {
+      return std::nullopt;
+    }
+    const auto* ecef = std::get_if<ecef_coordinates_t>(&*sib19_handler->reqs.back().sib19.ntn_cfg->ephemeris_info);
+    return ecef != nullptr ? std::optional<double>{ecef->position_x} : std::nullopt;
+  }
+
+  /// Returns the distance threshold of the last SIB19 sent.
+  std::optional<unsigned> last_distance_threshold() const
+  {
+    return sib19_handler->reqs.empty() ? std::nullopt : sib19_handler->reqs.back().sib19.distance_thres;
   }
 
   manual_task_worker                         worker{64};
@@ -286,4 +354,445 @@ TEST_F(ntn_configuration_manager_test, si_window_start_is_correct_for_window_pos
   const slot_point win_start = sib19_handler->reqs.front().slot;
   EXPECT_EQ(win_start.sfn(), 0U); // the previous code returned SFN 7
   EXPECT_EQ(win_start.slot_index(), 5U);
+}
+
+// The WebSocket server calls the manager from its own thread, while the periodic updates run on the manager executor.
+// The update must run on that executor too, or the two race on the per-cell and per-satellite state.
+TEST_F(ntn_configuration_manager_test, config_update_from_another_thread_waits_for_the_manager_executor)
+{
+  create_manager(make_meas_cell_config());
+
+  // An update for an unknown cell, so that its outcome is visible in the result.
+  ntn_config_update_info       req;
+  ntn_cell_config_update_info& cell = req.cells.emplace_back();
+  cell.nr_cgi.plmn_id               = plmn_identity::test_value();
+  cell.nr_cgi.nci                   = nr_cell_identity::create(0x1).value();
+
+  std::atomic<bool>        done{false};
+  ntn_config_update_result result;
+  std::thread              caller([&]() {
+    result = manager->handle_ntn_config_update(req);
+    done   = true;
+  });
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  EXPECT_FALSE(done) << "the update must run on the manager executor, not on the caller thread";
+  while (not done) {
+    worker.run_pending_tasks();
+  }
+  caller.join();
+  EXPECT_EQ(result.failed.size(), 1U);
+}
+
+// A cell update takes effect at its start time, whatever the order in which the updates arrive.
+TEST_F(ntn_configuration_manager_test, pending_updates_apply_in_start_time_order)
+{
+  ntn_configuration_manager_config cfg = make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1});
+  create_manager(cfg);
+
+  auto make_update = [&](time_point start, unsigned distance_threshold) {
+    ntn_config_update_info       req;
+    ntn_cell_config_update_info& cell = req.cells.emplace_back();
+    cell.nr_cgi                       = cfg.cells.front().nr_cgi;
+    cell.time_window                  = ntn_time_window{start, start + std::chrono::seconds(1)};
+    cell.distance_threshold           = distance_threshold;
+    return req;
+  };
+  ASSERT_TRUE(manager->handle_ntn_config_update(make_update(t0 + std::chrono::milliseconds(200), 10)).failed.empty());
+  ASSERT_TRUE(manager->handle_ntn_config_update(make_update(t0 + std::chrono::milliseconds(100), 20)).failed.empty());
+
+  tick_sib19_at(t0 + std::chrono::milliseconds(150));
+  EXPECT_EQ(last_distance_threshold(), 20U);
+
+  tick_sib19_at(t0 + std::chrono::milliseconds(250));
+  EXPECT_EQ(last_distance_threshold(), 10U);
+}
+
+TEST_F(ntn_configuration_manager_test, satellite_refresh_changes_the_broadcast_ephemeris)
+{
+  create_manager(make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1}));
+
+  ntn_config_update_info req;
+  req.satellites.push_back(make_satellite(0, sat_b_ecef(), t0 + std::chrono::milliseconds(100)));
+  ntn_config_update_result result = manager->handle_ntn_config_update(req);
+  EXPECT_TRUE(result.error.empty()) << result.error;
+  EXPECT_EQ(result.succeeded_satellites, std::vector<unsigned>{0});
+
+  tick_sib19_at(t0 + std::chrono::milliseconds(200));
+  ASSERT_TRUE(last_serving_position_x().has_value());
+  EXPECT_GT(*last_serving_position_x(), 0.0);
+}
+
+TEST_F(ntn_configuration_manager_test, cell_rebound_to_another_satellite_broadcasts_its_ephemeris)
+{
+  ntn_configuration_manager_config cfg = make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1});
+  add_second_satellite(cfg);
+  create_manager(cfg);
+
+  ntn_config_update_info rebind;
+  rebind.cells.push_back(make_cell_update());
+  rebind.cells.back().satellite_idx = 1;
+  ntn_config_update_result result   = manager->handle_ntn_config_update(rebind);
+  EXPECT_TRUE(result.error.empty()) << result.error;
+  EXPECT_EQ(result.succeeded.size(), 1U);
+
+  tick_sib19_at(t0 + std::chrono::milliseconds(10));
+  ASSERT_TRUE(last_serving_position_x().has_value());
+  EXPECT_GT(*last_serving_position_x(), 0.0);
+}
+
+TEST_F(ntn_configuration_manager_test, unknown_satellite_reference_rejects_the_whole_request)
+{
+  create_manager(make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1}));
+
+  ntn_config_update_info req;
+  // A valid refresh, which the unknown reference of the cell update must keep from being applied.
+  req.satellites.push_back(make_satellite(0, sat_b_ecef(), t0 + std::chrono::milliseconds(1)));
+  req.cells.push_back(make_cell_update());
+  req.cells.back().satellite_idx = 7;
+  EXPECT_FALSE(manager->handle_ntn_config_update(req).error.empty());
+
+  // Satellite 0 was not refreshed either.
+  tick_sib19_at(t0 + std::chrono::milliseconds(10));
+  ASSERT_TRUE(last_serving_position_x().has_value());
+  EXPECT_LT(*last_serving_position_x(), 0.0);
+}
+
+TEST_F(ntn_configuration_manager_test, update_of_an_unknown_satellite_is_rejected)
+{
+  create_manager(make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1}));
+
+  ntn_config_update_info req;
+  req.satellites.push_back(make_satellite(1, sat_b_ecef(), t0));
+  ntn_config_update_result result = manager->handle_ntn_config_update(req);
+  EXPECT_FALSE(result.error.empty());
+  EXPECT_EQ(result.failed_satellites, std::vector<unsigned>{1});
+}
+
+TEST_F(ntn_configuration_manager_test, sat_switch_targets_the_requested_satellite)
+{
+  ntn_configuration_manager_config cfg = make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1});
+  add_second_satellite(cfg);
+  create_manager(cfg);
+
+  ntn_config_update_info add_switch;
+  add_switch.cells.push_back(make_cell_update());
+  add_switch.cells.back().sat_switch_with_resync.emplace().satellite_idx = 1;
+  ntn_config_update_result result = manager->handle_ntn_config_update(add_switch);
+  EXPECT_TRUE(result.error.empty()) << result.error;
+
+  tick_sib19_at(t0 + std::chrono::milliseconds(10));
+  ASSERT_FALSE(sib19_handler->reqs.empty());
+  EXPECT_TRUE(sib19_handler->reqs.back().sib19.sat_switch_with_resync.has_value());
+}
+
+TEST_F(ntn_configuration_manager_test, update_without_window_applies_while_another_is_pending)
+{
+  create_manager(make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1}));
+
+  ntn_config_update_info scheduled;
+  scheduled.cells.push_back(make_cell_update());
+  scheduled.cells.back().time_window        = window_ms(500, 1000);
+  scheduled.cells.back().distance_threshold = 10;
+  ASSERT_TRUE(manager->handle_ntn_config_update(scheduled).error.empty());
+
+  ntn_config_update_info immediate;
+  immediate.cells.push_back(make_cell_update());
+  immediate.cells.back().distance_threshold = 20;
+  ASSERT_TRUE(manager->handle_ntn_config_update(immediate).error.empty());
+
+  tick_sib19_at(t0 + std::chrono::milliseconds(100));
+  EXPECT_EQ(last_distance_threshold(), 20U);
+
+  tick_sib19_at(t0 + std::chrono::milliseconds(600));
+  EXPECT_EQ(last_distance_threshold(), 10U);
+}
+
+TEST_F(ntn_configuration_manager_test, satellite_idx_out_of_range_is_rejected)
+{
+  create_manager(make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1}));
+
+  ntn_config_update_info req;
+  req.satellites.push_back(make_satellite(MAX_NTN_SATELLITE_IDX + 1, sat_b_ecef(), t0));
+  EXPECT_FALSE(manager->handle_ntn_config_update(req).error.empty());
+}
+
+TEST_F(ntn_configuration_manager_test, ninth_pending_update_is_rejected)
+{
+  create_manager(make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1}));
+
+  ntn_config_update_info req;
+  for (unsigned i = 0; i != 9; ++i) {
+    req.cells.push_back(make_cell_update());
+    req.cells.back().time_window        = window_ms((i + 1) * 100, 5000);
+    req.cells.back().distance_threshold = i + 1;
+  }
+  EXPECT_FALSE(manager->handle_ntn_config_update(req).error.empty());
+
+  tick_sib19_at(t0 + std::chrono::milliseconds(2000));
+  EXPECT_FALSE(last_distance_threshold().has_value());
+}
+
+TEST_F(ntn_configuration_manager_test, tn_cell_neighbour_without_satellite_is_rejected)
+{
+  create_manager(make_meas_cell_config());
+
+  ntn_config_update_info req;
+  req.cells.push_back(make_cell_update());
+  req.cells.back().ncells.emplace().emplace_back().phys_cell_id = 5;
+  EXPECT_FALSE(manager->handle_ntn_config_update(req).error.empty());
+}
+
+TEST_F(ntn_configuration_manager_test, tn_cell_satellite_idx_is_rejected)
+{
+  create_manager(make_meas_cell_config());
+
+  ntn_config_update_info req;
+  req.cells.push_back(make_cell_update());
+  req.cells.back().satellite_idx = 0;
+  EXPECT_FALSE(manager->handle_ntn_config_update(req).error.empty());
+}
+
+// A refresh the ephemeris queue cannot take is rejected whole, rather than applied for the cells only.
+TEST_F(ntn_configuration_manager_test, satellite_refresh_beyond_the_queue_depth_leaves_the_cells_untouched)
+{
+  create_manager(make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1}));
+
+  // Fill the ephemeris queue of satellite 0 with entries that stay valid in the future, so none is ever superseded.
+  std::string error;
+  for (unsigned i = 1; error.empty(); ++i) {
+    ASSERT_LT(i, 1000U) << "the ephemeris queue never filled up";
+    ntn_config_update_info refresh;
+    refresh.satellites.push_back(make_satellite(0, sat_b_ecef(), t0 + std::chrono::seconds(i)));
+    refresh.cells.push_back(make_cell_update());
+    refresh.cells.back().distance_threshold = i;
+    error                                   = manager->handle_ntn_config_update(refresh).error;
+    if (error.empty()) {
+      tick_sib19_at(t0);
+      EXPECT_EQ(last_distance_threshold(), i) << "the accepted cell update did not take effect";
+    }
+  }
+
+  // The rejected request carried a cell update too, which must not have been applied.
+  const std::optional<unsigned> before = last_distance_threshold();
+  tick_sib19_at(t0);
+  EXPECT_EQ(last_distance_threshold(), before);
+}
+
+// An update that has not taken effect by its end time is dropped, so that a late update is not applied long after the
+// geometry that motivated it.
+TEST_F(ntn_configuration_manager_test, pending_update_missed_by_its_end_time_is_dropped)
+{
+  create_manager(make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1}));
+
+  ntn_config_update_info req;
+  req.cells.push_back(make_cell_update());
+  req.cells.back().time_window        = window_ms(100, 150);
+  req.cells.back().distance_threshold = 10;
+  ASSERT_TRUE(manager->handle_ntn_config_update(req).error.empty());
+
+  // The threshold is read from the last SIB19 ever sent, so check that this period sent one of its own.
+  const size_t nof_reqs = sib19_handler->reqs.size();
+  tick_sib19_at(t0 + std::chrono::milliseconds(200));
+  ASSERT_GT(sib19_handler->reqs.size(), nof_reqs);
+  EXPECT_FALSE(last_distance_threshold().has_value());
+}
+
+// The end time bounds when an update may take effect, not how long it lasts.
+TEST_F(ntn_configuration_manager_test, applied_update_is_not_reverted_at_its_end_time)
+{
+  create_manager(make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1}));
+
+  ntn_config_update_info req;
+  req.cells.push_back(make_cell_update());
+  req.cells.back().time_window        = window_ms(100, 150);
+  req.cells.back().distance_threshold = 10;
+  ASSERT_TRUE(manager->handle_ntn_config_update(req).error.empty());
+
+  tick_sib19_at(t0 + std::chrono::milliseconds(120));
+  EXPECT_EQ(last_distance_threshold(), 10U);
+
+  // The threshold is read from the last SIB19 ever sent, so check that this period sent one of its own.
+  const size_t nof_reqs = sib19_handler->reqs.size();
+  tick_sib19_at(t0 + std::chrono::milliseconds(300));
+  ASSERT_GT(sib19_handler->reqs.size(), nof_reqs);
+  EXPECT_EQ(last_distance_threshold(), 10U);
+}
+
+// A sat-switch promotion configured at startup must survive a cell update that does not mention the sat-switch.
+TEST_F(ntn_configuration_manager_test, startup_sat_switch_promotion_survives_a_cell_update_without_sat_switch)
+{
+  ntn_configuration_manager_config cfg = make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1});
+  ntn_satellite_config&            sat = cfg.satellites.emplace_back();
+  sat.satellite_index                  = 1;
+  sat.epoch_timestamp                  = t0;
+  sat.ephemeris_info                   = sat_b_ecef();
+  cfg.cells.front().ntn_cfg->t_service = t0 + std::chrono::milliseconds(100);
+  ntn_sat_switch_config sat_switch{};
+  sat_switch.satellite_index    = 1;
+  sat_switch.promote_to_serving = true;
+  cfg.cells.front().sat_switch  = sat_switch;
+  create_manager(cfg);
+
+  ntn_config_update_info req;
+  req.cells.push_back(make_cell_update());
+  req.cells.back().distance_threshold = 5;
+  ASSERT_TRUE(manager->handle_ntn_config_update(req).error.empty());
+
+  tick_sib19_at(t0 + std::chrono::milliseconds(50));
+  ASSERT_FALSE(sib19_handler->reqs.empty());
+  EXPECT_TRUE(sib19_handler->reqs.back().sib19.sat_switch_with_resync.has_value());
+
+  tick_sib19_at(t0 + std::chrono::milliseconds(150));
+  EXPECT_FALSE(sib19_handler->reqs.back().sib19.t_service.has_value()) << "the switch must have been promoted";
+  ASSERT_TRUE(last_serving_position_x().has_value());
+  EXPECT_GT(*last_serving_position_x(), 0.0);
+  EXPECT_EQ(last_distance_threshold(), 5U);
+}
+
+// An update applied at once lands on top of the updates already due, even if no periodic update has applied them yet.
+TEST_F(ntn_configuration_manager_test, immediate_update_overrides_a_due_pending_update_not_yet_applied)
+{
+  create_manager(make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1}));
+
+  ntn_config_update_info scheduled;
+  scheduled.cells.push_back(make_cell_update());
+  scheduled.cells.back().time_window        = window_ms(100, 1000);
+  scheduled.cells.back().distance_threshold = 10;
+  ASSERT_TRUE(manager->handle_ntn_config_update(scheduled).error.empty());
+
+  // The node timeline is past the scheduled start, but no periodic update has run since.
+  time_provider->mapping = make_mapping_at(t0 + std::chrono::milliseconds(200));
+
+  ntn_config_update_info immediate;
+  immediate.cells.push_back(make_cell_update());
+  immediate.cells.back().distance_threshold = 20;
+  ASSERT_TRUE(manager->handle_ntn_config_update(immediate).error.empty());
+
+  tick_sib19_at(t0 + std::chrono::milliseconds(250));
+  EXPECT_EQ(last_distance_threshold(), 20U);
+}
+
+// A switch in preparation outlives the updates that do not mention it, so removing it takes an explicit request.
+TEST_F(ntn_configuration_manager_test, sat_switch_is_removed_on_request)
+{
+  ntn_configuration_manager_config cfg = make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1});
+  add_second_satellite(cfg);
+  create_manager(cfg);
+
+  ntn_config_update_info add_switch;
+  add_switch.cells.push_back(make_cell_update());
+  add_switch.cells.back().sat_switch_with_resync.emplace().satellite_idx = 1;
+  ASSERT_TRUE(manager->handle_ntn_config_update(add_switch).error.empty());
+
+  tick_sib19_at(t0 + std::chrono::milliseconds(10));
+  ASSERT_FALSE(sib19_handler->reqs.empty());
+  ASSERT_TRUE(sib19_handler->reqs.back().sib19.sat_switch_with_resync.has_value());
+
+  ntn_config_update_info remove_switch;
+  remove_switch.cells.push_back(make_cell_update());
+  remove_switch.cells.back().remove_sat_switch = true;
+  ntn_config_update_result result              = manager->handle_ntn_config_update(remove_switch);
+  EXPECT_TRUE(result.error.empty()) << result.error;
+
+  tick_sib19_at(t0 + std::chrono::milliseconds(20));
+  EXPECT_FALSE(sib19_handler->reqs.back().sib19.sat_switch_with_resync.has_value());
+}
+
+TEST_F(ntn_configuration_manager_test, setting_and_removing_the_same_sat_switch_is_rejected)
+{
+  ntn_configuration_manager_config cfg = make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1});
+  add_second_satellite(cfg);
+  create_manager(cfg);
+
+  ntn_config_update_info req;
+  req.cells.push_back(make_cell_update());
+  req.cells.back().sat_switch_with_resync.emplace().satellite_idx = 1;
+  req.cells.back().remove_sat_switch                              = true;
+  EXPECT_FALSE(manager->handle_ntn_config_update(req).error.empty());
+}
+
+// t_service outlives the updates that do not mention it, so clearing it takes an explicit request.
+TEST_F(ntn_configuration_manager_test, t_service_is_removed_on_request)
+{
+  create_manager(make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1}));
+
+  ntn_config_update_info set;
+  set.cells.push_back(make_cell_update());
+  set.cells.back().t_service = t0 + std::chrono::seconds(10);
+  ASSERT_TRUE(manager->handle_ntn_config_update(set).error.empty());
+  tick_sib19_at(t0 + std::chrono::milliseconds(10));
+  ASSERT_FALSE(sib19_handler->reqs.empty());
+  ASSERT_TRUE(sib19_handler->reqs.back().sib19.t_service.has_value());
+
+  ntn_config_update_info other;
+  other.cells.push_back(make_cell_update());
+  other.cells.back().distance_threshold = 5;
+  ASSERT_TRUE(manager->handle_ntn_config_update(other).error.empty());
+  tick_sib19_at(t0 + std::chrono::milliseconds(20));
+  ASSERT_TRUE(sib19_handler->reqs.back().sib19.t_service.has_value());
+
+  ntn_config_update_info remove;
+  remove.cells.push_back(make_cell_update());
+  remove.cells.back().remove_t_service = true;
+  ntn_config_update_result result      = manager->handle_ntn_config_update(remove);
+  EXPECT_TRUE(result.error.empty()) << result.error;
+  tick_sib19_at(t0 + std::chrono::milliseconds(30));
+  EXPECT_FALSE(sib19_handler->reqs.back().sib19.t_service.has_value());
+}
+
+TEST_F(ntn_configuration_manager_test, setting_and_removing_t_service_is_rejected)
+{
+  create_manager(make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1}));
+
+  ntn_config_update_info req;
+  req.cells.push_back(make_cell_update());
+  req.cells.back().t_service        = t0 + std::chrono::seconds(10);
+  req.cells.back().remove_t_service = true;
+  EXPECT_FALSE(manager->handle_ntn_config_update(req).error.empty());
+}
+
+// The ephemeris queue of a satellite is kept in epoch order, so a refresh may not reach back to or before the last one.
+TEST_F(ntn_configuration_manager_test, ephemeris_not_newer_than_the_last_is_rejected)
+{
+  create_manager(make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1}));
+
+  // The fixture satellite 0 has its epoch at t0.
+  for (const time_point epoch : {t0, t0 - std::chrono::seconds(1)}) {
+    ntn_config_update_info req;
+    req.satellites.push_back(make_satellite(0, sat_b_ecef(), epoch));
+    ntn_config_update_result result = manager->handle_ntn_config_update(req);
+    EXPECT_FALSE(result.error.empty());
+    EXPECT_EQ(result.failed_satellites, std::vector<unsigned>{0});
+  }
+
+  ntn_config_update_info newer;
+  newer.satellites.push_back(make_satellite(0, sat_b_ecef(), t0 + std::chrono::milliseconds(1)));
+  ntn_config_update_result result = manager->handle_ntn_config_update(newer);
+  EXPECT_TRUE(result.error.empty()) << result.error;
+}
+
+// An ephemeris older than MAX_NTN_EPHEMERIS_AGE no longer describes the orbit, and the orbit is propagated from the
+// epoch in fixed steps, so accepting one would hold the manager execution context for as long as its age takes to
+// step through.
+TEST_F(ntn_configuration_manager_test, ephemeris_older_than_the_age_limit_is_rejected)
+{
+  ntn_configuration_manager_config cfg = make_sib19_cell_config(ntn_si_scheduling_info{1, 1, 1});
+  // Satellite 1 starts without an ephemeris, so that any epoch within the limit is later than its last one.
+  cfg.satellites.emplace_back().satellite_index = 1;
+  create_manager(cfg);
+
+  ntn_config_update_info stale;
+  stale.satellites.push_back(make_satellite(1, sat_b_ecef(), t0 - MAX_NTN_EPHEMERIS_AGE - std::chrono::minutes(1)));
+  ntn_config_update_result result = manager->handle_ntn_config_update(stale);
+  EXPECT_FALSE(result.error.empty());
+  EXPECT_EQ(result.failed_satellites, std::vector<unsigned>{1});
+
+  // An epoch within the limit is accepted, as is one in the future, which costs no propagation until a cell uses it.
+  for (const time_point epoch : {t0 - MAX_NTN_EPHEMERIS_AGE + std::chrono::minutes(1), t0 + std::chrono::hours(6)}) {
+    ntn_config_update_info req;
+    req.satellites.push_back(make_satellite(1, sat_b_ecef(), epoch));
+    ntn_config_update_result accepted = manager->handle_ntn_config_update(req);
+    EXPECT_TRUE(accepted.error.empty()) << accepted.error;
+    EXPECT_EQ(accepted.succeeded_satellites, std::vector<unsigned>{1});
+  }
 }

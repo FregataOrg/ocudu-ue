@@ -99,6 +99,16 @@ public:
   ntn_orbital_state
   compute_orbital_state(time_point epoch_time, unsigned ntn_ul_sync_validity_dur, bool use_state_vector = true);
 
+  /// Whether the ephemeris queue holds no room for another entry, so that \c enqueue_ephemeris_info would fail.
+  bool ephemeris_queue_full() const { return ephemeris_info_queue.full(); }
+
+  /// Epoch of the last ephemeris enqueued, or std::nullopt before the first one. The queue keeps the entries in epoch
+  /// order, so a new entry must be later than this.
+  std::optional<time_point> last_ephemeris_epoch() const { return last_epoch; }
+
+  /// Whether the NTN gateway queue holds no room for another entry, so that \c enqueue_ntn_gw_location would fail.
+  bool gateway_queue_full() const { return ntn_gateway_queue.full(); }
+
 private:
   /// \brief Retrieves the ephemeris information valid at the specified time point.
   orbit_ephemeris_info* get_ephemeris_info(time_point t);
@@ -119,6 +129,10 @@ private:
 
   /// Ring buffer to store NTN gateway location info.
   static_ring_buffer<ntn_gateway_location_info, max_nof_entries> ntn_gateway_queue;
+
+  /// Epoch of the last ephemeris enqueued. The queued entries do not keep it: an entry's reference time moves on as
+  /// the orbit is propagated in place.
+  std::optional<time_point> last_epoch;
 
   /// Fixed TA-info override for transparent-architecture satellites, set via \c set_ta_info_override.
   std::optional<ta_info_t> ta_info_override;

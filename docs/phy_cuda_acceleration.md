@@ -525,7 +525,9 @@ ctest --test-dir build --output-on-failure --no-tests=error -j1 -R \
 '^(ofdm_demodulator_cuda_test|ofdm_prach_demodulator_cuda_test|pdxch_baseband_modulator_cuda_test|ldpc_encoder_gpu_cpu_test|ldpc_decoder_gpu_cpu_test|prach_detector_cuda_test|pusch_gpu_cpu_comparison_test|pusch_gpu_cpu_cfo_interpolation_test|pusch_gpu_cpu_sync_sinr_test|pdsch_gpu_e2e_test|pusch_e2e_pipeline_test|pusch_resident_dematch_scramble_test|srs_estimator_cuda_test\.|srs_estimator_gpu_latency_baseline_4x4_n4|srs_estimator_gpu_sensitivity_baseline_4x4_n4)'
 ```
 
-This registers 16 tests, all of which must pass.
+This registers 29 tests, all of which must pass: the 14 named tests and the 15
+gtest-discovered cases of `srs_estimator_cuda_test`. The count grows with the
+cases of that binary.
 
 Note the two entries that are easy to omit. `srs_estimator_cuda_test\.` matches
 the gtest-discovered cases of that binary, which are named

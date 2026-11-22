@@ -53,10 +53,15 @@ add_test(pusch_gpu_cpu_sync_sinr_test pusch_gpu_cpu_comparison_test -L -H -P 27 
 add_test(pusch_gpu_cpu_estimator_sinr_test pusch_gpu_cpu_comparison_test -C -F TDLA -P 52 -R 10 -S 10,25 -N 1,2,4)
 add_test(pusch_gpu_cpu_estimator_sinr_no_boost_test
          pusch_gpu_cpu_comparison_test -C -D 1 -P 52 -R 10 -S 10,25 -N 1,2,4)
+# Both paths without frequency-domain smoothing: the GPU must follow the configured strategy, which moves the
+# DM-RS SINR by about 2.5 dB.
+add_test(pusch_gpu_cpu_fd_smoothing_none_test
+         pusch_gpu_cpu_comparison_test -C -X none -F TDLA -P 52 -R 10 -S 10,25 -N 1,2,4)
 # Nothing received: the GPU must not report a SINR it did not measure, nor a decoded transport block.
 add_test(pusch_gpu_empty_grid_sinr_test pusch_gpu_cpu_comparison_test -Z -P 52 -R 5 -S 10 -N 1,2)
 set_tests_properties(pusch_gpu_cpu_estimator_sinr_test pusch_gpu_cpu_estimator_sinr_no_boost_test
-                     pusch_gpu_empty_grid_sinr_test PROPERTIES SKIP_RETURN_CODE 77)
+                     pusch_gpu_cpu_fd_smoothing_none_test pusch_gpu_empty_grid_sinr_test
+                     PROPERTIES SKIP_RETURN_CODE 77)
 
 add_executable(pdsch_gpu_e2e_test pdsch_gpu_e2e_test.cpp)
 target_link_libraries(pdsch_gpu_e2e_test

@@ -112,6 +112,12 @@ struct pusch_demodulator_factory_accelerated_configuration {
   /// other, and with carrier frequency offset present the choice changes the decode outcome.
   port_channel_estimator_td_interpolation_strategy td_interpolation_strategy =
       port_channel_estimator_td_interpolation_strategy::average;
+  /// \brief Frequency-domain smoothing applied by the resident GPU channel estimator.
+  ///
+  /// Must carry the same value as the CPU channel estimator. The GPU implements \c filter and \c none; \c mean is
+  /// estimated with \c filter.
+  port_channel_estimator_fd_smoothing_strategy fd_smoothing_strategy =
+      port_channel_estimator_fd_smoothing_strategy::filter;
   /// NVIDIA CUDA device ID the accelerated demodulator binds to.
   int nvcuda_device_id = 0;
 };

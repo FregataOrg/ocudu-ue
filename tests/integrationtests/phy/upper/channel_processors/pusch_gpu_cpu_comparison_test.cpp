@@ -70,6 +70,8 @@ static bool sync_sinr_regression = false;
 static bool                  channel_estimator_sinr = false;
 static std::string           delay_profile          = "single-tap";
 static bool                  empty_grid             = false;
+static port_channel_estimator_fd_smoothing_strategy fd_smoothing_strategy =
+    port_channel_estimator_fd_smoothing_strategy::filter;
 // Process exit code that CTest reports as a skipped test (SKIP_RETURN_CODE).
 static constexpr int skip_return_code = 77;
 // Maximum difference between the mean GPU and CPU channel-estimator SINR, in dB.
@@ -320,7 +322,8 @@ private:
         live_cfo_regression ? port_channel_estimator_td_interpolation_strategy::interpolate
                             : port_channel_estimator_td_interpolation_strategy::average,
         live_cfo_regression ? channel_equalizer_algorithm_type::mmse : channel_equalizer_algorithm_type::zf,
-        get_sinr_calc_method());
+        get_sinr_calc_method(),
+        fd_smoothing_strategy);
     report_fatal_error_if_not(cpu_pusch_proc_factory, "Failed to create CPU PUSCH processor factory.");
 
     // Create GPU PUSCH processor factory
@@ -333,7 +336,8 @@ private:
         live_cfo_regression ? port_channel_estimator_td_interpolation_strategy::interpolate
                             : port_channel_estimator_td_interpolation_strategy::average,
         live_cfo_regression ? channel_equalizer_algorithm_type::mmse : channel_equalizer_algorithm_type::zf,
-        get_sinr_calc_method());
+        get_sinr_calc_method(),
+        fd_smoothing_strategy);
     if (!gpu_pusch_proc_factory) {
       fmt::print("  [SKIP] GPU PUSCH processor not available\n");
       gpu_unavailable = true;
@@ -685,6 +689,7 @@ static void usage(std::string_view prog)
   fmt::print("\t-Z       Receive an empty grid, as when nothing arrives; the GPU must report no SINR and no data.\n");
   fmt::print("\t-D       Number of DM-RS CDM groups without data: 1 or 2. [Default {}]\n", nof_cdm_groups_without_data);
   fmt::print("\t-F       Delay profile: single-tap, TDLA, TDLB, or TDLC (Rayleigh fading). [Default single-tap]\n");
+  fmt::print("\t-X       Channel estimator frequency-domain smoothing of both paths: filter or none. [Default filter]\n");
   fmt::print("\t-h       Print this message.\n");
 }
 
@@ -715,7 +720,7 @@ static std::vector<float> parse_float_list(const char* str)
 static void parse_args(int argc, char** argv)
 {
   int opt = 0;
-  while ((opt = getopt(argc, argv, "R:P:S:N:F:D:CZLHh")) != -1) {
+  while ((opt = getopt(argc, argv, "R:P:S:N:F:D:X:CZLHh")) != -1) {
     switch (opt) {
       case 'H':
         sync_sinr_regression = true;
@@ -728,6 +733,16 @@ static void parse_args(int argc, char** argv)
         break;
       case 'F':
         delay_profile = optarg;
+        break;
+      case 'X':
+        if (std::string_view(optarg) == "none") {
+          fd_smoothing_strategy = port_channel_estimator_fd_smoothing_strategy::none;
+        } else if (std::string_view(optarg) == "filter") {
+          fd_smoothing_strategy = port_channel_estimator_fd_smoothing_strategy::filter;
+        } else {
+          usage(argv[0]);
+          std::exit(-1);
+        }
         break;
       case 'D':
         nof_cdm_groups_without_data = std::strtoul(optarg, nullptr, 10);

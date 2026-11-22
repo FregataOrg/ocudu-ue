@@ -524,7 +524,9 @@ pusch_demodulator_gpu_impl::pusch_demodulator_gpu_impl(std::unique_ptr<channel_e
                                                        channel_equalizer_algorithm_type         equalizer_algorithm,
                                                        int                                      nvcuda_device_id,
                                                        port_channel_estimator_td_interpolation_strategy
-                                                           td_interpolation_strategy) :
+                                                           td_interpolation_strategy,
+                                                       port_channel_estimator_fd_smoothing_strategy
+                                                           fd_smoothing_strategy) :
   equalizer(std::move(equalizer_)),
   precoder(std::move(precoder_)),
   demapper_fallback(std::move(demapper_fallback_)),
@@ -567,6 +569,17 @@ pusch_demodulator_gpu_impl::pusch_demodulator_gpu_impl(std::unique_ptr<channel_e
   // numerics.
   time_interp_mode_ =
       (td_interpolation_strategy == port_channel_estimator_td_interpolation_strategy::interpolate) ? 1 : 0;
+
+  // Frequency-domain smoothing, from the same configuration as the CPU channel estimator, for the same reason. The
+  // GPU estimator implements the filter and no smoothing; the mean is estimated with the filter.
+  fd_smoothing_mode_ = (fd_smoothing_strategy == port_channel_estimator_fd_smoothing_strategy::none) ? 1 : 0;
+  if (fd_smoothing_strategy == port_channel_estimator_fd_smoothing_strategy::mean) {
+    static std::atomic<bool> mean_warned{false};
+    if (!mean_warned.exchange(true, std::memory_order_relaxed)) {
+      ocudulog::fetch_basic_logger("PHY").warning(
+          "PUSCH GPU: the frequency-domain smoothing strategy mean is not implemented on the GPU, using filter");
+    }
+  }
 
   // OCUDU_TIME_INTERP remains an explicit override for profiling experiments.
   const char* ti_env = std::getenv("OCUDU_TIME_INTERP");
@@ -2366,6 +2379,9 @@ void pusch_demodulator_gpu_impl::process_gpu_e2e(pusch_codeword_buffer&         
 
     // Time interpolation: 0 = average (default, matches CPU), 1 = linear.
     e2e_cfg.time_interp_mode = time_interp_mode_;
+
+    // Frequency-domain smoothing: 0 = filter (default), 1 = none, as configured for the CPU estimator.
+    e2e_cfg.fd_smoothing_mode = fd_smoothing_mode_;
 
     // Noise estimation: 1 = pilot-residual (matches CPU estimate_noise() method).
     // Cross-validation (mode 0) uses empirical 2.5x calibration that breaks under fading.

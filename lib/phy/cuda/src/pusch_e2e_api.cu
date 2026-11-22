@@ -2173,9 +2173,10 @@ nr_ldpc_status_t pusch_e2e_process_full_gpu_optimized(
      * Apply raised cosine FIR filter across frequency to denoise the
      * LSE channel estimates. Operates on pilot positions and
      * re-interpolates to all 12 subcarriers. Must run before noise
-     * estimation so cross-validation sees smoothed estimates.
+     * estimation so cross-validation sees smoothed estimates. Skipped when the
+     * configuration selects no smoothing (fd_smoothing_mode = 1).
      * ================================================================ */
-    if (cfg.nof_prb > 1) {
+    if ((cfg.nof_prb > 1) && (cfg.fd_smoothing_mode == 0)) {
         dim3 smooth_grid(cfg.nof_prb, nof_dmrs_symbols);
         launch_kernel_fd_smoothing_fp16(smooth_grid, cfg.nof_rx_ports, 0, stream, 
             handle->d_estimates_fp16,
@@ -2631,7 +2632,7 @@ nr_ldpc_status_t pusch_e2e_process_full_gpu_optimized_mimo_half(
             (int)cfg.dmrs_type);
     }
 
-    if (cfg.nof_prb > 1) {
+    if ((cfg.nof_prb > 1) && (cfg.fd_smoothing_mode == 0)) {
         /* Wide-block smoothing variant (same arithmetic, efficient thread mapping).
          * Enabled by default; set OCUDU_MIMO_FD_SMOOTH_OPT=0 to fall back for A/B. */
         static const bool fd_smooth_opt = []() {

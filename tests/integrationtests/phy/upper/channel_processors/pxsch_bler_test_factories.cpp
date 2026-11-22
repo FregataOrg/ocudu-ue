@@ -181,7 +181,8 @@ ocudu::create_sw_pusch_processor_factory(task_executor&                         
                                          const std::string&                               pxsch_type,
                                          port_channel_estimator_td_interpolation_strategy td_interpolation_strategy,
                                          channel_equalizer_algorithm_type                 equalizer_algorithm_type,
-                                         channel_state_information::sinr_type             csi_sinr_calc_method)
+                                         channel_state_information::sinr_type             csi_sinr_calc_method,
+                                         port_channel_estimator_fd_smoothing_strategy     fd_smoothing_strategy)
 {
   std::shared_ptr<dft_processor_factory> dft_proc_factory = create_dft_processor_factory_fftw_slow();
   report_fatal_error_if_not(dft_proc_factory, "Failed to create factory.");
@@ -255,7 +256,7 @@ ocudu::create_sw_pusch_processor_factory(task_executor&                         
                                              chan_estimator_factory,
                                              executor,
                                              pusch_constants::MAX_NOF_RX_PORTS,
-                                             port_channel_estimator_fd_smoothing_strategy::filter,
+                                             fd_smoothing_strategy,
                                              td_interpolation_strategy,
                                              compensate_cfo);
   report_fatal_error_if_not(chan_est_factory, "Failed to create factory.");
@@ -288,6 +289,7 @@ ocudu::create_sw_pusch_processor_factory(task_executor&                         
     gpu_demod_config.equalizer_algorithm  = equalizer_algorithm_type;
     gpu_demod_config.compensate_cfo = compensate_cfo;
     gpu_demod_config.td_interpolation_strategy = td_interpolation_strategy;
+    gpu_demod_config.fd_smoothing_strategy     = fd_smoothing_strategy;
     pusch_demod_factory                   = create_pusch_demodulator_factory_accelerated(gpu_demod_config);
   }
   // Fall back to SW demodulator if GPU is not available or not requested.

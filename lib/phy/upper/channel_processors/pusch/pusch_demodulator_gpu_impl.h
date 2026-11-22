@@ -67,7 +67,9 @@ public:
       channel_equalizer_algorithm_type         equalizer_algorithm = channel_equalizer_algorithm_type::mmse,
       int                                      nvcuda_device_id    = 0,
       port_channel_estimator_td_interpolation_strategy td_interpolation_strategy =
-          port_channel_estimator_td_interpolation_strategy::average);
+          port_channel_estimator_td_interpolation_strategy::average,
+      port_channel_estimator_fd_smoothing_strategy fd_smoothing_strategy =
+          port_channel_estimator_fd_smoothing_strategy::filter);
 
   /// Destructor - releases CUDA resources.
   ~pusch_demodulator_gpu_impl() override;
@@ -423,6 +425,9 @@ private:
 
   /// Time interpolation mode: 0 = average (default), 1 = linear. Set via OCUDU_TIME_INTERP=linear.
   int time_interp_mode_ = 0;
+
+  /// Frequency-domain smoothing of the channel estimates: 0 = filter (default), 1 = none.
+  int fd_smoothing_mode_ = 0;
 
   /// Noise estimation mode: 0 = cross-validation, 1 = pilot-residual (default). Set via OCUDU_NOISE_MODE=cv.
   int noise_mode_ = 1;

@@ -18,12 +18,28 @@ namespace {
 struct ldpc_decoder_kernel_avx2 {
   /// SIMD register type. See \ref ldpc_decoder_driver for more information.
   using vector_type = __m256i;
-  /// View of a buffer as a sequence of SIMD registers. See \ref ldpc_decoder_driver for more information.
-  using span_type = mm256::avx2_span;
-  /// Read-only view of a buffer as a sequence of SIMD registers. See \ref ldpc_decoder_driver for more information.
-  using const_span_type = mm256::avx2_const_span;
   /// Number of LLRs in a SIMD register. See \ref ldpc_decoder_driver for more information.
   static constexpr unsigned size = AVX2_SIZE_BYTE;
+
+  /// Loads the register \c i_block of \c buffer. See \ref ldpc_decoder_driver for more information.
+  template <typename T>
+  static __always_inline __m256i get_at(const T& buffer, unsigned i_block)
+  {
+    static_assert(is_llr_buffer_v<T>, "The buffer elements must be int8_t or log_likelihood_ratio.");
+    ocudu_assert(
+        (i_block + 1) * size <= buffer.size(), "Register {} exceeds the buffer size {}.", i_block, buffer.size());
+    return _mm256_loadu_si256(reinterpret_cast<const __m256i*>(buffer.data() + i_block * size));
+  }
+
+  /// Stores \c value in the register \c i_block of \c buffer. See \ref ldpc_decoder_driver for more information.
+  template <typename T>
+  static __always_inline void set_at(T& buffer, unsigned i_block, __m256i value)
+  {
+    static_assert(is_llr_buffer_v<T>, "The buffer elements must be int8_t or log_likelihood_ratio.");
+    ocudu_assert(
+        (i_block + 1) * size <= buffer.size(), "Register {} exceeds the buffer size {}.", i_block, buffer.size());
+    _mm256_storeu_si256(reinterpret_cast<__m256i*>(buffer.data() + i_block * size), value);
+  }
 
   /// Returns a register with all elements set to zero. See \ref ldpc_decoder_driver for more information.
   static __always_inline __m256i zero() { return _mm256_setzero_si256(); }

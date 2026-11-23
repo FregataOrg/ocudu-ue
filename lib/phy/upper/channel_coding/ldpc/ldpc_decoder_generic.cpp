@@ -8,7 +8,6 @@
 
 #include "ldpc_decoder_generic.h"
 #include "ldpc_decoder_driver.h"
-#include "simd_support.h"
 #include <cmath>
 
 using namespace ocudu;
@@ -21,12 +20,28 @@ namespace {
 struct ldpc_decoder_kernel_generic {
   /// Processing unit type: a single LLR. See \ref ldpc_decoder_driver for more information.
   using vector_type = int8_t;
-  /// View of a buffer as a sequence of LLRs. See \ref ldpc_decoder_driver for more information.
-  using span_type = detail::simd_span<detail::simd8_wrapper, int8_t>;
-  /// Read-only view of a buffer as a sequence of LLRs. See \ref ldpc_decoder_driver for more information.
-  using const_span_type = detail::simd_span<detail::simd8_wrapper, const int8_t>;
   /// Number of LLRs in a processing unit. See \ref ldpc_decoder_driver for more information.
   static constexpr unsigned size = 1;
+
+  /// Loads the processing unit \c i_block of \c buffer. See \ref ldpc_decoder_driver for more information.
+  template <typename T>
+  static int8_t get_at(const T& buffer, unsigned i_block)
+  {
+    static_assert(is_llr_buffer_v<T>, "The buffer elements must be int8_t or log_likelihood_ratio.");
+    ocudu_assert(
+        (i_block + 1) * size <= buffer.size(), "Register {} exceeds the buffer size {}.", i_block, buffer.size());
+    return reinterpret_cast<const int8_t*>(buffer.data())[i_block];
+  }
+
+  /// Stores \c value in the processing unit \c i_block of \c buffer. See \ref ldpc_decoder_driver for more information.
+  template <typename T>
+  static void set_at(T& buffer, unsigned i_block, int8_t value)
+  {
+    static_assert(is_llr_buffer_v<T>, "The buffer elements must be int8_t or log_likelihood_ratio.");
+    ocudu_assert(
+        (i_block + 1) * size <= buffer.size(), "Register {} exceeds the buffer size {}.", i_block, buffer.size());
+    reinterpret_cast<int8_t*>(buffer.data())[i_block] = value;
+  }
 
   /// Returns zero. See \ref ldpc_decoder_driver for more information.
   static int8_t zero() { return 0; }

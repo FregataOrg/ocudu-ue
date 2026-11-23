@@ -158,14 +158,6 @@ public:
   /// Sets the \c pos NEON register to \c val.
   void set_at(unsigned pos, simd128_type val);
 
-  /// Sets the \c pos 8-bit element to \c val.
-  void set_at(unsigned pos, int8_t val)
-  {
-    static_assert(SIMD_SIZE_BYTE == 1, "Cannot set a SIMD register with a single element.");
-    ocudu_assert(pos < view_length, "Index {} out of bound.", pos);
-    array_ptr[pos] = val;
-  }
-
   /// Gets the value stored in the \c pos SIMD register.
   auto get_at(unsigned pos) const { return get_at(help_type<simdWrapper>(), pos); }
 
@@ -197,13 +189,6 @@ private:
 
   /// Overload of the get method for NEON.
   simd128_type get_at(help_type<simd128_wrapper> /**/, unsigned pos) const;
-
-  /// Overload of the get method for single 8-bit elements.
-  int8_t get_at(help_type<simd8_wrapper> /**/, unsigned pos) const
-  {
-    ocudu_assert(pos < view_length, "Index {} out of bound.", pos);
-    return array_ptr[pos];
-  }
 };
 
 } // namespace detail

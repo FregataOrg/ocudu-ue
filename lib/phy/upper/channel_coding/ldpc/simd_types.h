@@ -10,8 +10,6 @@
 
 #pragma once
 
-#include <cstdint>
-
 #if defined(__x86_64__)
 #include <immintrin.h>
 #endif // defined(__x86_64__)
@@ -40,11 +38,6 @@ using simd512_type = struct {
   // Just for compatibility with the x86 implementation, not used in ARM.
 };
 #endif // defined(__ARM_NEON)
-
-/// Wrapper of a single 8-bit element, for processing without SIMD instructions.
-struct simd8_wrapper {
-  using simdType = int8_t;
-};
 
 struct simd128_wrapper {
   using simdType = simd128_type;

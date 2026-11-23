@@ -14,103 +14,6 @@
 
 using namespace ocudu;
 
-// Helper that computes the slot offset that can be used for the activation of the SRS resource sets (ref. to
-// Section 6.2.1, TS 38.214). As per TS 38.214, 6.1.1.1, only 1 SRS Resource Set can be configured for Codebook based
-// transmissions. This means that only 1 offset can be chosen.
-static unsigned compute_slot_offset(const ran_cell_config& cell_cfg)
-{
-  const auto& pusch_td_alloc_list = cell_cfg.ul_cfg_common.init_ul_bwp.pusch_cfg_common->pusch_td_alloc_list;
-
-  std::vector<static_vector<uint8_t, pusch_constants::MAX_NOF_PUSCH_TD_RES_ALLOCS>> pusch_td_list_per_slot =
-      get_pusch_td_resource_indices_per_slot(cell_cfg.dl_cfg_common.init_dl_bwp.generic_params.scs,
-                                             cell_cfg.tdd_cfg,
-                                             pusch_td_alloc_list,
-                                             cell_cfg.init_bwp.pucch.min_k1);
-
-  // Find the maximum k2 used for UL scheduling.
-  unsigned max_used_k2 = 0;
-  for (const auto& dl_td_res_vec : pusch_td_list_per_slot) {
-    for (const auto td_res_idx : dl_td_res_vec) {
-      max_used_k2 = std::max(max_used_k2, static_cast<unsigned>(pusch_td_alloc_list[td_res_idx].k2));
-    }
-  }
-
-  // [Implementation-defined] Take the max between min_k1 and k2; this way we ensure that:
-  // - The slot offset is greater than the min_k1; if we assume the UE's SRS latency requirement is the same as for the
-  // PUCCH one, a slot offset > min_k1 ensures the DCI-to-SRS latency constraint is met. Note, the TS sets some min
-  // constraints for DCI-to-SRS (as per Section 6.2.1, TS 38.214); however, some test tools work better with looser
-  // latency constraints.
-  // - If at a given PDCCH slot we trigger an SRS with a given slot_offset, there won't be any PUSCH yet allocated at
-  // PDCCH slot + slot_offset.
-  const unsigned min_k1                  = cell_cfg.init_bwp.pucch.min_k1;
-  const int      slot_offset_lower_bound = static_cast<int>(std::max(min_k1, max_used_k2));
-
-  // FDD Case.
-  if (not cell_cfg.tdd_cfg.has_value()) {
-    // Return 1 slot offsets value, to ensure that the SRS is allocated before the PUSCH.
-    return static_cast<unsigned>(slot_offset_lower_bound + 1);
-  }
-
-  const auto& tdd_cfg = cell_cfg.tdd_cfg.value();
-
-  // TDD Case.
-
-  // Get the target UL slot indices, i.e., the slots in which we aim at allocating the SRS. If present, we consider the
-  // special slots, else the first UL slot.
-  std::vector<unsigned> target_ul_slots_idx;
-  if (tdd_cfg.pattern1.nof_ul_symbols != 0) {
-    target_ul_slots_idx.emplace_back(tdd_cfg.pattern1.nof_dl_slots);
-  }
-  if (tdd_cfg.pattern2.has_value() and tdd_cfg.pattern2.value().nof_ul_slots != 0 and
-      tdd_cfg.pattern2.value().nof_dl_symbols != 0) {
-    target_ul_slots_idx.emplace_back(tdd_cfg.pattern1.dl_ul_tx_period_nof_slots +
-                                     tdd_cfg.pattern2.value().nof_dl_slots);
-  }
-  if (target_ul_slots_idx.empty()) {
-    target_ul_slots_idx.emplace_back(tdd_cfg.pattern1.dl_ul_tx_period_nof_slots - tdd_cfg.pattern1.nof_ul_slots);
-  }
-
-  const unsigned tdd_period_slots = nof_slots_per_tdd_period(tdd_cfg);
-
-  // Find the candidate UL slot offsets, i.e., the slot offsets that can be used to trigger aperiodic SRS with UL DCIs.
-  // These UL slot offsets only exist for DL slots that has at least a k2 value (otherwise, the DL slot can't be used
-  // for UL DCIs).
-  std::vector<unsigned> candidate_slot_offsets;
-  for (unsigned dl_sl_idx = 0, sz = pusch_td_list_per_slot.size(); dl_sl_idx != sz; ++dl_sl_idx) {
-    // Skip UL slots.
-    if (pusch_td_list_per_slot[dl_sl_idx].empty()) {
-      continue;
-    }
-    // Save the viable offsets that map the DL slots suitable for UL DCI to the candidate SRS UL slots.
-    for (const auto target_slot_idx : target_ul_slots_idx) {
-      // Consider the offsets that spans over several TDD periods, otherwise the constraint
-      // sl_offset > slot_offset_lower_bound might not be met.
-      // The maximum period multiplier 3 is the for a 4-slot TDD period to cover the worst case for the constraint
-      // sl_offset > SCHEDULER_MAX_K2.
-      for (unsigned period_multiplier = 0; period_multiplier != 4; ++period_multiplier) {
-        const auto sl_offset =
-            static_cast<int>(target_slot_idx + period_multiplier * tdd_period_slots) - static_cast<int>(dl_sl_idx);
-        // The constraint offsets > slot_offset_lower_bound ensures the SRS is always allocated before a PUSCH.
-        if (sl_offset > slot_offset_lower_bound and sl_offset <= static_cast<int>(srs_constants::MAX_SRS_SLOT_OFFSET)) {
-          candidate_slot_offsets.emplace_back(sl_offset);
-        }
-      }
-    }
-  }
-
-  ocudu_assert(not candidate_slot_offsets.empty(),
-               "The candidate slot offsets list cannot be empty: check if the pusch_td_list_per_slot has been "
-               "correctly created");
-
-  // Return the min offset.
-  const auto min_it = std::min_element(candidate_slot_offsets.begin(),
-                                       candidate_slot_offsets.end(),
-                                       [](const unsigned lhs, const unsigned rhs) { return lhs < rhs; });
-  ocudu_assert(min_it != candidate_slot_offsets.end(), "A min is expected from a non-empty set");
-
-  return *min_it;
-}
-
 std::vector<du_srs_resource>::const_iterator
 srs_resource_manager_aperiodic::cell_context::get_du_srs_res_cfg(unsigned cell_res_id)
 {
@@ -148,25 +51,10 @@ void srs_resource_manager_aperiodic::add_cell(du_cell_index_t cell_idx, const ra
 
   const srs_builder_params& srs_cfg = *cell_ctx.cell_cfg.init_bwp.srs_cfg;
 
-  // If the C_SRS is not set as an input parameter, then we compute C_SRS so that the SRS uses the maximum allowed
-  // number of RBs and is located at the center of the UL BWP.
-  if (srs_cfg.c_srs.has_value()) {
-    cell_ctx.srs_common_params.c_srs      = srs_cfg.c_srs.value();
-    cell_ctx.srs_common_params.freq_shift = srs_cfg.freq_domain_shift.value();
-  } else {
-    const std::optional<unsigned> c_srs =
-        srs_res_mng_details::compute_c_srs(cell_ctx.cell_cfg.ul_cfg_common.init_ul_bwp.generic_params.crbs.length());
-    ocudu_assert(c_srs.has_value(), "SRS parameters didn't provide a valid C_SRS value");
-    cell_ctx.srs_common_params.c_srs = c_srs.value();
-    // When computed automatically, \c freqDomainShift is set so that the SRS is placed at the center of the UL BWP.
-    // As per TS 38.211, Section 6.4.1.4.3, if \f$n_{shift} >= BWP_RB_start\f$, the reference point for the SRS
-    // subcarriers is the CRB idx 0, else it's the BWP_RB_start; in here, we implicitly assume \f$n_{shift} >=
-    // BWP_RB_start\f$.
-    cell_ctx.srs_common_params.freq_shift =
-        srs_res_mng_details::compute_srs_rb_start(
-            c_srs.value(), cell_ctx.cell_cfg.ul_cfg_common.init_ul_bwp.generic_params.crbs.length()) +
-        cell_ctx.cell_cfg.ul_cfg_common.init_ul_bwp.generic_params.crbs.start();
-  }
+  const srs_res_mng_details::srs_freq_params freq_params =
+      srs_res_mng_details::compute_srs_freq_params(cell_ctx.cell_cfg);
+  cell_ctx.srs_common_params.c_srs      = freq_params.c_srs;
+  cell_ctx.srs_common_params.freq_shift = freq_params.freq_shift;
 
   cell_ctx.srs_common_params.p0 = srs_cfg.p0;
 
@@ -183,7 +71,7 @@ void srs_resource_manager_aperiodic::add_cell(du_cell_index_t cell_idx, const ra
   ocudu_assert(cell_ctx.cell_cfg.ul_cfg_common.init_ul_bwp.pusch_cfg_common.has_value(),
                "The SRS aperiodic configuration generation requires PUSCH Config Common and PUCCH parameters");
 
-  cell_ctx.slot_offset = compute_slot_offset(cell_ctx.cell_cfg);
+  cell_ctx.slot_offset = srs_res_mng_details::compute_aperiodic_slot_offset(cell_ctx.cell_cfg);
 
   cells.emplace(cell_idx, std::move(cell_ctx));
 }

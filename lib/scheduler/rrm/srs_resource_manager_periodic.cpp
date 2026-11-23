@@ -37,7 +37,7 @@ static bool is_partially_ul_slot(unsigned offset, const std::optional<tdd_ul_dl_
 std::vector<cell_srs_resource>::const_iterator
 srs_resource_manager_periodic::cell_context::get_cell_srs_res(unsigned cell_res_id)
 {
-  if (cell_res_id >= cell_srs_res_list.size() or cell_srs_res_list[cell_res_id].cell_res_id != cell_res_id) {
+  if (cell_res_id >= cell_srs_res_list.size()) {
     ocudu_assertion_failure("Cell resource ID out of range or invalid");
     return cell_srs_res_list.end();
   }
@@ -45,16 +45,15 @@ srs_resource_manager_periodic::cell_context::get_cell_srs_res(unsigned cell_res_
 }
 
 srs_resource_manager_periodic::cell_context::cell_context(const ran_cell_config& cfg) :
-  cell_cfg(cfg),
-  tdd_ul_dl_cfg_common(cfg.tdd_cfg),
-  default_srs_cfg(
-      config_helpers::make_default_ue_cell_config(cell_cfg).serv_cell_cfg.ul_config.value().init_ul_bwp.srs_cfg.value())
+  cell_cfg(cfg), tdd_ul_dl_cfg_common(cfg.tdd_cfg)
 {
   ocudu_assert(not cfg.init_bwp.srs_cfg.has_value() or cfg.init_bwp.srs_cfg->srs_type_enabled != srs_type::aperiodic,
                "Invalid SRS type");
 }
 
-void srs_resource_manager_periodic::add_cell(du_cell_index_t cell_idx, const ran_cell_config& cell_cfg)
+void srs_resource_manager_periodic::add_cell(du_cell_index_t                           cell_idx,
+                                             const ran_cell_config&                    cell_cfg,
+                                             const std::optional<cell_srs_rrm_config>& cell_srs)
 {
   ocudu_assert(not cells.contains(cell_idx), "Cell index={} already configured", cell_idx);
 
@@ -69,14 +68,7 @@ void srs_resource_manager_periodic::add_cell(du_cell_index_t cell_idx, const ran
     return;
   }
 
-  const srs_res_mng_details::srs_freq_params freq_params =
-      srs_res_mng_details::compute_srs_freq_params(cell_ctx.cell_cfg);
-  cell_ctx.srs_common_params.c_srs      = freq_params.c_srs;
-  cell_ctx.srs_common_params.freq_shift = freq_params.freq_shift;
-
-  cell_ctx.srs_common_params.p0 = cell_ctx.cell_cfg.init_bwp.srs_cfg->p0;
-
-  cell_ctx.cell_srs_res_list = generate_cell_srs_list(cell_ctx.cell_cfg);
+  cell_ctx.cell_srs_res_list = cell_srs->res;
 
   const auto srs_period_slots = static_cast<unsigned>(cell_ctx.cell_cfg.init_bwp.srs_cfg->srs_period_prohib_time);
   // Reserve the size of the vector and set the SRS counter of each offset to 0.
@@ -99,16 +91,17 @@ void srs_resource_manager_periodic::add_cell(du_cell_index_t cell_idx, const ran
       continue;
     }
 
-    for (auto& res : cell_ctx.cell_srs_res_list) {
+    for (unsigned cell_res_id = 0, e = cell_ctx.cell_srs_res_list.size(); cell_res_id != e; ++cell_res_id) {
+      const cell_srs_resource& res = cell_ctx.cell_srs_res_list[cell_res_id];
       // Handle TDD and FDD configurations separately, as we treat partially-UL slots differently from
       // fully-UL slots.
       if (is_partially_ul_slot(offset, cell_ctx.tdd_ul_dl_cfg_common)) {
         // For partially-UL slots, we need to check if the SRS can be placed in the UL symbols of the slot.
         const auto&    tdd_cfg    = cell_ctx.tdd_ul_dl_cfg_common.value();
         const unsigned slot_index = offset % (NOF_SUBFRAMES_PER_FRAME * get_nof_slots_per_subframe(tdd_cfg.ref_scs));
-        const ofdm_symbol_range srs_symbols =
-            get_srs_symbols_in_partial_ul_slot(get_active_tdd_ul_symbols(tdd_cfg, slot_index, cyclic_prefix::NORMAL),
-                                               cell_ctx.cell_cfg.init_bwp.srs_cfg->nof_symbols);
+        const ofdm_symbol_range srs_symbols = srs_res_mng_details::get_srs_symbols_in_partial_ul_slot(
+            get_active_tdd_ul_symbols(tdd_cfg, slot_index, cyclic_prefix::NORMAL),
+            cell_ctx.cell_cfg.init_bwp.srs_cfg->nof_symbols);
         if (not srs_symbols.contains(res.symbols)) {
           continue;
         }
@@ -119,7 +112,7 @@ void srs_resource_manager_periodic::add_cell(du_cell_index_t cell_idx, const ran
                NOF_OFDM_SYM_PER_SLOT_NORMAL_CP - cell_ctx.cell_cfg.init_bwp.srs_cfg->max_nof_symbols.value()) {
         continue;
       }
-      cell_ctx.srs_res_offset_free_list.emplace_back(res.cell_res_id, offset);
+      cell_ctx.srs_res_offset_free_list.emplace_back(cell_res_id, offset);
     }
   }
 
@@ -128,15 +121,11 @@ void srs_resource_manager_periodic::add_cell(du_cell_index_t cell_idx, const ran
 
 bool srs_resource_manager_periodic::alloc_resources(ue_cell_config& ue_cell_cfg)
 {
-  auto& cell_cfg_ded = ue_cell_cfg.serv_cell_cfg;
-  auto& ue_du_cell   = cells[cell_cfg_ded.cell_index];
+  auto& ue_du_cell = cells[ue_cell_cfg.serv_cell_cfg.cell_index];
 
-  ocudu_assert(cell_cfg_ded.ul_config.has_value() and not cell_cfg_ded.ul_config->init_ul_bwp.srs_cfg.has_value(),
-               "UE UL config should be non-empty but with an empty SRS config");
+  ocudu_assert(not ue_cell_cfg.rrm.srs.has_value(), "The UE already has an SRS resource");
 
-  cell_cfg_ded.ul_config->init_ul_bwp.srs_cfg.emplace(ue_du_cell.default_srs_cfg);
-
-  // If periodic SRS is not enabled on this cell, don't allocate anything.
+  // If SRS is not enabled on this cell, don't allocate anything.
   if (not ue_du_cell.cell_cfg.init_bwp.srs_cfg.has_value()) {
     return true;
   }
@@ -144,57 +133,19 @@ bool srs_resource_manager_periodic::alloc_resources(ue_cell_config& ue_cell_cfg)
   auto& free_srs_list = ue_du_cell.srs_res_offset_free_list;
   // Verify whether there are SRS resources to allocate a new UE.
   if (free_srs_list.empty()) {
-    // If the allocation failed, reset the SRS configuration.
-    cell_cfg_ded.ul_config->init_ul_bwp.srs_cfg.reset();
     return false;
   }
-
-  srs_config& ue_srs_cfg = cell_cfg_ded.ul_config->init_ul_bwp.srs_cfg.value();
 
   // Find the best resource ID and offset for this UE, according to the class policy.
   auto srs_res_id_offset = ue_du_cell.find_optimal_ue_srs_resource();
   ocudu_assert(srs_res_id_offset != free_srs_list.end(), "No SRS resource returned from a non-emtpy set");
 
-  const auto& du_res_it = ue_du_cell.get_cell_srs_res(srs_res_id_offset->first);
-  ocudu_assert(du_res_it != ue_du_cell.cell_srs_res_list.end(), "The provided cell-ID is invalid");
-
-  const auto& du_res = *du_res_it;
-
-  // Update the SRS configuration with the parameters that are specific to this resource and for this UE.
-  auto&          only_ue_srs_res = ue_srs_cfg.srs_res_list.front();
-  const unsigned srs_offset      = srs_res_id_offset->second;
-  // NOTE: given that there is only 1 SRS resource per UE, we can assume that the SRS resource ID is 0.
-  only_ue_srs_res.id.cell_res_id = du_res.cell_res_id;
-  only_ue_srs_res.id.ue_res_id   = static_cast<srs_res_id>(0U);
+  const unsigned srs_offset = srs_res_id_offset->second;
   ocudu_assert(ue_du_cell.cell_cfg.ul_carrier.nof_ant == 1 or ue_du_cell.cell_cfg.ul_carrier.nof_ant == 2 or
                    ue_du_cell.cell_cfg.ul_carrier.nof_ant == 4 or ue_du_cell.cell_cfg.ul_carrier.nof_ant == 8,
                "The number of UL antenna ports is not valid");
-  only_ue_srs_res.nof_ports                    = srs_resource::nof_srs_ports::port1;
-  only_ue_srs_res.tx_comb.size                 = ue_du_cell.cell_cfg.init_bwp.srs_cfg->tx_comb;
-  only_ue_srs_res.tx_comb.tx_comb_offset       = du_res.tx_comb_offset.value();
-  only_ue_srs_res.tx_comb.tx_comb_cyclic_shift = du_res.cs;
-  only_ue_srs_res.freq_domain_pos              = du_res.freq_dom_position;
-  only_ue_srs_res.res_mapping.start_pos        = NOF_OFDM_SYM_PER_SLOT_NORMAL_CP - du_res.symbols.start() - 1;
-  only_ue_srs_res.res_mapping.nof_symb         = static_cast<srs_nof_symbols>(du_res.symbols.length());
-  only_ue_srs_res.sequence_id                  = du_res.sequence_id;
-
-  // Update the SRS configuration with the parameters that are common to the cell.
-  only_ue_srs_res.freq_hop.c_srs = ue_du_cell.srs_common_params.c_srs;
-  // We assume that the frequency hopping is disabled and that the SRS occupies all possible RBs within the BWP. Refer
-  // to Section 6.4.1.4.3, TS 38.211.
-  only_ue_srs_res.freq_hop.b_srs    = 0U;
-  only_ue_srs_res.freq_hop.b_hop    = 0U;
-  only_ue_srs_res.freq_domain_shift = ue_du_cell.srs_common_params.freq_shift;
-
-  only_ue_srs_res.periodicity_and_offset.emplace(
-      srs_periodicity_and_offset{.period = ue_du_cell.cell_cfg.init_bwp.srs_cfg->srs_period_prohib_time,
-                                 .offset = static_cast<uint16_t>(srs_offset)});
-
-  // Update the SRS resource set with the SRS id.
-  ue_srs_cfg.srs_res_set_list.front().srs_res_id_list.front() = only_ue_srs_res.id.ue_res_id;
-
-  // Update the SRS resource set with the p0.
-  ue_srs_cfg.srs_res_set_list.front().p0 = ue_du_cell.srs_common_params.p0;
+  ue_cell_cfg.rrm.srs = ue_srs_rrm_config{.cell_res_id = static_cast<uint16_t>(srs_res_id_offset->first),
+                                          .offset      = static_cast<uint16_t>(srs_offset)};
 
   // Remove the allocated SRS resource from the free list.
   free_srs_list.erase(srs_res_id_offset);
@@ -268,16 +219,13 @@ void srs_resource_manager_periodic::dealloc_resources(const ue_cell_config& ue_c
     return;
   }
 
-  const auto& ue_srs_cfg    = cell_cfg_ded.ul_config->init_ul_bwp.srs_cfg.value();
-  auto&       free_srs_list = ue_du_cell.srs_res_offset_free_list;
+  ocudu_assert(ue_cell_cfg.rrm.srs.has_value(), "The UE has no SRS resource to deallocate");
+  const ue_srs_rrm_config& ue_srs = *ue_cell_cfg.rrm.srs;
 
-  for (const auto& srs_res : ue_srs_cfg.srs_res_list) {
-    const unsigned offset_to_deallocate = srs_res.periodicity_and_offset.value().offset;
-    free_srs_list.emplace_back(srs_res.id.cell_res_id, offset_to_deallocate);
+  ue_du_cell.srs_res_offset_free_list.emplace_back(ue_srs.cell_res_id, ue_srs.offset);
 
-    // Update the used_not_full slot vector.
-    ocudu_assert(ue_du_cell.slot_resource_cnt[offset_to_deallocate] != 0,
-                 "The slot resource counter is expected to be non-zero");
-    --ue_du_cell.slot_resource_cnt[offset_to_deallocate];
-  }
+  // Update the used_not_full slot vector.
+  ocudu_assert(ue_du_cell.slot_resource_cnt[ue_srs.offset] != 0,
+               "The slot resource counter is expected to be non-zero");
+  --ue_du_cell.slot_resource_cnt[ue_srs.offset];
 }

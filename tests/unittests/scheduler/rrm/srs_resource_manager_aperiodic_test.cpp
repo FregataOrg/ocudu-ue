@@ -11,7 +11,9 @@
 #include "tests/test_doubles/utils/test_rng.h"
 #include "ocudu/adt/format.h"
 #include "ocudu/du/du_cell_config_helpers.h"
+#include "ocudu/ran/srs/srs_bandwidth_configuration.h"
 #include "ocudu/scheduler/config/serving_cell_config_factory.h"
+#include "ocudu/scheduler/rrm/srs_config_builder.h"
 #include "fmt/ostream.h"
 #include <gtest/gtest.h>
 
@@ -190,12 +192,16 @@ static ran_cell_config make_srs_base_cell_config(const cell_config_builder_param
 class srs_resource_manager_aperiodic_base_tester
 {
 protected:
+  /// Builds the SRS-Config of the UE, with the resource that the resource manager allocated to it.
+  srs_config get_srs_cfg(const ue_cell_config& ue) const { return make_ue_srs_config(cell_srs, ue.rrm.srs); }
+
   explicit srs_resource_manager_aperiodic_base_tester(const cell_config_builder_params& params_) :
     params(params_),
     cell_cfg_list({make_srs_base_cell_config(params_)}),
-    srs_params(cell_cfg_list[0].init_bwp.srs_cfg.value())
+    srs_params(cell_cfg_list[0].init_bwp.srs_cfg.value()),
+    cell_srs(make_cell_srs_rrm_config(cell_cfg_list[0]))
   {
-    srs_res_mng.add_cell(to_du_cell_index(0), cell_cfg_list[0]);
+    srs_res_mng.add_cell(to_du_cell_index(0), cell_cfg_list[0], cell_srs);
 
     // We only run the test for 1 cell.
     const auto& cell_cfg = cell_cfg_list.front();
@@ -214,8 +220,8 @@ protected:
     auto& ue = ues[ue_idx];
     ues_bin.add_ue_to_repo(static_cast<unsigned>(ue_idx));
 
-    // Reset the SRS config before allocating resources.
-    ue.serv_cell_cfg.ul_config->init_ul_bwp.srs_cfg.reset();
+    // Reset the SRS resource before allocating resources.
+    ue.rrm.srs.reset();
 
     if (srs_res_mng.alloc_resources(ue)) {
       return ue;
@@ -242,6 +248,7 @@ protected:
   std::vector<ran_cell_config> cell_cfg_list;
   // This is a reference to the first element of cell_cfg_list's SRS config.
   const srs_builder_params&                     srs_params;
+  std::optional<cell_srs_rrm_config>            cell_srs;
   srs_resource_manager_aperiodic                srs_res_mng;
   unsigned                                      max_nof_cell_srs_res;
   slotted_array<ue_cell_config, MAX_NOF_DU_UES> ues;
@@ -271,7 +278,7 @@ TEST_P(srs_resource_manager_aperiodic_tester, when_ues_are_added_the_srs_res_wit
     ASSERT_TRUE(ue.has_value());
 
     // Check if the SRS has been assigned to the UE.
-    const auto& srs_res_list = ue.value().serv_cell_cfg.ul_config->init_ul_bwp.srs_cfg->srs_res_list;
+    const auto& srs_res_list = get_srs_cfg(ue.value()).srs_res_list;
     ASSERT_FALSE(srs_res_list.empty());
     const auto& srs_res = srs_res_list[0];
     ASSERT_LT(srs_res.id.cell_res_id, max_nof_cell_srs_res);
@@ -294,7 +301,7 @@ TEST_P(srs_resource_manager_aperiodic_tester, when_all_ues_are_removed_all_srs_r
     ASSERT_TRUE(ue.has_value());
 
     // Check if the SRS has been assigned to the UE.
-    const auto& srs_res_list = ue.value().serv_cell_cfg.ul_config->init_ul_bwp.srs_cfg->srs_res_list;
+    const auto& srs_res_list = get_srs_cfg(ue.value()).srs_res_list;
     ASSERT_FALSE(srs_res_list.empty());
     const auto& srs_res = srs_res_list[0];
     ASSERT_LT(srs_res.id.cell_res_id, max_nof_cell_srs_res);
@@ -309,7 +316,7 @@ TEST_P(srs_resource_manager_aperiodic_tester, when_all_ues_are_removed_all_srs_r
     const du_ue_index_t ue_idx_to_rem    = to_du_ue_index(ue_to_rem.value());
     auto&               ue_to_be_removed = ues[ue_idx_to_rem];
 
-    const auto& srs_res_list = ue_to_be_removed.serv_cell_cfg.ul_config->init_ul_bwp.srs_cfg->srs_res_list;
+    const auto& srs_res_list = get_srs_cfg(ue_to_be_removed).srs_res_list;
     ASSERT_FALSE(srs_res_list.empty());
     const auto& srs_res = srs_res_list[0];
 
@@ -336,7 +343,7 @@ TEST_P(srs_resource_manager_aperiodic_tester,
     std::optional<ue_cell_config> ue = add_ue(to_du_ue_index(ue_idx));
     ASSERT_TRUE(ue.has_value());
 
-    const auto& srs_res_list = ue.value().serv_cell_cfg.ul_config->init_ul_bwp.srs_cfg->srs_res_list;
+    const auto& srs_res_list = get_srs_cfg(ue.value()).srs_res_list;
     ASSERT_FALSE(srs_res_list.empty());
     const auto& srs_res = srs_res_list[0];
     ASSERT_LT(srs_res.id.cell_res_id, max_nof_cell_srs_res);
@@ -354,7 +361,7 @@ TEST_P(srs_resource_manager_aperiodic_tester,
     const du_ue_index_t ue_idx_to_rem    = to_du_ue_index(ue_to_rem.value());
     auto&               ue_to_be_removed = ues[ue_idx_to_rem];
 
-    const auto& srs_res_list = ue_to_be_removed.serv_cell_cfg.ul_config->init_ul_bwp.srs_cfg->srs_res_list;
+    const auto& srs_res_list = get_srs_cfg(ue_to_be_removed).srs_res_list;
     ASSERT_FALSE(srs_res_list.empty());
     const auto& srs_res = srs_res_list[0];
 
@@ -427,8 +434,8 @@ TEST_P(srs_resource_manager_aperiodic_param_tester,
     }
 
     // Verify all parameters of the SRS resource are as expected.
-    ASSERT_TRUE(ue.value().serv_cell_cfg.ul_config->init_ul_bwp.srs_cfg.has_value());
-    const auto& ue_srs_config = ue.value().serv_cell_cfg.ul_config->init_ul_bwp.srs_cfg.value();
+    ASSERT_TRUE(ue.value().rrm.srs.has_value());
+    const auto& ue_srs_config = get_srs_cfg(ue.value());
     ASSERT_EQ(ue_srs_config.srs_res_set_list.size(), 1U);
     // Check all SRS resource sets.
     const auto srs_res_set = ue_srs_config.srs_res_set_list.front();

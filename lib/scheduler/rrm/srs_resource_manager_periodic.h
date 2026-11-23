@@ -9,6 +9,7 @@
 #include "ocudu/ran/srs/cell_srs_resource.h"
 #include "ocudu/scheduler/config/ran_cell_config.h"
 #include "ocudu/scheduler/config/serving_cell_config.h"
+#include "ocudu/scheduler/rrm/cell_rrm_config.h"
 #include "ocudu/scheduler/rrm/srs_resource_manager.h"
 
 namespace ocudu {
@@ -20,7 +21,9 @@ namespace ocudu {
 class srs_resource_manager_periodic : public srs_resource_manager
 {
 public:
-  void add_cell(du_cell_index_t cell_idx, const ran_cell_config& cell_cfg) override;
+  void add_cell(du_cell_index_t                           cell_idx,
+                const ran_cell_config&                    cell_cfg,
+                const std::optional<cell_srs_rrm_config>& cell_srs) override;
 
   /// The SRS resources are allocate according to the following policy:
   /// - Give priority to resources that are placed on partially-UL slots, first.
@@ -62,18 +65,8 @@ private:
       return slot_resource_cnt[offset] % nof_res_per_symb_interval != 0U;
     }
 
-    // Parameters that are common to all cell SRS resources.
-    struct srs_cell_common {
-      unsigned c_srs;
-      unsigned freq_shift;
-      int      p0;
-    };
-
     const ran_cell_config                        cell_cfg;
     const std::optional<tdd_ul_dl_config_common> tdd_ul_dl_cfg_common;
-    // Default SRS configuration for the cell.
-    const srs_config default_srs_cfg;
-    srs_cell_common  srs_common_params;
     // List of all SRS resources available to the cell; these resources can be allocated over to different UEs over
     // different offsets.
     std::vector<cell_srs_resource> cell_srs_res_list;

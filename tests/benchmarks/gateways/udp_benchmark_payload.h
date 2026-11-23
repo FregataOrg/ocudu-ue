@@ -67,7 +67,10 @@ inline byte_buffer make_tx_byte_buffer(uint32_t length, uint64_t id = 0)
 class udp_benchmark_payload_verifier
 {
 public:
-  udp_benchmark_payload_verifier(uint64_t expected, unsigned length_) : seen(expected, false), length(length_) {}
+  udp_benchmark_payload_verifier(uint64_t expected, unsigned length_) :
+    seen(checked_expected(expected), false), length(length_)
+  {
+  }
 
   void observe(const byte_buffer& pdu)
   {
@@ -118,6 +121,16 @@ public:
   uint64_t corrupted    = 0;
 
 private:
+  static size_t checked_expected(uint64_t expected)
+  {
+    // Bound the bitmap to 12.5 MB before allocation.
+    constexpr uint64_t max_tracked_pdus = 100'000'000;
+    if (expected > max_tracked_pdus) {
+      report_error("Benchmark expected PDU count {} exceeds tracking limit {}", expected, max_tracked_pdus);
+    }
+    return static_cast<size_t>(expected);
+  }
+
   std::vector<bool> seen;
   unsigned          length;
   uint64_t          highest_id = 0;

@@ -14,7 +14,7 @@
 
 #include "ldpc_decoder_impl.h"
 #include "ocudu/adt/span.h"
-#include "ocudu/support/ocudu_assert.h"
+#include <algorithm>
 
 namespace ocudu {
 
@@ -25,10 +25,9 @@ namespace ocudu {
 ///
 /// The kernel processes one SIMD register of LLRs at a time and provides:
 ///   - \c vector_type: the SIMD register type;
+///   - \c span_type and \c const_span_type: views of a buffer as a sequence of SIMD registers, constructible from a
+///     byte span and a number of registers, that load and store a register with \c get_at and \c set_at;
 ///   - \c size: the number of LLRs in a register;
-///   - <tt>vector_type load(span<const int8_t> buffer, unsigned index)</tt> and
-///     <tt>void store(span<int8_t> buffer, unsigned index, vector_type value)</tt>: unaligned access to the register
-///     starting at \c index, asserting that the register fits in \c buffer;
 ///   - <tt>vector_type zero()</tt>: a register with all elements set to zero;
 ///   - <tt>vector_type fill(int8_t)</tt>: a register with all elements set to the same value;
 ///   - <tt>vector_type var_to_check(vector_type soft, vector_type c2v)</tt>: variable-to-check messages;
@@ -46,6 +45,12 @@ class ldpc_decoder_driver final : public ldpc_decoder_impl
 {
   /// SIMD register type.
   using vector_type = typename Kernel::vector_type;
+
+  /// View of a buffer as a sequence of SIMD registers.
+  using span_type = typename Kernel::span_type;
+
+  /// Read-only view of a buffer as a sequence of SIMD registers.
+  using const_span_type = typename Kernel::const_span_type;
 
   /// Number of LLRs in a SIMD register.
   static constexpr unsigned simd_size = Kernel::size;
@@ -70,19 +75,22 @@ private:
     }
   }
 
-  /// Returns a view of the soft bits of base graph variable node \c i_node.
+  /// Returns the number of SIMD registers of a lifted node.
+  unsigned get_nof_blocks() const { return node_size_byte / simd_size; }
+
+  /// Returns a byte view of the soft bits of base graph variable node \c i_node.
   span<int8_t> get_soft_bits(unsigned i_node)
   {
     return {reinterpret_cast<int8_t*>(soft_bits.data()) + i_node * node_size_byte, node_size_byte};
   }
 
-  /// Returns a view of the check-to-variable messages from layer \c i_layer to message node \c i_node.
+  /// Returns a byte view of the check-to-variable messages from layer \c i_layer to message node \c i_node.
   span<int8_t> get_check_to_var(unsigned i_layer, unsigned i_node)
   {
     return {reinterpret_cast<int8_t*>(check_to_var[i_layer].data()) + i_node * node_size_byte, node_size_byte};
   }
 
-  /// \brief Returns a view of the variable-to-check messages from message node \c i_node to the current layer.
+  /// \brief Returns a byte view of the variable-to-check messages from message node \c i_node to the current layer.
   ///
   /// Each node stores two consecutive copies of its \c lifting_size messages, so the view spans two nodes. Reading
   /// \c node_size_byte bytes from an index equal to the lifted-edge shift gives the cyclically-shifted messages.
@@ -91,60 +99,72 @@ private:
     return {reinterpret_cast<int8_t*>(var_to_check.data()) + 2 * i_node * node_size_byte, 2 * node_size_byte};
   }
 
+  /// Returns a view of \c node_size_byte bytes of \c buffer starting at byte \c offset.
+  const_span_type get_shifted(span<const int8_t> buffer, unsigned offset) const
+  {
+    return const_span_type(buffer.subspan(offset, node_size_byte), get_nof_blocks());
+  }
+
   /// \brief Writes the second copy of the first \c lifting_size bytes of \c buffer right after them.
   ///
   /// The stores past \c lifting_size overwrite the padding of the first copy, which only affects padding elements.
-  void duplicate_node(span<int8_t> buffer, unsigned nof_blocks)
+  void duplicate_node(span<int8_t> buffer)
   {
+    unsigned        nof_blocks = get_nof_blocks();
+    const_span_type source(buffer.first(node_size_byte), nof_blocks);
+    span_type       destination(buffer.subspan(lifting_size, node_size_byte), nof_blocks);
+
     // The destination registers overlap the source ones when lifting_size is not a multiple of the register size, so
     // ocuduvec::copy does not apply. The stores only reach elements from lifting_size onward, so they never overwrite a
     // valid source element.
     for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
-      vector_type value = Kernel::load(buffer, i_block * simd_size);
-      Kernel::store(buffer, lifting_size + i_block * simd_size, value);
+      vector_type value = source.get_at(i_block);
+      destination.set_at(i_block, value);
     }
   }
 
   /// Updates the messages going from the variable nodes to the check node \c i_layer.
   void update_variable_to_check_messages(unsigned i_layer)
   {
-    const graph_layer& layer       = layers[i_layer];
-    unsigned           nof_blocks  = node_size_byte / simd_size;
-    bool               is_c2v_init = is_check_to_var_initialized[i_layer];
+    const ldpc::BG_adjacency_row_t& var_indices = current_graph->get_adjacency_row(i_layer);
+    unsigned                        nof_blocks  = get_nof_blocks();
+    bool                            is_c2v_init = is_check_to_var_initialized[i_layer];
 
-    for (unsigned i_edge = 0; i_edge != layer.degree; ++i_edge) {
-      const graph_edge&  edge = layer.edges[i_edge];
-      span<const int8_t> soft = get_soft_bits(edge.var_node);
-      span<const int8_t> c2v  = get_check_to_var(i_layer, edge.msg_node);
-      span<int8_t>       v2c  = get_var_to_check(edge.msg_node);
+    for (ldpc::BG_adjacency_row_t::const_iterator var_index = var_indices.cbegin(); *var_index != ldpc::NO_EDGE;
+         ++var_index) {
+      // Messages are stored for the high-rate region nodes and for one extension region node, in position
+      // bg_N_high_rate.
+      unsigned        msg_node = std::min(*var_index, bg_N_high_rate);
+      const_span_type soft(get_soft_bits(*var_index), nof_blocks);
+      const_span_type c2v(get_check_to_var(i_layer, msg_node), nof_blocks);
+      span<int8_t>    v2c_node = get_var_to_check(msg_node);
+      span_type       v2c(v2c_node.first(node_size_byte), nof_blocks);
 
       if (is_c2v_init) {
         for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
-          unsigned    offset   = i_block * simd_size;
-          vector_type soft_bit = Kernel::load(soft, offset);
-          vector_type c2v_msg  = Kernel::load(c2v, offset);
+          vector_type soft_bit = soft.get_at(i_block);
+          vector_type c2v_msg  = c2v.get_at(i_block);
           vector_type v2c_msg  = Kernel::var_to_check(soft_bit, c2v_msg);
-          Kernel::store(v2c, offset, v2c_msg);
+          v2c.set_at(i_block, v2c_msg);
         }
       } else {
         // A register copy stays inline, while ocuduvec::copy calls memmove and is shared with translation units
         // compiled for other instruction sets.
         for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
-          unsigned    offset   = i_block * simd_size;
-          vector_type soft_bit = Kernel::load(soft, offset);
-          Kernel::store(v2c, offset, soft_bit);
+          vector_type soft_bit = soft.get_at(i_block);
+          v2c.set_at(i_block, soft_bit);
         }
       }
 
-      duplicate_node(v2c, nof_blocks);
+      duplicate_node(v2c_node);
     }
   }
 
   /// Updates the messages going from the check node \c i_layer to the variable nodes.
   void update_check_to_variable_messages(unsigned i_layer)
   {
-    const graph_layer& layer      = layers[i_layer];
-    unsigned           nof_blocks = node_size_byte / simd_size;
+    const ldpc::BG_adjacency_row_t& var_indices = current_graph->get_adjacency_row(i_layer);
+    unsigned                        nof_blocks  = get_nof_blocks();
 
     // Minimum absolute value of the variable-to-check messages.
     std::array<int8_t, MAX_NODE_SIZE_BYTE> min_var_to_check;
@@ -162,81 +182,84 @@ private:
     std::array<int8_t, 2 * MAX_NODE_SIZE_BYTE> help_check_to_var;
 
     // Views of the used part of the buffers.
-    span<int8_t> min_v2c        = span<int8_t>(min_var_to_check).first(node_size_byte);
-    span<int8_t> second_min_v2c = span<int8_t>(second_min_var_to_check).first(node_size_byte);
-    span<int8_t> min_v2c_index  = span<int8_t>(min_var_to_check_index).first(node_size_byte);
-    span<int8_t> sign_prod_v2c  = span<int8_t>(sign_prod_var_to_check).first(node_size_byte);
-    span<int8_t> help_c2v       = span<int8_t>(help_check_to_var).first(2 * node_size_byte);
+    span_type    min_v2c(min_var_to_check, nof_blocks);
+    span_type    second_min_v2c(second_min_var_to_check, nof_blocks);
+    span_type    min_v2c_index(min_var_to_check_index, nof_blocks);
+    span_type    sign_prod_v2c(sign_prod_var_to_check, nof_blocks);
+    span<int8_t> help_c2v_node = span<int8_t>(help_check_to_var).first(2 * node_size_byte);
+    span_type    help_c2v(help_c2v_node.first(node_size_byte), nof_blocks);
 
     vector_type llr_max = Kernel::fill(LLR_MAX.to_value_type());
     vector_type zero    = Kernel::zero();
     for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
-      unsigned offset = i_block * simd_size;
-      Kernel::store(min_v2c, offset, llr_max);
-      Kernel::store(second_min_v2c, offset, llr_max);
-      Kernel::store(min_v2c_index, offset, zero);
-      Kernel::store(sign_prod_v2c, offset, zero);
+      min_v2c.set_at(i_block, llr_max);
+      second_min_v2c.set_at(i_block, llr_max);
+      min_v2c_index.set_at(i_block, zero);
+      sign_prod_v2c.set_at(i_block, zero);
     }
 
-    for (unsigned i_edge = 0; i_edge != layer.degree; ++i_edge) {
-      const graph_edge& edge = layer.edges[i_edge];
-
-      // Taking the shifted view once per edge lets all the buffers share the block offset, which the compiler folds
-      // into the addressing mode.
-      span<const int8_t> v2c_shifted = get_var_to_check(edge.msg_node).subspan(edge.shift, node_size_byte);
-      vector_type        var_index   = Kernel::fill(static_cast<int8_t>(i_edge));
+    unsigned i_edge = 0;
+    for (ldpc::BG_adjacency_row_t::const_iterator var_index = var_indices.cbegin(); *var_index != ldpc::NO_EDGE;
+         ++var_index, ++i_edge) {
+      // Messages are stored for the high-rate region nodes and for one extension region node, in position
+      // bg_N_high_rate.
+      unsigned        msg_node    = std::min(*var_index, bg_N_high_rate);
+      unsigned        shift       = current_graph->get_lifted_node(i_layer, *var_index);
+      const_span_type v2c_shifted = get_shifted(get_var_to_check(msg_node), shift);
+      vector_type     edge_index  = Kernel::fill(static_cast<int8_t>(i_edge));
 
       for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
-        unsigned    offset     = i_block * simd_size;
-        vector_type min        = Kernel::load(min_v2c, offset);
-        vector_type second_min = Kernel::load(second_min_v2c, offset);
-        vector_type min_index  = Kernel::load(min_v2c_index, offset);
-        vector_type sign_prod  = Kernel::load(sign_prod_v2c, offset);
-        vector_type v2c_msg    = Kernel::load(v2c_shifted, offset);
-        Kernel::analyze(min, second_min, min_index, sign_prod, v2c_msg, var_index);
-        Kernel::store(min_v2c, offset, min);
-        Kernel::store(second_min_v2c, offset, second_min);
-        Kernel::store(min_v2c_index, offset, min_index);
-        Kernel::store(sign_prod_v2c, offset, sign_prod);
+        vector_type min        = min_v2c.get_at(i_block);
+        vector_type second_min = second_min_v2c.get_at(i_block);
+        vector_type min_index  = min_v2c_index.get_at(i_block);
+        vector_type sign_prod  = sign_prod_v2c.get_at(i_block);
+        vector_type v2c_msg    = v2c_shifted.get_at(i_block);
+        Kernel::analyze(min, second_min, min_index, sign_prod, v2c_msg, edge_index);
+        min_v2c.set_at(i_block, min);
+        second_min_v2c.set_at(i_block, second_min);
+        min_v2c_index.set_at(i_block, min_index);
+        sign_prod_v2c.set_at(i_block, sign_prod);
       }
     }
 
     // Scale the messages to compensate for the min-sum approximation.
     for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
-      unsigned    offset     = i_block * simd_size;
-      vector_type min        = Kernel::load(min_v2c, offset);
-      vector_type second_min = Kernel::load(second_min_v2c, offset);
+      vector_type min        = min_v2c.get_at(i_block);
+      vector_type second_min = second_min_v2c.get_at(i_block);
       min                    = Kernel::scale(min, scaling_factor);
       second_min             = Kernel::scale(second_min, scaling_factor);
-      Kernel::store(min_v2c, offset, min);
-      Kernel::store(second_min_v2c, offset, second_min);
+      min_v2c.set_at(i_block, min);
+      second_min_v2c.set_at(i_block, second_min);
     }
 
-    for (unsigned i_edge = 0; i_edge != layer.degree; ++i_edge) {
-      const graph_edge&  edge        = layer.edges[i_edge];
-      span<const int8_t> v2c_shifted = get_var_to_check(edge.msg_node).subspan(edge.shift, node_size_byte);
-      span<int8_t>       c2v         = get_check_to_var(i_layer, edge.msg_node);
-      vector_type        var_index   = Kernel::fill(static_cast<int8_t>(i_edge));
+    i_edge = 0;
+    for (ldpc::BG_adjacency_row_t::const_iterator var_index = var_indices.cbegin(); *var_index != ldpc::NO_EDGE;
+         ++var_index, ++i_edge) {
+      // Messages are stored for the high-rate region nodes and for one extension region node, in position
+      // bg_N_high_rate.
+      unsigned        msg_node    = std::min(*var_index, bg_N_high_rate);
+      unsigned        shift       = current_graph->get_lifted_node(i_layer, *var_index);
+      const_span_type v2c_shifted = get_shifted(get_var_to_check(msg_node), shift);
+      span_type       c2v(get_check_to_var(i_layer, msg_node), nof_blocks);
+      vector_type     edge_index = Kernel::fill(static_cast<int8_t>(i_edge));
 
       // The messages are computed in the shifted domain. Two consecutive copies of them allow reading the messages
       // shifted back as a contiguous block.
       for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
-        unsigned    offset     = i_block * simd_size;
-        vector_type v2c_msg    = Kernel::load(v2c_shifted, offset);
-        vector_type min        = Kernel::load(min_v2c, offset);
-        vector_type second_min = Kernel::load(second_min_v2c, offset);
-        vector_type min_index  = Kernel::load(min_v2c_index, offset);
-        vector_type sign_prod  = Kernel::load(sign_prod_v2c, offset);
-        vector_type c2v_msg    = Kernel::check_to_var(v2c_msg, min, second_min, min_index, sign_prod, var_index);
-        Kernel::store(help_c2v, offset, c2v_msg);
+        vector_type v2c_msg    = v2c_shifted.get_at(i_block);
+        vector_type min        = min_v2c.get_at(i_block);
+        vector_type second_min = second_min_v2c.get_at(i_block);
+        vector_type min_index  = min_v2c_index.get_at(i_block);
+        vector_type sign_prod  = sign_prod_v2c.get_at(i_block);
+        vector_type c2v_msg    = Kernel::check_to_var(v2c_msg, min, second_min, min_index, sign_prod, edge_index);
+        help_c2v.set_at(i_block, c2v_msg);
       }
-      duplicate_node(help_c2v, nof_blocks);
+      duplicate_node(help_c2v_node);
 
-      span<const int8_t> c2v_shifted_back = help_c2v.subspan(lifting_size - edge.shift, node_size_byte);
+      const_span_type c2v_shifted_back = get_shifted(help_c2v_node, lifting_size - shift);
       for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
-        unsigned    offset  = i_block * simd_size;
-        vector_type c2v_msg = Kernel::load(c2v_shifted_back, offset);
-        Kernel::store(c2v, offset, c2v_msg);
+        vector_type c2v_msg = c2v_shifted_back.get_at(i_block);
+        c2v.set_at(i_block, c2v_msg);
       }
     }
 
@@ -246,21 +269,23 @@ private:
   /// Updates the soft bits of the variable nodes connected to the check node \c i_layer.
   void update_soft_bits(unsigned i_layer)
   {
-    const graph_layer& layer      = layers[i_layer];
-    unsigned           nof_blocks = node_size_byte / simd_size;
+    const ldpc::BG_adjacency_row_t& var_indices = current_graph->get_adjacency_row(i_layer);
+    unsigned                        nof_blocks  = get_nof_blocks();
 
-    for (unsigned i_edge = 0; i_edge != layer.degree; ++i_edge) {
-      const graph_edge&  edge = layer.edges[i_edge];
-      span<int8_t>       soft = get_soft_bits(edge.var_node);
-      span<const int8_t> c2v  = get_check_to_var(i_layer, edge.msg_node);
-      span<const int8_t> v2c  = get_var_to_check(edge.msg_node);
+    for (ldpc::BG_adjacency_row_t::const_iterator var_index = var_indices.cbegin(); *var_index != ldpc::NO_EDGE;
+         ++var_index) {
+      // Messages are stored for the high-rate region nodes and for one extension region node, in position
+      // bg_N_high_rate.
+      unsigned        msg_node = std::min(*var_index, bg_N_high_rate);
+      span_type       soft(get_soft_bits(*var_index), nof_blocks);
+      const_span_type c2v(get_check_to_var(i_layer, msg_node), nof_blocks);
+      const_span_type v2c(get_var_to_check(msg_node).first(node_size_byte), nof_blocks);
 
       for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
-        unsigned    offset   = i_block * simd_size;
-        vector_type v2c_msg  = Kernel::load(v2c, offset);
-        vector_type c2v_msg  = Kernel::load(c2v, offset);
+        vector_type v2c_msg  = v2c.get_at(i_block);
+        vector_type c2v_msg  = c2v.get_at(i_block);
         vector_type soft_bit = Kernel::soft_bits(v2c_msg, c2v_msg);
-        Kernel::store(soft, offset, soft_bit);
+        soft.set_at(i_block, soft_bit);
       }
     }
   }

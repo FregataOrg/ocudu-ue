@@ -8,6 +8,7 @@
 
 #include "ldpc_decoder_generic.h"
 #include "ldpc_decoder_driver.h"
+#include "simd_support.h"
 #include <cmath>
 
 using namespace ocudu;
@@ -18,25 +19,22 @@ namespace {
 ///
 /// The arithmetic follows the log_likelihood_ratio operators.
 struct ldpc_decoder_kernel_generic {
-  using vector_type              = int8_t;
+  /// Processing unit type: a single LLR. See \ref ldpc_decoder_driver for more information.
+  using vector_type = int8_t;
+  /// View of a buffer as a sequence of LLRs. See \ref ldpc_decoder_driver for more information.
+  using span_type = detail::simd_span<detail::simd8_wrapper, int8_t>;
+  /// Read-only view of a buffer as a sequence of LLRs. See \ref ldpc_decoder_driver for more information.
+  using const_span_type = detail::simd_span<detail::simd8_wrapper, const int8_t>;
+  /// Number of LLRs in a processing unit. See \ref ldpc_decoder_driver for more information.
   static constexpr unsigned size = 1;
 
-  static int8_t load(span<const int8_t> buffer, unsigned index)
-  {
-    ocudu_assert(index < buffer.size(), "Index {} exceeds the buffer size {}.", index, buffer.size());
-    return buffer[index];
-  }
-
-  static void store(span<int8_t> buffer, unsigned index, int8_t value)
-  {
-    ocudu_assert(index < buffer.size(), "Index {} exceeds the buffer size {}.", index, buffer.size());
-    buffer[index] = value;
-  }
-
+  /// Returns zero. See \ref ldpc_decoder_driver for more information.
   static int8_t zero() { return 0; }
 
+  /// Returns \c value. See \ref ldpc_decoder_driver for more information.
   static int8_t fill(int8_t value) { return value; }
 
+  /// Computes the variable-to-check messages. See \ref ldpc_decoder_driver for more information.
   static int8_t var_to_check(int8_t soft, int8_t c2v)
   {
     // By definition, the difference between two LLRs saturates at +/- LLR_MAX. Moreover, if either term is infinite,
@@ -44,6 +42,8 @@ struct ldpc_decoder_kernel_generic {
     return (log_likelihood_ratio(soft) - log_likelihood_ratio(c2v)).to_value_type();
   }
 
+  /// Updates the minimum, second minimum, index of the minimum and sign product of the messages.
+  /// See \ref ldpc_decoder_driver for more information.
   static void
   analyze(int8_t& min, int8_t& second_min, int8_t& min_index, int8_t& sign_prod, int8_t v2c, int8_t var_index)
   {
@@ -55,6 +55,7 @@ struct ldpc_decoder_kernel_generic {
     sign_prod ^= v2c;
   }
 
+  /// Scales the finite messages. See \ref ldpc_decoder_driver for more information.
   static int8_t scale(int8_t in, float scaling_factor)
   {
     if (log_likelihood_ratio::isinf(in)) {
@@ -65,6 +66,7 @@ struct ldpc_decoder_kernel_generic {
     return static_cast<int8_t>(std::round(static_cast<float>(in) * scaling_factor));
   }
 
+  /// Computes the check-to-variable messages. See \ref ldpc_decoder_driver for more information.
   static int8_t
   check_to_var(int8_t v2c, int8_t min, int8_t second_min, int8_t min_index, int8_t sign_prod, int8_t var_index)
   {
@@ -75,6 +77,7 @@ struct ldpc_decoder_kernel_generic {
     return log_likelihood_ratio::copysign(c2v, is_negative ? -1 : 1).to_value_type();
   }
 
+  /// Computes the soft bits. See \ref ldpc_decoder_driver for more information.
   static int8_t soft_bits(int8_t v2c, int8_t c2v)
   {
     // Soft bits absolutely larger than LLR_MAX are set to infinity. As a result, they become fixed bits, that is they

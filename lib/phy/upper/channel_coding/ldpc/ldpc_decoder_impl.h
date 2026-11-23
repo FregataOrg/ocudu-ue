@@ -47,28 +47,6 @@ public:
                                  const configuration&             cfg) override;
 
 protected:
-  /// Base graph edge between a check node and a variable node.
-  struct graph_edge {
-    /// Index of the variable node in the base graph.
-    uint16_t var_node;
-    /// \brief Index of the message node.
-    ///
-    /// Messages are stored only for the high-rate region (indices 0 to bg_N_high_rate - 1) and, if applicable, for one
-    /// single node of the extension region, stored in position bg_N_high_rate. Recall that, from layer 4 onward, each
-    /// layer is connected to only one node in the extension region.
-    uint16_t msg_node;
-    /// Cyclic shift of the lifted edge.
-    uint16_t shift;
-  };
-
-  /// Base graph edges of a check node, that is, of a decoder layer.
-  struct graph_layer {
-    /// Edges of the check node.
-    std::array<graph_edge, ldpc::MAX_BG_CHECK_EDGES> edges;
-    /// Number of valid edges.
-    unsigned degree;
-  };
-
   /// \brief Runs one decoding iteration over the first \c nof_layers layers.
   ///
   /// For each layer, the implementation updates the variable-to-check messages, the check-to-variable messages and the
@@ -81,9 +59,10 @@ protected:
   unsigned node_size_byte = 2;
   /// Scaling factor of the normalized min-sum algorithm.
   float scaling_factor = 0.8;
-
-  /// Edges of all layers of the current graph.
-  std::array<graph_layer, ldpc::MAX_BG_M> layers;
+  /// Pointer to the Tanner graph (~ parity check matrix) used by the encoding algorithm.
+  const ldpc_graph_impl* current_graph = nullptr;
+  /// Number of base graph variable nodes in the high-rate region.
+  uint16_t bg_N_high_rate = 26;
 
   /// Buffer to store the current value of the soft bits.
   std::array<log_likelihood_ratio, static_cast<size_t>(ldpc::MAX_BG_N_FULL* MAX_NODE_SIZE_BYTE)> soft_bits;
@@ -109,9 +88,6 @@ private:
   /// Initializes the decoder inner variables.
   void init(const configuration& cfg);
 
-  /// Fills \ref layers with the edges of the current graph.
-  void load_graph_layers();
-
   /// \brief Loads the input log-likelihood ratios into the soft-bit buffers.
   ///
   /// \param[in] llrs     Full LLR input buffer.
@@ -135,14 +111,10 @@ private:
   static constexpr log_likelihood_ratio soft_bits_clamp_high = 64;
   /// Number of LLRs processed together by the decoder kernel.
   unsigned simd_size_byte;
-  /// Pointer to the Tanner graph (~ parity check matrix) used by the encoding algorithm.
-  const ldpc_graph_impl* current_graph = nullptr;
   /// Number of base graph variable nodes corresponding to information bits.
   uint16_t bg_K = 22;
   /// Number of base graph variable nodes after shortening.
   uint16_t bg_N_short = 66;
-  /// Number of base graph variable nodes in the high-rate region.
-  uint16_t bg_N_high_rate = 26;
   /// Number of base graph check nodes.
   uint16_t bg_M = 46;
   /// \brief Number of used variable nodes.

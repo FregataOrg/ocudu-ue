@@ -53,23 +53,17 @@ ldpc_decoder_impl::ldpc_decoder_impl(bool cfg_force_decoding, bool cfg_early_sto
 
 void ldpc_decoder_impl::init(const configuration& cfg)
 {
-  uint8_t                pos       = get_lifting_size_position(cfg.lifting_size);
-  unsigned               skip      = (cfg.base_graph == ldpc_base_graph_type::BG2) ? NOF_LIFTING_SIZES : 0;
-  const ldpc_graph_impl* new_graph = &graph_array[skip + pos];
-  unsigned               bg_N_full = new_graph->get_nof_BG_var_nodes_full();
-  bg_N_short                       = new_graph->get_nof_BG_var_nodes_short();
-  bg_M                             = new_graph->get_nof_BG_check_nodes();
-  bg_K                             = new_graph->get_nof_BG_info_nodes();
-  bg_N_high_rate                   = bg_K + 4;
+  uint8_t  pos       = get_lifting_size_position(cfg.lifting_size);
+  unsigned skip      = (cfg.base_graph == ldpc_base_graph_type::BG2) ? NOF_LIFTING_SIZES : 0;
+  current_graph      = &graph_array[skip + pos];
+  unsigned bg_N_full = current_graph->get_nof_BG_var_nodes_full();
+  bg_N_short         = current_graph->get_nof_BG_var_nodes_short();
+  bg_M               = current_graph->get_nof_BG_check_nodes();
+  bg_K               = current_graph->get_nof_BG_info_nodes();
+  bg_N_high_rate     = bg_K + 4;
   ocudu_assert(bg_K == bg_N_full - bg_M, "Invalid bg_K value '{}'", bg_K);
   lifting_size   = static_cast<uint16_t>(cfg.lifting_size);
   node_size_byte = divide_ceil(lifting_size, simd_size_byte) * simd_size_byte;
-
-  // The edge table depends on the graph only, so it is rebuilt only when the graph changes.
-  if (new_graph != current_graph) {
-    current_graph = new_graph;
-    load_graph_layers();
-  }
 
   max_iterations = cfg.max_iterations;
   ocudu_assert(max_iterations > 0, "Max iterations must be different to 0");
@@ -78,24 +72,6 @@ void ldpc_decoder_impl::init(const configuration& cfg)
   ocudu_assert((nof_crc_bits == 16) || (nof_crc_bits == 24), "Invalid number of CRC bits.");
 
   nof_significant_bits = bg_K * lifting_size - cfg.nof_filler_bits;
-}
-
-void ldpc_decoder_impl::load_graph_layers()
-{
-  for (unsigned i_layer = 0; i_layer != bg_M; ++i_layer) {
-    const BG_adjacency_row_t& var_indices = current_graph->get_adjacency_row(i_layer);
-    graph_layer&              layer       = layers[i_layer];
-
-    unsigned degree = 0;
-    for (BG_adjacency_row_t::const_iterator var_index = var_indices.cbegin();
-         (var_index != var_indices.cend()) && (*var_index != NO_EDGE);
-         ++var_index, ++degree) {
-      layer.edges[degree] = {.var_node = *var_index,
-                             .msg_node = std::min(*var_index, bg_N_high_rate),
-                             .shift    = current_graph->get_lifted_node(i_layer, *var_index)};
-    }
-    layer.degree = degree;
-  }
 }
 
 std::optional<unsigned> ldpc_decoder_impl::decode(bit_buffer&                      output,

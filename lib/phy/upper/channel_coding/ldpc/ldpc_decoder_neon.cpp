@@ -16,25 +16,22 @@ namespace {
 
 /// LDPC decoder kernel based on NEON intrinsics. See \ref ldpc_decoder_driver for the documentation.
 struct ldpc_decoder_kernel_neon {
-  using vector_type              = int8x16_t;
+  /// SIMD register type. See \ref ldpc_decoder_driver for more information.
+  using vector_type = int8x16_t;
+  /// View of a buffer as a sequence of SIMD registers. See \ref ldpc_decoder_driver for more information.
+  using span_type = neon::neon_span;
+  /// Read-only view of a buffer as a sequence of SIMD registers. See \ref ldpc_decoder_driver for more information.
+  using const_span_type = neon::neon_const_span;
+  /// Number of LLRs in a SIMD register. See \ref ldpc_decoder_driver for more information.
   static constexpr unsigned size = NEON_SIZE_BYTE;
 
-  static __always_inline int8x16_t load(span<const int8_t> buffer, unsigned index)
-  {
-    ocudu_assert(index + size <= buffer.size(), "Register at {} exceeds the buffer size {}.", index, buffer.size());
-    return vld1q_s8(buffer.data() + index);
-  }
-
-  static __always_inline void store(span<int8_t> buffer, unsigned index, int8x16_t value)
-  {
-    ocudu_assert(index + size <= buffer.size(), "Register at {} exceeds the buffer size {}.", index, buffer.size());
-    vst1q_s8(buffer.data() + index, value);
-  }
-
+  /// Returns a register with all elements set to zero. See \ref ldpc_decoder_driver for more information.
   static __always_inline int8x16_t zero() { return vdupq_n_s8(0); }
 
+  /// Returns a register with all elements set to \c value. See \ref ldpc_decoder_driver for more information.
   static __always_inline int8x16_t fill(int8_t value) { return vdupq_n_s8(value); }
 
+  /// Computes the variable-to-check messages. See \ref ldpc_decoder_driver for more information.
   static __always_inline int8x16_t var_to_check(int8x16_t soft_s8, int8x16_t c2v_s8)
   {
     const int8x16_t llr_max_s8     = vdupq_n_s8(LLR_MAX.to_value_type());
@@ -60,6 +57,8 @@ struct ldpc_decoder_kernel_neon {
     return vbslq_s8(mask_u8, v2c_s8, llr_neg_inf_s8);
   }
 
+  /// Updates the minimum, second minimum, index of the minimum and sign product of the messages.
+  /// See \ref ldpc_decoder_driver for more information.
   static __always_inline void analyze(int8x16_t& min_s8,
                                       int8x16_t& second_min_s8,
                                       int8x16_t& min_index_s8,
@@ -130,11 +129,13 @@ struct ldpc_decoder_kernel_neon {
     return result;
   }
 
+  /// Scales the finite messages. See \ref ldpc_decoder_driver for more information.
   static __always_inline int8x16_t scale(int8x16_t in_s8, float scaling_factor)
   {
     return scale_s8(in_s8, scaling_factor, LLR_MAX.to_value_type());
   }
 
+  /// Computes the check-to-variable messages. See \ref ldpc_decoder_driver for more information.
   static __always_inline int8x16_t check_to_var(int8x16_t v2c_s8,
                                                 int8x16_t min_s8,
                                                 int8x16_t second_min_s8,
@@ -156,6 +157,7 @@ struct ldpc_decoder_kernel_neon {
     return vbslq_s8(sign_mask_u8, vnegq_s8(c2v_s8), c2v_s8);
   }
 
+  /// Computes the soft bits. See \ref ldpc_decoder_driver for more information.
   static __always_inline int8x16_t soft_bits(int8x16_t v2c_s8, int8x16_t c2v_s8)
   {
     const int8x16_t llr_max_s8     = vdupq_n_s8(LLR_MAX.to_value_type());

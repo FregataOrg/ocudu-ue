@@ -16,25 +16,22 @@ namespace {
 
 /// LDPC decoder kernel based on AVX2 intrinsics. See \ref ldpc_decoder_driver for the documentation.
 struct ldpc_decoder_kernel_avx2 {
-  using vector_type              = __m256i;
+  /// SIMD register type. See \ref ldpc_decoder_driver for more information.
+  using vector_type = __m256i;
+  /// View of a buffer as a sequence of SIMD registers. See \ref ldpc_decoder_driver for more information.
+  using span_type = mm256::avx2_span;
+  /// Read-only view of a buffer as a sequence of SIMD registers. See \ref ldpc_decoder_driver for more information.
+  using const_span_type = mm256::avx2_const_span;
+  /// Number of LLRs in a SIMD register. See \ref ldpc_decoder_driver for more information.
   static constexpr unsigned size = AVX2_SIZE_BYTE;
 
-  static __always_inline __m256i load(span<const int8_t> buffer, unsigned index)
-  {
-    ocudu_assert(index + size <= buffer.size(), "Register at {} exceeds the buffer size {}.", index, buffer.size());
-    return _mm256_loadu_si256(reinterpret_cast<const __m256i*>(buffer.data() + index));
-  }
-
-  static __always_inline void store(span<int8_t> buffer, unsigned index, __m256i value)
-  {
-    ocudu_assert(index + size <= buffer.size(), "Register at {} exceeds the buffer size {}.", index, buffer.size());
-    _mm256_storeu_si256(reinterpret_cast<__m256i*>(buffer.data() + index), value);
-  }
-
+  /// Returns a register with all elements set to zero. See \ref ldpc_decoder_driver for more information.
   static __always_inline __m256i zero() { return _mm256_setzero_si256(); }
 
+  /// Returns a register with all elements set to \c value. See \ref ldpc_decoder_driver for more information.
   static __always_inline __m256i fill(int8_t value) { return _mm256_set1_epi8(value); }
 
+  /// Computes the variable-to-check messages. See \ref ldpc_decoder_driver for more information.
   static __always_inline __m256i var_to_check(__m256i soft_epi8, __m256i c2v_epi8)
   {
     const __m256i llr_max_epi8     = _mm256_set1_epi8(LLR_MAX.to_value_type());
@@ -60,6 +57,8 @@ struct ldpc_decoder_kernel_avx2 {
     return _mm256_blendv_epi8(llr_neg_inf_epi8, v2c_epi8, mask_epi8);
   }
 
+  /// Updates the minimum, second minimum, index of the minimum and sign product of the messages.
+  /// See \ref ldpc_decoder_driver for more information.
   static __always_inline void analyze(__m256i& min_epi8,
                                       __m256i& second_min_epi8,
                                       __m256i& min_index_epi8,
@@ -136,11 +135,13 @@ struct ldpc_decoder_kernel_avx2 {
     return product_epi8;
   }
 
+  /// Scales the finite messages. See \ref ldpc_decoder_driver for more information.
   static __always_inline __m256i scale(__m256i in_epi8, float scaling_factor)
   {
     return scale_epi8(in_epi8, scaling_factor, LLR_MAX.to_value_type());
   }
 
+  /// Computes the check-to-variable messages. See \ref ldpc_decoder_driver for more information.
   static __always_inline __m256i check_to_var(__m256i v2c_epi8,
                                               __m256i min_epi8,
                                               __m256i second_min_epi8,
@@ -162,6 +163,7 @@ struct ldpc_decoder_kernel_avx2 {
     return _mm256_blendv_epi8(c2v_epi8, help_epi8, final_sign_epi8);
   }
 
+  /// Computes the soft bits. See \ref ldpc_decoder_driver for more information.
   static __always_inline __m256i soft_bits(__m256i v2c_epi8, __m256i c2v_epi8)
   {
     const __m256i llr_max_epi8     = _mm256_set1_epi8(LLR_MAX.to_value_type());

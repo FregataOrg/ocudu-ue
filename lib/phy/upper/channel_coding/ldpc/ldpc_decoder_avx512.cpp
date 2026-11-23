@@ -16,25 +16,22 @@ namespace {
 
 /// LDPC decoder kernel based on AVX512 intrinsics. See \ref ldpc_decoder_driver for the documentation.
 struct ldpc_decoder_kernel_avx512 {
-  using vector_type              = __m512i;
+  /// SIMD register type. See \ref ldpc_decoder_driver for more information.
+  using vector_type = __m512i;
+  /// View of a buffer as a sequence of SIMD registers. See \ref ldpc_decoder_driver for more information.
+  using span_type = mm512::avx512_span;
+  /// Read-only view of a buffer as a sequence of SIMD registers. See \ref ldpc_decoder_driver for more information.
+  using const_span_type = mm512::avx512_const_span;
+  /// Number of LLRs in a SIMD register. See \ref ldpc_decoder_driver for more information.
   static constexpr unsigned size = AVX512_SIZE_BYTE;
 
-  static __always_inline __m512i load(span<const int8_t> buffer, unsigned index)
-  {
-    ocudu_assert(index + size <= buffer.size(), "Register at {} exceeds the buffer size {}.", index, buffer.size());
-    return _mm512_loadu_si512(buffer.data() + index);
-  }
-
-  static __always_inline void store(span<int8_t> buffer, unsigned index, __m512i value)
-  {
-    ocudu_assert(index + size <= buffer.size(), "Register at {} exceeds the buffer size {}.", index, buffer.size());
-    _mm512_storeu_si512(buffer.data() + index, value);
-  }
-
+  /// Returns a register with all elements set to zero. See \ref ldpc_decoder_driver for more information.
   static __always_inline __m512i zero() { return _mm512_setzero_si512(); }
 
+  /// Returns a register with all elements set to \c value. See \ref ldpc_decoder_driver for more information.
   static __always_inline __m512i fill(int8_t value) { return _mm512_set1_epi8(value); }
 
+  /// Computes the variable-to-check messages. See \ref ldpc_decoder_driver for more information.
   static __always_inline __m512i var_to_check(__m512i soft_epi8, __m512i c2v_epi8)
   {
     const __m512i llr_max_epi8     = _mm512_set1_epi8(LLR_MAX.to_value_type());
@@ -60,6 +57,8 @@ struct ldpc_decoder_kernel_avx512 {
     return _mm512_mask_blend_epi8(mask, llr_neg_inf_epi8, v2c_epi8);
   }
 
+  /// Updates the minimum, second minimum, index of the minimum and sign product of the messages.
+  /// See \ref ldpc_decoder_driver for more information.
   static __always_inline void analyze(__m512i& min_epi8,
                                       __m512i& second_min_epi8,
                                       __m512i& min_index_epi8,
@@ -137,11 +136,13 @@ struct ldpc_decoder_kernel_avx512 {
     return product_epi8;
   }
 
+  /// Scales the finite messages. See \ref ldpc_decoder_driver for more information.
   static __always_inline __m512i scale(__m512i in_epi8, float scaling_factor)
   {
     return scale_epi8(in_epi8, scaling_factor, LLR_MAX.to_value_type());
   }
 
+  /// Computes the check-to-variable messages. See \ref ldpc_decoder_driver for more information.
   static __always_inline __m512i check_to_var(__m512i v2c_epi8,
                                               __m512i min_epi8,
                                               __m512i second_min_epi8,
@@ -170,6 +171,7 @@ struct ldpc_decoder_kernel_avx512 {
     return _mm512_mask_blend_epi8(mask_pos, negative_c2v_epi8, c2v_epi8);
   }
 
+  /// Computes the soft bits. See \ref ldpc_decoder_driver for more information.
   static __always_inline __m512i soft_bits(__m512i v2c_epi8, __m512i c2v_epi8)
   {
     const __m512i llr_max_epi8     = _mm512_set1_epi8(LLR_MAX.to_value_type());

@@ -132,11 +132,31 @@ const std::vector<test_case_t> pdsch_processor_validator_test_data = {
      R"(The number of DM-RS ports \(i\.e\., 2\) must be equal to the number of layers \(i\.e\., 1\)\.)"},
     {[] {
        pdsch_processor::pdu_t pdu = base_pdu;
+       pdu.codewords.push_back(pdu.codewords.front());
+       return pdu;
+     },
+     R"(The number of codewords \(i\.e\., 2\) does not correspond to the number of layers \(i\.e\., 1\)\.)"},
+    {[] {
+       pdsch_processor::pdu_t pdu = base_pdu;
        pdu.dmrs_ports             = dmrs_port_mask(DMRS_MAX_NPORTS);
        pdu.dmrs_ports.set(8);
        return pdu;
      },
      R"(The DM-RS ports \(i\.e\., 000100000000\) exceed the maximum number of ports for DM-RS Type1 \(i\.e\., 8\)\.)"},
+    {[] {
+       pdsch_processor::pdu_t pdu = base_pdu;
+       pdu.precoding_and_beamforming =
+           precoding_beamforming_configuration::make_wideband(precoding_weight_matrix({cf_t()}, 1, 1));
+       return pdu;
+     },
+     R"(The precoding weights of codeword 0 are zero for all beams and PRGs\.)"},
+    {[] {
+       pdsch_processor::pdu_t pdu    = base_pdu;
+       pdu.precoding_and_beamforming = precoding_beamforming_configuration::make_wideband(
+           precoding_weight_matrix({cf_t(1.0F, 0.0F), cf_t(1.0F, 0.0F)}, 1, 2), {to_beam_id(0), to_beam_id(0)});
+       return pdu;
+     },
+     R"(The beam 0 is repeated in PRG 0\.)"},
     {[] {
        pdsch_processor::pdu_t pdu = base_pdu;
        pdu.dmrs_ports             = dmrs_port_mask(DMRS_MAX_NPORTS);
@@ -207,6 +227,24 @@ const std::vector<test_case_t> pdsch_processor_validator_test_data = {
        return pdu;
      },
      R"(Reserved REs collide with DM-RS\.)"},
+    {[] {
+       // A single OFDM symbol carrying DM-RS on both CDM groups leaves no resource element for data.
+       pdsch_processor::pdu_t pdu = base_pdu;
+       pdu.dmrs_symbol_mask       = bounded_bitset<MAX_NSYMB_PER_SLOT>(MAX_NSYMB_PER_SLOT);
+       pdu.dmrs_symbol_mask.set(2);
+       pdu.start_symbol_index          = 2;
+       pdu.nof_symbols                 = 1;
+       pdu.nof_cdm_groups_without_data = 2;
+       return pdu;
+     },
+     R"(The PDSCH allocation has no data resource elements\.)"},
+    {[] {
+       // An empty frequency allocation leaves no resource block for the transmission.
+       pdsch_processor::pdu_t pdu = base_pdu;
+       pdu.freq_alloc             = rb_allocation::make_type1(0, 0);
+       return pdu;
+     },
+     R"(The PDSCH allocation has no resource blocks\.)"},
 };
 
 class pdschProcessorFixture : public ::testing::TestWithParam<test_case_t>

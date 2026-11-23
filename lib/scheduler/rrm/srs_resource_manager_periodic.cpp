@@ -34,8 +34,8 @@ static bool is_partially_ul_slot(unsigned offset, const std::optional<tdd_ul_dl_
   return is_tdd_partial_ul_slot(tdd_cfg.value(), slot_index);
 }
 
-std::vector<du_srs_resource>::const_iterator
-srs_resource_manager_periodic::cell_context::get_du_srs_res_cfg(unsigned cell_res_id)
+std::vector<cell_srs_resource>::const_iterator
+srs_resource_manager_periodic::cell_context::get_cell_srs_res(unsigned cell_res_id)
 {
   if (cell_res_id >= cell_srs_res_list.size() or cell_srs_res_list[cell_res_id].cell_res_id != cell_res_id) {
     ocudu_assertion_failure("Cell resource ID out of range or invalid");
@@ -155,7 +155,7 @@ bool srs_resource_manager_periodic::alloc_resources(ue_cell_config& ue_cell_cfg)
   auto srs_res_id_offset = ue_du_cell.find_optimal_ue_srs_resource();
   ocudu_assert(srs_res_id_offset != free_srs_list.end(), "No SRS resource returned from a non-emtpy set");
 
-  const auto& du_res_it = ue_du_cell.get_du_srs_res_cfg(srs_res_id_offset->first);
+  const auto& du_res_it = ue_du_cell.get_cell_srs_res(srs_res_id_offset->first);
   ocudu_assert(du_res_it != ue_du_cell.cell_srs_res_list.end(), "The provided cell-ID is invalid");
 
   const auto& du_res = *du_res_it;
@@ -223,7 +223,7 @@ srs_resource_manager_periodic::cell_context::find_optimal_ue_srs_resource()
     }
 
     // SRS res config.
-    const auto srs_res_cfg_it = get_du_srs_res_cfg(srs_res.first);
+    const auto srs_res_cfg_it = get_cell_srs_res(srs_res.first);
 
     if (srs_res_cfg_it == cell_srs_res_list.end()) {
       return max_weight;

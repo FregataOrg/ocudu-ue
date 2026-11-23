@@ -6,10 +6,10 @@
 #pragma once
 
 #include "ocudu/adt/slotted_array.h"
+#include "ocudu/ran/srs/cell_srs_resource.h"
 #include "ocudu/ran/srs/srs_bandwidth_configuration.h"
 #include "ocudu/scheduler/config/ran_cell_config.h"
 #include "ocudu/scheduler/config/serving_cell_config.h"
-#include "ocudu/scheduler/rrm/du_srs_resource.h"
 #include "ocudu/scheduler/rrm/srs_resource_manager.h"
 
 namespace ocudu {
@@ -44,10 +44,10 @@ private:
     cell_context(const ran_cell_config& cfg);
 
     // Returns the DU SRS resource with the given cell resource ID from the cell list of resources.
-    std::vector<du_srs_resource>::const_iterator get_du_srs_res_cfg(unsigned cell_res_id);
+    std::vector<cell_srs_resource>::const_iterator get_cell_srs_res(unsigned cell_res_id);
 
     // Fills the unique SRS resource in SRS resource list for a UE SRS-Config.
-    void fill_srs_res_parameters(srs_resource& res_out, const du_srs_resource& res_in) const;
+    void fill_srs_res_parameters(srs_resource& res_out, const cell_srs_resource& res_in) const;
 
     using srs_set_t = static_vector<srs_config::srs_resource_set, srs_config::srs_res_set_id::MAX_NOF_SRS_RES_SETS>;
 
@@ -70,7 +70,7 @@ private:
     const srs_config default_srs_cfg;
     srs_cell_common  srs_common_params;
     // List of all SRS resources available to the cell; these resources can be allocated to different UEs.
-    std::vector<du_srs_resource> cell_srs_res_list;
+    std::vector<cell_srs_resource> cell_srs_res_list;
     // Keeps the count (i.e, \ref srs_res_usage[cell_res_id]) of how many UEs have been assigned the resource ID
     // \ref cell_res_id.
     std::vector<unsigned> srs_res_usage;

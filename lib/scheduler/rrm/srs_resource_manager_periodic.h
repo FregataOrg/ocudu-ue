@@ -6,9 +6,9 @@
 #pragma once
 
 #include "ocudu/adt/slotted_array.h"
+#include "ocudu/ran/srs/cell_srs_resource.h"
 #include "ocudu/scheduler/config/ran_cell_config.h"
 #include "ocudu/scheduler/config/serving_cell_config.h"
-#include "ocudu/scheduler/rrm/du_srs_resource.h"
 #include "ocudu/scheduler/rrm/srs_resource_manager.h"
 
 namespace ocudu {
@@ -42,7 +42,7 @@ private:
     cell_context(const ran_cell_config& cfg);
 
     // Returns the DU SRS resource with the given cell resource ID from the cell list of resources.
-    std::vector<du_srs_resource>::const_iterator get_du_srs_res_cfg(unsigned cell_res_id);
+    std::vector<cell_srs_resource>::const_iterator get_cell_srs_res(unsigned cell_res_id);
 
     using pair_res_id_offset = std::pair<unsigned, unsigned>;
 
@@ -76,7 +76,7 @@ private:
     srs_cell_common  srs_common_params;
     // List of all SRS resources available to the cell; these resources can be allocated over to different UEs over
     // different offsets.
-    std::vector<du_srs_resource> cell_srs_res_list;
+    std::vector<cell_srs_resource> cell_srs_res_list;
     // List of SRS resource ID and offset that can be allocated to the cell's UEs.
     std::vector<pair_res_id_offset> srs_res_offset_free_list;
     unsigned                        nof_res_per_symb_interval = 0;

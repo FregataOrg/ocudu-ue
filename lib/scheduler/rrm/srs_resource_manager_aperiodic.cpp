@@ -14,8 +14,8 @@
 
 using namespace ocudu;
 
-std::vector<du_srs_resource>::const_iterator
-srs_resource_manager_aperiodic::cell_context::get_du_srs_res_cfg(unsigned cell_res_id)
+std::vector<cell_srs_resource>::const_iterator
+srs_resource_manager_aperiodic::cell_context::get_cell_srs_res(unsigned cell_res_id)
 {
   if (cell_res_id >= cell_srs_res_list.size() or cell_srs_res_list[cell_res_id].cell_res_id != cell_res_id) {
     ocudu_assertion_failure("Cell resource ID out of range or invalid");
@@ -95,7 +95,7 @@ bool srs_resource_manager_aperiodic::alloc_resources(ue_cell_config& ue_cell_cfg
 
   auto opt_res_idx = std::distance(ue_du_cell.srs_res_usage.begin(), opt_srs_res_it);
 
-  const auto& du_res_it = ue_du_cell.get_du_srs_res_cfg(static_cast<unsigned>(opt_res_idx));
+  const auto& du_res_it = ue_du_cell.get_cell_srs_res(static_cast<unsigned>(opt_res_idx));
   ocudu_assert(du_res_it != ue_du_cell.cell_srs_res_list.end(), "The provided cell-ID is invalid");
   const auto& du_res = *du_res_it;
 
@@ -110,8 +110,8 @@ bool srs_resource_manager_aperiodic::alloc_resources(ue_cell_config& ue_cell_cfg
   return true;
 }
 
-void srs_resource_manager_aperiodic::cell_context::fill_srs_res_parameters(srs_resource&          res_out,
-                                                                           const du_srs_resource& res_in) const
+void srs_resource_manager_aperiodic::cell_context::fill_srs_res_parameters(srs_resource&            res_out,
+                                                                           const cell_srs_resource& res_in) const
 {
   // NOTE: given that there is only 1 SRS resource per UE, we can assume that the SRS resource ID is 0.
   res_out.id.cell_res_id = res_in.cell_res_id;

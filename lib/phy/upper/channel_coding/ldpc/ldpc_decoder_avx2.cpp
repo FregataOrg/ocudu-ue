@@ -19,17 +19,21 @@ struct ldpc_decoder_kernel_avx2 {
   using vector_type              = __m256i;
   static constexpr unsigned size = AVX2_SIZE_BYTE;
 
-  static __always_inline __m256i load(const int8_t* ptr)
+  static __always_inline __m256i load(span<const int8_t> buffer, unsigned index)
   {
-    return _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr));
+    ocudu_assert(index + size <= buffer.size(), "Register at {} exceeds the buffer size {}.", index, buffer.size());
+    return _mm256_loadu_si256(reinterpret_cast<const __m256i*>(buffer.data() + index));
   }
 
-  static __always_inline void store(int8_t* ptr, __m256i value)
+  static __always_inline void store(span<int8_t> buffer, unsigned index, __m256i value)
   {
-    _mm256_storeu_si256(reinterpret_cast<__m256i*>(ptr), value);
+    ocudu_assert(index + size <= buffer.size(), "Register at {} exceeds the buffer size {}.", index, buffer.size());
+    _mm256_storeu_si256(reinterpret_cast<__m256i*>(buffer.data() + index), value);
   }
 
-  static __always_inline __m256i broadcast(int8_t value) { return _mm256_set1_epi8(value); }
+  static __always_inline __m256i zero() { return _mm256_setzero_si256(); }
+
+  static __always_inline __m256i fill(int8_t value) { return _mm256_set1_epi8(value); }
 
   static __always_inline __m256i var_to_check(__m256i soft_epi8, __m256i c2v_epi8)
   {
@@ -69,6 +73,7 @@ struct ldpc_decoder_kernel_avx2 {
     // Find the minimum variable-to-check message (in absolute value).
     __m256i abs_v2c_epi8  = _mm256_abs_epi8(v2c_epi8);
     __m256i mask_min_epi8 = _mm256_cmpgt_epi8(min_epi8, abs_v2c_epi8);
+
     // The following quantity is needed to find the second-smallest message.
     __m256i help_min_epi8 = _mm256_blendv_epi8(abs_v2c_epi8, min_epi8, mask_min_epi8);
     min_epi8              = _mm256_blendv_epi8(min_epi8, abs_v2c_epi8, mask_min_epi8);
@@ -81,9 +86,59 @@ struct ldpc_decoder_kernel_avx2 {
     second_min_epi8 = _mm256_blendv_epi8(second_min_epi8, help_min_epi8, mask_min_epi8);
   }
 
+  /// \brief Scales packed 8-bit integers in \c a by the scaling factor \c sf.
+  ///
+  /// Values of \c a larger than \c max or smaller than \c -max are forwarded unaltered.
+  /// \param[in] a   Vector of packed 8-bit integers.
+  /// \param[in] sf  Scaling factor (0, 1].
+  /// \param[in] max Maximum input value (in absolute value) to which the scaling is applied [0, 127).
+  /// \return    Vector of packed 8-bit integers with the scaling result.
+  static __always_inline __m256i scale_epi8(__m256i a, float sf, uint8_t max)
+  {
+    ocudu_assert((sf > 0) && (sf <= 1), "Scaling factor out of range.");
+    ocudu_assert(max < 127, "Parameter max out of range.");
+
+    if (sf >= .9999) {
+      return a;
+    }
+
+    const __m256i mask_even_epi8 = _mm256_set1_epi16(0x00ff);
+    // FLOAT2INT = 2^16 = 65536
+    static constexpr unsigned FLOAT2INT = 1U << 16U;
+    const __m256i             MAX_epi8  = _mm256_set1_epi8(max);
+    const __m256i             MIN_epi8  = _mm256_set1_epi8(-max);
+
+    // Create a register filled with copies of the scaling factor times FLOAT2INT. Note that the upper bound on sf
+    // implies that (sf * FLOAT2INT) can be represented over 16 bits.
+    __m256i sf_epi16 = _mm256_set1_epi16(static_cast<uint16_t>(sf * FLOAT2INT));
+    // Even bytes in a, alternated with a zero-valued byte.
+    __m256i even_epi16 = _mm256_and_si256(a, mask_even_epi8);
+    // Odd bytes in a, moved to the even positions and alternated with a zero-valued byte.
+    __m256i odd_epi16 = _mm256_srli_epi16(a, 8);
+
+    // This is equivalent to multiply each byte by sf: indeed, we multiply each byte by (sf * FLOAT2INT), store the
+    // result in over 32 bit and pick only the 16 most significant bits (i.e., we divide by FLOAT2INT).
+    __m256i p_even_epi16 = _mm256_mulhi_epu16(even_epi16, sf_epi16);
+    __m256i p_odd_epi16  = _mm256_mulhi_epu16(odd_epi16, sf_epi16);
+
+    // Move the odd bits back to their original positions.
+    p_odd_epi16 = _mm256_slli_epi16(p_odd_epi16, 8);
+
+    // Combine even and odd bits. Note that the "odd" bytes of p_even_epi16 are equal to 0 (the result of multiplying a
+    // byte by a 16-bit value will occupy at most 24 of the 32 bits).
+    __m256i product_epi8 = _mm256_xor_si256(p_even_epi16, p_odd_epi16);
+
+    // Replace values corresponding to "large" inputs with their original values.
+    __m256i mask_epi8 = _mm256_cmpgt_epi8(a, MAX_epi8);
+    product_epi8      = _mm256_blendv_epi8(product_epi8, a, mask_epi8);
+    mask_epi8         = _mm256_cmpgt_epi8(MIN_epi8, a);
+    product_epi8      = _mm256_blendv_epi8(product_epi8, a, mask_epi8);
+    return product_epi8;
+  }
+
   static __always_inline __m256i scale(__m256i in_epi8, float scaling_factor)
   {
-    return mm256::scale_epi8(in_epi8, scaling_factor, LLR_MAX.to_value_type());
+    return scale_epi8(in_epi8, scaling_factor, LLR_MAX.to_value_type());
   }
 
   static __always_inline __m256i check_to_var(__m256i v2c_epi8,
@@ -117,9 +172,11 @@ struct ldpc_decoder_kernel_avx2 {
     // Get a mask of the infinite check-to-var messages.
     __m256i is_check_plus_infty_epi8  = _mm256_cmpgt_epi8(c2v_epi8, llr_max_epi8);
     __m256i is_check_minus_infty_epi8 = _mm256_cmpgt_epi8(llr_min_epi8, c2v_epi8);
+
     // Get a mask of the infinite var-to_check messages.
     __m256i is_var_plus_infty_epi8  = _mm256_cmpgt_epi8(v2c_epi8, llr_max_epi8);
     __m256i is_var_minus_infty_epi8 = _mm256_cmpgt_epi8(llr_min_epi8, v2c_epi8);
+
     // Add check-to-variable and variable-to-check messages.
     __m256i soft_epi8 = _mm256_adds_epi8(c2v_epi8, v2c_epi8);
 

@@ -21,11 +21,21 @@ struct ldpc_decoder_kernel_generic {
   using vector_type              = int8_t;
   static constexpr unsigned size = 1;
 
-  static int8_t load(const int8_t* ptr) { return *ptr; }
+  static int8_t load(span<const int8_t> buffer, unsigned index)
+  {
+    ocudu_assert(index < buffer.size(), "Index {} exceeds the buffer size {}.", index, buffer.size());
+    return buffer[index];
+  }
 
-  static void store(int8_t* ptr, int8_t value) { *ptr = value; }
+  static void store(span<int8_t> buffer, unsigned index, int8_t value)
+  {
+    ocudu_assert(index < buffer.size(), "Index {} exceeds the buffer size {}.", index, buffer.size());
+    buffer[index] = value;
+  }
 
-  static int8_t broadcast(int8_t value) { return value; }
+  static int8_t zero() { return 0; }
+
+  static int8_t fill(int8_t value) { return value; }
 
   static int8_t var_to_check(int8_t soft, int8_t c2v)
   {
@@ -50,6 +60,7 @@ struct ldpc_decoder_kernel_generic {
     if (log_likelihood_ratio::isinf(in)) {
       return in;
     }
+
     // Since scaling_factor belongs to (0, 1), there is no risk of overflow.
     return static_cast<int8_t>(std::round(static_cast<float>(in) * scaling_factor));
   }

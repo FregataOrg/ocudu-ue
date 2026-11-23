@@ -19,11 +19,21 @@ struct ldpc_decoder_kernel_avx512 {
   using vector_type              = __m512i;
   static constexpr unsigned size = AVX512_SIZE_BYTE;
 
-  static __always_inline __m512i load(const int8_t* ptr) { return _mm512_loadu_si512(ptr); }
+  static __always_inline __m512i load(span<const int8_t> buffer, unsigned index)
+  {
+    ocudu_assert(index + size <= buffer.size(), "Register at {} exceeds the buffer size {}.", index, buffer.size());
+    return _mm512_loadu_si512(buffer.data() + index);
+  }
 
-  static __always_inline void store(int8_t* ptr, __m512i value) { _mm512_storeu_si512(ptr, value); }
+  static __always_inline void store(span<int8_t> buffer, unsigned index, __m512i value)
+  {
+    ocudu_assert(index + size <= buffer.size(), "Register at {} exceeds the buffer size {}.", index, buffer.size());
+    _mm512_storeu_si512(buffer.data() + index, value);
+  }
 
-  static __always_inline __m512i broadcast(int8_t value) { return _mm512_set1_epi8(value); }
+  static __always_inline __m512i zero() { return _mm512_setzero_si512(); }
+
+  static __always_inline __m512i fill(int8_t value) { return _mm512_set1_epi8(value); }
 
   static __always_inline __m512i var_to_check(__m512i soft_epi8, __m512i c2v_epi8)
   {
@@ -63,6 +73,7 @@ struct ldpc_decoder_kernel_avx512 {
     // Find the minimum variable-to-check message (in absolute value).
     __m512i   abs_v2c_epi8 = _mm512_abs_epi8(v2c_epi8);
     __mmask64 mask_min     = _mm512_cmpgt_epi8_mask(min_epi8, abs_v2c_epi8);
+
     // The following quantity is needed to find the second-smallest message.
     __m512i help_min_epi8 = _mm512_mask_blend_epi8(mask_min, abs_v2c_epi8, min_epi8);
     min_epi8              = _mm512_mask_blend_epi8(mask_min, min_epi8, abs_v2c_epi8);
@@ -75,9 +86,60 @@ struct ldpc_decoder_kernel_avx512 {
     second_min_epi8 = _mm512_mask_blend_epi8(mask_min, second_min_epi8, help_min_epi8);
   }
 
+  /// \brief Scales packed 8-bit integers in \c a by the scaling factor \c sf.
+  ///
+  /// Values of \c a larger than \c max or smaller than \c -max are forwarded unaltered.
+  /// \param[in] a   Vector of packed 8-bit integers.
+  /// \param[in] sf  Scaling factor (0, 1].
+  /// \param[in] max Maximum input value (in absolute value) to which the scaling is applied [0, 127).
+  /// \return    Vector of packed 8-bit integers with the scaling result.
+  static __always_inline __m512i scale_epi8(__m512i a, float sf, uint8_t max)
+  {
+    ocudu_assert((sf > 0) && (sf <= 1), "Scaling factor out of range.");
+    ocudu_assert(max < 127, "Parameter max out of range.");
+
+    if (sf >= .9999) {
+      return a;
+    }
+
+    const __m512i mask_even_epi8 = _mm512_set1_epi16(0x00ff);
+    const __m512i MAX_epi8       = _mm512_set1_epi8(max);
+    const __m512i MIN_epi8       = _mm512_set1_epi8(-max);
+    // FLOAT2INT = 2^16 = 65536
+    static constexpr unsigned FLOAT2INT = 1U << 16U;
+
+    // Create a register filled with copies of the scaling factor times FLOAT2INT. Note that the upper bound on sf
+    // implies that (sf * FLOAT2INT) can be represented over 16 bits.
+    __m512i sf_epi16 = _mm512_set1_epi16(static_cast<uint16_t>(sf * FLOAT2INT));
+    // Even bytes in a, alternated with a zero-valued byte.
+    __m512i even_epi16 = _mm512_and_si512(a, mask_even_epi8);
+    // Odd bytes in a, moved to the even positions and alternated with a zero-valued byte.
+    __m512i odd_epi16 = _mm512_srli_epi16(a, 8);
+
+    // This is equivalent to multiply each byte by sf: indeed, we multiply each byte by (sf * FLOAT2INT), store the
+    // result in over 32 bit and pick only the 16 most significant bits (i.e., we divide by FLOAT2INT).
+    __m512i p_even_epi16 = _mm512_mulhi_epu16(even_epi16, sf_epi16);
+    __m512i p_odd_epi16  = _mm512_mulhi_epu16(odd_epi16, sf_epi16);
+
+    // Move the odd bits back to their original positions.
+    p_odd_epi16 = _mm512_slli_epi16(p_odd_epi16, 8);
+
+    // Combine even and odd bits. Note that the "odd" bytes of p_even_epi16 are equal to 0 (the result of multiplying a
+    // byte by a 16-bit value will occupy at most 24 of the 32 bits).
+    __m512i product_epi8 = _mm512_xor_si512(p_even_epi16, p_odd_epi16);
+
+    // Replace values corresponding to "large" inputs with their original values.
+    __mmask64 mask_epi8 = _mm512_cmpgt_epi8_mask(a, MAX_epi8);
+    product_epi8        = _mm512_mask_blend_epi8(mask_epi8, product_epi8, a);
+    mask_epi8           = _mm512_cmpgt_epi8_mask(MIN_epi8, a);
+    product_epi8        = _mm512_mask_blend_epi8(mask_epi8, product_epi8, a);
+
+    return product_epi8;
+  }
+
   static __always_inline __m512i scale(__m512i in_epi8, float scaling_factor)
   {
-    return mm512::scale_epi8(in_epi8, scaling_factor, LLR_MAX.to_value_type());
+    return scale_epi8(in_epi8, scaling_factor, LLR_MAX.to_value_type());
   }
 
   static __always_inline __m512i check_to_var(__m512i v2c_epi8,
@@ -100,8 +162,10 @@ struct ldpc_decoder_kernel_avx512 {
     //   - first compute the negative message by taking the two's complement (invert all bits and add one);
     __m512i negative_c2v_epi8 = _mm512_xor_si512(c2v_epi8, _mm512_set1_epi8(-1));
     negative_c2v_epi8         = _mm512_add_epi8(negative_c2v_epi8, _mm512_set1_epi8(1));
+
     //   - then look at "final_sign_epi8" to decide which messages are positive and which not;
     __mmask64 mask_pos = _mm512_cmpge_epi8_mask(final_sign_epi8, _mm512_setzero_si512());
+
     //   - finally, take either the positive or the negative message according to the computed mask.
     return _mm512_mask_blend_epi8(mask_pos, negative_c2v_epi8, c2v_epi8);
   }
@@ -116,6 +180,7 @@ struct ldpc_decoder_kernel_avx512 {
     // Get a mask of the infinite check-to-var messages.
     __mmask64 is_check_plus_infty  = _mm512_cmpgt_epi8_mask(c2v_epi8, llr_max_epi8);
     __mmask64 is_check_minus_infty = _mm512_cmpgt_epi8_mask(llr_min_epi8, c2v_epi8);
+
     // Get a mask of the infinite var-to_check messages.
     __mmask64 is_var_plus_infty  = _mm512_cmpgt_epi8_mask(v2c_epi8, llr_max_epi8);
     __mmask64 is_var_minus_infty = _mm512_cmpgt_epi8_mask(llr_min_epi8, v2c_epi8);

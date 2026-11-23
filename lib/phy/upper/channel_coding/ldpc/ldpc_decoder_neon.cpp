@@ -19,11 +19,21 @@ struct ldpc_decoder_kernel_neon {
   using vector_type              = int8x16_t;
   static constexpr unsigned size = NEON_SIZE_BYTE;
 
-  static __always_inline int8x16_t load(const int8_t* ptr) { return vld1q_s8(ptr); }
+  static __always_inline int8x16_t load(span<const int8_t> buffer, unsigned index)
+  {
+    ocudu_assert(index + size <= buffer.size(), "Register at {} exceeds the buffer size {}.", index, buffer.size());
+    return vld1q_s8(buffer.data() + index);
+  }
 
-  static __always_inline void store(int8_t* ptr, int8x16_t value) { vst1q_s8(ptr, value); }
+  static __always_inline void store(span<int8_t> buffer, unsigned index, int8x16_t value)
+  {
+    ocudu_assert(index + size <= buffer.size(), "Register at {} exceeds the buffer size {}.", index, buffer.size());
+    vst1q_s8(buffer.data() + index, value);
+  }
 
-  static __always_inline int8x16_t broadcast(int8_t value) { return vdupq_n_s8(value); }
+  static __always_inline int8x16_t zero() { return vdupq_n_s8(0); }
+
+  static __always_inline int8x16_t fill(int8_t value) { return vdupq_n_s8(value); }
 
   static __always_inline int8x16_t var_to_check(int8x16_t soft_s8, int8x16_t c2v_s8)
   {
@@ -63,6 +73,7 @@ struct ldpc_decoder_kernel_neon {
     // Find the minimum variable-to-check message (in absolute value).
     int8x16_t  abs_v2c_s8  = vabsq_s8(v2c_s8);
     uint8x16_t mask_min_u8 = vcgtq_s8(min_s8, abs_v2c_s8);
+
     // The following quantity is needed to find the second-smallest message.
     int8x16_t help_min_s8 = vbslq_s8(mask_min_u8, min_s8, abs_v2c_s8);
     min_s8                = vbslq_s8(mask_min_u8, abs_v2c_s8, min_s8);
@@ -75,9 +86,53 @@ struct ldpc_decoder_kernel_neon {
     second_min_s8 = vbslq_s8(mask_min_u8, help_min_s8, second_min_s8);
   }
 
+  /// \brief Scales packed 8-bit integers in \c a by the scaling factor \c sf.
+  ///
+  /// Values of \c a larger than \c max or smaller than \c -max are forwarded unaltered.
+  /// \param[in] a   Vector of packed 8-bit integers.
+  /// \param[in] sf  Scaling factor (0, 1].
+  /// \param[in] max Maximum input value (in absolute value) to which the scaling is applied [0, 127).
+  /// \return    Vector of packed 8-bit integers with the scaling result.
+  static __always_inline int8x16_t scale_s8(int8x16_t a, float sf, uint8_t max)
+  {
+    ocudu_assert((sf > 0) && (sf <= 1), "Scaling factor out of range.");
+    ocudu_assert(max < 127, "Parameter max out of range.");
+
+    if (sf >= .9999) {
+      return a;
+    }
+    // FLOAT2INT = 2^8 = 256
+    static constexpr unsigned FLOAT2INT       = 1U << 8U;
+    const int8x16_t           MAX_s8          = vdupq_n_s8(max);
+    const int8x16_t           MIN_s8          = vdupq_n_s8(-max);
+    const uint16x8_t          mask_even_bytes = vdupq_n_u16(0x00ff);
+    const uint16x8_t          mask_odd_bytes  = vdupq_n_u16(0xff00);
+
+    // Scaling factor times FLOAT2INT. Note that the upper bound on sf implies
+    // that (sf * FLOAT2INT) can be represented over 8 bits.
+    uint8x8_t    sf_u8               = vdup_n_u8(static_cast<uint8_t>(sf * FLOAT2INT));
+    uint8x16x2_t even_odd_deinterlvd = vuzpq_u8(vreinterpretq_u8_s8(a), vreinterpretq_u8_s8(a));
+    // The above instruction results in:
+    // even bytes of input vector placed in interleaved.val[0]
+    // odd bytes of input vector  placed in interleaved.val[1]
+    uint16x8_t p_even_u16 = vmull_u8(vget_low_u8(even_odd_deinterlvd.val[0]), sf_u8);
+    uint16x8_t p_odd_u16  = vmull_u8(vget_low_u8(even_odd_deinterlvd.val[1]), sf_u8);
+    // Shift right MSB byte in every element of p_even_u16, mask it and xor with odd bytes stored in p_odd_u16.
+    p_odd_u16        = vandq_u16(p_odd_u16, mask_odd_bytes);
+    p_even_u16       = vandq_u16(vshrq_n_u16(p_even_u16, 8), mask_even_bytes);
+    int8x16_t result = vreinterpretq_s8_u16(vorrq_u16(p_even_u16, p_odd_u16));
+
+    // Replace values corresponding to "large" inputs with their original values.
+    uint8x16_t mask_u8 = vcgtq_s8(a, MAX_s8);
+    result             = vbslq_s8(mask_u8, a, result);
+    mask_u8            = vcgtq_s8(MIN_s8, a);
+    result             = vbslq_s8(mask_u8, a, result);
+    return result;
+  }
+
   static __always_inline int8x16_t scale(int8x16_t in_s8, float scaling_factor)
   {
-    return neon::scale_s8(in_s8, scaling_factor, LLR_MAX.to_value_type());
+    return scale_s8(in_s8, scaling_factor, LLR_MAX.to_value_type());
   }
 
   static __always_inline int8x16_t check_to_var(int8x16_t v2c_s8,
@@ -111,9 +166,11 @@ struct ldpc_decoder_kernel_neon {
     // Get a mask of the infinite check-to-var messages.
     uint8x16_t is_check_plus_infty_u8  = vcgtq_s8(c2v_s8, llr_max_s8);
     uint8x16_t is_check_minus_infty_u8 = vcgtq_s8(llr_min_s8, c2v_s8);
+
     // Get a mask of the infinite var-to_check messages.
     uint8x16_t is_var_plus_infty_u8  = vcgtq_s8(v2c_s8, llr_max_s8);
     uint8x16_t is_var_minus_infty_u8 = vcgtq_s8(llr_min_s8, v2c_s8);
+
     // Add check-to-variable and variable-to-check messages (note: we use saturated addition).
     int8x16_t soft_s8 = vqaddq_s8(c2v_s8, v2c_s8);
 

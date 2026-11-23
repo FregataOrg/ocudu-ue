@@ -13,6 +13,8 @@
 #pragma once
 
 #include "ldpc_decoder_impl.h"
+#include "ocudu/adt/span.h"
+#include "ocudu/support/ocudu_assert.h"
 
 namespace ocudu {
 
@@ -24,8 +26,11 @@ namespace ocudu {
 /// The kernel processes one SIMD register of LLRs at a time and provides:
 ///   - \c vector_type: the SIMD register type;
 ///   - \c size: the number of LLRs in a register;
-///   - <tt>vector_type load(const int8_t*)</tt> and <tt>void store(int8_t*, vector_type)</tt>: unaligned memory access;
-///   - <tt>vector_type broadcast(int8_t)</tt>: a register with all elements set to the same value;
+///   - <tt>vector_type load(span<const int8_t> buffer, unsigned index)</tt> and
+///     <tt>void store(span<int8_t> buffer, unsigned index, vector_type value)</tt>: unaligned access to the register
+///     starting at \c index, asserting that the register fits in \c buffer;
+///   - <tt>vector_type zero()</tt>: a register with all elements set to zero;
+///   - <tt>vector_type fill(int8_t)</tt>: a register with all elements set to the same value;
 ///   - <tt>vector_type var_to_check(vector_type soft, vector_type c2v)</tt>: variable-to-check messages;
 ///   - <tt>void analyze(vector_type& min, vector_type& second_min, vector_type& min_index, vector_type& sign_prod,
 ///     vector_type v2c, vector_type var_index)</tt>: updates the two minimum absolute values, the index of the minimum
@@ -65,34 +70,38 @@ private:
     }
   }
 
-  /// Returns a pointer to the soft bits of base graph variable node \c i_node.
-  int8_t* get_soft_bits(unsigned i_node)
+  /// Returns a view of the soft bits of base graph variable node \c i_node.
+  span<int8_t> get_soft_bits(unsigned i_node)
   {
-    return reinterpret_cast<int8_t*>(soft_bits.data()) + i_node * node_size_byte;
+    return {reinterpret_cast<int8_t*>(soft_bits.data()) + i_node * node_size_byte, node_size_byte};
   }
 
-  /// Returns a pointer to the check-to-variable messages from layer \c i_layer to message node \c i_node.
-  int8_t* get_check_to_var(unsigned i_layer, unsigned i_node)
+  /// Returns a view of the check-to-variable messages from layer \c i_layer to message node \c i_node.
+  span<int8_t> get_check_to_var(unsigned i_layer, unsigned i_node)
   {
-    return reinterpret_cast<int8_t*>(check_to_var[i_layer].data()) + i_node * node_size_byte;
+    return {reinterpret_cast<int8_t*>(check_to_var[i_layer].data()) + i_node * node_size_byte, node_size_byte};
   }
 
-  /// \brief Returns a pointer to the variable-to-check messages from message node \c i_node to the current layer.
+  /// \brief Returns a view of the variable-to-check messages from message node \c i_node to the current layer.
   ///
-  /// Each node stores two consecutive copies of its \c lifting_size messages. Reading \c node_size_byte bytes from an
-  /// offset equal to the lifted-edge shift gives the cyclically-shifted messages.
-  int8_t* get_var_to_check(unsigned i_node)
+  /// Each node stores two consecutive copies of its \c lifting_size messages, so the view spans two nodes. Reading
+  /// \c node_size_byte bytes from an index equal to the lifted-edge shift gives the cyclically-shifted messages.
+  span<int8_t> get_var_to_check(unsigned i_node)
   {
-    return reinterpret_cast<int8_t*>(var_to_check.data()) + 2 * i_node * node_size_byte;
+    return {reinterpret_cast<int8_t*>(var_to_check.data()) + 2 * i_node * node_size_byte, 2 * node_size_byte};
   }
 
   /// \brief Writes the second copy of the first \c lifting_size bytes of \c buffer right after them.
   ///
   /// The stores past \c lifting_size overwrite the padding of the first copy, which only affects padding elements.
-  void duplicate_node(int8_t* buffer, unsigned nof_blocks)
+  void duplicate_node(span<int8_t> buffer, unsigned nof_blocks)
   {
+    // The destination registers overlap the source ones when lifting_size is not a multiple of the register size, so
+    // ocuduvec::copy does not apply. The stores only reach elements from lifting_size onward, so they never overwrite a
+    // valid source element.
     for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
-      Kernel::store(buffer + lifting_size + i_block * simd_size, Kernel::load(buffer + i_block * simd_size));
+      vector_type value = Kernel::load(buffer, i_block * simd_size);
+      Kernel::store(buffer, lifting_size + i_block * simd_size, value);
     }
   }
 
@@ -104,20 +113,26 @@ private:
     bool               is_c2v_init = is_check_to_var_initialized[i_layer];
 
     for (unsigned i_edge = 0; i_edge != layer.degree; ++i_edge) {
-      const graph_edge& edge = layer.edges[i_edge];
-      const int8_t*     soft = get_soft_bits(edge.var_node);
-      const int8_t*     c2v  = get_check_to_var(i_layer, edge.msg_node);
-      int8_t*           v2c  = get_var_to_check(edge.msg_node);
+      const graph_edge&  edge = layer.edges[i_edge];
+      span<const int8_t> soft = get_soft_bits(edge.var_node);
+      span<const int8_t> c2v  = get_check_to_var(i_layer, edge.msg_node);
+      span<int8_t>       v2c  = get_var_to_check(edge.msg_node);
 
       if (is_c2v_init) {
         for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
-          unsigned offset = i_block * simd_size;
-          Kernel::store(v2c + offset, Kernel::var_to_check(Kernel::load(soft + offset), Kernel::load(c2v + offset)));
+          unsigned    offset   = i_block * simd_size;
+          vector_type soft_bit = Kernel::load(soft, offset);
+          vector_type c2v_msg  = Kernel::load(c2v, offset);
+          vector_type v2c_msg  = Kernel::var_to_check(soft_bit, c2v_msg);
+          Kernel::store(v2c, offset, v2c_msg);
         }
       } else {
+        // A register copy stays inline, while ocuduvec::copy calls memmove and is shared with translation units
+        // compiled for other instruction sets.
         for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
-          unsigned offset = i_block * simd_size;
-          Kernel::store(v2c + offset, Kernel::load(soft + offset));
+          unsigned    offset   = i_block * simd_size;
+          vector_type soft_bit = Kernel::load(soft, offset);
+          Kernel::store(v2c, offset, soft_bit);
         }
       }
 
@@ -133,73 +148,95 @@ private:
 
     // Minimum absolute value of the variable-to-check messages.
     std::array<int8_t, MAX_NODE_SIZE_BYTE> min_var_to_check;
+
     // Second minimum absolute value of the variable-to-check messages.
     std::array<int8_t, MAX_NODE_SIZE_BYTE> second_min_var_to_check;
+
     // Edge index of the minimum absolute value.
     std::array<int8_t, MAX_NODE_SIZE_BYTE> min_var_to_check_index;
+
     // Sign product of the variable-to-check messages, carried by the most significant bit.
     std::array<int8_t, MAX_NODE_SIZE_BYTE> sign_prod_var_to_check;
 
+    // Two consecutive copies of the shifted check-to-variable messages of a node.
+    std::array<int8_t, 2 * MAX_NODE_SIZE_BYTE> help_check_to_var;
+
+    // Views of the used part of the buffers.
+    span<int8_t> min_v2c        = span<int8_t>(min_var_to_check).first(node_size_byte);
+    span<int8_t> second_min_v2c = span<int8_t>(second_min_var_to_check).first(node_size_byte);
+    span<int8_t> min_v2c_index  = span<int8_t>(min_var_to_check_index).first(node_size_byte);
+    span<int8_t> sign_prod_v2c  = span<int8_t>(sign_prod_var_to_check).first(node_size_byte);
+    span<int8_t> help_c2v       = span<int8_t>(help_check_to_var).first(2 * node_size_byte);
+
+    vector_type llr_max = Kernel::fill(LLR_MAX.to_value_type());
+    vector_type zero    = Kernel::zero();
     for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
       unsigned offset = i_block * simd_size;
-      Kernel::store(min_var_to_check.data() + offset, Kernel::broadcast(LLR_MAX.to_value_type()));
-      Kernel::store(second_min_var_to_check.data() + offset, Kernel::broadcast(LLR_MAX.to_value_type()));
-      Kernel::store(min_var_to_check_index.data() + offset, Kernel::broadcast(0));
-      Kernel::store(sign_prod_var_to_check.data() + offset, Kernel::broadcast(0));
+      Kernel::store(min_v2c, offset, llr_max);
+      Kernel::store(second_min_v2c, offset, llr_max);
+      Kernel::store(min_v2c_index, offset, zero);
+      Kernel::store(sign_prod_v2c, offset, zero);
     }
 
     for (unsigned i_edge = 0; i_edge != layer.degree; ++i_edge) {
-      const graph_edge& edge      = layer.edges[i_edge];
-      const int8_t*     rotated   = get_var_to_check(edge.msg_node) + edge.shift;
-      vector_type       var_index = Kernel::broadcast(static_cast<int8_t>(i_edge));
+      const graph_edge& edge = layer.edges[i_edge];
+
+      // Taking the shifted view once per edge lets all the buffers share the block offset, which the compiler folds
+      // into the addressing mode.
+      span<const int8_t> v2c_shifted = get_var_to_check(edge.msg_node).subspan(edge.shift, node_size_byte);
+      vector_type        var_index   = Kernel::fill(static_cast<int8_t>(i_edge));
 
       for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
         unsigned    offset     = i_block * simd_size;
-        vector_type min        = Kernel::load(min_var_to_check.data() + offset);
-        vector_type second_min = Kernel::load(second_min_var_to_check.data() + offset);
-        vector_type min_index  = Kernel::load(min_var_to_check_index.data() + offset);
-        vector_type sign_prod  = Kernel::load(sign_prod_var_to_check.data() + offset);
-        Kernel::analyze(min, second_min, min_index, sign_prod, Kernel::load(rotated + offset), var_index);
-        Kernel::store(min_var_to_check.data() + offset, min);
-        Kernel::store(second_min_var_to_check.data() + offset, second_min);
-        Kernel::store(min_var_to_check_index.data() + offset, min_index);
-        Kernel::store(sign_prod_var_to_check.data() + offset, sign_prod);
+        vector_type min        = Kernel::load(min_v2c, offset);
+        vector_type second_min = Kernel::load(second_min_v2c, offset);
+        vector_type min_index  = Kernel::load(min_v2c_index, offset);
+        vector_type sign_prod  = Kernel::load(sign_prod_v2c, offset);
+        vector_type v2c_msg    = Kernel::load(v2c_shifted, offset);
+        Kernel::analyze(min, second_min, min_index, sign_prod, v2c_msg, var_index);
+        Kernel::store(min_v2c, offset, min);
+        Kernel::store(second_min_v2c, offset, second_min);
+        Kernel::store(min_v2c_index, offset, min_index);
+        Kernel::store(sign_prod_v2c, offset, sign_prod);
       }
     }
 
     // Scale the messages to compensate for the min-sum approximation.
     for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
-      unsigned offset = i_block * simd_size;
-      Kernel::store(min_var_to_check.data() + offset,
-                    Kernel::scale(Kernel::load(min_var_to_check.data() + offset), scaling_factor));
-      Kernel::store(second_min_var_to_check.data() + offset,
-                    Kernel::scale(Kernel::load(second_min_var_to_check.data() + offset), scaling_factor));
+      unsigned    offset     = i_block * simd_size;
+      vector_type min        = Kernel::load(min_v2c, offset);
+      vector_type second_min = Kernel::load(second_min_v2c, offset);
+      min                    = Kernel::scale(min, scaling_factor);
+      second_min             = Kernel::scale(second_min, scaling_factor);
+      Kernel::store(min_v2c, offset, min);
+      Kernel::store(second_min_v2c, offset, second_min);
     }
 
     for (unsigned i_edge = 0; i_edge != layer.degree; ++i_edge) {
-      const graph_edge& edge      = layer.edges[i_edge];
-      const int8_t*     rotated   = get_var_to_check(edge.msg_node) + edge.shift;
-      int8_t*           c2v       = get_check_to_var(i_layer, edge.msg_node);
-      vector_type       var_index = Kernel::broadcast(static_cast<int8_t>(i_edge));
+      const graph_edge&  edge        = layer.edges[i_edge];
+      span<const int8_t> v2c_shifted = get_var_to_check(edge.msg_node).subspan(edge.shift, node_size_byte);
+      span<int8_t>       c2v         = get_check_to_var(i_layer, edge.msg_node);
+      vector_type        var_index   = Kernel::fill(static_cast<int8_t>(i_edge));
 
       // The messages are computed in the shifted domain. Two consecutive copies of them allow reading the messages
       // shifted back as a contiguous block.
       for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
-        unsigned offset = i_block * simd_size;
-        Kernel::store(help_check_to_var.data() + offset,
-                      Kernel::check_to_var(Kernel::load(rotated + offset),
-                                           Kernel::load(min_var_to_check.data() + offset),
-                                           Kernel::load(second_min_var_to_check.data() + offset),
-                                           Kernel::load(min_var_to_check_index.data() + offset),
-                                           Kernel::load(sign_prod_var_to_check.data() + offset),
-                                           var_index));
+        unsigned    offset     = i_block * simd_size;
+        vector_type v2c_msg    = Kernel::load(v2c_shifted, offset);
+        vector_type min        = Kernel::load(min_v2c, offset);
+        vector_type second_min = Kernel::load(second_min_v2c, offset);
+        vector_type min_index  = Kernel::load(min_v2c_index, offset);
+        vector_type sign_prod  = Kernel::load(sign_prod_v2c, offset);
+        vector_type c2v_msg    = Kernel::check_to_var(v2c_msg, min, second_min, min_index, sign_prod, var_index);
+        Kernel::store(help_c2v, offset, c2v_msg);
       }
-      duplicate_node(help_check_to_var.data(), nof_blocks);
+      duplicate_node(help_c2v, nof_blocks);
 
-      const int8_t* shifted_back = help_check_to_var.data() + lifting_size - edge.shift;
+      span<const int8_t> c2v_shifted_back = help_c2v.subspan(lifting_size - edge.shift, node_size_byte);
       for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
-        unsigned offset = i_block * simd_size;
-        Kernel::store(c2v + offset, Kernel::load(shifted_back + offset));
+        unsigned    offset  = i_block * simd_size;
+        vector_type c2v_msg = Kernel::load(c2v_shifted_back, offset);
+        Kernel::store(c2v, offset, c2v_msg);
       }
     }
 
@@ -213,20 +250,20 @@ private:
     unsigned           nof_blocks = node_size_byte / simd_size;
 
     for (unsigned i_edge = 0; i_edge != layer.degree; ++i_edge) {
-      const graph_edge& edge = layer.edges[i_edge];
-      int8_t*           soft = get_soft_bits(edge.var_node);
-      const int8_t*     c2v  = get_check_to_var(i_layer, edge.msg_node);
-      const int8_t*     v2c  = get_var_to_check(edge.msg_node);
+      const graph_edge&  edge = layer.edges[i_edge];
+      span<int8_t>       soft = get_soft_bits(edge.var_node);
+      span<const int8_t> c2v  = get_check_to_var(i_layer, edge.msg_node);
+      span<const int8_t> v2c  = get_var_to_check(edge.msg_node);
 
       for (unsigned i_block = 0; i_block != nof_blocks; ++i_block) {
-        unsigned offset = i_block * simd_size;
-        Kernel::store(soft + offset, Kernel::soft_bits(Kernel::load(v2c + offset), Kernel::load(c2v + offset)));
+        unsigned    offset   = i_block * simd_size;
+        vector_type v2c_msg  = Kernel::load(v2c, offset);
+        vector_type c2v_msg  = Kernel::load(c2v, offset);
+        vector_type soft_bit = Kernel::soft_bits(v2c_msg, c2v_msg);
+        Kernel::store(soft, offset, soft_bit);
       }
     }
   }
-
-  /// Auxiliary buffer with two consecutive copies of the shifted check-to-variable messages of a node.
-  std::array<int8_t, 2 * MAX_NODE_SIZE_BYTE> help_check_to_var;
 };
 
 } // namespace ocudu

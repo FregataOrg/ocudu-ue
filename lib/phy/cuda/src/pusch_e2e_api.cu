@@ -27,9 +27,11 @@
 #include <vector>
 #include <algorithm>
 #include <new>
+#include <map>
 #include <mutex>
 #include <cstring>
 #include <cstdlib>
+#include <utility>
 #ifdef OCUDU_PHY_CUDA_ENABLE_VKFFT
     #include "vkFFT.h"
 
@@ -512,6 +514,48 @@ nr_ldpc_status_t pusch_e2e_create(pusch_e2e_handle_t* handle)
     return NR_LDPC_SUCCESS;
 }
 
+#ifdef OCUDU_PHY_CUDA_ENABLE_VKFFT
+/* Initializes a transform deprecoder plan, compiling its kernels only once per device and DFT size in the process.
+ *
+ * Every PUSCH E2E context plans the same DFT sizes with the same configuration, and a plan compiles its kernels with
+ * NVRTC on the host. The first plan of a device and DFT size saves its compiled kernels; the later ones load them. The
+ * saved images are never freed or replaced, as a plan keeps a pointer to the image it was loaded from. */
+static VkFFTResult initialize_deprecoder_vkfft_plan(VkFFTApplication*  app,
+                                                    VkFFTConfiguration configuration,
+                                                    int                cuda_device,
+                                                    int                dft_size)
+{
+    static std::mutex  images_mutex;
+    static auto* const images = new std::map<std::pair<int, int>, std::vector<char>>();
+
+    const std::pair<int, int>   key{cuda_device, dft_size};
+    std::lock_guard<std::mutex> lock(images_mutex);
+
+    auto image = images->find(key);
+    if (image != images->end()) {
+        configuration.loadApplicationFromString = 1;
+        configuration.loadApplicationString     = image->second.data();
+        VkFFTResult result                      = initializeVkFFT(app, configuration);
+        if (result == VKFFT_SUCCESS) {
+            return result;
+        }
+        /* The image was not taken: compile this plan as if there were none. */
+        std::memset(app, 0, sizeof(*app));
+        configuration.loadApplicationFromString = 0;
+        configuration.loadApplicationString     = nullptr;
+        return initializeVkFFT(app, configuration);
+    }
+
+    configuration.saveApplicationToString = 1;
+    VkFFTResult result                    = initializeVkFFT(app, configuration);
+    if ((result == VKFFT_SUCCESS) && (app->saveApplicationString != nullptr) && (app->applicationStringSize > 0)) {
+        const char* saved = static_cast<const char*>(app->saveApplicationString);
+        images->emplace(key, std::vector<char>(saved, saved + app->applicationStringSize));
+    }
+    return result;
+}
+#endif
+
 nr_ldpc_status_t pusch_e2e_preplan_transform_deprecoder(pusch_e2e_handle_t handle,
                                                          cudaStream_t stream)
 {
@@ -571,7 +615,7 @@ nr_ldpc_status_t pusch_e2e_preplan_transform_deprecoder(pusch_e2e_handle_t handl
         configuration.useLUT = 1;
         configuration.aimThreads = 128;
 
-        VkFFTResult result = initializeVkFFT(&plan->app, configuration);
+        VkFFTResult result = initialize_deprecoder_vkfft_plan(&plan->app, configuration, cuda_device, n);
         if (result != VKFFT_SUCCESS) {
             delete plan;
             if (handle->transform_deprecoder_backend == PUSCH_DEPRECODER_VKFFT) {

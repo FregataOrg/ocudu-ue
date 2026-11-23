@@ -145,6 +145,14 @@ if(CUDA_ACCEL_FOUND)
   target_link_libraries(pusch_e2e_pipeline_test ocudu_ldpc_cuda CUDA::cudart)
 endif()
 add_test(pusch_e2e_pipeline_test pusch_e2e_pipeline_test)
+# Transform precoding on the VkFFT deprecoder alone (no fallback to the custom kernel), with deprecoder plans loaded from
+# the kernels another PUSCH processor compiled.
+add_test(pusch_e2e_pipeline_transform_precoding_vkfft_test pusch_e2e_pipeline_test
+         --transform-precoding --transform-deprecoder vkfft --prb 270 --mcs 10 --sinr 30
+         --iterations 10 --warmup 1 --cpu-every 1)
+set_tests_properties(pusch_e2e_pipeline_transform_precoding_vkfft_test PROPERTIES
+                     PASS_REGULAR_EXPRESSION "PASS: Both paths decoded all"
+                     FAIL_REGULAR_EXPRESSION "\\*\\*\\* FAIL")
 
 if(CUDA_ACCEL_FOUND)
   add_executable(pusch_resident_dematch_scramble_test pusch_resident_dematch_scramble_test.cpp)
@@ -234,6 +242,7 @@ if (CUDA_ACCEL_FOUND)
             pusch_gpu_cpu_result_parity_test
             pusch_64qam_stress_test
             pusch_e2e_pipeline_test
+            pusch_e2e_pipeline_transform_precoding_vkfft_test
             pusch_resident_dematch_scramble_test
             pusch_e2e_correctness_sweep
             pusch_e2e_sensitivity_sweep

@@ -616,7 +616,10 @@ void run_e2e_pipeline_test(unsigned nof_prb, float sinr_dB, sch_mcs_index mcs_id
   // Create processors.
   auto pdsch_proc = pdsch_factory->create();
   auto cpu_proc   = cpu_factory->create();
-  auto gpu_proc   = gpu_factory->create();
+  // With transform precoding, a first GPU processor compiles the VkFFT deprecoder kernels, so that the processor under
+  // test loads them, as every PUSCH processor but the first one does in the gNB.
+  auto gpu_compiling_proc = enable_transform_precoding ? gpu_factory->create() : nullptr;
+  auto gpu_proc           = gpu_factory->create();
   auto transform_tx_generator =
       enable_transform_precoding ? std::make_unique<pusch_transform_precoding_tx_generator>() : nullptr;
 
@@ -1523,7 +1526,7 @@ int main(int argc, char** argv)
     nof_rx_ports = nof_layers;
   }
   if (!transform_deprecoder_backend.empty()) {
-    setenv("OCUDU_PUSCH_TRANSFORM_DEPRECODER", transform_deprecoder_backend.c_str(), 1);
+    setenv("OCUDU_PHY_CUDA_PUSCH_TRANSFORM_DEPRECODER", transform_deprecoder_backend.c_str(), 1);
   }
   if (require_gpu_resident && std::getenv("OCUDU_PUSCH_ACCELERATION_TIMING") == nullptr) {
     setenv("OCUDU_PUSCH_ACCELERATION_TIMING", "1", 1);

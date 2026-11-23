@@ -20,6 +20,8 @@ struct ldpc_decoder_kernel_avx2 {
   using vector_type = __m256i;
   /// Number of LLRs in a SIMD register. See \ref ldpc_decoder_driver for more information.
   static constexpr unsigned size = AVX2_SIZE_BYTE;
+  /// Alignment of the buffers accessed by the kernel, in bytes. See \ref ldpc_decoder_driver for more information.
+  static constexpr unsigned data_alignment = size;
 
   /// Loads the register \c i_block of \c buffer. See \ref ldpc_decoder_driver for more information.
   template <typename T>

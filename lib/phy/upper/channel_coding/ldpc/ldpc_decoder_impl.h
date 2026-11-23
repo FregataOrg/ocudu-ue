@@ -34,10 +34,14 @@ public:
   /// Maximum number of bytes of a lifted node, including the padding up to a multiple of the SIMD register size.
   static constexpr unsigned MAX_NODE_SIZE_BYTE = ldpc::MAX_LIFTING_SIZE;
 
+  /// Alignment of the message and soft-bit buffers, in bytes. It covers the data alignment of every decoder kernel.
+  static constexpr unsigned MAX_DATA_ALIGNMENT = 64;
+
   /// \brief Constructor: configures the decoder flags and the SIMD register size.
-  /// \param[in] cfg_force_decoding      Forces the decoder to decode even if there are not enough soft bits at the
-  /// input. \param[in] cfg_early_stop_syndrome Uses the LDPC syndrome as an early stop mechanism. \param[in]
-  /// simd_size_byte_         Number of LLRs processed together by the decoder kernel.
+  ///
+  /// \param[in] cfg_force_decoding      Forces decoding even if there are not enough soft bits at the input.
+  /// \param[in] cfg_early_stop_syndrome Uses the LDPC syndrome as an early stop mechanism.
+  /// \param[in] simd_size_byte_         Number of LLRs processed together by the decoder kernel.
   ldpc_decoder_impl(bool cfg_force_decoding, bool cfg_early_stop_syndrome, unsigned simd_size_byte_);
 
   // See interface for the documentation.
@@ -65,7 +69,8 @@ protected:
   uint16_t bg_N_high_rate = 26;
 
   /// Buffer to store the current value of the soft bits.
-  std::array<log_likelihood_ratio, static_cast<size_t>(ldpc::MAX_BG_N_FULL* MAX_NODE_SIZE_BYTE)> soft_bits;
+  alignas(MAX_DATA_ALIGNMENT)
+      std::array<log_likelihood_ratio, static_cast<size_t>(ldpc::MAX_BG_N_FULL* MAX_NODE_SIZE_BYTE)> soft_bits;
 
   /// \brief Buffer to store the current value of the variable-to-check messages.
   ///
@@ -73,13 +78,14 @@ protected:
   /// to the current (base graph) check node.
   /// \remark The factor 2 stems from the fact that we store two copies of all messages to facilitate their circular
   ///         shift.
-  std::array<log_likelihood_ratio, static_cast<size_t>(2 * MAX_CHECK_NODE_DEGREE * MAX_NODE_SIZE_BYTE)> var_to_check =
-      {};
+  alignas(MAX_DATA_ALIGNMENT)
+      std::array<log_likelihood_ratio,
+                 static_cast<size_t>(2 * MAX_CHECK_NODE_DEGREE * MAX_NODE_SIZE_BYTE)> var_to_check = {};
 
   /// Buffer to store the current value of the check-to-variable messages.
-  std::array<std::array<log_likelihood_ratio, static_cast<size_t>(MAX_CHECK_NODE_DEGREE* MAX_NODE_SIZE_BYTE)>,
-             ldpc::MAX_BG_M>
-      check_to_var;
+  alignas(MAX_DATA_ALIGNMENT)
+      std::array<std::array<log_likelihood_ratio, static_cast<size_t>(MAX_CHECK_NODE_DEGREE* MAX_NODE_SIZE_BYTE)>,
+                 ldpc::MAX_BG_M> check_to_var;
 
   /// Initialization flags of check-to-variable messages: true if initialized.
   std::array<bool, ldpc::MAX_BG_M> is_check_to_var_initialized;

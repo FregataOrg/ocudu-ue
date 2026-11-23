@@ -33,6 +33,7 @@ constexpr bool is_llr_buffer_v = std::is_same_v<std::remove_cv_t<typename T::val
 /// The kernel processes one SIMD register of LLRs at a time and provides:
 ///   - \c vector_type: the SIMD register type;
 ///   - \c size: the number of LLRs in a register;
+///   - \c data_alignment: the alignment of the buffers the driver allocates, in bytes;
 ///   - <tt>vector_type get_at(const T& buffer, unsigned i_block)</tt> and
 ///     <tt>void set_at(T& buffer, unsigned i_block, vector_type value)</tt>: load and store of the register \c i_block
 ///     of any buffer \c T of \c int8_t or \c log_likelihood_ratio with \c data() and \c size(), asserting that the
@@ -59,6 +60,14 @@ class ldpc_decoder_driver final : public ldpc_decoder_impl
   static constexpr unsigned simd_size = Kernel::size;
 
   static_assert(MAX_NODE_SIZE_BYTE % simd_size == 0, "The maximum node size must be a multiple of the SIMD size.");
+  static_assert(MAX_DATA_ALIGNMENT % Kernel::data_alignment == 0,
+                "The decoder buffers must be aligned to the kernel data alignment.");
+
+  /// \brief Alignment of the local buffers, in bytes.
+  ///
+  /// It is the kernel data alignment, unless the buffer type requires a stricter one.
+  static constexpr std::size_t buffer_alignment =
+      std::max<std::size_t>(Kernel::data_alignment, alignof(static_vector<int8_t, 2 * MAX_NODE_SIZE_BYTE>));
 
 public:
   /// Constructor: configures the \c force_decoding and \c early_stop_syndrome flags.
@@ -170,19 +179,19 @@ private:
     unsigned                        nof_blocks  = get_nof_blocks();
 
     // Minimum absolute value of the variable-to-check messages.
-    static_vector<int8_t, MAX_NODE_SIZE_BYTE> min_v2c(node_size_byte);
+    alignas(buffer_alignment) static_vector<int8_t, MAX_NODE_SIZE_BYTE> min_v2c(node_size_byte);
 
     // Second minimum absolute value of the variable-to-check messages.
-    static_vector<int8_t, MAX_NODE_SIZE_BYTE> second_min_v2c(node_size_byte);
+    alignas(buffer_alignment) static_vector<int8_t, MAX_NODE_SIZE_BYTE> second_min_v2c(node_size_byte);
 
     // Edge index of the minimum absolute value.
-    static_vector<int8_t, MAX_NODE_SIZE_BYTE> min_v2c_index(node_size_byte);
+    alignas(buffer_alignment) static_vector<int8_t, MAX_NODE_SIZE_BYTE> min_v2c_index(node_size_byte);
 
     // Sign product of the variable-to-check messages, carried by the most significant bit.
-    static_vector<int8_t, MAX_NODE_SIZE_BYTE> sign_prod_v2c(node_size_byte);
+    alignas(buffer_alignment) static_vector<int8_t, MAX_NODE_SIZE_BYTE> sign_prod_v2c(node_size_byte);
 
     // Two consecutive copies of the shifted check-to-variable messages of a node.
-    static_vector<int8_t, 2 * MAX_NODE_SIZE_BYTE> help_c2v(2 * node_size_byte);
+    alignas(buffer_alignment) static_vector<int8_t, 2 * MAX_NODE_SIZE_BYTE> help_c2v(2 * node_size_byte);
 
     // Fill check-to-var vectors with their default data.
     vector_type llr_max = Kernel::fill(LLR_MAX.to_value_type());
@@ -249,7 +258,9 @@ private:
         vector_type second_min = Kernel::get_at(second_min_v2c, i_block);
         vector_type min_index  = Kernel::get_at(min_v2c_index, i_block);
         vector_type sign_prod  = Kernel::get_at(sign_prod_v2c, i_block);
-        vector_type c2v_msg    = Kernel::check_to_var(v2c_msg, min, second_min, min_index, sign_prod, edge_index);
+
+        vector_type c2v_msg = Kernel::check_to_var(v2c_msg, min, second_min, min_index, sign_prod, edge_index);
+
         Kernel::set_at(help_c2v, i_block, c2v_msg);
       }
       duplicate_node(help_c2v);

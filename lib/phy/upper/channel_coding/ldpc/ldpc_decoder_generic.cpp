@@ -22,6 +22,8 @@ struct ldpc_decoder_kernel_generic {
   using vector_type = int8_t;
   /// Number of LLRs in a processing unit. See \ref ldpc_decoder_driver for more information.
   static constexpr unsigned size = 1;
+  /// Alignment of the buffers accessed by the kernel, in bytes. See \ref ldpc_decoder_driver for more information.
+  static constexpr unsigned data_alignment = 1;
 
   /// Loads the processing unit \c i_block of \c buffer. See \ref ldpc_decoder_driver for more information.
   template <typename T>

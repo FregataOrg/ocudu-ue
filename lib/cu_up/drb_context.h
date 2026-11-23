@@ -95,6 +95,8 @@ struct drb_context {
 
   // Adapter GTP-U -> Xn-U gateway
   gtpu_network_gateway_adapter xnu_gtpu_to_udp_adapter;
+  // Adapter for the unused RX path of the TX-only DL data forwarding GTP-U tunnel.
+  gtpu_pdcp_rx_notifier_adapter xnu_pdcp_rx_notifier_adapter;
 
   uint8_t cell_group_id; /// This can/should be a list of cell groups.
 

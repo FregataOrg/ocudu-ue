@@ -645,9 +645,9 @@ pdu_session_manager_impl::modify_pdu_session(const e1ap_pdu_session_res_to_modif
                    .pdcp_sn_len = drb->pdcp->get_tx_upper_control_interface().get_sn_size()}};
         auto gtpu_fwd_cfg = gtpu_tunnel_pdcp_creation_message{.ue_index  = ue_index,
                                                               .cfg       = fwd_cfg,
-                                                              .gtpu_pcap = xnu_gtpu_pcap.get(),
-                                                              .rx_lower  = nullptr,
-                                                              .tx_upper  = &drb->xnu_gtpu_to_udp_adapter};
+                                                              .gtpu_pcap = *xnu_gtpu_pcap,
+                                                              .rx_lower  = drb->xnu_pdcp_rx_notifier_adapter,
+                                                              .tx_upper  = drb->xnu_gtpu_to_udp_adapter};
         drb->gtpu_fwd     = create_gtpu_tunnel_pdcp(gtpu_fwd_cfg);
 
         // Connect PDCP to GTP-U TX.

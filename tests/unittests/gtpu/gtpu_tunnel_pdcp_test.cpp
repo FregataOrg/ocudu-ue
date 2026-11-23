@@ -102,18 +102,17 @@ TEST_F(gtpu_tunnel_pdcp_test, entity_creation_pdcp_sn_12bit)
   null_dlt_pcap dummy_pcap;
 
   // init GTP-U entity.
-  gtpu_tunnel_pdcp_creation_message msg = {};
-  msg.cfg.rx.lif                        = gtpu_logical_interface::xnu;
-  msg.cfg.rx.local_teid                 = gtpu_teid_t{0x1};
-  msg.cfg.rx.pdcp_sn_len                = pdcp_sn_size::size12bits;
-  msg.cfg.tx.lif                        = gtpu_logical_interface::xnu;
-  msg.cfg.tx.peer_teid                  = gtpu_teid_t{0x2};
-  msg.cfg.tx.peer_addr                  = "127.0.0.1";
-  msg.cfg.tx.pdcp_sn_len                = pdcp_sn_size::size12bits;
-  msg.gtpu_pcap                         = &dummy_pcap;
-  msg.rx_lower                          = &gtpu_rx;
-  msg.tx_upper                          = &gtpu_tx;
-  gtpu                                  = create_gtpu_tunnel_pdcp(msg);
+  gtpu_tunnel_pdcp_config cfg           = {};
+  cfg.rx.lif                            = gtpu_logical_interface::xnu;
+  cfg.rx.local_teid                     = gtpu_teid_t{0x1};
+  cfg.rx.pdcp_sn_len                    = pdcp_sn_size::size12bits;
+  cfg.tx.lif                            = gtpu_logical_interface::xnu;
+  cfg.tx.peer_teid                      = gtpu_teid_t{0x2};
+  cfg.tx.peer_addr                      = "127.0.0.1";
+  cfg.tx.pdcp_sn_len                    = pdcp_sn_size::size12bits;
+  gtpu_tunnel_pdcp_creation_message msg = {
+      .ue_index = int_to_ue_index(0), .cfg = cfg, .gtpu_pcap = dummy_pcap, .rx_lower = gtpu_rx, .tx_upper = gtpu_tx};
+  gtpu = create_gtpu_tunnel_pdcp(msg);
 
   ASSERT_NE(gtpu, nullptr);
 }
@@ -124,18 +123,17 @@ TEST_F(gtpu_tunnel_pdcp_test, entity_creation_pdcp_sn_18bit)
   null_dlt_pcap dummy_pcap;
 
   // init GTP-U entity.
-  gtpu_tunnel_pdcp_creation_message msg = {};
-  msg.cfg.rx.lif                        = gtpu_logical_interface::xnu;
-  msg.cfg.rx.local_teid                 = gtpu_teid_t{0x1};
-  msg.cfg.rx.pdcp_sn_len                = pdcp_sn_size::size18bits;
-  msg.cfg.tx.lif                        = gtpu_logical_interface::xnu;
-  msg.cfg.tx.peer_teid                  = gtpu_teid_t{0x2};
-  msg.cfg.tx.peer_addr                  = "127.0.0.1";
-  msg.cfg.tx.pdcp_sn_len                = pdcp_sn_size::size18bits;
-  msg.gtpu_pcap                         = &dummy_pcap;
-  msg.rx_lower                          = &gtpu_rx;
-  msg.tx_upper                          = &gtpu_tx;
-  gtpu                                  = create_gtpu_tunnel_pdcp(msg);
+  gtpu_tunnel_pdcp_config cfg           = {};
+  cfg.rx.lif                            = gtpu_logical_interface::xnu;
+  cfg.rx.local_teid                     = gtpu_teid_t{0x1};
+  cfg.rx.pdcp_sn_len                    = pdcp_sn_size::size18bits;
+  cfg.tx.lif                            = gtpu_logical_interface::xnu;
+  cfg.tx.peer_teid                      = gtpu_teid_t{0x2};
+  cfg.tx.peer_addr                      = "127.0.0.1";
+  cfg.tx.pdcp_sn_len                    = pdcp_sn_size::size18bits;
+  gtpu_tunnel_pdcp_creation_message msg = {
+      .ue_index = int_to_ue_index(0), .cfg = cfg, .gtpu_pcap = dummy_pcap, .rx_lower = gtpu_rx, .tx_upper = gtpu_tx};
+  gtpu = create_gtpu_tunnel_pdcp(msg);
 
   ASSERT_NE(gtpu, nullptr);
 }
@@ -146,18 +144,17 @@ TEST_F(gtpu_tunnel_pdcp_test, rx_pdcp_sn_12bit)
   null_dlt_pcap dummy_pcap;
 
   // init GTP-U entity.
-  gtpu_tunnel_pdcp_creation_message msg = {};
-  msg.cfg.rx.lif                        = gtpu_logical_interface::xnu;
-  msg.cfg.rx.local_teid                 = gtpu_teid_t{0x2};
-  msg.cfg.rx.pdcp_sn_len                = pdcp_sn_size::size12bits;
-  msg.cfg.tx.lif                        = gtpu_logical_interface::xnu;
-  msg.cfg.tx.peer_teid                  = gtpu_teid_t{0xbc1e3be9};
-  msg.cfg.tx.peer_addr                  = "127.0.0.1";
-  msg.cfg.tx.pdcp_sn_len                = pdcp_sn_size::size12bits;
-  msg.gtpu_pcap                         = &dummy_pcap;
-  msg.rx_lower                          = &gtpu_rx;
-  msg.tx_upper                          = &gtpu_tx;
-  gtpu                                  = create_gtpu_tunnel_pdcp(msg);
+  gtpu_tunnel_pdcp_config cfg           = {};
+  cfg.rx.lif                            = gtpu_logical_interface::xnu;
+  cfg.rx.local_teid                     = gtpu_teid_t{0x2};
+  cfg.rx.pdcp_sn_len                    = pdcp_sn_size::size12bits;
+  cfg.tx.lif                            = gtpu_logical_interface::xnu;
+  cfg.tx.peer_teid                      = gtpu_teid_t{0xbc1e3be9};
+  cfg.tx.peer_addr                      = "127.0.0.1";
+  cfg.tx.pdcp_sn_len                    = pdcp_sn_size::size12bits;
+  gtpu_tunnel_pdcp_creation_message msg = {
+      .ue_index = int_to_ue_index(0), .cfg = cfg, .gtpu_pcap = dummy_pcap, .rx_lower = gtpu_rx, .tx_upper = gtpu_tx};
+  gtpu = create_gtpu_tunnel_pdcp(msg);
 
   sockaddr_storage   orig_addr = {};
   byte_buffer        orig_vec  = byte_buffer::create(gpdu_tpdu_1_teid_1_pdcp_sn_1).value();
@@ -178,18 +175,17 @@ TEST_F(gtpu_tunnel_pdcp_test, rx_pdcp_sn_18bit)
   null_dlt_pcap dummy_pcap;
 
   // init GTP-U entity.
-  gtpu_tunnel_pdcp_creation_message msg = {};
-  msg.cfg.rx.lif                        = gtpu_logical_interface::xnu;
-  msg.cfg.rx.local_teid                 = gtpu_teid_t{0x2};
-  msg.cfg.rx.pdcp_sn_len                = pdcp_sn_size::size18bits;
-  msg.cfg.tx.lif                        = gtpu_logical_interface::xnu;
-  msg.cfg.tx.peer_teid                  = gtpu_teid_t{0xbc1e3be9};
-  msg.cfg.tx.peer_addr                  = "127.0.0.1";
-  msg.cfg.tx.pdcp_sn_len                = pdcp_sn_size::size18bits;
-  msg.gtpu_pcap                         = &dummy_pcap;
-  msg.rx_lower                          = &gtpu_rx;
-  msg.tx_upper                          = &gtpu_tx;
-  gtpu                                  = create_gtpu_tunnel_pdcp(msg);
+  gtpu_tunnel_pdcp_config cfg           = {};
+  cfg.rx.lif                            = gtpu_logical_interface::xnu;
+  cfg.rx.local_teid                     = gtpu_teid_t{0x2};
+  cfg.rx.pdcp_sn_len                    = pdcp_sn_size::size18bits;
+  cfg.tx.lif                            = gtpu_logical_interface::xnu;
+  cfg.tx.peer_teid                      = gtpu_teid_t{0xbc1e3be9};
+  cfg.tx.peer_addr                      = "127.0.0.1";
+  cfg.tx.pdcp_sn_len                    = pdcp_sn_size::size18bits;
+  gtpu_tunnel_pdcp_creation_message msg = {
+      .ue_index = int_to_ue_index(0), .cfg = cfg, .gtpu_pcap = dummy_pcap, .rx_lower = gtpu_rx, .tx_upper = gtpu_tx};
+  gtpu = create_gtpu_tunnel_pdcp(msg);
 
   sockaddr_storage   orig_addr = {};
   byte_buffer        orig_vec  = byte_buffer::create(gpdu_tpdu_1_teid_1_long_pdcp_sn_1).value();
@@ -210,18 +206,17 @@ TEST_F(gtpu_tunnel_pdcp_test, tx_pdcp_sn_12bit)
   null_dlt_pcap dummy_pcap;
 
   // init GTP-U entity.
-  gtpu_tunnel_pdcp_creation_message msg = {};
-  msg.cfg.rx.lif                        = gtpu_logical_interface::xnu;
-  msg.cfg.rx.local_teid                 = gtpu_teid_t{0x1};
-  msg.cfg.rx.pdcp_sn_len                = pdcp_sn_size::size12bits;
-  msg.cfg.tx.lif                        = gtpu_logical_interface::xnu;
-  msg.cfg.tx.peer_teid                  = gtpu_teid_t{0x2};
-  msg.cfg.tx.peer_addr                  = "127.0.0.1";
-  msg.cfg.tx.pdcp_sn_len                = pdcp_sn_size::size12bits;
-  msg.gtpu_pcap                         = &dummy_pcap;
-  msg.rx_lower                          = &gtpu_rx;
-  msg.tx_upper                          = &gtpu_tx;
-  gtpu                                  = create_gtpu_tunnel_pdcp(msg);
+  gtpu_tunnel_pdcp_config cfg           = {};
+  cfg.rx.lif                            = gtpu_logical_interface::xnu;
+  cfg.rx.local_teid                     = gtpu_teid_t{0x1};
+  cfg.rx.pdcp_sn_len                    = pdcp_sn_size::size12bits;
+  cfg.tx.lif                            = gtpu_logical_interface::xnu;
+  cfg.tx.peer_teid                      = gtpu_teid_t{0x2};
+  cfg.tx.peer_addr                      = "127.0.0.1";
+  cfg.tx.pdcp_sn_len                    = pdcp_sn_size::size12bits;
+  gtpu_tunnel_pdcp_creation_message msg = {
+      .ue_index = int_to_ue_index(0), .cfg = cfg, .gtpu_pcap = dummy_pcap, .rx_lower = gtpu_rx, .tx_upper = gtpu_tx};
+  gtpu = create_gtpu_tunnel_pdcp(msg);
 
   byte_buffer tpdu = byte_buffer::create(tpdu_1).value();
   byte_buffer gpdu = byte_buffer::create(gpdu_tpdu_1_teid_1_pdcp_sn_1).value();
@@ -237,18 +232,17 @@ TEST_F(gtpu_tunnel_pdcp_test, tx_pdcp_sn_18bit)
   null_dlt_pcap dummy_pcap;
 
   // init GTP-U entity.
-  gtpu_tunnel_pdcp_creation_message msg = {};
-  msg.cfg.rx.lif                        = gtpu_logical_interface::xnu;
-  msg.cfg.rx.local_teid                 = gtpu_teid_t{0x1};
-  msg.cfg.rx.pdcp_sn_len                = pdcp_sn_size::size18bits;
-  msg.cfg.tx.lif                        = gtpu_logical_interface::xnu;
-  msg.cfg.tx.peer_teid                  = gtpu_teid_t{0x2};
-  msg.cfg.tx.peer_addr                  = "127.0.0.1";
-  msg.cfg.tx.pdcp_sn_len                = pdcp_sn_size::size18bits;
-  msg.gtpu_pcap                         = &dummy_pcap;
-  msg.rx_lower                          = &gtpu_rx;
-  msg.tx_upper                          = &gtpu_tx;
-  gtpu                                  = create_gtpu_tunnel_pdcp(msg);
+  gtpu_tunnel_pdcp_config cfg           = {};
+  cfg.rx.lif                            = gtpu_logical_interface::xnu;
+  cfg.rx.local_teid                     = gtpu_teid_t{0x1};
+  cfg.rx.pdcp_sn_len                    = pdcp_sn_size::size18bits;
+  cfg.tx.lif                            = gtpu_logical_interface::xnu;
+  cfg.tx.peer_teid                      = gtpu_teid_t{0x2};
+  cfg.tx.peer_addr                      = "127.0.0.1";
+  cfg.tx.pdcp_sn_len                    = pdcp_sn_size::size18bits;
+  gtpu_tunnel_pdcp_creation_message msg = {
+      .ue_index = int_to_ue_index(0), .cfg = cfg, .gtpu_pcap = dummy_pcap, .rx_lower = gtpu_rx, .tx_upper = gtpu_tx};
+  gtpu = create_gtpu_tunnel_pdcp(msg);
 
   byte_buffer tpdu = byte_buffer::create(tpdu_1).value();
   byte_buffer gpdu = byte_buffer::create(gpdu_tpdu_1_teid_1_long_pdcp_sn_1).value();

@@ -6,6 +6,7 @@
 #pragma once
 
 #include "ocudu/gtpu/gtpu_tunnel_common_tx.h"
+#include "ocudu/gtpu/gtpu_tunnel_pdcp_rx.h"
 #include "ocudu/gtpu/gtpu_tunnel_psup_rx.h"
 #include "ocudu/sdap/sdap.h"
 
@@ -35,6 +36,21 @@ public:
 
 private:
   udp_network_gateway_data_handler* gw_handler = nullptr;
+};
+
+/// Adapter for the PDCP RX lower layer notifier of a TX-only GTP-U PDCP tunnel (e.g. DL data forwarding).
+/// Incoming SDUs are dropped since no RX path exists for these tunnels.
+class gtpu_pdcp_rx_notifier_adapter : public gtpu_tunnel_pdcp_rx_lower_layer_notifier
+{
+public:
+  gtpu_pdcp_rx_notifier_adapter()           = default;
+  ~gtpu_pdcp_rx_notifier_adapter() override = default;
+
+  // See interface for documentation.
+  void on_new_sdu(byte_buffer tpdu, uint32_t pdcp_pdu_number) override
+  {
+    ocudulog::fetch_basic_logger("GTPU", false).debug("Dropped GTP-U PDCP SDU. No RX path configured.");
+  }
 };
 
 /// Adapter between GTP-U and SDAP.

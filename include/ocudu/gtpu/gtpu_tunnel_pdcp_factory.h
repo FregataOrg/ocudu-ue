@@ -20,9 +20,9 @@ namespace ocudu {
 struct gtpu_tunnel_pdcp_creation_message {
   cu_up_ue_index_t                            ue_index;
   gtpu_tunnel_pdcp_config                     cfg;
-  dlt_pcap*                                   gtpu_pcap;
-  gtpu_tunnel_pdcp_rx_lower_layer_notifier*   rx_lower;
-  gtpu_tunnel_common_tx_upper_layer_notifier* tx_upper;
+  dlt_pcap&                                   gtpu_pcap;
+  gtpu_tunnel_pdcp_rx_lower_layer_notifier&   rx_lower;
+  gtpu_tunnel_common_tx_upper_layer_notifier& tx_upper;
 };
 
 /// Creates an instance of a GTP-U PDCP entity for the Xn-U interface.

@@ -249,7 +249,7 @@ protected:
     unsigned          cs;
 
     // Constructor for the srs_res_params struct given srs_resource.
-    explicit srs_res_params(const srs_config::srs_resource& srs_res) :
+    explicit srs_res_params(const srs_resource& srs_res) :
       offset(srs_res.periodicity_and_offset->offset),
       tx_comb_offset(srs_res.tx_comb.tx_comb_offset),
       symbols(get_srs_symbol_range(srs_res, cyclic_prefix::NORMAL)),
@@ -389,7 +389,7 @@ TEST_P(srs_resource_manager_periodic_tester, srs_resources_parameters_are_valid)
     ASSERT_EQ(ue_srs_config.srs_res_set_list[0].srs_res_id_list[0], 0U);
     ASSERT_EQ(ue_srs_config.srs_res_list.size(), 1U);
     const auto& srs_res = ue_srs_config.srs_res_list[0];
-    ASSERT_EQ(srs_res.id.ue_res_id, static_cast<srs_config::srs_res_id>(0U));
+    ASSERT_EQ(srs_res.id.ue_res_id, static_cast<srs_res_id>(0U));
     ASSERT_TRUE(srs_res.periodicity_and_offset.has_value());
     ASSERT_EQ(srs_res.periodicity_and_offset->period, srs_params.srs_period_prohib_time);
     ASSERT_LT(srs_res.periodicity_and_offset->offset, static_cast<unsigned>(srs_res.periodicity_and_offset->period));
@@ -529,7 +529,7 @@ protected:
   std::vector<res_per_slot_tracker> srs_res_tracker;
 
   // Save the SRS resource allocation in the tracker.
-  void track_srs_res_alloc(const srs_config::srs_resource& srs_res)
+  void track_srs_res_alloc(const srs_resource& srs_res)
   {
     ocudu_assert(srs_res.periodicity_and_offset.has_value(), "SRS resource must have a periodicity and offset");
     const unsigned srs_offset   = srs_res.periodicity_and_offset->offset;
@@ -557,7 +557,7 @@ protected:
 
   // Check if all the symbol intervals with index lower than the one of the given SRS resource have
   // been used (in fully-UL slots).
-  bool all_lower_intervals_used(const srs_config::srs_resource& srs_res)
+  bool all_lower_intervals_used(const srs_resource& srs_res)
   {
     const unsigned interval_idx = srs_res.res_mapping.start_pos / static_cast<uint8_t>(srs_res.res_mapping.nof_symb);
     if (interval_idx == 0) {
@@ -580,7 +580,7 @@ protected:
 
   // Check if there is any symbol interval of the same index of the one of the given SRS resource that is not empty, but
   // not full either.
-  bool non_empty_non_full_interval(const srs_config::srs_resource& srs_res) const
+  bool non_empty_non_full_interval(const srs_resource& srs_res) const
   {
     const unsigned interval_idx = srs_res.res_mapping.start_pos / static_cast<uint8_t>(srs_res.res_mapping.nof_symb);
     for (unsigned n = 0; n != srs_res_tracker.size(); ++n) {

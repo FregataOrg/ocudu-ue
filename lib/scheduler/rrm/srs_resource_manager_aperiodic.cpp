@@ -110,16 +110,16 @@ bool srs_resource_manager_aperiodic::alloc_resources(ue_cell_config& ue_cell_cfg
   return true;
 }
 
-void srs_resource_manager_aperiodic::cell_context::fill_srs_res_parameters(srs_config::srs_resource& res_out,
-                                                                           const du_srs_resource&    res_in) const
+void srs_resource_manager_aperiodic::cell_context::fill_srs_res_parameters(srs_resource&          res_out,
+                                                                           const du_srs_resource& res_in) const
 {
   // NOTE: given that there is only 1 SRS resource per UE, we can assume that the SRS resource ID is 0.
   res_out.id.cell_res_id = res_in.cell_res_id;
-  res_out.id.ue_res_id   = static_cast<srs_config::srs_res_id>(0U);
+  res_out.id.ue_res_id   = static_cast<srs_res_id>(0U);
   ocudu_assert(cell_cfg.ul_carrier.nof_ant == 1 or cell_cfg.ul_carrier.nof_ant == 2 or
                    cell_cfg.ul_carrier.nof_ant == 4 or cell_cfg.ul_carrier.nof_ant == 8,
                "The number of UL antenna ports is not valid");
-  res_out.nof_ports                    = srs_config::srs_resource::nof_srs_ports::port1;
+  res_out.nof_ports                    = srs_resource::nof_srs_ports::port1;
   res_out.tx_comb.size                 = cell_cfg.init_bwp.srs_cfg->tx_comb;
   res_out.tx_comb.tx_comb_offset       = res_in.tx_comb_offset.value();
   res_out.tx_comb.tx_comb_cyclic_shift = res_in.cs;
@@ -136,8 +136,8 @@ void srs_resource_manager_aperiodic::cell_context::fill_srs_res_parameters(srs_c
   res_out.freq_domain_shift = srs_common_params.freq_shift;
 }
 
-void srs_resource_manager_aperiodic::cell_context::fill_srs_res_set(srs_set_t&             srs_res_set_list,
-                                                                    srs_config::srs_res_id res_id) const
+void srs_resource_manager_aperiodic::cell_context::fill_srs_res_set(srs_set_t& srs_res_set_list,
+                                                                    srs_res_id res_id) const
 {
   // Update the parameters.
   auto& srs_res_set = srs_res_set_list.front();

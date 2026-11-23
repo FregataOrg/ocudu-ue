@@ -58,9 +58,9 @@ create_sched_ue_creation_request_for_srs_cfg(const sched_ue_creation_request_mes
   ue_srs_cfg.srs_res_set_list.front().res_type.emplace<srs_config::srs_resource_set::periodic_resource_type>();
 
   // Set SRS resource periodic.
-  srs_config::srs_resource& srs_res = ue_srs_cfg.srs_res_list.front();
-  srs_res.res_type                  = srs_resource_type::periodic;
-  uint16_t srs_offset               = 0U;
+  srs_resource& srs_res = ue_srs_cfg.srs_res_list.front();
+  srs_res.res_type      = srs_resource_type::periodic;
+  uint16_t srs_offset   = 0U;
   // The offset needs to be an UL slot.
   if (tdd_cfg.has_value()) {
     ocudu_assert(static_cast<unsigned>(srs_period) >= tdd_cfg.value().pattern1.dl_ul_tx_period_nof_slots,
@@ -73,7 +73,7 @@ create_sched_ue_creation_request_for_srs_cfg(const sched_ue_creation_request_mes
   } else {
     srs_offset = test_rng::uniform_int<uint16_t>(0, static_cast<uint16_t>(srs_period) - 1);
   }
-  srs_res.periodicity_and_offset.emplace(srs_config::srs_periodicity_and_offset{srs_period, srs_offset});
+  srs_res.periodicity_and_offset.emplace(srs_periodicity_and_offset{srs_period, srs_offset});
 
   // This is for 1 UE only. If more UEs are added, this should be updated.
   srs_res.tx_comb.size                 = ocudu::tx_comb_size::n4;

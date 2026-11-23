@@ -47,12 +47,12 @@ private:
     std::vector<du_srs_resource>::const_iterator get_du_srs_res_cfg(unsigned cell_res_id);
 
     // Fills the unique SRS resource in SRS resource list for a UE SRS-Config.
-    void fill_srs_res_parameters(srs_config::srs_resource& res_out, const du_srs_resource& res_in) const;
+    void fill_srs_res_parameters(srs_resource& res_out, const du_srs_resource& res_in) const;
 
     using srs_set_t = static_vector<srs_config::srs_resource_set, srs_config::srs_res_set_id::MAX_NOF_SRS_RES_SETS>;
 
     // Fills the SRS resource set list for a UE SRS-Config.
-    void fill_srs_res_set(srs_set_t& srs_res_set_list, srs_config::srs_res_id res_id) const;
+    void fill_srs_res_set(srs_set_t& srs_res_set_list, srs_res_id res_id) const;
 
     // Parameters that are common to all cell SRS resources.
     struct srs_cell_common {

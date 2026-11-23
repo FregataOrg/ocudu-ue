@@ -50,7 +50,8 @@ srs_resource_manager_periodic::cell_context::cell_context(const ran_cell_config&
   default_srs_cfg(
       config_helpers::make_default_ue_cell_config(cell_cfg).serv_cell_cfg.ul_config.value().init_ul_bwp.srs_cfg.value())
 {
-  ocudu_assert(cfg.init_bwp.srs_cfg.srs_type_enabled != srs_type::aperiodic, "Invalid SRS type");
+  ocudu_assert(not cfg.init_bwp.srs_cfg.has_value() or cfg.init_bwp.srs_cfg->srs_type_enabled != srs_type::aperiodic,
+               "Invalid SRS type");
 }
 
 void srs_resource_manager_periodic::add_cell(du_cell_index_t cell_idx, const ran_cell_config& cell_cfg)
@@ -59,19 +60,20 @@ void srs_resource_manager_periodic::add_cell(du_cell_index_t cell_idx, const ran
 
   cell_context cell_ctx(cell_cfg);
 
-  ocudu_assert(cell_ctx.cell_cfg.init_bwp.srs_cfg.srs_type_enabled != srs_type::aperiodic,
+  ocudu_assert(not cell_ctx.cell_cfg.init_bwp.srs_cfg.has_value() or
+                   cell_ctx.cell_cfg.init_bwp.srs_cfg->srs_type_enabled != srs_type::aperiodic,
                "Request to build aperiodic SRS configuration, but periodic parameters have been provided");
 
-  if (cell_ctx.cell_cfg.init_bwp.srs_cfg.srs_type_enabled == srs_type::disabled) {
+  if (not cell_ctx.cell_cfg.init_bwp.srs_cfg.has_value()) {
     cells.emplace(cell_idx, std::move(cell_ctx));
     return;
   }
 
   // If the C_SRS is not set as an input parameter, then we compute C_SRS so that the SRS uses the maximum allowed
   // number of RBs and is located at the center of the RB interval available for the SRS (see below).
-  if (cell_ctx.cell_cfg.init_bwp.srs_cfg.c_srs.has_value()) {
-    cell_ctx.srs_common_params.c_srs      = cell_ctx.cell_cfg.init_bwp.srs_cfg.c_srs.value();
-    cell_ctx.srs_common_params.freq_shift = cell_ctx.cell_cfg.init_bwp.srs_cfg.freq_domain_shift.value();
+  if (cell_ctx.cell_cfg.init_bwp.srs_cfg->c_srs.has_value()) {
+    cell_ctx.srs_common_params.c_srs      = cell_ctx.cell_cfg.init_bwp.srs_cfg->c_srs.value();
+    cell_ctx.srs_common_params.freq_shift = cell_ctx.cell_cfg.init_bwp.srs_cfg->freq_domain_shift.value();
   } else {
     // Restrict the SRS bandwidth to the RBs in between the 2 common PUCCH resource blocks, so that the SRS
     // doesn't starve the common PUCCH resources of RBs.
@@ -92,19 +94,19 @@ void srs_resource_manager_periodic::add_cell(du_cell_index_t cell_idx, const ran
         srs_res_mng_details::compute_srs_rb_start(c_srs.value(), srs_avail_crbs.length()) + srs_avail_crbs.start();
   }
 
-  cell_ctx.srs_common_params.p0 = cell_ctx.cell_cfg.init_bwp.srs_cfg.p0;
+  cell_ctx.srs_common_params.p0 = cell_ctx.cell_cfg.init_bwp.srs_cfg->p0;
 
   cell_ctx.cell_srs_res_list = generate_cell_srs_list(cell_ctx.cell_cfg);
 
-  const auto srs_period_slots = static_cast<unsigned>(cell_ctx.cell_cfg.init_bwp.srs_cfg.srs_period_prohib_time);
+  const auto srs_period_slots = static_cast<unsigned>(cell_ctx.cell_cfg.init_bwp.srs_cfg->srs_period_prohib_time);
   // Reserve the size of the vector and set the SRS counter of each offset to 0.
   cell_ctx.slot_resource_cnt.reserve(srs_period_slots);
   cell_ctx.slot_resource_cnt.assign(srs_period_slots, 0U);
   cell_ctx.srs_res_offset_free_list.reserve(MAX_NOF_CELL_SRS_RES);
   cell_ctx.nof_res_per_symb_interval =
-      static_cast<unsigned>(cell_ctx.cell_cfg.init_bwp.srs_cfg.tx_comb) *
-      static_cast<unsigned>(cell_ctx.cell_cfg.init_bwp.srs_cfg.cyclic_shift_reuse_factor) *
-      static_cast<unsigned>(cell_ctx.cell_cfg.init_bwp.srs_cfg.sequence_id_reuse_factor);
+      static_cast<unsigned>(cell_ctx.cell_cfg.init_bwp.srs_cfg->tx_comb) *
+      static_cast<unsigned>(cell_ctx.cell_cfg.init_bwp.srs_cfg->cyclic_shift_reuse_factor) *
+      static_cast<unsigned>(cell_ctx.cell_cfg.init_bwp.srs_cfg->sequence_id_reuse_factor);
 
   for (unsigned offset = 0; offset != srs_period_slots; ++offset) {
     // We don't generate more than the maximum number of SRS resources per cell.
@@ -126,7 +128,7 @@ void srs_resource_manager_periodic::add_cell(du_cell_index_t cell_idx, const ran
         const unsigned slot_index = offset % (NOF_SUBFRAMES_PER_FRAME * get_nof_slots_per_subframe(tdd_cfg.ref_scs));
         const ofdm_symbol_range srs_symbols =
             get_srs_symbols_in_partial_ul_slot(get_active_tdd_ul_symbols(tdd_cfg, slot_index, cyclic_prefix::NORMAL),
-                                               cell_ctx.cell_cfg.init_bwp.srs_cfg.nof_symbols);
+                                               cell_ctx.cell_cfg.init_bwp.srs_cfg->nof_symbols);
         if (not srs_symbols.contains(res.symbols)) {
           continue;
         }
@@ -134,7 +136,7 @@ void srs_resource_manager_periodic::add_cell(du_cell_index_t cell_idx, const ran
       // NOTE: for TDD, the offset that are not UL slots are skipped above.
       // FDD case and TDD case for fully-UL slot.
       else if (res.symbols.start() <
-               NOF_OFDM_SYM_PER_SLOT_NORMAL_CP - cell_ctx.cell_cfg.init_bwp.srs_cfg.max_nof_symbols.value()) {
+               NOF_OFDM_SYM_PER_SLOT_NORMAL_CP - cell_ctx.cell_cfg.init_bwp.srs_cfg->max_nof_symbols.value()) {
         continue;
       }
       cell_ctx.srs_res_offset_free_list.emplace_back(res.cell_res_id, offset);
@@ -155,7 +157,7 @@ bool srs_resource_manager_periodic::alloc_resources(ue_cell_config& ue_cell_cfg)
   cell_cfg_ded.ul_config->init_ul_bwp.srs_cfg.emplace(ue_du_cell.default_srs_cfg);
 
   // If periodic SRS is not enabled on this cell, don't allocate anything.
-  if (ue_du_cell.cell_cfg.init_bwp.srs_cfg.srs_type_enabled == srs_type::disabled) {
+  if (not ue_du_cell.cell_cfg.init_bwp.srs_cfg.has_value()) {
     return true;
   }
 
@@ -188,7 +190,7 @@ bool srs_resource_manager_periodic::alloc_resources(ue_cell_config& ue_cell_cfg)
                    ue_du_cell.cell_cfg.ul_carrier.nof_ant == 4 or ue_du_cell.cell_cfg.ul_carrier.nof_ant == 8,
                "The number of UL antenna ports is not valid");
   only_ue_srs_res.nof_ports                    = srs_config::srs_resource::nof_srs_ports::port1;
-  only_ue_srs_res.tx_comb.size                 = ue_du_cell.cell_cfg.init_bwp.srs_cfg.tx_comb;
+  only_ue_srs_res.tx_comb.size                 = ue_du_cell.cell_cfg.init_bwp.srs_cfg->tx_comb;
   only_ue_srs_res.tx_comb.tx_comb_offset       = du_res.tx_comb_offset.value();
   only_ue_srs_res.tx_comb.tx_comb_cyclic_shift = du_res.cs;
   only_ue_srs_res.freq_domain_pos              = du_res.freq_dom_position;
@@ -205,7 +207,7 @@ bool srs_resource_manager_periodic::alloc_resources(ue_cell_config& ue_cell_cfg)
   only_ue_srs_res.freq_domain_shift = ue_du_cell.srs_common_params.freq_shift;
 
   only_ue_srs_res.periodicity_and_offset.emplace(
-      srs_config::srs_periodicity_and_offset{.period = ue_du_cell.cell_cfg.init_bwp.srs_cfg.srs_period_prohib_time,
+      srs_config::srs_periodicity_and_offset{.period = ue_du_cell.cell_cfg.init_bwp.srs_cfg->srs_period_prohib_time,
                                              .offset = static_cast<uint16_t>(srs_offset)});
 
   // Update the SRS resource set with the SRS id.
@@ -277,10 +279,12 @@ void srs_resource_manager_periodic::dealloc_resources(const ue_cell_config& ue_c
   // This is the cell index inside the DU.
   auto& ue_du_cell = cells[cell_cfg_ded.cell_index];
 
-  ocudu_assert(ue_du_cell.cell_cfg.init_bwp.srs_cfg.srs_type_enabled != srs_type::aperiodic,
+  ocudu_assert(not ue_du_cell.cell_cfg.init_bwp.srs_cfg.has_value() or
+                   ue_du_cell.cell_cfg.init_bwp.srs_cfg->srs_type_enabled != srs_type::aperiodic,
                "This function is not compatible with aperiodic SRS");
 
-  if (ue_du_cell.cell_cfg.init_bwp.srs_cfg.srs_type_enabled != srs_type::periodic) {
+  if (not ue_du_cell.cell_cfg.init_bwp.srs_cfg.has_value() or
+      ue_du_cell.cell_cfg.init_bwp.srs_cfg->srs_type_enabled != srs_type::periodic) {
     return;
   }
 

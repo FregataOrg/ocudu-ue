@@ -524,7 +524,8 @@ static check_outcome check_ul_config_common(const du_cell_config& cell_cfg)
       cell_cfg.ran.ul_cfg_common.init_ul_bwp.rach_cfg_common->rach_cfg_generic.msg1_frequency_start,
       cell_cfg.ran.ul_cfg_common.init_ul_bwp.rach_cfg_common->rach_cfg_generic.msg1_fdm);
 
-  if (cell_cfg.ran.init_bwp.srs_cfg.srs_type_enabled == srs_type::aperiodic and cell_cfg.ran.tdd_cfg.has_value() and
+  if (cell_cfg.ran.init_bwp.srs_cfg.has_value() and
+      cell_cfg.ran.init_bwp.srs_cfg->srs_type_enabled == srs_type::aperiodic and cell_cfg.ran.tdd_cfg.has_value() and
       cell_cfg.ran.tdd_cfg.value().pattern2.has_value()) {
     CHECK_TRUE(cell_cfg.ran.tdd_cfg.value().pattern1.nof_ul_symbols ==
                    cell_cfg.ran.tdd_cfg.value().pattern2.value().nof_ul_symbols,
@@ -843,15 +844,16 @@ static check_outcome check_pucch_common_ded_overlap(const du_cell_config& cell_c
 /// overlaps with the common PUCCH resources, which the scheduler tolerates.
 static check_outcome check_srs_config(const du_cell_config& cell_cfg)
 {
-  const auto& srs_cfg = cell_cfg.ran.init_bwp.srs_cfg;
-  if (srs_cfg.srs_type_enabled == srs_type::disabled) {
+  if (not cell_cfg.ran.init_bwp.srs_cfg.has_value()) {
     return {};
   }
+  const srs_builder_params& srs_cfg = *cell_cfg.ran.init_bwp.srs_cfg;
 
   // The dedicated PUCCH resources are placed starting from the first symbol of the slot, so their symbol budget must
   // leave the last symbols of the slot free for the SRS. Otherwise, the PUCCH resources at the BWP edges overlap the
   // SRS RBs, and the two are transmitted on top of each other.
-  const unsigned max_nof_pucch_symbols = config_helpers::compute_max_nof_pucch_symbols(srs_cfg).value();
+  const unsigned max_nof_pucch_symbols =
+      config_helpers::compute_max_nof_pucch_symbols(cell_cfg.ran.init_bwp.srs_cfg).value();
   CHECK_TRUE(cell_cfg.ran.init_bwp.pucch.resources.max_nof_symbols.value() <= max_nof_pucch_symbols,
              "The cell PUCCH resources span up to {} symbols, which overlaps the last {} symbols of the slot reserved "
              "for the SRS. The PUCCH resources must be capped to {} symbols",

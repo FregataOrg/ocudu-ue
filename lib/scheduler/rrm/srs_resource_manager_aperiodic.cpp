@@ -127,7 +127,8 @@ srs_resource_manager_aperiodic::cell_context::cell_context(const ran_cell_config
   default_srs_cfg(
       config_helpers::make_default_ue_cell_config(cell_cfg).serv_cell_cfg.ul_config.value().init_ul_bwp.srs_cfg.value())
 {
-  ocudu_assert(cfg.init_bwp.srs_cfg.srs_type_enabled != srs_type::periodic, "Invalid SRS type");
+  ocudu_assert(not cfg.init_bwp.srs_cfg.has_value() or cfg.init_bwp.srs_cfg->srs_type_enabled != srs_type::periodic,
+               "Invalid SRS type");
 }
 
 void srs_resource_manager_aperiodic::add_cell(du_cell_index_t cell_idx, const ran_cell_config& cell_cfg)
@@ -136,15 +137,16 @@ void srs_resource_manager_aperiodic::add_cell(du_cell_index_t cell_idx, const ra
 
   cell_context cell_ctx(cell_cfg);
 
-  ocudu_assert(cell_ctx.cell_cfg.init_bwp.srs_cfg.srs_type_enabled != srs_type::periodic,
+  ocudu_assert(not cell_ctx.cell_cfg.init_bwp.srs_cfg.has_value() or
+                   cell_ctx.cell_cfg.init_bwp.srs_cfg->srs_type_enabled != srs_type::periodic,
                "Request to build aperiodic SRS configuration, but periodic parameters have been provided");
 
-  if (cell_ctx.cell_cfg.init_bwp.srs_cfg.srs_type_enabled == srs_type::disabled) {
+  if (not cell_ctx.cell_cfg.init_bwp.srs_cfg.has_value()) {
     cells.emplace(cell_idx, std::move(cell_ctx));
     return;
   }
 
-  const auto& srs_cfg = cell_ctx.cell_cfg.init_bwp.srs_cfg;
+  const srs_builder_params& srs_cfg = *cell_ctx.cell_cfg.init_bwp.srs_cfg;
 
   // If the C_SRS is not set as an input parameter, then we compute C_SRS so that the SRS uses the maximum allowed
   // number of RBs and is located at the center of the UL BWP.
@@ -230,7 +232,7 @@ void srs_resource_manager_aperiodic::cell_context::fill_srs_res_parameters(srs_c
                    cell_cfg.ul_carrier.nof_ant == 4 or cell_cfg.ul_carrier.nof_ant == 8,
                "The number of UL antenna ports is not valid");
   res_out.nof_ports                    = srs_config::srs_resource::nof_srs_ports::port1;
-  res_out.tx_comb.size                 = cell_cfg.init_bwp.srs_cfg.tx_comb;
+  res_out.tx_comb.size                 = cell_cfg.init_bwp.srs_cfg->tx_comb;
   res_out.tx_comb.tx_comb_offset       = res_in.tx_comb_offset.value();
   res_out.tx_comb.tx_comb_cyclic_shift = res_in.cs;
   res_out.freq_domain_pos              = res_in.freq_dom_position;

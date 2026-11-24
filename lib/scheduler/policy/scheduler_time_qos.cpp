@@ -104,11 +104,11 @@ void rate_estimator::build_dl_max_tbs(const cell_configuration& cell_cfg)
   for (unsigned nof_layers = 1; nof_layers <= max_dl_layers; ++nof_layers) {
     const pdsch_time_domain_resource_allocation pdsch_td_cfg{
         0, sch_mapping_type::typeA, {0, NOF_OFDM_SYM_PER_SLOT_NORMAL_CP}};
-    const dmrs_downlink_config   dmrs_cfg{};
     const dmrs_information       dmrs    = make_dmrs_info_dedicated(pdsch_td_cfg,
                                                            cell_cfg.params.pci,
                                                            cell_cfg.params.dmrs_typeA_pos,
-                                                           dmrs_cfg,
+                                                           dmrs_additional_positions::pos2,
+                                                           dmrs_max_length::len1,
                                                            get_su_pdsch_dmrs_ports(nof_layers));
     tbs_calculator_configuration tbs_cfg = dl_tbs_cfg_ref;
     tbs_cfg.nof_dmrs_prb                 = calculate_nof_dmrs_per_rb(dmrs);
@@ -161,8 +161,8 @@ void rate_estimator::build_ul_max_tbs(const cell_configuration& cell_cfg)
 
 unsigned rate_estimator::estimate_max_dl_tbs(const ue_cell& ue_cc) const
 {
-  const pdsch_config*   pdsch_ded = ue_cc.cfg().init_bwp().dl.pdsch().ded();
-  const pdsch_mcs_table mcs_table = pdsch_ded != nullptr ? pdsch_ded->mcs_table : pdsch_mcs_table::qam64;
+  const ue_downlink_bwp_config* bwp_ue_dl = ue_cc.cfg().init_bwp().dl.ue_cfg();
+  const pdsch_mcs_table         mcs_table = bwp_ue_dl != nullptr ? bwp_ue_dl->pdsch.mcs_table : pdsch_mcs_table::qam64;
 
   auto mcs = ue_cc.link_adaptation_controller().calculate_dl_mcs(mcs_table);
   if (not mcs.has_value()) {

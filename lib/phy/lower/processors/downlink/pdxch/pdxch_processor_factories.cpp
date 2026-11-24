@@ -4,6 +4,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "ocudu/phy/lower/processors/downlink/pdxch/pdxch_processor_factories.h"
+#include "pdxch_baseband_modulator_accelerator.h"
 #include "pdxch_processor_impl.h"
 #include "ocudu/ran/resource_block.h"
 #include "ocudu/support/math/math_utils.h"
@@ -15,8 +16,10 @@ namespace {
 class pdxch_processor_factory_sw : public pdxch_processor_factory
 {
 public:
-  pdxch_processor_factory_sw(std::shared_ptr<ofdm_modulator_factory> ofdm_mod_factory_, float gain_backoff_dB_) :
-    ofdm_mod_factory(std::move(ofdm_mod_factory_)), gain_backoff_dB(gain_backoff_dB_)
+  pdxch_processor_factory_sw(std::shared_ptr<ofdm_modulator_factory> ofdm_mod_factory_,
+                             float                                   gain_backoff_dB_,
+                             bool                                    use_accelerator_) :
+    ofdm_mod_factory(std::move(ofdm_mod_factory_)), gain_backoff_dB(gain_backoff_dB_), use_accelerator(use_accelerator_)
   {
     ocudu_assert(ofdm_mod_factory, "Invalid OFDM modulator factory.");
   }
@@ -36,8 +39,13 @@ public:
                                                .scale          = convert_dB_to_amplitude(modulator_gain_dB),
                                                .center_freq_Hz = config.center_freq_Hz};
 
-    pdxch_processor_impl::configuration pdxch_config = {
-        .scs = config.scs, .cp = config.cp, .srate = config.srate, .tx_ant_topology = config.tx_ant_topology};
+    pdxch_processor_impl::configuration pdxch_config = {.scs             = config.scs,
+                                                        .cp              = config.cp,
+                                                        .srate           = config.srate,
+                                                        .tx_ant_topology = config.tx_ant_topology,
+                                                        .scale           = mod_config.scale,
+                                                        .center_freq_Hz  = config.center_freq_Hz,
+                                                        .use_accelerator = use_accelerator};
 
     return std::make_unique<pdxch_processor_impl>(
         ofdm_mod_factory->create_ofdm_symbol_modulator(mod_config), modulation_executor, pdxch_config);
@@ -46,6 +54,7 @@ public:
 private:
   std::shared_ptr<ofdm_modulator_factory> ofdm_mod_factory;
   float                                   gain_backoff_dB;
+  bool                                    use_accelerator;
 };
 
 } // namespace
@@ -54,5 +63,16 @@ std::shared_ptr<pdxch_processor_factory>
 ocudu::create_pdxch_processor_factory_sw(std::shared_ptr<ofdm_modulator_factory> ofdm_mod_factory,
                                          float                                   gain_backoff_dB)
 {
-  return std::make_shared<pdxch_processor_factory_sw>(std::move(ofdm_mod_factory), gain_backoff_dB);
+  return std::make_shared<pdxch_processor_factory_sw>(std::move(ofdm_mod_factory), gain_backoff_dB, false);
+}
+
+std::shared_ptr<pdxch_processor_factory>
+ocudu::create_pdxch_processor_factory_cuda(std::shared_ptr<ofdm_modulator_factory> ofdm_mod_factory,
+                                           float                                   gain_backoff_dB)
+{
+  if (!is_cuda_pdxch_baseband_modulator_accelerator_available()) {
+    return nullptr;
+  }
+
+  return std::make_shared<pdxch_processor_factory_sw>(std::move(ofdm_mod_factory), gain_backoff_dB, true);
 }

@@ -55,12 +55,27 @@ add_library(ocudu_ptrs_generator STATIC
 )
 target_link_libraries(ocudu_ptrs_generator ocudu_dmrs_helper)
 
-add_library(ocudu_srs_estimator STATIC
+set(OCUDU_SRS_ESTIMATOR_SOURCES
     srs/srs_estimator_factory.cpp
     srs/srs_estimator_generic_impl.cpp
-    srs/srs_validator_generic_impl.cpp
-)
+    srs/srs_validator_generic_impl.cpp)
+
+# The accelerated estimator reads the grid from device memory, so it is only built when the build
+# has CUDA support.
+if (ENABLE_CUDA)
+    list(APPEND OCUDU_SRS_ESTIMATOR_SOURCES
+            srs/srs_estimator_cuda_impl.cpp
+            srs/srs_estimator_cuda_factory.cpp)
+else (ENABLE_CUDA)
+    list(APPEND OCUDU_SRS_ESTIMATOR_SOURCES
+            srs/srs_estimator_cuda_factory_unavailable.cpp)
+endif (ENABLE_CUDA)
+
+add_library(ocudu_srs_estimator STATIC ${OCUDU_SRS_ESTIMATOR_SOURCES})
 target_link_libraries(ocudu_srs_estimator ocudu_ran)
+if (ENABLE_CUDA)
+    target_link_libraries(ocudu_srs_estimator ocudu_cuda_adt ocudu_cuda_phy_support ocudu_cuda_srs)
+endif (ENABLE_CUDA)
 
 add_library(ocudu_ssb_generators STATIC
     ssb/factories.cpp

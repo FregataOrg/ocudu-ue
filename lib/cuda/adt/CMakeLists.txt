@@ -9,7 +9,9 @@ set(SOURCES
         cuda_event.cpp
         cuda_stream.cpp
         device_vector.cpp
-        managed_vector.cpp)
+        gpu_wait_quarantine.cpp
+        managed_vector.cpp
+        pinned_vector.cpp)
 
 add_library(ocudu_cuda_adt ${SOURCES})
 

@@ -11,6 +11,7 @@
 #include "ocudu/ocudulog/logger.h"
 #include "ocudu/ran/antenna_topology.h"
 #include "ocudu/ran/prach/rach_config_common.h"
+#include "ocudu/ran/slot_pdu_capacity_constants.h"
 
 namespace ocudu {
 
@@ -58,6 +59,10 @@ struct phy_fapi_p7_sector_fastpath_adaptor_config {
   /// at DL-clock slot p + k_mac. The adaptor passes it to the PHY as the PDU slot offset, and reports the
   /// RACH.indication occasion slot in the UE UL frame.
   unsigned ntn_k_mac_slots = 0;
+  /// \brief Number of PUSCH receive configurations in the pool.
+  ///
+  /// It must cover the PUSCH PDUs of all the slots that the upper PHY processes at the same time.
+  unsigned nof_pusch_configurations = MAX_PUSCH_PDUS_PER_SLOT;
 };
 
 /// PHY-FAPI P7 sector fastpath adaptor dependencies.

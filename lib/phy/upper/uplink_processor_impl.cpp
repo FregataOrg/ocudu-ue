@@ -105,6 +105,12 @@ void uplink_processor_impl::stop()
 {
   // Wait for all asynchronous tasks to complete.
   stop_control.stop();
+
+  // Report the PDUs of a slot that did not start receiving as discarded.
+  discard_pending_pdus();
+
+  // Return the PUSCH configurations to their pool, which may be destroyed before this processor.
+  pdu_repository.clear_queues();
 }
 
 unique_uplink_pdu_slot_repository uplink_processor_impl::get_pdu_slot_repository(slot_point slot)
@@ -184,7 +190,7 @@ void uplink_processor_impl::handle_rx_symbol(unsigned end_symbol_index, bool is_
       }
 
       for (const auto& pdu : pdu_repository.get_pusch_pdus(nof_processed_symbols)) {
-        notify_discard_pusch(pdu);
+        notify_discard_pusch(*pdu);
       }
 
       for ([[maybe_unused]] const auto& pdu : pdu_repository.get_srs_pdus(nof_processed_symbols)) {
@@ -210,7 +216,7 @@ void uplink_processor_impl::handle_rx_symbol(unsigned end_symbol_index, bool is_
 void uplink_processor_impl::process_symbol_pdus(unsigned end_symbol_index)
 {
   // Obtain all PDUs for the given end symbol index.
-  span<const uplink_pdu_slot_repository::pusch_pdu> pusch_pdus = pdu_repository.get_pusch_pdus(end_symbol_index);
+  span<const pusch_receive_configuration_ptr>       pusch_pdus = pdu_repository.get_pusch_pdus(end_symbol_index);
   span<const uplink_pdu_slot_repository::pucch_pdu> pucch_pdus = pdu_repository.get_pucch_pdus(end_symbol_index);
   span<const uplink_pdu_slot_repository_impl::pucch_f1_collection> pucch_f1_pdus =
       pdu_repository.get_pucch_f1_repository(end_symbol_index);
@@ -245,7 +251,7 @@ void uplink_processor_impl::process_symbol_pdus(unsigned end_symbol_index)
   }
 
   for (const auto& pdu : pusch_pdus) {
-    process_pusch(pdu);
+    process_pusch(*pdu);
   }
 
   for (const auto& pdu : srs_pdus) {
@@ -288,7 +294,7 @@ void uplink_processor_impl::process_prach(shared_prach_buffer buffer, const prac
   }
 }
 
-void uplink_processor_impl::process_pusch(const uplink_pdu_slot_repository::pusch_pdu& pdu)
+void uplink_processor_impl::process_pusch(const pusch_receive_configuration& pdu)
 {
   auto stop_token = stop_control.get_token();
   if (stop_token.is_stop_requested()) {
@@ -313,8 +319,8 @@ void uplink_processor_impl::process_pusch(const uplink_pdu_slot_repository::pusc
   };
 
   // Reserve the buffers of each UE.
-  for (const uplink_pdu_slot_repository::pusch_ue_pdu& ue_pdu : pdu.ues) {
-    const pusch_processor::ue_grant& ue = ue_pdu.grant;
+  for (const pusch_receive_configuration::ue_configuration& ue_pdu : pdu.ues) {
+    const pusch_receive_configuration::ue_grant& ue = ue_pdu.grant;
 
     // Temporal sanity check as PUSCH is only supported for data. Remove the check when the UCI is supported for PUSCH.
     ocudu_assert(ue.codeword.has_value(), "PUSCH PDU doesn't contain data. Currently, that mode is not supported.");
@@ -534,10 +540,10 @@ void uplink_processor_impl::process_srs(const uplink_pdu_slot_repository::srs_pd
   }
 }
 
-void uplink_processor_impl::notify_discard_pusch(const uplink_pdu_slot_repository::pusch_pdu& pdu)
+void uplink_processor_impl::notify_discard_pusch(const pusch_receive_configuration& pdu)
 {
-  for (const uplink_pdu_slot_repository::pusch_ue_pdu& ue_pdu : pdu.ues) {
-    const pusch_processor::ue_grant& ue = ue_pdu.grant;
+  for (const pusch_receive_configuration::ue_configuration& ue_pdu : pdu.ues) {
+    const pusch_receive_configuration::ue_grant& ue = ue_pdu.grant;
     // Report data-related discarded result if shared channel data is present.
     if (ue.codeword.has_value()) {
       ul_pusch_results_data discarded_results =
@@ -595,6 +601,11 @@ void uplink_processor_impl::discard_slot()
     return;
   }
 
+  discard_pending_pdus();
+}
+
+void uplink_processor_impl::discard_pending_pdus()
+{
   // Notify to the repository the discard of the slot. It skips the discard if the current state does not require it.
   if (!state_machine.on_discard_slot()) {
     return;
@@ -617,7 +628,7 @@ void uplink_processor_impl::discard_slot()
     }
 
     for (const auto& pdu : pdu_repository.get_pusch_pdus(nof_processed_symbols)) {
-      notify_discard_pusch(pdu);
+      notify_discard_pusch(*pdu);
     }
 
     for ([[maybe_unused]] const auto& pdu : pdu_repository.get_srs_pdus(nof_processed_symbols)) {

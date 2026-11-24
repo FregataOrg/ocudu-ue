@@ -21,7 +21,8 @@ generate_fapi_to_phy_translator_config(const phy_fapi_p7_sector_fastpath_adaptor
           .prach_cfg                     = config.prach_cfg,
           .carrier_cfg                   = config.carrier_cfg,
           .prach_ports                   = config.prach_ports,
-          .ntn_k_mac_slots               = config.ntn_k_mac_slots};
+          .ntn_k_mac_slots               = config.ntn_k_mac_slots,
+          .nof_pusch_configurations      = config.nof_pusch_configurations};
 }
 
 /// Generates and returns a FAPI-to-PHY translator dependencies from the given PHY adaptor dependencies.

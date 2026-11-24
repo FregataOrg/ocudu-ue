@@ -35,7 +35,8 @@
 using namespace ocudu;
 
 // A test case consists of a PUSCH PDU configuration and a Transport Block Size.
-using test_case_type = std::tuple<pusch_processor::common_parameters, pusch_processor::ue_grant, unsigned>;
+using test_case_type =
+    std::tuple<pusch_receive_configuration::common_parameters, pusch_receive_configuration::ue_grant, unsigned>;
 
 namespace {
 
@@ -374,15 +375,15 @@ static std::vector<test_case_type> generate_test_cases(const test_profile& profi
           units::bits tbs         = tbs_calculator_calculate(tbs_config).to_bits();
 
           // Build the PUSCH PDU configuration.
-          pusch_processor::common_parameters config = {};
-          config.slot                               = slot_point(to_numerology_value(profile.scs), 0);
-          pusch_processor::ue_grant ue              = {};
-          ue.context.rnti                           = to_rnti(1);
-          config.bwp_size_rb                        = nof_prb;
-          config.bwp_start_rb                       = 0;
-          config.cp                                 = profile.cp;
-          ue.mcs_descr                              = mcs;
-          ue.codeword.emplace(pusch_processor::codeword_description{
+          pusch_receive_configuration::common_parameters config = {};
+          config.slot                                           = slot_point(to_numerology_value(profile.scs), 0);
+          pusch_receive_configuration::ue_grant ue              = {};
+          ue.context.rnti                                       = to_rnti(1);
+          config.bwp_size_rb                                    = nof_prb;
+          config.bwp_start_rb                                   = 0;
+          config.cp                                             = profile.cp;
+          ue.mcs_descr                                          = mcs;
+          ue.codeword.emplace(pusch_receive_configuration::codeword_description{
               rv, get_ldpc_base_graph(mcs.get_normalised_target_code_rate(), units::bits(tbs)), true, true});
           ue.uci.alpha_scaling         = 1.0;
           ue.uci.beta_offset_harq_ack  = 5.0;
@@ -397,10 +398,11 @@ static std::vector<test_case_type> generate_test_cases(const test_profile& profi
           config.rx_ports.resize(profile.nof_rx_ports);
           std::iota(config.rx_ports.begin(), config.rx_ports.end(), 0);
           config.dmrs_symbol_mask   = dmrs_mask;
-          config.dmrs               = pusch_processor::dmrs_configuration{.dmrs                        = dmrs,
-                                                                          .scrambling_id               = 0,
-                                                                          .n_scid                      = false,
-                                                                          .nof_cdm_groups_without_data = nof_cdm_groups_without_data};
+          config.dmrs               = pusch_receive_configuration::dmrs_configuration{.dmrs          = dmrs,
+                                                                                      .scrambling_id = 0,
+                                                                                      .n_scid        = false,
+                                                                                      .nof_cdm_groups_without_data =
+                                                                            nof_cdm_groups_without_data};
           config.freq_alloc         = rb_allocation::make_type1(config.bwp_start_rb, nof_prb);
           config.start_symbol_index = 0;
           config.nof_symbols        = profile.nof_symbols;
@@ -659,11 +661,11 @@ static std::tuple<std::unique_ptr<pusch_processor>, std::unique_ptr<pusch_pdu_va
   return std::make_tuple(std::move(processor), std::move(validator));
 }
 
-static void thread_process(pusch_processor&                          proc,
-                           const pusch_processor::common_parameters& config,
-                           const pusch_processor::ue_grant&          ue,
-                           unsigned                                  tbs,
-                           const resource_grid_reader&               grid)
+static void thread_process(pusch_processor&                                      proc,
+                           const pusch_receive_configuration::common_parameters& config,
+                           const pusch_receive_configuration::ue_grant&          ue,
+                           unsigned                                              tbs,
+                           const resource_grid_reader&                           grid)
 {
   // Compute the number of codeblocks.
   unsigned nof_codeblocks = compute_nof_codeblocks(units::bits(tbs), ue.codeword.value().ldpc_base_graph);
@@ -821,9 +823,9 @@ int main(int argc, char** argv)
 
   for (const test_case_type& test_case : test_case_set) {
     // Get the PUSCH configuration.
-    const pusch_processor::common_parameters& config = std::get<0>(test_case);
+    const pusch_receive_configuration::common_parameters& config = std::get<0>(test_case);
     // Get the UE grant.
-    const pusch_processor::ue_grant& ue = std::get<1>(test_case);
+    const pusch_receive_configuration::ue_grant& ue = std::get<1>(test_case);
     // Get the TBS in bits.
     unsigned tbs = std::get<2>(test_case);
 

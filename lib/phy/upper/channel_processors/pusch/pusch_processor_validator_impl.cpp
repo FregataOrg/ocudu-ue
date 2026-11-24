@@ -31,8 +31,8 @@ pusch_processor_validator_impl::pusch_processor_validator_impl(const pusch_proce
 }
 
 /// Validates the parameters of a single UE grant.
-static error_type<std::string> is_ue_valid(const pusch_processor::ue_grant&          ue,
-                                           const pusch_processor::common_parameters& common)
+static error_type<std::string> is_ue_valid(const pusch_receive_configuration::ue_grant&          ue,
+                                           const pusch_receive_configuration::common_parameters& common)
 {
   // Each UE must transmit between one and the maximum number of layers.
   static constexpr interval<unsigned, true> nof_layers_range(1, pusch_constants::MAX_NOF_LAYERS);
@@ -54,7 +54,7 @@ static error_type<std::string> is_ue_valid(const pusch_processor::ue_grant&     
                                        ue.dmrs_ports));
   }
 
-  if (const auto* dmrs_config = std::get_if<pusch_processor::dmrs_configuration>(&common.dmrs)) {
+  if (const auto* dmrs_config = std::get_if<pusch_receive_configuration::dmrs_configuration>(&common.dmrs)) {
     // The DM-RS ports must be supported by the DM-RS type.
     if (static_cast<unsigned>(ue.dmrs_ports.find_highest()) >= dmrs_max_ports_type(dmrs_config->dmrs)) {
       return make_unexpected(fmt::format("The DM-RS ports of rnti={} (i.e., {}) exceed the maximum number of ports for "
@@ -108,8 +108,8 @@ static error_type<std::string> is_ue_valid(const pusch_processor::ue_grant&     
 }
 
 error_type<std::string>
-pusch_processor_validator_impl::is_valid(const pusch_processor::common_parameters&           common,
-                                         span<const pusch_processor::ue_specific_parameters> ues) const
+pusch_processor_validator_impl::is_valid(const pusch_receive_configuration::common_parameters& common,
+                                         span<const pusch_processor::ue_specific_parameters>   ues) const
 {
   unsigned nof_symbols_slot = get_nsymb_per_slot(common.cp);
 
@@ -220,8 +220,8 @@ pusch_processor_validator_impl::is_valid(const pusch_processor::common_parameter
   }
 
   // Check if transform precoding is enabled.
-  if (std::holds_alternative<pusch_processor::dmrs_configuration>(common.dmrs)) {
-    const auto& dmrs_config = std::get<pusch_processor::dmrs_configuration>(common.dmrs);
+  if (std::holds_alternative<pusch_receive_configuration::dmrs_configuration>(common.dmrs)) {
+    const auto& dmrs_config = std::get<pusch_receive_configuration::dmrs_configuration>(common.dmrs);
     // Only DM-RS Type 1 is supported.
     if (dmrs_config.dmrs != dmrs_config_type::type1) {
       return make_unexpected("Only DM-RS Type 1 is currently supported.");

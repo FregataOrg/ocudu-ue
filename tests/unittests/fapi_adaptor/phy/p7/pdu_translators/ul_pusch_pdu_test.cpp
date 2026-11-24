@@ -31,7 +31,7 @@ TEST(fapi_phy_ul_pusch_adaptor_test, valid_pdu_pass)
   auto                                    uci_part2_tools   = fapi_adaptor::generate_uci_part2_correspondence(1);
   unsigned                                ntn_k_mac_slots   = 4U;
 
-  uplink_pdu_slot_repository::pusch_pdu pdu;
+  pusch_receive_configuration pdu;
   convert_pusch_fapi_to_phy(pdu,
                             fapi_pdu,
                             slot,
@@ -39,9 +39,9 @@ TEST(fapi_phy_ul_pusch_adaptor_test, valid_pdu_pass)
                             *std::get<std::unique_ptr<uci_part2_correspondence_repository>>(uci_part2_tools),
                             ntn_k_mac_slots);
 
-  const pusch_processor::common_parameters& phy_pdu = pdu.common;
+  const pusch_receive_configuration::common_parameters& phy_pdu = pdu.common;
   ASSERT_EQ(1, pdu.ues.size());
-  const pusch_processor::ue_grant& ue = pdu.ues.front().grant;
+  const pusch_receive_configuration::ue_grant& ue = pdu.ues.front().grant;
   ASSERT_EQ(slot, phy_pdu.slot);
   ASSERT_EQ(ntn_k_mac_slots, phy_pdu.slot_offset);
   ASSERT_EQ(fapi_pdu.symbols.start(), phy_pdu.start_symbol_index);
@@ -66,11 +66,12 @@ TEST(fapi_phy_ul_pusch_adaptor_test, valid_pdu_pass)
   ASSERT_EQ(fapi_pdu.ul_dmrs_symb_pos, phy_pdu.dmrs_symbol_mask);
   if (const auto* tp_enabled =
           std::get_if<fapi::ul_pusch_pdu::transform_precoding_enabled>(&fapi_pdu.transform_precoding)) {
-    const auto& dmrs_config = std::get<pusch_processor::dmrs_transform_precoding_configuration>(phy_pdu.dmrs);
+    const auto& dmrs_config =
+        std::get<pusch_receive_configuration::dmrs_transform_precoding_configuration>(phy_pdu.dmrs);
     ASSERT_EQ(tp_enabled->pusch_dmrs_identity, dmrs_config.n_rs_id);
   } else if (const auto* tp_disabled =
                  std::get_if<fapi::ul_pusch_pdu::transform_precoding_disabled>(&fapi_pdu.transform_precoding)) {
-    const auto& dmrs_config = std::get<pusch_processor::dmrs_configuration>(phy_pdu.dmrs);
+    const auto& dmrs_config = std::get<pusch_receive_configuration::dmrs_configuration>(phy_pdu.dmrs);
     ASSERT_EQ(fapi_pdu.dmrs_type, dmrs_config.dmrs);
     ASSERT_EQ(fapi_pdu.pusch_dmrs_scrambling_id, dmrs_config.scrambling_id);
     ASSERT_EQ(fapi_pdu.nscid, dmrs_config.n_scid);

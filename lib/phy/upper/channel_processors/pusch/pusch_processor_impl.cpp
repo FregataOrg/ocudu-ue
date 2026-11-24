@@ -32,9 +32,9 @@ using namespace ocudu;
 }
 
 /// Validates the PUSCH transmission parameters. Only used when asserts are active.
-[[maybe_unused]] static error_type<std::string> validate(const pusch_processor::channel_size&                ce_dims,
-                                                         const pusch_processor::common_parameters&           common,
-                                                         span<const pusch_processor::ue_specific_parameters> ues)
+[[maybe_unused]] static error_type<std::string> validate(const pusch_processor::channel_size&                  ce_dims,
+                                                         const pusch_receive_configuration::common_parameters& common,
+                                                         span<const pusch_processor::ue_specific_parameters>   ues)
 {
   return pusch_processor_validator_impl(ce_dims).is_valid(common, ues);
 }
@@ -121,10 +121,10 @@ pusch_processor_impl::pusch_processor_impl(configuration& config) :
   ocudu_assert(dec_nof_iterations != 0, "The decoder number of iterations must be non-zero.");
 }
 
-void pusch_processor_impl::process(pusch_processor_result_notifier& notifier,
-                                   const resource_grid_reader&      grid,
-                                   const common_parameters&         pdu,
-                                   span<ue_specific_parameters>     ues)
+void pusch_processor_impl::process(pusch_processor_result_notifier&                      notifier,
+                                   const resource_grid_reader&                           grid,
+                                   const pusch_receive_configuration::common_parameters& pdu,
+                                   span<ue_specific_parameters>                          ues)
 {
   // Get dependencies.
   concurrent_dependencies_pool_type::ptr dependencies = dependencies_pool->get();
@@ -133,7 +133,7 @@ void pusch_processor_impl::process(pusch_processor_result_notifier& notifier,
     logger.error("Failed to retrieve PUSCH processor dependencies.");
 
     for (ue_specific_parameters& ue_params : ues) {
-      const ue_grant& ue = ue_params.grant;
+      const pusch_receive_configuration::ue_grant& ue = ue_params.grant;
 
       // A discarded new data transmission must clear the buffer soft bits - otherwise, subsequent retransmissions will
       // combine with a previous transport block.
@@ -167,8 +167,8 @@ void pusch_processor_impl::process(pusch_processor_result_notifier& notifier,
   ocudu_assert(handle_validation(msg, validate(ce_dims, pdu, ues)), "{}", msg);
 
   // Only one UE is currently supported.
-  ue_specific_parameters& ue_params = ues.front();
-  const ue_grant&         ue        = ue_params.grant;
+  ue_specific_parameters&                      ue_params = ues.front();
+  const pusch_receive_configuration::ue_grant& ue        = ue_params.grant;
 
   // Get RB mask relative to Point A. It assumes PUSCH is never interleaved.
   crb_bitmap rb_mask = pdu.freq_alloc.get_crb_mask(pdu.bwp_start_rb, pdu.bwp_size_rb);
@@ -179,14 +179,15 @@ void pusch_processor_impl::process(pusch_processor_result_notifier& notifier,
   bool             n_scid                      = false;
   unsigned         nof_cdm_groups_without_data = 2;
   dmrs_config_type dmrs_type                   = dmrs_config_type::type1;
-  if (std::holds_alternative<ocudu::pusch_processor::dmrs_configuration>(pdu.dmrs)) {
-    const auto& dmrs_config     = std::get<ocudu::pusch_processor::dmrs_configuration>(pdu.dmrs);
+  if (std::holds_alternative<ocudu::pusch_receive_configuration::dmrs_configuration>(pdu.dmrs)) {
+    const auto& dmrs_config     = std::get<ocudu::pusch_receive_configuration::dmrs_configuration>(pdu.dmrs);
     scrambling_id               = dmrs_config.scrambling_id;
     n_scid                      = dmrs_config.n_scid;
     nof_cdm_groups_without_data = dmrs_config.nof_cdm_groups_without_data;
     dmrs_type                   = dmrs_config.dmrs;
   } else {
-    const auto& dmrs_config    = std::get<ocudu::pusch_processor::dmrs_transform_precoding_configuration>(pdu.dmrs);
+    const auto& dmrs_config =
+        std::get<ocudu::pusch_receive_configuration::dmrs_transform_precoding_configuration>(pdu.dmrs);
     enable_transform_precoding = true;
     n_rs_id                    = dmrs_config.n_rs_id;
   }
@@ -228,16 +229,16 @@ void pusch_processor_impl::process(pusch_processor_result_notifier& notifier,
   estimator.estimate(estimator_notifier, grid, ch_est_config);
 }
 
-void pusch_processor_impl::process_data(span<uint8_t>                          data,
-                                        unique_rx_buffer                       rm_buffer,
-                                        concurrent_dependencies_pool_type::ptr dependencies,
-                                        pusch_processor_result_notifier&       notifier,
-                                        const dmrs_pusch_estimator_results&    est_results,
-                                        const resource_grid_reader&            grid,
-                                        const common_parameters&               pdu,
-                                        const ue_grant&                        ue,
-                                        dmrs_config_type                       dmrs_type,
-                                        unsigned                               nof_cdm_groups_without_data)
+void pusch_processor_impl::process_data(span<uint8_t>                                         data,
+                                        unique_rx_buffer                                      rm_buffer,
+                                        concurrent_dependencies_pool_type::ptr                dependencies,
+                                        pusch_processor_result_notifier&                      notifier,
+                                        const dmrs_pusch_estimator_results&                   est_results,
+                                        const resource_grid_reader&                           grid,
+                                        const pusch_receive_configuration::common_parameters& pdu,
+                                        const pusch_receive_configuration::ue_grant&          ue,
+                                        dmrs_config_type                                      dmrs_type,
+                                        unsigned nof_cdm_groups_without_data)
 {
   using namespace units::literals;
 
@@ -362,7 +363,8 @@ void pusch_processor_impl::process_data(span<uint8_t>                          d
       dependencies->get_demultiplex().demultiplex(decoder_buffer, harq_ack_buffer, csi_part1_buffer, demux_config);
 
   // Demodulate.
-  bool enable_transform_precoding = !std::holds_alternative<ocudu::pusch_processor::dmrs_configuration>(pdu.dmrs);
+  bool enable_transform_precoding =
+      !std::holds_alternative<ocudu::pusch_receive_configuration::dmrs_configuration>(pdu.dmrs);
 
   pusch_demodulator::configuration demod_config;
   demod_config.rnti                        = ue.context.rnti;

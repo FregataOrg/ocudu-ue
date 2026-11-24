@@ -55,8 +55,8 @@ public:
   {
     return pucch->is_valid(config);
   }
-  error_type<std::string> is_valid(const pusch_processor::common_parameters&           common,
-                                   span<const pusch_processor::ue_specific_parameters> ues) const override
+  error_type<std::string> is_valid(const pusch_receive_configuration::common_parameters& common,
+                                   span<const pusch_processor::ue_specific_parameters>   ues) const override
   {
     return pusch->is_valid(common, ues);
   }

@@ -67,11 +67,20 @@ fapi_to_phy_fastpath_translator::fapi_to_phy_fastpath_translator(
   prach_cfg(config.prach_cfg),
   carrier_cfg(config.carrier_cfg),
   prach_ports(config.prach_ports.begin(), config.prach_ports.end()),
-  ntn_k_mac_slots(config.ntn_k_mac_slots)
+  ntn_k_mac_slots(config.ntn_k_mac_slots),
+  pusch_config_pool(config.nof_pusch_configurations)
 {
   ocudu_assert(pm_repo, "Invalid precoding codebook repository");
   ocudu_assert(part2_repo, "Invalid UCI Part2 repository");
   ocudu_assert(!prach_ports.empty(), "The PRACH ports must not be empty.");
+}
+
+fapi_to_phy_fastpath_translator::~fapi_to_phy_fastpath_translator()
+{
+  ocudu_assert(pusch_config_pool.size_approx() == pusch_config_pool.capacity(),
+               "Sector#{}: {} PUSCH receive configurations were not returned to the pool.",
+               sector_id,
+               pusch_config_pool.capacity() - pusch_config_pool.size_approx());
 }
 
 fapi_to_phy_fastpath_translator::slot_based_upper_phy_controller::slot_based_upper_phy_controller(
@@ -130,7 +139,7 @@ struct downlink_pdus {
 /// Helper struct to store the uplink channel PHY PDUs.
 struct uplink_pdus {
   static_vector<uplink_pdu_slot_repository::pucch_pdu, MAX_PUCCH_PDUS_PER_SLOT> pucch;
-  static_vector<uplink_pdu_slot_repository::pusch_pdu, MAX_PUSCH_PDUS_PER_SLOT> pusch;
+  static_vector<pusch_receive_configuration_ptr, MAX_PUSCH_PDUS_PER_SLOT>       pusch;
   static_vector<prach_buffer_context, MAX_PRACH_OCCASIONS_PER_SLOT>             prach;
   static_vector<uplink_pdu_slot_repository::srs_pdu, MAX_SRS_PDUS_PER_SLOT>     srs;
 };
@@ -381,7 +390,8 @@ static expected<uplink_pdus> translate_ul_tti_pdus_to_phy_pdus(const fapi::ul_tt
                                                                ocudulog::basic_logger&              logger,
                                                                uci_part2_correspondence_repository& part2_repo,
                                                                unsigned                             sector_id,
-                                                               unsigned                             ntn_k_mac_slots)
+                                                               unsigned                             ntn_k_mac_slots,
+                                                               pusch_receive_configuration_pool&    pusch_config_pool)
 {
   uplink_pdus pdus;
   for (const auto& prach_pdu : msg.prach_pdus) {
@@ -425,7 +435,14 @@ static expected<uplink_pdus> translate_ul_tti_pdus_to_phy_pdus(const fapi::ul_tt
       return make_unexpected(default_error_t{});
     }
 
-    uplink_pdu_slot_repository::pusch_pdu& ul_pdu = pdus.pusch.emplace_back();
+    pusch_receive_configuration_ptr config = pusch_config_pool.get();
+    if (!config) {
+      logger.warning("Sector#{}: Skipping UL_TTI.request: no PUSCH receive configuration is available in the pool.",
+                     sector_id);
+      return make_unexpected(default_error_t{});
+    }
+
+    pusch_receive_configuration& ul_pdu = *config;
     convert_pusch_fapi_to_phy(ul_pdu, pusch_pdu, msg.slot, carrier_cfg.num_rx_ant, part2_repo, ntn_k_mac_slots);
     // Each FAPI PUSCH PDU carries a single UE. The buffers are not needed for the validation.
     pusch_processor::ue_specific_parameters ue_params = {
@@ -438,6 +455,8 @@ static expected<uplink_pdus> translate_ul_tti_pdus_to_phy_pdus(const fapi::ul_tt
                      phy_pusch_validator.error());
       return make_unexpected(default_error_t{});
     }
+
+    pdus.pusch.push_back(std::move(config));
   }
 
   for (const auto& srs_pdu : msg.srs_pdus) {
@@ -497,8 +516,16 @@ void fapi_to_phy_fastpath_translator::send_ul_tti_request(const fapi::ul_tti_req
     return;
   }
 
-  expected<uplink_pdus> pdus = translate_ul_tti_pdus_to_phy_pdus(
-      msg, ul_pdu_validator, prach_cfg, carrier_cfg, prach_ports, logger, *part2_repo, sector_id, ntn_k_mac_slots);
+  expected<uplink_pdus> pdus = translate_ul_tti_pdus_to_phy_pdus(msg,
+                                                                 ul_pdu_validator,
+                                                                 prach_cfg,
+                                                                 carrier_cfg,
+                                                                 prach_ports,
+                                                                 logger,
+                                                                 *part2_repo,
+                                                                 sector_id,
+                                                                 ntn_k_mac_slots,
+                                                                 pusch_config_pool);
 
   // Raise invalid format error.
   if (!pdus.has_value()) {
@@ -518,8 +545,8 @@ void fapi_to_phy_fastpath_translator::send_ul_tti_request(const fapi::ul_tti_req
   }
 
   // Add the PUCCH, PUSCH and SRS PDUs to the repository for later processing.
-  for (const auto& pdu : pdus.value().pusch) {
-    ul_pdu_slot_repository->add_pusch_pdu(pdu);
+  for (auto& pdu : pdus.value().pusch) {
+    ul_pdu_slot_repository->add_pusch_pdu(std::move(pdu));
   }
   for (const auto& pdu : pdus.value().pucch) {
     ul_pdu_slot_repository->add_pucch_pdu(pdu);

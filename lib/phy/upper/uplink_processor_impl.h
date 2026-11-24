@@ -209,6 +209,9 @@ private:
   // See uplink_slot_processor interface for documentation.
   void discard_slot() override;
 
+  /// Reports the PDUs of a slot that is waiting for its first symbol as discarded.
+  void discard_pending_pdus();
+
   /// \brief Processes the physical layer PDUs associated to the received symbols.
   ///
   /// Retrieves the PDUs by which the last symbol in the allocation matches the given \c end_symbol_index and forwards
@@ -220,7 +223,7 @@ private:
   void process_symbol_pdus(unsigned end_symbol_index);
 
   /// Helper method for processing PUSCH.
-  void process_pusch(const uplink_pdu_slot_repository::pusch_pdu& pdu);
+  void process_pusch(const pusch_receive_configuration& pdu);
 
   /// Helper method for processing PUCCH.
   void process_pucch(const uplink_pdu_slot_repository::pucch_pdu& pdu);
@@ -232,7 +235,7 @@ private:
   void process_srs(const uplink_pdu_slot_repository::srs_pdu& pdu);
 
   /// Helper method for notifying a discarded PUSCH reception.
-  void notify_discard_pusch(const uplink_pdu_slot_repository::pusch_pdu& pdu);
+  void notify_discard_pusch(const pusch_receive_configuration& pdu);
 
   /// Helper method for notifying a discarded PUCCH reception.
   void notify_discard_pucch(const uplink_pdu_slot_repository::pucch_pdu& pdu);

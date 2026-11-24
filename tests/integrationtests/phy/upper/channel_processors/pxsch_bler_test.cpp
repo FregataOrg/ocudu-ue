@@ -266,17 +266,18 @@ private:
       static_vector<uint8_t, MAX_PORTS> rx_ports(cfg.nof_rx_ports);
       std::iota(rx_ports.begin(), rx_ports.end(), 0U);
 
-      pusch_processor::dmrs_configuration dmrs_config = {
+      pusch_receive_configuration::dmrs_configuration dmrs_config = {
           .dmrs                        = dmrs,
           .scrambling_id               = scrambling_id,
           .n_scid                      = n_scid,
           .nof_cdm_groups_without_data = nof_cdm_groups_without_data,
       };
 
-      pusch_processor::codeword_description cw_descr = {rep_rv, ldpc_base_graph, i_rep == 0, i_rep == rep_end - 1};
+      pusch_receive_configuration::codeword_description cw_descr = {
+          rep_rv, ldpc_base_graph, i_rep == 0, i_rep == rep_end - 1};
 
       // Prepare PUSCH processor configuration.
-      pusch_config.push_back(pusch_processor::common_parameters{
+      pusch_config.push_back(pusch_receive_configuration::common_parameters{
           .slot               = slot_point(to_numerology_value(scs), 0) + cfg.ul_slot_offset,
           .slot_offset        = cfg.ul_slot_offset,
           .bwp_size_rb        = cfg.bwp_size_rb,
@@ -291,7 +292,7 @@ private:
           .dc_position =
               cfg.enable_dc_position ? std::optional(cfg.bwp_size_rb * NOF_SUBCARRIERS_PER_RB / 2) : std::nullopt,
       });
-      pusch_grants.push_back(pusch_processor::ue_grant{
+      pusch_grants.push_back(pusch_receive_configuration::ue_grant{
           .context    = {.rnti = rnti, .harq_id = INVALID_HARQ_ID, .n_rapid = std::nullopt},
           .mcs_descr  = mcs_descr,
           .codeword   = cw_descr,
@@ -410,8 +411,10 @@ private:
 
       // Process PUSCH.
       std::vector<pusch_processor_notifier_adaptor> rx_notifiers(cfg.rep_rv_sequence.size());
-      // The UE parameters must remain valid until the processing completes.
-      std::vector<pusch_processor::ue_specific_parameters> rx_ues(cfg.rep_rv_sequence.size());
+      // The UE parameters must remain valid until the processing completes. Reserve the capacity to avoid
+      // reallocation, as the processor keeps referencing the UE parameters.
+      std::vector<pusch_processor::ue_specific_parameters> rx_ues;
+      rx_ues.reserve(cfg.rep_rv_sequence.size());
       for (unsigned i_rep = 0, rep_end = cfg.rep_rv_sequence.size(); i_rep != rep_end; ++i_rep) {
         bool new_data = (i_rep == 0);
 
@@ -421,7 +424,7 @@ private:
         report_error_if_not(buffer, "Invalid buffer.");
 
         // Fork PUSCH reception.
-        rx_ues[i_rep] = {.grant = pusch_grants[i_rep], .rm_buffer = std::move(buffer), .data = rx_data};
+        rx_ues.push_back({.grant = pusch_grants[i_rep], .rm_buffer = std::move(buffer), .data = rx_data});
         receiver->process(rx_notifiers[i_rep],
                           rx_grids[i_rep]->get_reader(),
                           pusch_config[i_rep],
@@ -509,9 +512,9 @@ private:
   std::vector<std::unique_ptr<pdsch_processor>> tx_processors;
   std::unique_ptr<rx_buffer_pool_controller>    buffer_pool;
 
-  std::vector<pdsch_processor::pdu_t>             pdsch_config;
-  std::vector<pusch_processor::common_parameters> pusch_config;
-  std::vector<pusch_processor::ue_grant>          pusch_grants;
+  std::vector<pdsch_processor::pdu_t>                         pdsch_config;
+  std::vector<pusch_receive_configuration::common_parameters> pusch_config;
+  std::vector<pusch_receive_configuration::ue_grant>          pusch_grants;
 
   std::vector<uint8_t> tx_data;
   std::vector<uint8_t> rx_data;

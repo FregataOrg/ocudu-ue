@@ -54,12 +54,13 @@ public:
   };
 
   // See the uplink_pdu_slot_repository interface for documentation.
-  void add_pusch_pdu(const pusch_pdu& pdu) override
+  void add_pusch_pdu(pusch_receive_configuration_ptr config) override
   {
-    unsigned end_symbol_index = pdu.common.start_symbol_index + pdu.common.nof_symbols - 1;
+    ocudu_assert(config, "Invalid PUSCH configuration.");
+    unsigned end_symbol_index = config->common.start_symbol_index + config->common.nof_symbols - 1;
     ocudu_assert(end_symbol_index < MAX_NSYMB_PER_SLOT, "Invalid end symbol index {}.", end_symbol_index);
 
-    pusch_repository[end_symbol_index].push_back(pdu);
+    pusch_repository[end_symbol_index].push_back(std::move(config));
     fsm_notifier.increment_pending_pdu_count();
   }
 
@@ -123,7 +124,7 @@ public:
     fsm_notifier.increment_pending_pdu_count();
   }
 
-  /// \brief Clears all the PDU queues of the repository.
+  /// Clears all the PDU queues of the repository and returns the PUSCH configurations to their pool.
   void clear_queues()
   {
     // Clear all entries.
@@ -149,8 +150,8 @@ public:
     return grid_controller.create_shared_grid(std::move(stop_token));
   }
 
-  /// Returns a span that contains the PUSCH PDUs for the given slot and symbol index.
-  span<const pusch_pdu> get_pusch_pdus(unsigned end_symbol_index) const
+  /// Returns a span that contains the PUSCH configurations for the given slot and symbol index.
+  span<const pusch_receive_configuration_ptr> get_pusch_pdus(unsigned end_symbol_index) const
   {
     ocudu_assert(end_symbol_index < MAX_NSYMB_PER_SLOT, "Invalid end symbol index {}.", end_symbol_index);
     return pusch_repository[end_symbol_index];
@@ -178,8 +179,9 @@ public:
   }
 
 private:
-  /// Repository that contains PUSCH PDUs.
-  std::array<static_vector<pusch_pdu, MAX_PUSCH_PDUS_PER_SLOT>, MAX_NSYMB_PER_SLOT> pusch_repository;
+  /// Repository that contains PUSCH configurations.
+  std::array<static_vector<pusch_receive_configuration_ptr, MAX_PUSCH_PDUS_PER_SLOT>, MAX_NSYMB_PER_SLOT>
+      pusch_repository;
   /// Repository that contains PUCCH PDUs.
   std::array<static_vector<pucch_pdu, MAX_PUCCH_PDUS_PER_SLOT>, MAX_NSYMB_PER_SLOT> pucch_repository;
   /// Repository that contains collections of PUCCH Format 1.

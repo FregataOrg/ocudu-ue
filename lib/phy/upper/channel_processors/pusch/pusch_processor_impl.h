@@ -103,10 +103,10 @@ public:
   pusch_processor_impl(configuration& config);
 
   // See interface for documentation.
-  void process(pusch_processor_result_notifier& notifier,
-               const resource_grid_reader&      grid,
-               const common_parameters&         common,
-               span<ue_specific_parameters>     ues) override;
+  void process(pusch_processor_result_notifier&                      notifier,
+               const resource_grid_reader&                           grid,
+               const pusch_receive_configuration::common_parameters& common,
+               span<ue_specific_parameters>                          ues) override;
 
 private:
   /// \brief Notifier for the PUSCH channel estimator.
@@ -132,15 +132,15 @@ private:
     /// \param[in]     dmrs_type_   DM-RS type used by the PUSCH transmission.
     /// \param[in]     cdm_         Number of CDM groups without data in the PUSCH transmission.
     /// \return A reference to the configured notifier.
-    dmrs_pusch_estimator_notifier& configure(span<uint8_t>                          data_,
-                                             unique_rx_buffer                       rm_buffer_,
-                                             concurrent_dependencies_pool_type::ptr dependencies_,
-                                             pusch_processor_result_notifier&       notifier_,
-                                             const resource_grid_reader&            grid_,
-                                             const common_parameters&               pdu_,
-                                             const ue_grant&                        ue_,
-                                             dmrs_config_type                       dmrs_type_,
-                                             unsigned                               cdm_)
+    dmrs_pusch_estimator_notifier& configure(span<uint8_t>                                         data_,
+                                             unique_rx_buffer                                      rm_buffer_,
+                                             concurrent_dependencies_pool_type::ptr                dependencies_,
+                                             pusch_processor_result_notifier&                      notifier_,
+                                             const resource_grid_reader&                           grid_,
+                                             const pusch_receive_configuration::common_parameters& pdu_,
+                                             const pusch_receive_configuration::ue_grant&          ue_,
+                                             dmrs_config_type                                      dmrs_type_,
+                                             unsigned                                              cdm_)
     {
       // Set new PUSCH reception parameters. Use exchange for verifying that previous receptions are not overwritten.
       [[maybe_unused]] auto        prev_data         = std::exchange(data, data_);
@@ -171,11 +171,11 @@ private:
     void on_estimation_complete(const dmrs_pusch_estimator_results& est_results) override
     {
       // Move current transmission parameters to the stack.
-      pusch_processor_result_notifier* current_notifier = std::exchange(notifier, nullptr);
-      const resource_grid_reader*      current_grid     = std::exchange(grid, nullptr);
-      const common_parameters*         current_pdu      = std::exchange(pdu, nullptr);
-      const ue_grant*                  current_ue       = std::exchange(ue, nullptr);
-      span<uint8_t>                    current_data     = std::exchange(data, {});
+      pusch_processor_result_notifier*                      current_notifier = std::exchange(notifier, nullptr);
+      const resource_grid_reader*                           current_grid     = std::exchange(grid, nullptr);
+      const pusch_receive_configuration::common_parameters* current_pdu      = std::exchange(pdu, nullptr);
+      const pusch_receive_configuration::ue_grant*          current_ue       = std::exchange(ue, nullptr);
+      span<uint8_t>                                         current_data     = std::exchange(data, {});
 
       // Verify the parameters are valid before continuing with the processing.
       ocudu_assert(current_notifier != nullptr, "Invalid notifier.");
@@ -210,9 +210,9 @@ private:
     /// Pointer to the reader of the resource grid containing the PUSCH transmission.
     const resource_grid_reader* grid = nullptr;
     /// Pointer to the parameters common to all the UEs of the processed PUSCH transmission.
-    const common_parameters* pdu = nullptr;
+    const pusch_receive_configuration::common_parameters* pdu = nullptr;
     /// Pointer to the grant of the UE.
-    const ue_grant* ue = nullptr;
+    const pusch_receive_configuration::ue_grant* ue = nullptr;
     /// DM-RS type.
     dmrs_config_type used_dmrs_type = dmrs_config_type::type1;
     /// Number of CDM groups without data.
@@ -250,16 +250,16 @@ private:
   /// \param[in]     ue                           Grant of the UE.
   /// \param[in]     dmrs_type                    DM-RS type used by the PUSCH transmission.
   /// \param[in]     nof_cdm_groups_without_data  Number of CDM groups without data in the PUSCH transmission.
-  void process_data(span<uint8_t>                          data,
-                    unique_rx_buffer                       rm_buffer,
-                    concurrent_dependencies_pool_type::ptr dependencies,
-                    pusch_processor_result_notifier&       notifier,
-                    const dmrs_pusch_estimator_results&    est_results,
-                    const resource_grid_reader&            grid,
-                    const common_parameters&               pdu,
-                    const ue_grant&                        ue,
-                    dmrs_config_type                       dmrs_type,
-                    unsigned                               nof_cdm_groups_without_data);
+  void process_data(span<uint8_t>                                         data,
+                    unique_rx_buffer                                      rm_buffer,
+                    concurrent_dependencies_pool_type::ptr                dependencies,
+                    pusch_processor_result_notifier&                      notifier,
+                    const dmrs_pusch_estimator_results&                   est_results,
+                    const resource_grid_reader&                           grid,
+                    const pusch_receive_configuration::common_parameters& pdu,
+                    const pusch_receive_configuration::ue_grant&          ue,
+                    dmrs_config_type                                      dmrs_type,
+                    unsigned                                              nof_cdm_groups_without_data);
 };
 
 } // namespace ocudu

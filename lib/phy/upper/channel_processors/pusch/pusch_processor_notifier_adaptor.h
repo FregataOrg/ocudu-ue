@@ -68,10 +68,10 @@ public:
   /// \param[in] csi_part_1_feedback_ Uplink control information field CSI Part 1 feedback notifier.
   /// \param[in] csi                  Channel state information.
   /// \param[in] context              Context of the UE, reported with the results.
-  void new_transmission(pusch_processor_result_notifier&    notifier_,
-                        pusch_processor_csi_part1_feedback& csi_part_1_feedback_,
-                        const channel_state_information&    csi,
-                        const pusch_processor::ue_context&  context)
+  void new_transmission(pusch_processor_result_notifier&               notifier_,
+                        pusch_processor_csi_part1_feedback&            csi_part_1_feedback_,
+                        const channel_state_information&               csi,
+                        const pusch_receive_configuration::ue_context& context)
   {
     notifier            = &notifier_;
     csi_part_1_feedback = &csi_part_1_feedback_;

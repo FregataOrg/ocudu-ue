@@ -72,20 +72,20 @@ public:
     ocudu_assert(processor, "Invalid processor.");
   }
 
-  void process(pusch_processor_result_notifier& notifier_,
-               const resource_grid_reader&      grid,
-               const common_parameters&         common_,
-               span<ue_specific_parameters>     ues_) override
+  void process(pusch_processor_result_notifier&                      notifier_,
+               const resource_grid_reader&                           grid,
+               const pusch_receive_configuration::common_parameters& common_,
+               span<ue_specific_parameters>                          ues_) override
   {
     notifier    = &notifier_;
-    common      = common_;
+    common      = &common_;
     time_start  = std::chrono::steady_clock::now();
     time_return = 0;
 
     // Save the UE parameters and clear the processor results.
     ues.clear();
     for (const ue_specific_parameters& ue : ues_) {
-      ues.push_back({.grant = ue.grant, .data = ue.data, .results = {}, .time_uci = {}});
+      ues.push_back({.grant = &ue.grant, .data = ue.data, .results = {}, .time_uci = {}});
     }
 
     processor->process(*this, grid, common_, ues_);
@@ -95,8 +95,8 @@ public:
 private:
   /// Collects the parameters and the results of a UE.
   struct ue_entry {
-    /// UE grant.
-    ue_grant grant;
+    /// UE grant, owned by the caller until the processing completes.
+    const pusch_receive_configuration::ue_grant* grant;
     /// Received transport block data.
     span<uint8_t> data;
     /// Processor results.
@@ -106,10 +106,10 @@ private:
   };
 
   /// Gets the UE entry that matches the given context.
-  ue_entry& get_ue(const ue_context& context)
+  ue_entry& get_ue(const pusch_receive_configuration::ue_context& context)
   {
     auto* ue = std::find_if(ues.begin(), ues.end(), [&context](const ue_entry& entry) {
-      return (entry.grant.context.rnti == context.rnti) && (entry.grant.context.harq_id == context.harq_id);
+      return (entry.grant->context.rnti == context.rnti) && (entry.grant->context.harq_id == context.harq_id);
     });
     ocudu_assert(ue != ues.end(), "No UE matches rnti={} h_id={}.", context.rnti, context.harq_id);
     return *ue;
@@ -159,30 +159,30 @@ private:
 
     if (logger.debug.enabled()) {
       // Detailed log information, including a list of all PDU fields.
-      logger.debug(common.slot.sfn(),
-                   common.slot.slot_index(),
+      logger.debug(common->slot.sfn(),
+                   common->slot.slot_index(),
                    ue.data.data(),
                    data_size,
                    "PUSCH: {:s} {:s} tbs={} {:s} {} uci_{} ret_{}\n  {:n}\n  {:n}\n  {:n}",
-                   ue.grant,
-                   common,
+                   *ue.grant,
+                   *common,
                    ue.data.size(),
                    ue.results,
                    time_ns,
                    time_uci_ns,
                    time_return_ns,
-                   ue.grant,
-                   common,
+                   *ue.grant,
+                   *common,
                    ue.results);
     } else {
       // Single line log entry.
-      logger.info(common.slot.sfn(),
-                  common.slot.slot_index(),
+      logger.info(common->slot.sfn(),
+                  common->slot.slot_index(),
                   ue.data.data(),
                   data_size,
                   "PUSCH: {:s} {:s} tbs={} {:s} {} uci_{} ret_{}",
-                  ue.grant,
-                  common,
+                  *ue.grant,
+                  *common,
                   ue.data.size(),
                   ue.results,
                   time_ns,
@@ -196,7 +196,7 @@ private:
 
   ocudulog::basic_logger&                                       logger;
   std::unique_ptr<pusch_processor>                              processor;
-  common_parameters                                             common;
+  const pusch_receive_configuration::common_parameters*         common = nullptr;
   static_vector<ue_entry, pusch_constants::MAX_NOF_MU_MIMO_UES> ues;
   pusch_processor_result_notifier*                              notifier;
   std::chrono::time_point<std::chrono::steady_clock>            time_start;

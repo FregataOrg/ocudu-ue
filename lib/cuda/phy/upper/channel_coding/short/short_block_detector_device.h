@@ -194,6 +194,10 @@ inline __device__ float detect_2_device(uint8_t* output, const float* input, uns
   for (unsigned i = 0; i != 3; ++i) {
     norm_sqr += llr[i] * llr[i];
   }
+  if (norm_sqr == 0.0F) {
+    return 0.0F;
+  }
+
   float metric_sqr = max_metric * max_metric;
   float denom      = 3.0F * norm_sqr - metric_sqr;
   return (denom > 0.0F) ? (2.0F * metric_sqr / denom) : CUDART_INF_F;
@@ -213,7 +217,8 @@ inline __device__ float detect_2_device(uint8_t* output, const float* input, uns
 /// \return A detection metric: the energy the winning codeword accounts for, divided by the energy
 ///         it leaves unexplained. The metric grows as the received signal matches 1 codeword more
 ///         closely than the others, and the caller compares it against a threshold to decide
-///         whether the payload was sent at all.
+///         whether the payload was sent at all. Ratios that carry no energy explain nothing, so
+///         they score zero rather than the infinity a perfect match scores.
 inline __device__ float detect_3_11_device(uint8_t* output, const float* input, unsigned nof_payload_bits)
 {
   unsigned nof_codewords = 1U << (nof_payload_bits - 1U);
@@ -252,6 +257,10 @@ inline __device__ float detect_3_11_device(uint8_t* output, const float* input, 
   for (unsigned i = 0; i != max_uci_short_code_bits; ++i) {
     norm_sqr += input[i] * input[i];
   }
+  if (norm_sqr == 0.0F) {
+    return 0.0F;
+  }
+
   float metric_sqr = max_metric * max_metric;
   float denom      = static_cast<float>(max_uci_short_code_bits) * norm_sqr - metric_sqr;
   return (denom > 0.0F) ? ((static_cast<float>(max_uci_short_code_bits - 1) * metric_sqr) / denom) : CUDART_INF_F;
@@ -318,6 +327,9 @@ inline __device__ void decode_short_block_indexed(const __half*      full_llrs,
   float   metric                       = 0.0F;
   uint8_t payload[max_uci_short_bits]  = {};
   if (nof_payload_bits == 1) {
+    if (bits_per_symbol > max_uci_short_code_bits) {
+      return;
+    }
     rate_dematch_short_half_indexed(tmp, bits_per_symbol, full_llrs, re_indices, nof_llrs, nof_bits_per_re);
     payload[0] = (tmp[0] > 0.0F) ? 0 : 1;
     metric     = 1.0F;

@@ -53,6 +53,9 @@ __global__ void detect_short_block_kernel(const __half* __restrict__ llrs,
   float   metric                       = 0.0F;
   uint8_t payload[max_uci_short_bits]  = {};
   if (nof_payload_bits == 1) {
+    if (bits_per_symbol > max_uci_short_code_bits) {
+      return;
+    }
     detail::rate_dematch_short_half(tmp, bits_per_symbol, llrs, nof_llrs);
     payload[0] = (tmp[0] > 0.0F) ? 0 : 1;
     metric     = 1.0F;
@@ -94,8 +97,8 @@ cuda_result detect_short_block(uci_decode_result* d_result,
   if ((nof_payload_bits == 0) || (nof_payload_bits > max_uci_short_bits)) {
     return make_unexpected(std::string("The payload size is outside what the short block codes carry"));
   }
-  if (bits_per_symbol == 0) {
-    return make_unexpected(std::string("The modulation carries no bits per symbol"));
+  if ((bits_per_symbol == 0) || (bits_per_symbol > max_uci_short_code_bits)) {
+    return make_unexpected(std::string("The modulation order is outside what a short block codeword holds"));
   }
 
   ::cudaStream_t native_stream = static_cast<::cudaStream_t>(stream.native());

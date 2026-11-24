@@ -101,3 +101,61 @@ TEST_F(short_block_detector_kernel_test, the_detector_matches_the_generic_encode
     }
   }
 }
+
+TEST_F(short_block_detector_kernel_test, ratios_that_cancel_each_other_are_not_trusted)
+{
+  // The grant carries the codeword twice, and the two copies have opposite signs. Every ratio
+  // holds energy, so the detector runs, but the dematched codeword is all zeros and explains
+  // nothing.
+  constexpr unsigned nof_payload_bits = 3;
+  constexpr unsigned nof_llrs         = 2 * cuda::max_uci_short_code_bits;
+  constexpr unsigned bits_per_symbol  = 2;
+  constexpr float    llr_magnitude    = 16.0F;
+
+  std::vector<__half> llrs(nof_llrs);
+  for (unsigned i = 0; i != nof_llrs; ++i) {
+    llrs[i] = __float2half((i < cuda::max_uci_short_code_bits) ? llr_magnitude : -llr_magnitude);
+  }
+
+  cuda::cuda_expected<cuda::device_vector<__half>> d_llrs = cuda::device_vector<__half>::create(nof_llrs);
+  cuda::cuda_expected<cuda::device_vector<cuda::uci_decode_result>> d_result =
+      cuda::device_vector<cuda::uci_decode_result>::create(1);
+  ASSERT_TRUE(d_llrs.has_value());
+  ASSERT_TRUE(d_result.has_value());
+
+  cuda::cuda_result copied = cuda::copy_to_device(d_llrs.value(), span<const __half>(llrs.data(), llrs.size()));
+  ASSERT_TRUE(copied.has_value()) << copied.error();
+
+  cuda::cuda_result detected = cuda::detect_short_block(
+      d_result.value().data(), d_llrs.value().data(), nof_llrs, nof_payload_bits, bits_per_symbol, stream);
+  ASSERT_TRUE(detected.has_value()) << detected.error();
+
+  cuda::cuda_result synchronised = stream.synchronize();
+  ASSERT_TRUE(synchronised.has_value()) << synchronised.error();
+
+  cuda::uci_decode_result result    = {};
+  cuda::cuda_result       read_back = cuda::copy_to_host(span<cuda::uci_decode_result>(&result, 1), d_result.value());
+  ASSERT_TRUE(read_back.has_value()) << read_back.error();
+
+  ASSERT_EQ(result.decoded, 1);
+  ASSERT_EQ(result.status, 0) << "The detector trusted a codeword that carries no energy";
+}
+
+TEST_F(short_block_detector_kernel_test, a_modulation_order_longer_than_a_codeword_is_rejected)
+{
+  // A payload of 1 bit is repeated over 1 modulation symbol, so the modulation order is the length
+  // of the dematched codeword. An order above that length would write past it.
+  constexpr unsigned nof_payload_bits = 1;
+  constexpr unsigned nof_llrs         = 2 * cuda::max_uci_short_code_bits;
+  constexpr unsigned bits_per_symbol  = 2 * cuda::max_uci_short_code_bits;
+
+  cuda::cuda_expected<cuda::device_vector<__half>> d_llrs = cuda::device_vector<__half>::create(nof_llrs);
+  cuda::cuda_expected<cuda::device_vector<cuda::uci_decode_result>> d_result =
+      cuda::device_vector<cuda::uci_decode_result>::create(1);
+  ASSERT_TRUE(d_llrs.has_value());
+  ASSERT_TRUE(d_result.has_value());
+
+  cuda::cuda_result detected = cuda::detect_short_block(
+      d_result.value().data(), d_llrs.value().data(), nof_llrs, nof_payload_bits, bits_per_symbol, stream);
+  ASSERT_FALSE(detected.has_value()) << "The detector took a modulation order it cannot dematch";
+}

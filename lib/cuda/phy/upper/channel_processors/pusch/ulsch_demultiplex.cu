@@ -153,8 +153,8 @@ cuda_result demultiplex_and_detect_uci(__half*                         d_sch_llr
   if (!validation.has_value()) {
     return validation;
   }
-  if (config.bits_per_symbol == 0) {
-    return make_unexpected(std::string("The modulation carries no bits per symbol"));
+  if ((config.bits_per_symbol == 0) || (config.bits_per_symbol > max_uci_short_code_bits)) {
+    return make_unexpected(std::string("The modulation order is outside what a short block codeword holds"));
   }
   for (const ulsch_uci_field& field : {harq_ack, csi_part1}) {
     if (field.d_result == nullptr) {

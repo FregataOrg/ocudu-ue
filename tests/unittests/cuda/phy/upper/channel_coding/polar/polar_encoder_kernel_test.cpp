@@ -32,10 +32,12 @@ struct encoder_case {
 /// \brief Shapes taken from the uplink control channel.
 ///
 /// The payload is a few tens of bits and the codeword is shortened, repeated or punctured to fit
-/// the grant. Both settings of the channel interleaver are covered, because it is applied after
-/// rate matching and a device output that skipped it would still match for the other setting.
+/// the grant. Each of the 3 rate matchings is taken by 1 case: E = 80 punctures, E = 108 shortens
+/// and E = 864 repeats. The other 2 cases leave E equal to N. Both settings of the channel
+/// interleaver are covered, because it is applied after rate matching and a device output that
+/// skipped it would still match for the other setting.
 const std::vector<encoder_case> cases = {{32, 64, polar_code_ibil::not_present},
-                                         {32, 128, polar_code_ibil::present},
+                                         {32, 80, polar_code_ibil::present},
                                          {48, 108, polar_code_ibil::not_present},
                                          {56, 864, polar_code_ibil::present},
                                          {64, 256, polar_code_ibil::not_present}};

@@ -45,7 +45,11 @@ target_link_libraries(pusch_gpu_softbit_scale_test ocudu_pxsch_bler_test_helpers
 add_test(pusch_gpu_softbit_scale_test pusch_gpu_softbit_scale_test)
 
 add_executable(pusch_gpu_cpu_comparison_test pusch_gpu_cpu_comparison_test.cpp)
-target_link_libraries(pusch_gpu_cpu_comparison_test ocudu_pxsch_bler_test_helpers)
+target_link_libraries(pusch_gpu_cpu_comparison_test ocudu_pxsch_bler_test_helpers ocudu_short_block)
+# The UCI transmitter (-U) uses the short block encoder and the decoder buffer spy of the PUSCH unit tests.
+target_include_directories(pusch_gpu_cpu_comparison_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/lib/phy/upper/channel_coding/short
+        ${CMAKE_SOURCE_DIR}/tests/unittests/phy/upper/channel_processors/pusch)
 add_test(pusch_gpu_cpu_comparison_test pusch_gpu_cpu_comparison_test -R 10)
 add_test(pusch_gpu_cpu_cfo_interpolation_test pusch_gpu_cpu_comparison_test -L -P 27 -R 10 -S 30 -N 1)
 add_test(pusch_gpu_cpu_sync_sinr_test pusch_gpu_cpu_comparison_test -L -H -P 27 -R 10 -S 30 -N 1)
@@ -59,8 +63,13 @@ add_test(pusch_gpu_cpu_fd_smoothing_none_test
          pusch_gpu_cpu_comparison_test -C -X none -F TDLA -P 52 -R 10 -S 10,25 -N 1,2,4)
 # Nothing received: the GPU must not report a SINR it did not measure, nor a decoded transport block.
 add_test(pusch_gpu_empty_grid_sinr_test pusch_gpu_cpu_comparison_test -Z -P 52 -R 5 -S 10 -N 1,2)
+# HARQ-ACK and CSI Part 1 multiplexed on a 64QAM PUSCH. The GPU leaves the resident pipeline and the host
+# demultiplexes the UCI; with -A the GPU demultiplexes it. Both must decode the UL-SCH and the UCI as the CPU does.
+add_test(pusch_gpu_cpu_uci_test pusch_gpu_cpu_comparison_test -U 6,11 -M 16 -P 52 -R 10 -S 30 -N 1,4)
+add_test(pusch_gpu_cpu_device_uci_test pusch_gpu_cpu_comparison_test -U 6,11 -M 16 -P 52 -R 10 -S 30 -N 1,4 -A)
 set_tests_properties(pusch_gpu_cpu_estimator_sinr_test pusch_gpu_cpu_estimator_sinr_no_boost_test
                      pusch_gpu_cpu_fd_smoothing_none_test pusch_gpu_empty_grid_sinr_test
+                     pusch_gpu_cpu_uci_test pusch_gpu_cpu_device_uci_test
                      PROPERTIES SKIP_RETURN_CODE 77)
 
 add_executable(pdsch_gpu_e2e_test pdsch_gpu_e2e_test.cpp)
@@ -246,6 +255,9 @@ if (CUDA_ACCEL_FOUND)
             pusch_gpu_cpu_estimator_sinr_test
             pusch_gpu_cpu_estimator_sinr_no_boost_test
             pusch_gpu_empty_grid_sinr_test
+            pusch_gpu_cpu_fd_smoothing_none_test
+            pusch_gpu_cpu_uci_test
+            pusch_gpu_cpu_device_uci_test
             pdsch_gpu_e2e_test
             pdsch_gpu_device_grid_precoding_test
             pdsch_gpu_pmi_cuda_graph_test

@@ -21,9 +21,20 @@
 ///                                        |             |
 ///                                      [COMPARE & REPORT]
 
+#include "pusch_decoder_buffer_test_doubles.h"
 #include "pxsch_bler_test_channel_emulator.h"
+#include "short_block_encoder_impl.h"
 #include "pxsch_bler_test_factories.h"
+#include "ocudu/ocuduvec/bit.h"
 #include "ocudu/phy/support/resource_grid.h"
+#include "ocudu/phy/upper/channel_coding/channel_coding_factories.h"
+#include "ocudu/phy/upper/channel_modulation/channel_modulation_factories.h"
+#include "ocudu/phy/upper/channel_processors/pdsch/factories.h"
+#include "ocudu/phy/upper/channel_processors/pusch/factories.h"
+#include "ocudu/phy/upper/channel_processors/pusch/pusch_codeword_buffer.h"
+#include "ocudu/phy/upper/channel_processors/pusch/ulsch_demultiplex.h"
+#include "ocudu/phy/upper/sequence_generators/sequence_generator_factories.h"
+#include "ocudu/ran/pusch/ulsch_info.h"
 #include "ocudu/phy/support/support_factories.h"
 #include "ocudu/phy/upper/channel_processors/pusch/pusch_decoder_result.h"
 #include "ocudu/phy/upper/channel_processors/pusch/pusch_processor_result_notifier.h"
@@ -82,6 +93,15 @@ static std::vector<unsigned> rx_port_counts  = {1, 2};
 static unsigned              nof_layers      = 1;
 static pusch_mcs_table       mcs_table       = pusch_mcs_table::qam64;
 static sch_mcs_index         mcs_index       = 0; // QPSK for reliable decoding
+// UCI multiplexed on the PUSCH: number of HARQ-ACK and CSI Part 1 bits, each 0 or 3 to 11 (short block code).
+static unsigned nof_harq_ack_bits  = 0;
+static unsigned nof_csi_part1_bits = 0;
+// UCI on PUSCH parameters, TS38.213 Tables 9.3-1 and 9.3-2 and TS38.331 UCI-OnPUSCH.
+static constexpr float uci_alpha_scaling         = 1.0F;
+static constexpr float uci_beta_offset_harq_ack  = 8.0F;
+static constexpr float uci_beta_offset_csi_part1 = 6.25F;
+
+static bool uci_on_pusch() { return (nof_harq_ack_bits != 0) || (nof_csi_part1_bits != 0); }
 
 namespace {
 
@@ -112,7 +132,214 @@ struct comparison_results {
 
   // Track decode agreement
   unsigned decode_agreement = 0; // Both paths agree on CRC result
+
+  // UCI fields that were not valid or whose payload differs from the transmitted one.
+  unsigned cpu_harq_ack_errors  = 0;
+  unsigned gpu_harq_ack_errors  = 0;
+  unsigned cpu_csi_part1_errors = 0;
+  unsigned gpu_csi_part1_errors = 0;
 };
+
+/// \brief Transmitter of UCI multiplexed on the PUSCH.
+///
+/// The PDSCH processor of the test writes the DM-RS and the data REs, which carry the UL-SCH alone. This transmitter
+/// rewrites the data REs with a codeword that also carries HARQ-ACK and CSI Part 1. It takes the position of every
+/// codeword bit from the host UL-SCH demultiplexer, so the GPU path is compared with the reference multiplexing of
+/// TS38.212 Section 6.2.7 rather than with another implementation of it.
+class pusch_uci_transmitter
+{
+public:
+  pusch_uci_transmitter(const ulsch_demultiplex::configuration& demux_config_,
+                        const ulsch_information&                info,
+                        unsigned                                nof_codeword_bits) :
+    demux_config(demux_config_),
+    nof_ul_sch_bits(info.nof_ul_sch_bits.value()),
+    codeword(nof_codeword_bits),
+    packed_codeword(nof_codeword_bits),
+    symbols(nof_codeword_bits / get_bits_per_symbol(demux_config.modulation))
+  {
+    report_error_if_not(info.nof_harq_ack_rvd.value() == 0, "Reserved HARQ-ACK bits are not supported");
+    sch_positions.resize(nof_ul_sch_bits);
+    harq_ack_positions.resize(info.nof_harq_ack_bits.value());
+    csi_part1_positions.resize(info.nof_csi_part1_bits.value());
+    report_error_if_not(sch_positions.size() + harq_ack_positions.size() + csi_part1_positions.size() ==
+                            nof_codeword_bits,
+                        "UL-SCH {} + HARQ-ACK {} + CSI Part 1 {} bits do not fill the {}-bit codeword",
+                        sch_positions.size(),
+                        harq_ack_positions.size(),
+                        csi_part1_positions.size(),
+                        nof_codeword_bits);
+    learn_positions();
+
+    std::shared_ptr<crc_calculator_factory> crc_factory = create_crc_calculator_factory_sw("auto");
+    pdsch_encoder_factory_sw_configuration  encoder_config;
+    encoder_config.encoder_factory      = create_ldpc_encoder_factory_sw("auto");
+    encoder_config.rate_matcher_factory = create_ldpc_rate_matcher_factory_sw();
+    encoder_config.segmenter_factory    = create_ldpc_segmenter_tx_factory_sw(crc_factory);
+    sch_encoder                         = create_pdsch_encoder_factory_sw(encoder_config)->create();
+    scrambler                           = create_pseudo_random_generator_sw_factory()->create();
+    modulator                           = create_modulation_mapper_factory()->create();
+    report_fatal_error_if_not(sch_encoder && scrambler && modulator, "Failed to create the UCI transmitter.");
+  }
+
+  /// Writes the data REs of \c grid with the transport block and the UCI payloads multiplexed on the PUSCH.
+  void transmit(resource_grid_writer&         grid,
+                span<const uint8_t>           transport_block,
+                span<const uint8_t>           harq_ack,
+                span<const uint8_t>           csi_part1,
+                const pusch_processor::pdu_t& pdu,
+                unsigned                      start_rb,
+                ldpc_base_graph_type          base_graph,
+                unsigned                      Nref)
+  {
+    unsigned bits_per_symbol = get_bits_per_symbol(demux_config.modulation);
+
+    std::vector<uint8_t> sch_bits(nof_ul_sch_bits);
+    sch_encoder->encode(sch_bits,
+                        transport_block,
+                        {.base_graph     = base_graph,
+                         .rv             = rv,
+                         .mod            = demux_config.modulation,
+                         .Nref           = Nref,
+                         .nof_layers     = demux_config.nof_layers,
+                         .nof_ch_symbols = nof_ul_sch_bits / bits_per_symbol});
+    place(sch_bits, sch_positions);
+
+    if (!harq_ack.empty()) {
+      std::vector<uint8_t> harq_ack_bits(harq_ack_positions.size());
+      short_block_encoder.encode(harq_ack_bits, harq_ack, demux_config.modulation);
+      place(harq_ack_bits, harq_ack_positions);
+    }
+    if (!csi_part1.empty()) {
+      std::vector<uint8_t> csi_part1_bits(csi_part1_positions.size());
+      short_block_encoder.encode(csi_part1_bits, csi_part1, demux_config.modulation);
+      place(csi_part1_bits, csi_part1_positions);
+    }
+
+    // Scrambling, TS38.211 Section 6.3.1.1. No placeholder bits: every UCI field has at least 3 bits.
+    scrambler->init((static_cast<unsigned>(pdu.rnti) << 15U) + pdu.n_id);
+    scrambler->apply_xor(codeword, codeword);
+    ocuduvec::bit_pack(packed_codeword, codeword);
+    modulator->modulate(symbols, packed_codeword, demux_config.modulation);
+
+    // Layer mapping and frequency-first mapping onto the data REs, TS38.211 Sections 6.3.1.3 and 6.3.1.6.
+    unsigned          nof_layers = demux_config.nof_layers;
+    unsigned          nof_subc   = demux_config.nof_prb * NOF_SUBCARRIERS_PER_RB;
+    std::vector<cf_t> layer_symbols(nof_subc);
+    unsigned          re_offset = 0;
+    for (unsigned l = pdu.start_symbol_index, l_end = l + pdu.nof_symbols; l != l_end; ++l) {
+      if (pdu.dmrs_symbol_mask.test(l)) {
+        continue;
+      }
+      for (unsigned layer = 0; layer != nof_layers; ++layer) {
+        for (unsigned k = 0; k != nof_subc; ++k) {
+          layer_symbols[k] = symbols[(re_offset + k) * nof_layers + layer];
+        }
+        grid.put(layer, l, start_rb * NOF_SUBCARRIERS_PER_RB, layer_symbols);
+      }
+      re_offset += nof_subc;
+    }
+    report_error_if_not(re_offset * nof_layers == symbols.size(), "Mapped {} of {} symbols", re_offset, symbols.size());
+  }
+
+private:
+  /// \brief Learns where the host demultiplexer takes each UL-SCH, HARQ-ACK and CSI Part 1 bit from.
+  ///
+  /// Every pass feeds the codeword position of each soft bit as one base-100 digit, as an LLR from 1 to 100, and reads
+  /// the digit back from the field the demultiplexer routed it to.
+  void learn_positions()
+  {
+    std::unique_ptr<ulsch_demultiplex> demux = create_ulsch_demultiplex_factory_sw()->create();
+    report_fatal_error_if_not(demux, "Failed to create the UL-SCH demultiplexer.");
+
+    std::vector<log_likelihood_ratio> llrs(codeword.size());
+    dynamic_bit_buffer                scrambling_seq(codeword.size());
+    scrambling_seq.zero();
+
+    std::fill(sch_positions.begin(), sch_positions.end(), 0);
+    std::fill(harq_ack_positions.begin(), harq_ack_positions.end(), 0);
+    std::fill(csi_part1_positions.begin(), csi_part1_positions.end(), 0);
+
+    static constexpr unsigned base = 100;
+    for (unsigned weight = 1; weight < codeword.size(); weight *= base) {
+      for (unsigned i = 0, i_end = llrs.size(); i != i_end; ++i) {
+        llrs[i] = log_likelihood_ratio(static_cast<int>((i / weight) % base) + 1);
+      }
+
+      pusch_decoder_buffer_spy sch;
+      pusch_decoder_buffer_spy harq_ack;
+      pusch_decoder_buffer_spy csi_part1;
+      pusch_codeword_buffer&   input = demux->demultiplex(sch, harq_ack, csi_part1, demux_config);
+      input.on_new_block(llrs, scrambling_seq);
+      input.on_end_codeword();
+
+      accumulate(sch_positions, sch.get_data(), weight, "UL-SCH");
+      accumulate(harq_ack_positions, harq_ack.get_data(), weight, "HARQ-ACK");
+      accumulate(csi_part1_positions, csi_part1.get_data(), weight, "CSI Part 1");
+    }
+
+    // Every codeword bit must belong to exactly one field.
+    std::vector<uint8_t> used(codeword.size(), 0);
+    for (const auto* positions : {&sch_positions, &harq_ack_positions, &csi_part1_positions}) {
+      for (unsigned position : *positions) {
+        report_error_if_not(position < used.size() && used[position] == 0, "Codeword bit {} mapped twice", position);
+        used[position] = 1;
+      }
+    }
+  }
+
+  static void accumulate(std::vector<unsigned>&           positions,
+                         span<const log_likelihood_ratio> digits,
+                         unsigned                         weight,
+                         std::string_view                 field)
+  {
+    report_error_if_not(digits.size() == positions.size(),
+                        "The demultiplexer routed {} {} bits, expected {}",
+                        digits.size(),
+                        field,
+                        positions.size());
+    for (unsigned i = 0, i_end = positions.size(); i != i_end; ++i) {
+      positions[i] += static_cast<unsigned>(digits[i].to_value_type() - 1) * weight;
+    }
+  }
+
+  void place(span<const uint8_t> bits, span<const unsigned> positions)
+  {
+    for (unsigned i = 0, i_end = bits.size(); i != i_end; ++i) {
+      codeword[positions[i]] = bits[i];
+    }
+  }
+
+  ulsch_demultiplex::configuration         demux_config;
+  unsigned                                 nof_ul_sch_bits;
+  std::vector<unsigned>                    sch_positions;
+  std::vector<unsigned>                    harq_ack_positions;
+  std::vector<unsigned>                    csi_part1_positions;
+  std::vector<uint8_t>                     codeword;
+  dynamic_bit_buffer                       packed_codeword;
+  std::vector<cf_t>                        symbols;
+  std::unique_ptr<pdsch_encoder>           sch_encoder;
+  short_block_encoder_impl                 short_block_encoder;
+  std::unique_ptr<pseudo_random_generator> scrambler;
+  std::unique_ptr<modulation_mapper>       modulator;
+};
+
+/// Counts a UCI field that is not valid or whose payload differs from the transmitted bits.
+static bool uci_field_error(const pusch_uci_field& field, span<const uint8_t> transmitted)
+{
+  if (transmitted.empty()) {
+    return false;
+  }
+  if ((field.status != uci_status::valid) || (field.payload.size() != transmitted.size())) {
+    return true;
+  }
+  for (unsigned i = 0, i_end = transmitted.size(); i != i_end; ++i) {
+    if (field.payload.test(i) != (transmitted[i] != 0)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 class pusch_gpu_cpu_comparison_test
 {
@@ -194,6 +421,48 @@ public:
                             r.target_sinr_dB);
       }
       fmt::print("Channel-estimator SINR regression: PASS (GPU within {} dB of CPU)\n", max_estimator_sinr_delta_dB);
+    }
+    if (uci_on_pusch()) {
+      if (gpu_unavailable) {
+        fmt::print("UCI on PUSCH regression: SKIP (GPU PUSCH processor not available)\n");
+        std::exit(skip_return_code);
+      }
+      report_error_if_not(!all_results.empty(), "UCI on PUSCH regression has no results");
+      for (const auto& r : all_results) {
+        // The CPU path must decode, or the transmitter is wrong.
+        report_error_if_not(r.cpu_crc_errors < r.total_transmissions && r.cpu_harq_ack_errors < r.total_transmissions &&
+                                r.cpu_csi_part1_errors < r.total_transmissions,
+                            "The CPU path decoded no transmission at {} dB: check the UCI transmitter",
+                            r.target_sinr_dB);
+        unsigned allowance = std::max(1U, r.total_transmissions / 20);
+        report_error_if_not(r.gpu_crc_errors <= r.cpu_crc_errors + allowance,
+                            "GPU UL-SCH with UCI failed {} of {} transport blocks, CPU {}, at {} PRB, {} Rx ports, {} dB",
+                            r.gpu_crc_errors,
+                            r.total_transmissions,
+                            r.cpu_crc_errors,
+                            r.nof_prb,
+                            r.nof_rx_ports,
+                            r.target_sinr_dB);
+        report_error_if_not(r.gpu_harq_ack_errors <= r.cpu_harq_ack_errors + allowance,
+                            "GPU HARQ-ACK on PUSCH wrong in {} of {}, CPU {}, at {} PRB, {} Rx ports, {} dB",
+                            r.gpu_harq_ack_errors,
+                            r.total_transmissions,
+                            r.cpu_harq_ack_errors,
+                            r.nof_prb,
+                            r.nof_rx_ports,
+                            r.target_sinr_dB);
+        report_error_if_not(r.gpu_csi_part1_errors <= r.cpu_csi_part1_errors + allowance,
+                            "GPU CSI Part 1 on PUSCH wrong in {} of {}, CPU {}, at {} PRB, {} Rx ports, {} dB",
+                            r.gpu_csi_part1_errors,
+                            r.total_transmissions,
+                            r.cpu_csi_part1_errors,
+                            r.nof_prb,
+                            r.nof_rx_ports,
+                            r.target_sinr_dB);
+      }
+      fmt::print("UCI on PUSCH regression: PASS ({} HARQ-ACK and {} CSI Part 1 bits)\n",
+                 nof_harq_ack_bits,
+                 nof_csi_part1_bits);
     }
   }
 
@@ -434,6 +703,59 @@ private:
     pusch_config.tbs_lbrm           = tbs_lbrm_default;
     pusch_config.dc_position        = {};
 
+    // UCI multiplexed on the PUSCH: both receivers demultiplex it, and the transmitter rewrites the data REs.
+    std::unique_ptr<pusch_uci_transmitter> uci_transmitter;
+    std::vector<uint8_t>                   tx_harq_ack(nof_harq_ack_bits);
+    std::vector<uint8_t>                   tx_csi_part1(nof_csi_part1_bits);
+    if (uci_on_pusch()) {
+      pusch_config.uci.nof_harq_ack          = nof_harq_ack_bits;
+      pusch_config.uci.nof_csi_part1         = nof_csi_part1_bits;
+      pusch_config.uci.alpha_scaling         = uci_alpha_scaling;
+      pusch_config.uci.beta_offset_harq_ack  = uci_beta_offset_harq_ack;
+      pusch_config.uci.beta_offset_csi_part1 = uci_beta_offset_csi_part1;
+      pusch_config.uci.beta_offset_csi_part2 = uci_beta_offset_csi_part1;
+
+      ulsch_configuration ulsch_config         = {};
+      ulsch_config.tbs                         = units::bits(tbs);
+      ulsch_config.mcs_descr                   = mcs_descr;
+      ulsch_config.nof_harq_ack_bits           = units::bits(nof_harq_ack_bits);
+      ulsch_config.nof_csi_part1_bits          = units::bits(nof_csi_part1_bits);
+      ulsch_config.nof_csi_part2_bits          = units::bits(0);
+      ulsch_config.alpha_scaling               = uci_alpha_scaling;
+      ulsch_config.beta_offset_harq_ack        = uci_beta_offset_harq_ack;
+      ulsch_config.beta_offset_csi_part1       = uci_beta_offset_csi_part1;
+      ulsch_config.beta_offset_csi_part2       = uci_beta_offset_csi_part1;
+      ulsch_config.nof_rb                      = freq_allocation.length();
+      ulsch_config.start_symbol_index          = 0;
+      ulsch_config.nof_symbols                 = nof_ofdm_symbols;
+      ulsch_config.dmrs_type                   = dmrs;
+      ulsch_config.dmrs_symbol_mask            = dmrs_symbols_mask;
+      ulsch_config.nof_cdm_groups_without_data = nof_cdm_groups_without_data;
+      ulsch_config.nof_layers                  = nof_layers;
+      ulsch_config.contains_dc                 = false;
+      ulsch_information info                   = get_ulsch_information(ulsch_config);
+
+      ulsch_demultiplex::configuration demux_config;
+      demux_config.modulation                  = mcs_descr.modulation;
+      demux_config.nof_layers                  = nof_layers;
+      demux_config.nof_prb                     = freq_allocation.length();
+      demux_config.start_symbol_index          = 0;
+      demux_config.nof_symbols                 = nof_ofdm_symbols;
+      demux_config.nof_harq_ack_rvd            = info.nof_harq_ack_rvd.value();
+      demux_config.dmrs                        = dmrs;
+      demux_config.dmrs_symbol_mask            = dmrs_symbols_mask;
+      demux_config.nof_cdm_groups_without_data = nof_cdm_groups_without_data;
+      demux_config.nof_harq_ack_bits           = nof_harq_ack_bits;
+      demux_config.nof_enc_harq_ack_bits       = info.nof_harq_ack_bits.value();
+      demux_config.nof_csi_part1_bits          = nof_csi_part1_bits;
+      demux_config.nof_enc_csi_part1_bits      = info.nof_csi_part1_bits.value();
+
+      unsigned nof_data_re = freq_allocation.length() * NOF_SUBCARRIERS_PER_RB *
+                             (nof_ofdm_symbols - static_cast<unsigned>(dmrs_symbols_mask.count()));
+      uci_transmitter = std::make_unique<pusch_uci_transmitter>(
+          demux_config, info, nof_data_re * nof_layers * get_bits_per_symbol(mcs_descr.modulation));
+    }
+
     // Resize data buffers
     std::vector<uint8_t> tx_data(tbs / 8);
     std::vector<uint8_t> cpu_rx_data(tbs / 8);
@@ -469,6 +791,19 @@ private:
       pdsch_processor_notifier_adaptor tx_notifier;
       transmitter->process(tx_grid->get_writer(), tx_notifier, {shared_transport_block(tx_data)}, pdsch_config);
       tx_notifier.wait_for_completion();
+
+      if (uci_transmitter) {
+        std::generate(tx_harq_ack.begin(), tx_harq_ack.end(), [&rgen]() { return static_cast<uint8_t>(rgen() & 1); });
+        std::generate(tx_csi_part1.begin(), tx_csi_part1.end(), [&rgen]() { return static_cast<uint8_t>(rgen() & 1); });
+        uci_transmitter->transmit(tx_grid->get_writer(),
+                                  tx_data,
+                                  tx_harq_ack,
+                                  tx_csi_part1,
+                                  pusch_config,
+                                  start_rb,
+                                  ldpc_base_graph,
+                                  ldpc::compute_N_ref(pusch_config.tbs_lbrm, nof_codeblocks).value());
+      }
 
       // Apply channel, or receive nothing at all as when the UE does not transmit.
       if (empty_grid) {
@@ -543,6 +878,12 @@ private:
       if (cpu_result.data.tb_crc_ok == gpu_result.data.tb_crc_ok) {
         ++results.decode_agreement;
       }
+
+      // Check the UCI fields against the transmitted payloads.
+      results.cpu_harq_ack_errors += uci_field_error(cpu_notifier.uci.harq_ack, tx_harq_ack);
+      results.gpu_harq_ack_errors += uci_field_error(gpu_notifier.uci.harq_ack, tx_harq_ack);
+      results.cpu_csi_part1_errors += uci_field_error(cpu_notifier.uci.csi_part1, tx_csi_part1);
+      results.gpu_csi_part1_errors += uci_field_error(gpu_notifier.uci.csi_part1, tx_csi_part1);
 
       ++results.total_transmissions;
 
@@ -620,6 +961,13 @@ private:
                evm_delta,
                epre_delta,
                status);
+    if (uci_on_pusch()) {
+      fmt::print("    UCI errors: HARQ-ACK CPU={} GPU={}, CSI Part 1 CPU={} GPU={}\n",
+                 r.cpu_harq_ack_errors,
+                 r.gpu_harq_ack_errors,
+                 r.cpu_csi_part1_errors,
+                 r.gpu_csi_part1_errors);
+    }
   }
 
   void print_summary()
@@ -690,6 +1038,9 @@ static void usage(std::string_view prog)
   fmt::print("\t-D       Number of DM-RS CDM groups without data: 1 or 2. [Default {}]\n", nof_cdm_groups_without_data);
   fmt::print("\t-F       Delay profile: single-tap, TDLA, TDLB, or TDLC (Rayleigh fading). [Default single-tap]\n");
   fmt::print("\t-X       Channel estimator frequency-domain smoothing of both paths: filter or none. [Default filter]\n");
+  fmt::print("\t-M       MCS index of the 64QAM MCS table. [Default {}]\n", mcs_index.value());
+  fmt::print("\t-U A,C   Multiplex A HARQ-ACK and C CSI Part 1 bits on the PUSCH, each 0 or 3 to 11. [Default 0,0]\n");
+  fmt::print("\t-A       With -U, demultiplex the UCI on the GPU (OCUDU_PUSCH_ENABLE_ACCELERATED_UCI).\n");
   fmt::print("\t-h       Print this message.\n");
 }
 
@@ -720,8 +1071,24 @@ static std::vector<float> parse_float_list(const char* str)
 static void parse_args(int argc, char** argv)
 {
   int opt = 0;
-  while ((opt = getopt(argc, argv, "R:P:S:N:F:D:X:CZLHh")) != -1) {
+  while ((opt = getopt(argc, argv, "R:P:S:N:F:D:X:M:U:ACZLHh")) != -1) {
     switch (opt) {
+      case 'M':
+        mcs_index = std::strtoul(optarg, nullptr, 10);
+        break;
+      case 'U': {
+        std::vector<unsigned> sizes = parse_unsigned_list(optarg);
+        if (sizes.size() != 2) {
+          usage(argv[0]);
+          std::exit(-1);
+        }
+        nof_harq_ack_bits  = sizes[0];
+        nof_csi_part1_bits = sizes[1];
+        break;
+      }
+      case 'A':
+        ::setenv("OCUDU_PUSCH_ENABLE_ACCELERATED_UCI", "1", 1);
+        break;
       case 'H':
         sync_sinr_regression = true;
         break;
@@ -776,6 +1143,12 @@ static void parse_args(int argc, char** argv)
 int main(int argc, char** argv)
 {
   parse_args(argc, argv);
+  for (unsigned nof_bits : {nof_harq_ack_bits, nof_csi_part1_bits}) {
+    report_error_if_not(nof_bits == 0 || (nof_bits >= 3 && nof_bits <= 11),
+                        "-U takes 0 or 3 to 11 bits per UCI field, the short block code without placeholders");
+  }
+  report_error_if_not(!uci_on_pusch() || (nof_cdm_groups_without_data == 2 && !live_cfo_regression && !empty_grid),
+                      "-U needs DM-RS symbols without data (-D 2) and excludes -L and -Z");
 
   pusch_gpu_cpu_comparison_test test;
   test.run();

@@ -17,14 +17,16 @@
 using namespace ocudu;
 
 struct bench_params {
-  unsigned pdu_len          = 1400;
-  uint64_t nof_pdus         = 100000;
-  unsigned slow_inter_rx_us = 500;
-  uint16_t rx_port          = 56701;
-  uint16_t tx_port          = 56702;
-  unsigned rx_mmsg          = 256;
-  unsigned rate             = 0;
-  unsigned burst_size       = 1;
+  unsigned                  pdu_len          = 1400;
+  uint64_t                  nof_pdus         = 100000;
+  unsigned                  slow_inter_rx_us = 500;
+  uint16_t                  rx_port          = 56701;
+  uint16_t                  tx_port          = 56702;
+  unsigned                  rx_mmsg          = 256;
+  unsigned                  rate             = 0;
+  unsigned                  burst_size       = 1;
+  std::chrono::milliseconds quiet{100};
+  std::chrono::milliseconds startup{5000};
 };
 
 static void usage(const char* prog, const bench_params& params)
@@ -41,6 +43,8 @@ static void usage(const char* prog, const bench_params& params)
   fmt::print("\t-B PDUs per burst with -r, integer in [1, {}] [Default {}]\n",
              std::numeric_limits<unsigned>::max(),
              params.burst_size);
+  fmt::print("\t-q Receiver quiet window in milliseconds [Default {}]\n", params.quiet.count());
+  fmt::print("\t-w No-traffic startup timeout in milliseconds [Default {}]\n", params.startup.count());
   fmt::print("\t-h Show this message\n");
   fmt::print("Tx rates measure submissions; Rx rates use total observations over the first-to-last span.\n"
              "Unavailable measurements print N/A. Interarrival is not latency; unobserved is not proven loss.\n");
@@ -49,17 +53,27 @@ static void usage(const char* prog, const bench_params& params)
 static void parse_args(int argc, char** argv, bench_params& params)
 {
   int opt = 0;
-  while ((opt = getopt(argc, argv, "l:n:m:u:p:P:r:B:h")) != -1) {
+  while ((opt = getopt(argc, argv, "l:n:m:u:p:P:r:B:q:w:h")) != -1) {
     switch (opt) {
       case 'l':
         params.pdu_len = std::strtol(optarg, nullptr, 10);
         break;
-      case 'n':
-        params.nof_pdus = std::strtol(optarg, nullptr, 10);
+      case 'n': {
+        auto value = parse_int<uint64_t>(optarg);
+        if (not value.has_value()) {
+          report_error("Invalid number of PDUs");
+        }
+        params.nof_pdus = value.value();
         break;
-      case 'm':
-        params.rx_mmsg = std::strtol(optarg, nullptr, 10);
+      }
+      case 'm': {
+        auto value = parse_int<unsigned>(optarg);
+        if (not value.has_value()) {
+          report_error("Invalid RX max mmsg");
+        }
+        params.rx_mmsg = value.value();
         break;
+      }
       case 'u':
         params.slow_inter_rx_us = std::strtol(optarg, nullptr, 10);
         break;
@@ -85,6 +99,15 @@ static void parse_args(int argc, char** argv, bench_params& params)
         params.burst_size = burst_size.value();
         break;
       }
+      case 'q':
+      case 'w': {
+        auto value = parse_int<unsigned>(optarg);
+        if (not value.has_value() || value.value() == 0) {
+          report_error("Timeout must be a positive number of milliseconds");
+        }
+        (opt == 'q' ? params.quiet : params.startup) = std::chrono::milliseconds(value.value());
+        break;
+      }
       case 'h':
       default:
         usage(argv[0], params);
@@ -107,8 +130,8 @@ int main(int argc, char** argv)
   if (params.nof_pdus == 0) {
     report_error("Number of PDUs must be greater than zero");
   }
-  if (params.pdu_len == 0 || params.pdu_len > 9100) {
-    report_error("PDU length must be in the range [1, 9100]");
+  if (params.pdu_len < udp_benchmark_header_size || params.pdu_len > 9100) {
+    report_error("PDU length must be in the range [{}, 9100]", udp_benchmark_header_size);
   }
   if (params.rx_mmsg == 0) {
     report_error("RX max mmsg must be greater than zero");
@@ -129,22 +152,33 @@ int main(int argc, char** argv)
   gw2_cfg.non_blocking_mode = false;
   gw2_cfg.rx_max_mmsg       = params.rx_mmsg;
 
-  dummy_network_gateway_data_notifier_with_src_addr gw1_dn{params.slow_inter_rx_us, params.nof_pdus};
-  dummy_network_gateway_data_notifier_with_src_addr gw2_dn{params.slow_inter_rx_us, params.nof_pdus};
+  dummy_network_gateway_data_notifier_with_src_addr gw1_dn{params.slow_inter_rx_us, 0, params.pdu_len};
+  dummy_network_gateway_data_notifier_with_src_addr gw2_dn{params.slow_inter_rx_us, params.nof_pdus, params.pdu_len};
   std::unique_ptr<udp_network_gateway>              gw1;
   std::unique_ptr<udp_network_gateway>              gw2;
 
   inline_task_executor io_rx_executor;
   inline_task_executor io_tx_executor;
 
-  gw1 = create_udp_network_gateway({gw1_cfg, gw1_dn, io_tx_executor, io_rx_executor});
-  gw2 = create_udp_network_gateway({gw2_cfg, gw2_dn, io_tx_executor, io_rx_executor});
+  udp_network_gateway_metrics          tx_metrics;
+  udp_network_gateway_metrics          rx_metrics;
+  udp_network_gateway_creation_message tx_creation{gw1_cfg, gw1_dn, io_tx_executor, io_rx_executor};
+  udp_network_gateway_creation_message rx_creation{gw2_cfg, gw2_dn, io_tx_executor, io_rx_executor};
+  tx_creation.metrics = &tx_metrics;
+  rx_creation.metrics = &rx_metrics;
+  gw1                 = create_udp_network_gateway(tx_creation);
+  gw2                 = create_udp_network_gateway(rx_creation);
 
   if (!gw1->create_and_bind()) {
     report_error("Failed to bind UDP network gateway 1. bind_port={}", params.tx_port);
   }
   if (!gw2->create_and_bind()) {
     report_error("Failed to bind UDP network gateway 2. bind_port={}", params.rx_port);
+  }
+  unique_fd tx_snapshot{::dup(gw1->get_socket_fd())};
+  unique_fd rx_snapshot{::dup(gw2->get_socket_fd())};
+  if (not tx_snapshot.is_open() || not rx_snapshot.is_open()) {
+    report_error("Failed to duplicate benchmark sockets for final counters");
   }
 
   std::unique_ptr<io_broker> epoll_broker;
@@ -160,19 +194,22 @@ int main(int argc, char** argv)
 
   sockaddr_storage gw2_addr = to_sockaddr_storage(gw2_cfg.bind_address, gw2_cfg.bind_port);
 
-  byte_buffer pdu = make_tx_byte_buffer(params.pdu_len);
   fmt::print("Offered load: {} PDU/s (0 = unpaced), {} PDUs/burst\n", params.rate, params.burst_size);
 
   auto t_start = std::chrono::steady_clock::now();
 
-  send_udp_benchmark_pdus(*gw1, pdu, gw2_addr, params.nof_pdus, params.rate, params.burst_size);
+  send_udp_benchmark_pdus(*gw1, params.pdu_len, gw2_addr, params.nof_pdus, params.rate, params.burst_size);
   auto t_end    = std::chrono::steady_clock::now();
   auto duration = std::chrono::duration<double, std::micro>(t_end - t_start);
   fmt::print("Tx done\n\n");
 
-  std::this_thread::sleep_for(std::chrono::milliseconds(750));
+  const auto quiet    = effective_udp_benchmark_quiet(params.quiet, params.rate, params.burst_size);
+  const bool received = gw2_dn.activity.wait_for_quiet(quiet, params.startup);
+  gw1->stop();
+  gw2->stop();
   gw1.reset();
   gw2.reset();
+  fmt::print("Completion: {}\n", received ? "receiver quiet" : "startup timeout (no traffic)");
 
   double   tx_duration_us = duration.count();
   uint64_t rx_duration_us = gw2_dn.get_t_rx().count();
@@ -202,9 +239,7 @@ int main(int argc, char** argv)
              rx_duration_us > 0 ? gw2_dn.get_n_pdus() / (rx_duration_us * 1e-6) : 0);
 
   fmt::print("Tx PDUs total: {:>7}\n", params.nof_pdus);
-  fmt::print("Rx PDUs total: {:>7} ({:.2f}% unobserved)\n\n",
-             gw2_dn.get_n_pdus(),
-             (1 - ((double)gw2_dn.get_n_pdus() / params.nof_pdus)) * 100);
+  fmt::print("Rx PDUs total: {:>7}\n\n", gw2_dn.get_n_pdus());
 
   if (gw2_dn.get_n_pdus() > 1) {
     fmt::print("PDU inter arrival time (min/avg/max) [us]: {}/{:.2f}/{}\n",
@@ -215,4 +250,8 @@ int main(int argc, char** argv)
     fmt::print("PDU inter arrival time (min/avg/max) [us]: N/A\n");
   }
   fmt::print("PDU interarrival intervals > {} us: {}\n", params.slow_inter_rx_us, gw2_dn.get_nof_slow_intervals());
+  gw2_dn.payload.print();
+  fmt::print("TX loss: {}\nRX loss: {}\n",
+             udp_benchmark_metrics_json(tx_metrics, tx_snapshot.value()),
+             udp_benchmark_metrics_json(rx_metrics, rx_snapshot.value()));
 }

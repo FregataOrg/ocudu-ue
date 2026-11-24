@@ -5,6 +5,7 @@
 #pragma once
 
 #include "ocudu/gateways/udp_network_gateway.h"
+#include "ocudu/gateways/udp_network_gateway_metrics.h"
 #include "ocudu/support/executors/task_executor.h"
 #include <memory>
 #include <utility>
@@ -26,6 +27,8 @@ struct udp_network_gateway_creation_message {
   network_gateway_data_notifier_with_src_addr& data_notifier;
   task_executor&                               io_tx_executor;
   task_executor&                               io_rx_executor;
+  /// Optional packet counters, sampled after gateway tasks have stopped.
+  udp_network_gateway_metrics* metrics = nullptr;
 };
 
 /// Creates an instance of an network gateway

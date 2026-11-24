@@ -8,52 +8,20 @@
 #include "apps/services/worker_manager/pcap_executor_mapper.h"
 #include "apps/units/o_cu_cp/o_cu_cp_unit_config.h"
 #include "ocudu/pcap/dlt_pcap.h"
-#include "ocudu/support/signal_observer.h"
+#include "ocudu/support/flushable_pcap.h"
 
 namespace ocudu {
 
 struct o_cu_cp_dlt_pcaps {
-  std::unique_ptr<dlt_pcap> ngap;
-  std::unique_ptr<dlt_pcap> xnap;
-  std::unique_ptr<dlt_pcap> f1ap;
-  std::unique_ptr<dlt_pcap> e1ap;
-  std::unique_ptr<dlt_pcap> e2ap;
-
-  std::unique_ptr<signal_observer> ngap_sig_handler;
-  std::unique_ptr<signal_observer> xnap_sig_handler;
-  std::unique_ptr<signal_observer> f1ap_sig_handler;
-  std::unique_ptr<signal_observer> e1ap_sig_handler;
-  std::unique_ptr<signal_observer> e2ap_sig_handler;
-
-  /// \brief Close (and flush) the PCAPs without destroying the objects.
-  void close()
-  {
-    if (ngap) {
-      ngap->close();
-    }
-    if (xnap) {
-      xnap->close();
-    }
-    if (f1ap) {
-      f1ap->close();
-    }
-    if (e1ap) {
-      e1ap->close();
-    }
-    if (e2ap) {
-      e2ap->close();
-    }
-  }
+  flushable_pcap<dlt_pcap> ngap;
+  flushable_pcap<dlt_pcap> xnap;
+  flushable_pcap<dlt_pcap> f1ap;
+  flushable_pcap<dlt_pcap> e1ap;
+  flushable_pcap<dlt_pcap> e2ap;
 
   /// \brief Destroy (close and flush) the PCAPs.
   void reset()
   {
-    ngap_sig_handler.reset();
-    xnap_sig_handler.reset();
-    f1ap_sig_handler.reset();
-    e1ap_sig_handler.reset();
-    e2ap_sig_handler.reset();
-
     ngap.reset();
     xnap.reset();
     f1ap.reset();

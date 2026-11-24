@@ -57,6 +57,44 @@ TEST_F(cuda_adt_test, stream_is_created_and_synchronizes)
   ASSERT_TRUE(stream.value().is_completed());
 }
 
+TEST_F(cuda_adt_test, bounded_wait_returns_on_a_drained_stream)
+{
+  cuda_expected<cuda_stream> stream = cuda_stream::create();
+  ASSERT_TRUE(stream.has_value()) << stream.error();
+
+  cuda_expected<cuda_wait_outcome> outcome = stream.value().synchronize_for(std::chrono::seconds(10));
+  ASSERT_TRUE(outcome.has_value()) << outcome.error();
+  ASSERT_EQ(outcome.value(), cuda_wait_outcome::completed);
+}
+
+TEST_F(cuda_adt_test, bounded_wait_gives_up_on_work_that_outlasts_it)
+{
+  cuda_expected<cuda_stream> stream = cuda_stream::create();
+  ASSERT_TRUE(stream.has_value()) << stream.error();
+
+  // A host function holds the stream for longer than the wait allows, so the wait has to give up
+  // without the outcome resting on how fast the device is.
+  ASSERT_EQ(cudaLaunchHostFunc(static_cast<cudaStream_t>(stream.value().native()), occupy_stream, nullptr),
+            cudaSuccess);
+
+  cuda_expected<cuda_wait_outcome> outcome = stream.value().synchronize_for(std::chrono::milliseconds(1));
+  ASSERT_TRUE(outcome.has_value()) << outcome.error();
+  ASSERT_EQ(outcome.value(), cuda_wait_outcome::timed_out);
+
+  // Giving up leaves the work queued, so the stream is drained before it is destroyed.
+  cuda_result drained = stream.value().synchronize();
+  ASSERT_TRUE(drained.has_value()) << drained.error();
+}
+
+TEST_F(cuda_adt_test, bounded_wait_on_a_stream_that_is_not_valid_reports_an_error)
+{
+  cuda_stream stream;
+  ASSERT_FALSE(stream.is_valid());
+
+  cuda_expected<cuda_wait_outcome> outcome = stream.synchronize_for(std::chrono::milliseconds(1));
+  ASSERT_FALSE(outcome.has_value());
+}
+
 TEST_F(cuda_adt_test, high_priority_stream_is_created)
 {
   // The priority is an optimization: a device that does not support it must still produce a stream.
@@ -190,6 +228,76 @@ TEST_F(cuda_adt_test, data_survives_a_round_trip_through_device_memory)
   ASSERT_TRUE(read.has_value()) << read.error();
 
   ASSERT_EQ(source, destination);
+}
+
+TEST_F(cuda_adt_test, reserve_makes_room_and_keeps_the_elements)
+{
+  std::vector<int> source(128);
+  std::iota(source.begin(), source.end(), 1);
+
+  cuda_expected<device_vector<int>> block = device_vector<int>::create(source.size());
+  ASSERT_TRUE(block.has_value()) << block.error();
+  cuda_result written = copy_to_device(block.value(), span<const int>(source));
+  ASSERT_TRUE(written.has_value()) << written.error();
+
+  cuda_result reserved = block.value().reserve(4 * source.size());
+  ASSERT_TRUE(reserved.has_value()) << reserved.error();
+  ASSERT_EQ(block.value().capacity(), 4 * source.size());
+  ASSERT_EQ(block.value().size(), source.size());
+
+  std::vector<int> destination(source.size(), -1);
+  cuda_result      read = copy_to_host(span<int>(destination), block.value());
+  ASSERT_TRUE(read.has_value()) << read.error();
+  ASSERT_EQ(source, destination);
+}
+
+TEST_F(cuda_adt_test, reserve_within_the_capacity_leaves_the_block_where_it_is)
+{
+  cuda_expected<device_vector<int>> block = device_vector<int>::create(64);
+  ASSERT_TRUE(block.has_value()) << block.error();
+
+  int*        data     = block.value().data();
+  cuda_result reserved = block.value().reserve(32);
+  ASSERT_TRUE(reserved.has_value()) << reserved.error();
+
+  ASSERT_EQ(block.value().data(), data);
+  ASSERT_EQ(block.value().capacity(), 64);
+  ASSERT_EQ(block.value().size(), 64);
+}
+
+TEST_F(cuda_adt_test, resize_grows_the_block_and_keeps_what_was_there)
+{
+  std::vector<int> source(64);
+  std::iota(source.begin(), source.end(), 1);
+
+  cuda_expected<device_vector<int>> block = device_vector<int>::create(source.size());
+  ASSERT_TRUE(block.has_value()) << block.error();
+  cuda_result written = copy_to_device(block.value(), span<const int>(source));
+  ASSERT_TRUE(written.has_value()) << written.error();
+
+  cuda_result resized = block.value().resize(256);
+  ASSERT_TRUE(resized.has_value()) << resized.error();
+  ASSERT_EQ(block.value().size(), 256);
+  ASSERT_GE(block.value().capacity(), 256);
+
+  std::vector<int> destination(256, -1);
+  cuda_result      read = copy_to_host(span<int>(destination), block.value());
+  ASSERT_TRUE(read.has_value()) << read.error();
+  ASSERT_TRUE(std::equal(source.begin(), source.end(), destination.begin()));
+}
+
+TEST_F(cuda_adt_test, resize_below_the_capacity_keeps_the_allocation)
+{
+  cuda_expected<device_vector<int>> block = device_vector<int>::create(256);
+  ASSERT_TRUE(block.has_value()) << block.error();
+
+  int*        data    = block.value().data();
+  cuda_result resized = block.value().resize(16);
+  ASSERT_TRUE(resized.has_value()) << resized.error();
+
+  ASSERT_EQ(block.value().data(), data);
+  ASSERT_EQ(block.value().size(), 16);
+  ASSERT_EQ(block.value().capacity(), 256);
 }
 
 TEST_F(cuda_adt_test, asynchronous_round_trip_completes_after_synchronization)

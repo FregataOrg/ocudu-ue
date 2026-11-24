@@ -45,10 +45,6 @@ public:
   polar_encoder(polar_encoder&& other) noexcept;
   polar_encoder& operator=(polar_encoder&& other) noexcept;
 
-  /// Returns true when the encoder holds state, false when it was default constructed or moved
-  /// from.
-  bool is_valid() const;
-
   /// \brief Loads the code the next payloads are encoded with, ordering the copy on a stream.
   ///
   /// \param[in] config Code built by build_polar_code(). This function copies it before returning,
@@ -76,6 +72,10 @@ public:
 
 private:
   class impl;
+
+  /// Returns true when the encoder holds state, false when it was default constructed or
+  /// moved from.
+  bool is_valid() const;
 
   explicit polar_encoder(std::unique_ptr<impl> state_);
 

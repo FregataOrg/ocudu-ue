@@ -47,10 +47,6 @@ public:
   polar_decoder(polar_decoder&& other) noexcept;
   polar_decoder& operator=(polar_decoder&& other) noexcept;
 
-  /// Returns true when the decoder holds state, false when it was default constructed or moved
-  /// from.
-  bool is_valid() const;
-
   /// \brief Loads the code the next codewords are decoded with, ordering the copy on a stream.
   ///
   /// \param[in] config Code built by build_polar_code(). This function copies it before returning,
@@ -102,6 +98,10 @@ public:
 
 private:
   class impl;
+
+  /// Returns true when the decoder holds state, false when it was default constructed or
+  /// moved from.
+  bool is_valid() const;
 
   explicit polar_decoder(std::unique_ptr<impl> state_);
 

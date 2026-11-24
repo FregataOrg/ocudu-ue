@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "puxch_baseband_demodulator_accelerator.h"
 #include "puxch_baseband_demodulator_scoped.h"
 #include "puxch_processor_demodulator_notifier.h"
 #include "puxch_processor_symbol_sequencer.h"
@@ -39,18 +40,22 @@ public:
   /// \param[in] executor_    Task executor for processing baseband demodulation.
   /// \param[in] demodulator_ OFDM demodulator, called from the executor.
   /// \param[in] notifier_    Reference to the interface for notifying the demodulated OFDM symbols.
-  puxch_baseband_demodulator(cyclic_prefix                         cp,
-                             unsigned                              nof_ports_,
-                             task_executor&                        executor_,
-                             ofdm_symbol_demodulator&              demodulator_,
-                             puxch_processor_demodulator_notifier& notifier_) :
+  /// \param[in] accelerator_ Accelerator the OFDM symbols are demodulated with, or nullptr to
+  ///                         demodulate each antenna port on the CPU.
+  puxch_baseband_demodulator(cyclic_prefix                           cp,
+                             unsigned                                nof_ports_,
+                             task_executor&                          executor_,
+                             ofdm_symbol_demodulator&                demodulator_,
+                             puxch_processor_demodulator_notifier&   notifier_,
+                             puxch_baseband_demodulator_accelerator* accelerator_ = nullptr) :
     logger(ocudulog::fetch_basic_logger("PHY")),
     nof_ports(nof_ports_),
     nof_symbols_per_slot(get_nsymb_per_slot(cp)),
     sequencer(nof_symbols_per_slot),
     executor(executor_),
     demodulator(demodulator_),
-    notifier(notifier_)
+    notifier(notifier_),
+    accelerator(accelerator_)
   {
   }
 
@@ -114,18 +119,51 @@ private:
     ocudu_assert((received_symbols & symbol_mask) == 0, "The OFDM symbol {} is already demodulated.", i_symbol);
     received_symbols |= symbol_mask;
 
+    // An accelerator takes the ports of the OFDM symbol together, so the symbol needs one task.
+    uint32_t nof_tasks = (accelerator != nullptr) ? 1 : nof_ports;
+
     // Prepare the OFDM symbol entry for the asynchronous OFDM demodulation.
     symbol_entry& entry = symbols[i_symbol];
     entry.samples       = samples.clone();
     entry.context       = context;
-    entry.pending_ports = nof_ports;
+    entry.pending_ports = nof_tasks;
     entry.is_valid      = true;
 
     // Set the number of pending tasks.
-    current_state.fetch_add(nof_ports);
+    current_state.fetch_add(nof_tasks);
 
     // Symbol index within the subframe.
     unsigned i_symbol_sf = i_symbol + context.slot.subframe_slot_index() * nof_symbols_per_slot;
+
+    if (accelerator != nullptr) {
+      // The task keeps a stop token until it is destroyed, so the demodulator does not stop with pending tasks.
+      auto token = stop_control.get_token();
+
+      // Skip the demodulation of the OFDM symbol if the demodulator is stopped.
+      if (token.is_stop_requested()) {
+        zero_symbol(i_symbol);
+        entry.is_valid = false;
+        complete_port_task(i_symbol);
+        return;
+      }
+
+      bool success = executor.defer([this, i_symbol, i_symbol_sf, tk = std::move(token)]() {
+        demodulate_symbol_ports(i_symbol, i_symbol_sf);
+        complete_port_task(i_symbol);
+      });
+
+      if (!success) {
+        logger.error(context.slot.sfn(),
+                     context.slot.slot_index(),
+                     "Failed to enqueue demodulation task for symbol {}.",
+                     i_symbol_sf);
+        zero_symbol(i_symbol);
+        entry.is_valid = false;
+        complete_port_task(i_symbol);
+      }
+
+      return;
+    }
 
     // Demodulate asynchronously each of the ports.
     for (unsigned i_port = 0; i_port != nof_ports; ++i_port) {
@@ -134,7 +172,7 @@ private:
 
       // Skip the demodulation of the port if the demodulator is stopped.
       if (token.is_stop_requested()) {
-        ocuduvec::zero(current_grid.get().get_writer().get_view(i_port, i_symbol_sf));
+        ocuduvec::zero(current_grid.get().get_writer().get_view(i_port, i_symbol));
         entry.is_valid = false;
         complete_port_task(i_symbol);
         continue;
@@ -160,10 +198,40 @@ private:
                      "Failed to enqueue demodulation task for symbol {} and port {}.",
                      i_symbol_sf,
                      i_port);
-        ocuduvec::zero(current_grid.get().get_writer().get_view(i_port, i_symbol_sf));
+        ocuduvec::zero(current_grid.get().get_writer().get_view(i_port, i_symbol));
         entry.is_valid = false;
         complete_port_task(i_symbol);
       }
+    }
+  }
+
+  /// \brief Demodulates every antenna port of an OFDM symbol with the accelerator.
+  ///
+  /// An OFDM symbol the accelerator refuses is demodulated on the CPU, one antenna port after
+  /// another.
+  void demodulate_symbol_ports(unsigned i_symbol, unsigned i_symbol_sf)
+  {
+    trace_point           tp     = ru_tracer.now();
+    resource_grid_writer& writer = current_grid.get().get_writer();
+    symbol_entry&         entry  = symbols[i_symbol];
+
+    if (accelerator->demodulate(writer, entry.samples, i_symbol_sf)) {
+      ru_tracer << trace_event("PUxCH demodulation", tp);
+      return;
+    }
+
+    for (unsigned i_port = 0; i_port != nof_ports; ++i_port) {
+      demodulator.demodulate(writer, entry.samples.get_channel_buffer(i_port), i_port, i_symbol_sf);
+    }
+
+    ru_tracer << trace_event("PUxCH demodulation", tp);
+  }
+
+  /// Zeroes every antenna port of an OFDM symbol of the current grid.
+  void zero_symbol(unsigned i_symbol)
+  {
+    for (unsigned i_port = 0; i_port != nof_ports; ++i_port) {
+      ocuduvec::zero(current_grid.get().get_writer().get_view(i_port, i_symbol));
     }
   }
 
@@ -272,6 +340,8 @@ private:
   ofdm_symbol_demodulator& demodulator;
   /// Notifier of the demodulated OFDM symbols.
   puxch_processor_demodulator_notifier& notifier;
+  /// Accelerator the OFDM symbols are demodulated with, or nullptr to demodulate on the CPU.
+  puxch_baseband_demodulator_accelerator* accelerator;
   /// Stop control.
   rt_stop_event_source stop_control;
 };

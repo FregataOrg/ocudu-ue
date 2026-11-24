@@ -12,6 +12,7 @@
 #include "ocudu/gateways/baseband/buffer/baseband_gateway_buffer_ptr_view.h"
 #include "ocudu/ocuduvec/conversion.h"
 #include "ocudu/ocuduvec/copy.h"
+#include "ocudu/ocuduvec/fill.h"
 #include "ocudu/phy/antenna_ports.h"
 #include "ocudu/phy/lower/lower_phy_rx_symbol_context.h"
 #include "ocudu/phy/lower/processors/uplink/puxch/puxch_processor_baseband.h"
@@ -890,6 +891,78 @@ TEST_P(LowerPhyUplinkProcessorFixture, MultithreadedDemodulation)
     }
   }
   ASSERT_EQ(nof_demodulations, nof_slots * nof_symbols_per_slot * nof_rx_ports);
+}
+
+TEST(LowerPhyUplinkProcessor, DiscardedSymbolZeroesItsOwnSymbol)
+{
+  constexpr unsigned           nof_rx_ports = 2;
+  constexpr unsigned           bandwidth_rb = 25;
+  constexpr unsigned           sector_id    = 0;
+  const sampling_rate          srate        = sampling_rate::from_MHz(7.68);
+  constexpr subcarrier_spacing scs          = subcarrier_spacing::kHz30;
+  constexpr cyclic_prefix      cp           = cyclic_prefix::NORMAL;
+
+  unsigned nof_symbols_per_slot = get_nsymb_per_slot(cp);
+  unsigned base_symbol_size     = srate.get_dft_size(scs);
+
+  auto ofdm_demod_factory = std::make_shared<ofdm_demodulator_factory_spy>();
+  auto proc_factory       = create_puxch_processor_factory_sw(ofdm_demod_factory);
+  ASSERT_NE(proc_factory, nullptr);
+
+  puxch_processor_configuration config = {.cp                = cp,
+                                          .scs               = scs,
+                                          .srate             = srate,
+                                          .bandwidth_rb      = bandwidth_rb,
+                                          .dft_window_offset = 0.0F,
+                                          .center_freq_Hz    = 3.5e9,
+                                          .nof_rx_ports      = nof_rx_ports};
+
+  // The executor refuses every task once it is stopped, so the demodulation of the OFDM symbol is discarded.
+  manual_task_worker_always_enqueue_tasks executor(nof_symbols_per_slot * nof_rx_ports);
+  std::unique_ptr<puxch_processor>        processor = proc_factory->create(config, executor);
+  ASSERT_NE(processor, nullptr);
+
+  puxch_processor_notifier_spy notifier_spy;
+  processor->connect(notifier_spy);
+
+  resource_grid_reader_spy rg_reader_spy(nof_rx_ports, nof_symbols_per_slot, bandwidth_rb);
+  resource_grid_writer_spy rg_writer_spy(nof_rx_ports, nof_symbols_per_slot, bandwidth_rb);
+  resource_grid_spy        rg_spy(rg_reader_spy, rg_writer_spy);
+  shared_resource_grid_spy shared_rg_spy(rg_spy);
+
+  // A value the discarded OFDM symbol must replace with zeros.
+  ocuduvec::fill(rg_writer_spy.get_buffer(), to_cbf16(cf_t(1.0F, 1.0F)));
+
+  // The OFDM symbols of the second slot of a subframe are counted from the number of symbols of a slot.
+  slot_point slot(to_numerology_value(scs), 1);
+  ASSERT_EQ(slot.subframe_slot_index(), 1);
+  processor->get_request_handler().handle_request(shared_rg_spy.get_grid(), {.slot = slot, .sector = sector_id});
+
+  executor.stop();
+
+  unsigned i_symbol_sf = slot.subframe_slot_index() * nof_symbols_per_slot;
+  unsigned symbol_size = cp.get_length(i_symbol_sf, scs).to_samples(srate.to_Hz()) + base_symbol_size;
+
+  baseband_gateway_buffer_pool buffer_pool(1, nof_rx_ports, 2 * base_symbol_size);
+  baseband_gateway_buffer_ptr  buffer = buffer_pool.get();
+  ASSERT_TRUE(buffer);
+  buffer->resize(symbol_size);
+
+  lower_phy_rx_symbol_context context = {.slot = slot, .sector = sector_id, .nof_symbols = 0, .is_valid = true};
+  ASSERT_TRUE(processor->get_baseband().process_symbol(
+      baseband_gateway_buffer_ptr_view(std::move(buffer), 0, symbol_size), context));
+
+  // The discarded OFDM symbol is the first of its slot, so the grid is zeroed there and nowhere else.
+  for (unsigned i_port = 0; i_port != nof_rx_ports; ++i_port) {
+    for (unsigned i_symbol = 0; i_symbol != nof_symbols_per_slot; ++i_symbol) {
+      cf_t expected = (i_symbol == 0) ? cf_t() : cf_t(1.0F, 1.0F);
+      for (cbf16_t value : rg_writer_spy.get_view(i_port, i_symbol)) {
+        ASSERT_EQ(to_cf(value), expected) << "port " << i_port << " symbol " << i_symbol;
+      }
+    }
+  }
+
+  processor->stop();
 }
 
 // Creates test suite that combines all possible parameters.

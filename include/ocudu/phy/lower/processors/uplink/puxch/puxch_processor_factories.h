@@ -51,4 +51,16 @@ public:
 std::shared_ptr<puxch_processor_factory>
 create_puxch_processor_factory_sw(std::shared_ptr<ofdm_demodulator_factory> ofdm_demod_factory);
 
+/// \brief Creates a PUxCH processor factory that demodulates on the GPU.
+///
+/// The processor it builds demodulates every antenna port of an OFDM symbol in one submission to
+/// the GPU. An OFDM symbol the GPU refuses is demodulated on the CPU, one antenna port after
+/// another, with the demodulator \c ofdm_demod_factory builds.
+///
+/// \param ofdm_demod_factory OFDM demodulator factory.
+/// \return A PUxCH processor factory, or nullptr when the build has no CUDA support and when no
+///         device is available.
+std::shared_ptr<puxch_processor_factory>
+create_puxch_processor_factory_cuda(std::shared_ptr<ofdm_demodulator_factory> ofdm_demod_factory);
+
 } // namespace ocudu

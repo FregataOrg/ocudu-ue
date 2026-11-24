@@ -60,7 +60,8 @@ bool set_ldpc_dec_bbdev_data(bbdev_pusch_decoder_configuration& op_cfg,
                              uint32_t                           soft_data_len,
                              unsigned                           cb_index,
                              unsigned                           absolute_cb_id,
-                             ocudulog::basic_logger&            logger);
+                             ocudulog::basic_logger&            logger,
+                             bool                               input_attached = false);
 
 /// \brief Enqueues new operations in the hardware-accelerated LDPC decoder.
 ///

@@ -19,6 +19,7 @@
 #include "ocudu/ran/sch/sch_constants.h"
 #include <array>
 #include <memory>
+#include <rte_mbuf.h>
 #include <vector>
 
 namespace ocudu {
@@ -123,17 +124,37 @@ class hw_accelerator_pusch_dec_acc100_impl : public hw_accelerator_pusch_dec_imp
   /// Indicates if the accelerated function uses a dedicated hardware queue or needs to reserve one for each operation.
   bool dedicated_queue;
 
+  /// Reads the code block soft bits from DPDK memory without copying them.
+  bool zero_copy_input;
+
+  /// Shared information of the external buffers attached to the input mbufs.
+  std::array<::rte_mbuf_ext_shared_info, MAX_NOF_SEGMENTS> input_shinfo;
+
+  /// Flags the input mbufs that hold the code block soft bits in an external buffer.
+  bounded_bitset<MAX_NOF_SEGMENTS> input_attached;
+
+  /// Number of code blocks read without copying their soft bits.
+  uint64_t nof_zero_copy_cbs = 0;
+
+  /// Number of code blocks whose soft bits were copied.
+  uint64_t nof_copied_cbs = 0;
+
+  /// Restores the buffer of the input mbuf of a code block if it holds an external buffer.
+  void detach_input(unsigned cb_index);
+
 public:
   /// Constructor taking care of obtaining a bbdev-based hardware-accelerator queue and allocating the required
   /// resources.
   hw_accelerator_pusch_dec_acc100_impl(std::shared_ptr<ocudu::dpdk::bbdev_acc>             bbdev_accelerator_,
                                        std::shared_ptr<ext_harq_buffer_context_repository> harq_buffer_context_,
                                        bool                                                force_local_harq_,
-                                       bool                                                dedicated_queue_) :
+                                       bool                                                dedicated_queue_,
+                                       bool                                                zero_copy_input_) :
     bbdev_accelerator(std::move(bbdev_accelerator_)),
     harq_buffer_context(std::move(harq_buffer_context_)),
     force_local_harq(force_local_harq_),
-    dedicated_queue(dedicated_queue_)
+    dedicated_queue(dedicated_queue_),
+    zero_copy_input(zero_copy_input_)
   {
     id        = bbdev_accelerator->reserve_decoder();
     device_id = bbdev_accelerator->get_device_id();
@@ -146,6 +167,12 @@ public:
     allocate_resources();
     drop_op.resize(MAX_NOF_SEGMENTS);
     drop_op.reset();
+    input_attached.resize(MAX_NOF_SEGMENTS);
+    input_attached.reset();
+    for (::rte_mbuf_ext_shared_info& shinfo : input_shinfo) {
+      shinfo.free_cb    = [](void* /**/, void* /**/) {};
+      shinfo.fcb_opaque = nullptr;
+    }
     harq_context_entries.reserve(MAX_NOF_SEGMENTS);
 
     // Check if the accelerator embeds a dedicated HARQ memory.
@@ -166,6 +193,11 @@ public:
     dedicated_queue = false;
     hw_free_queue();
 
+    // Restore the input mbuf buffers before releasing them.
+    for (unsigned cb_index = 0; cb_index != MAX_NOF_SEGMENTS; ++cb_index) {
+      detach_input(cb_index);
+    }
+
     // Bulk-release of mbuf resources.
     ::rte_pktmbuf_free_bulk(in_mbuf_vec, MAX_NOF_SEGMENTS);
     ::rte_pktmbuf_free_bulk(harq_in_mbuf_vec, MAX_NOF_SEGMENTS);
@@ -174,7 +206,10 @@ public:
 
     // HAL logging.
     ocudulog::basic_logger& logger = bbdev_accelerator->get_logger();
-    logger.info("[acc100] destroyed decoder: id={}.", id);
+    logger.info("[acc100] destroyed decoder: id={}, {} code blocks read without copy, {} copied.",
+                id,
+                nof_zero_copy_cbs,
+                nof_copied_cbs);
   }
 };
 

@@ -104,7 +104,8 @@ bool dpdk::set_ldpc_dec_bbdev_data(bbdev_pusch_decoder_configuration& op_cfg,
                                    uint32_t                           soft_data_len,
                                    unsigned                           cb_index,
                                    unsigned                           absolute_cb_id,
-                                   ocudulog::basic_logger&            logger)
+                                   ocudulog::basic_logger&            logger,
+                                   bool                               input_attached)
 {
   // Get an mbuf for the input data.
   ::rte_mbuf* m_head_in = &in_mbuf_ptr;
@@ -112,28 +113,33 @@ bool dpdk::set_ldpc_dec_bbdev_data(bbdev_pusch_decoder_configuration& op_cfg,
     logger.error("[bbdev] Not enough mbufs in the input ldpc decoder mbuf pool.");
     return false;
   }
-  // Reset the input mbuf.
-  m_head_in->data_len = 0;
-
   // Set the memory pointers for the input data, accounting for the offset of the current segment.
   op_cfg.op->ldpc_dec.input.data = m_head_in;
   // Note that a dedicated mbuf is used per CB.
   op_cfg.op->ldpc_dec.input.offset = 0;
   op_cfg.op->ldpc_dec.input.length = 0;
 
-  // Get the mbuf data-start memory pointers.
-  uint16_t cw_len     = data.size();
-  char*    input_data = ::rte_pktmbuf_append(m_head_in, cw_len);
-  if (input_data == nullptr) {
-    logger.error("[bbdev] Couldn't append {} bytes to the ldpc decoder input mbuf.", cw_len);
-    return false;
-  }
+  uint16_t cw_len = data.size();
+  if (input_attached) {
+    // The input mbuf already holds the CB data in an external buffer.
+    op_cfg.op->ldpc_dec.input.length = cw_len;
+  } else {
+    // Reset the input mbuf.
+    m_head_in->data_len = 0;
 
-  // Copy the CB data.
-  // Note that a single copy operation is performed per CB. The copy assumes that the input data size is below the
-  // requested mbuf size (by default set to the maximum supported value RTE_BBDEV_LDPC_E_MAX_MBUF).
-  ::rte_memcpy(input_data, data.begin(), cw_len);
-  op_cfg.op->ldpc_dec.input.length += cw_len;
+    // Get the mbuf data-start memory pointers.
+    char* input_data = ::rte_pktmbuf_append(m_head_in, cw_len);
+    if (input_data == nullptr) {
+      logger.error("[bbdev] Couldn't append {} bytes to the ldpc decoder input mbuf.", cw_len);
+      return false;
+    }
+
+    // Copy the CB data.
+    // Note that a single copy operation is performed per CB. The copy assumes that the input data size is below the
+    // requested mbuf size (by default set to the maximum supported value RTE_BBDEV_LDPC_E_MAX_MBUF).
+    ::rte_memcpy(input_data, data.begin(), cw_len);
+    op_cfg.op->ldpc_dec.input.length += cw_len;
+  }
 
   // Harq offset for the current CB (based on its unique absolute ID).
   unsigned harq_offset = ocudu::hal::HARQ_INCR.value() * absolute_cb_id;

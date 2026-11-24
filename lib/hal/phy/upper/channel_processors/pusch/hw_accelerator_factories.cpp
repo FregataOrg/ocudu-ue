@@ -6,11 +6,26 @@
 #include "ocudu/hal/phy/upper/channel_processors/pusch/hw_accelerator_factories.h"
 #include "hw_accelerator_pusch_dec_acc100_impl.h"
 #include "hw_accelerator_pusch_dec_impl.h"
+#include <rte_malloc.h>
 
 using namespace ocudu;
 using namespace hal;
 
 namespace {
+
+/// Soft bit buffer in DPDK memory, which the accelerator reads without copying.
+class dpdk_softbits_buffer : public hw_pusch_decoder_softbits_buffer
+{
+public:
+  explicit dpdk_softbits_buffer(span<int8_t> buffer_) : buffer(buffer_) {}
+
+  ~dpdk_softbits_buffer() override { ::rte_free(buffer.data()); }
+
+  span<int8_t> get() override { return buffer; }
+
+private:
+  span<int8_t> buffer;
+};
 
 class hw_accelerator_pusch_dec_factory_bbdev : public hw_accelerator_pusch_dec_factory
 {
@@ -24,6 +39,8 @@ class hw_accelerator_pusch_dec_factory_bbdev : public hw_accelerator_pusch_dec_f
   bool force_local_harq;
   /// Indicates if the accelerated function uses a dedicated hardware queue or needs to reserve one for each operation.
   bool dedicated_queue;
+  /// Reads the code block soft bits from DPDK memory without copying them.
+  bool zero_copy_input;
 
 public:
   explicit hw_accelerator_pusch_dec_factory_bbdev(
@@ -32,15 +49,33 @@ public:
     bbdev_accelerator(std::move(accelerator_config.bbdev_accelerator)),
     harq_buffer_context(accelerator_config.harq_buffer_context),
     force_local_harq(accelerator_config.force_local_harq),
-    dedicated_queue(accelerator_config.dedicated_queue)
+    dedicated_queue(accelerator_config.dedicated_queue),
+    zero_copy_input(accelerator_config.zero_copy_input)
   {
+  }
+
+  std::unique_ptr<hw_pusch_decoder_softbits_buffer> create_softbits_buffer(unsigned nof_bytes) override
+  {
+    if (!zero_copy_input) {
+      return nullptr;
+    }
+
+    // DPDK heap memory is mapped for the device DMA.
+    void* buffer =
+        ::rte_malloc_socket("pusch_softbits", nof_bytes, RTE_CACHE_LINE_SIZE, bbdev_accelerator->get_socket_id());
+    if (buffer == nullptr) {
+      bbdev_accelerator->get_logger().warning(
+          "[acc100] failed to allocate {} bytes of DPDK memory, the soft bits are copied instead.", nof_bytes);
+      return nullptr;
+    }
+    return std::make_unique<dpdk_softbits_buffer>(span<int8_t>(static_cast<int8_t*>(buffer), nof_bytes));
   }
 
   std::unique_ptr<hw_accelerator_pusch_dec> create() override
   {
     if (acc_type == "acc100" || acc_type == "acc200" || acc_type == "vrb1") {
       return std::make_unique<hw_accelerator_pusch_dec_acc100_impl>(
-          bbdev_accelerator, harq_buffer_context, force_local_harq, dedicated_queue);
+          bbdev_accelerator, harq_buffer_context, force_local_harq, dedicated_queue, zero_copy_input);
     }
     // Handle other accelerator types here.
     report_error("[HAL] unsupported hardware-accelerator type {}, supported values are 'acc100', 'acc200' and 'vrb1'",

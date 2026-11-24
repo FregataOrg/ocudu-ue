@@ -7,6 +7,7 @@
 #include "ocudu/hal/dpdk/bbdev/bbdev_op_pool_factory.h"
 #include "ocudu/hal/dpdk/mbuf_pool_factory.h"
 #include "fmt/format.h"
+#include <rte_memory.h>
 
 using namespace ocudu;
 using namespace hal;
@@ -141,6 +142,22 @@ bool hw_accelerator_pusch_dec_acc100_impl::hw_enqueue(span<const int8_t> data,
     ::rte_mbuf* out_mbuf_ptr      = out_mbuf_vec[cb_index];
     ::rte_mbuf* harq_out_mbuf_ptr = harq_out_mbuf_vec[cb_index];
 
+    // Soft bits in DPDK memory go to the accelerator through an external buffer, without a copy.
+    detach_input(cb_index);
+    void* data_addr = const_cast<int8_t*>(data.data());
+    if (zero_copy_input && (::rte_mem_virt2memseg(data_addr, nullptr) != nullptr)) {
+      uint16_t data_len = static_cast<uint16_t>(data.size());
+      ::rte_mbuf_ext_refcnt_set(&input_shinfo[cb_index], 1);
+      ::rte_pktmbuf_attach_extbuf(
+          in_mbuf_ptr, data_addr, ::rte_mem_virt2iova(data_addr), data_len, &input_shinfo[cb_index]);
+      in_mbuf_ptr->data_len = data_len;
+      in_mbuf_ptr->pkt_len  = data_len;
+      input_attached.set(cb_index);
+      ++nof_zero_copy_cbs;
+    } else {
+      ++nof_copied_cbs;
+    }
+
     // Configure the decoder operation.
     ::dpdk::set_ldpc_dec_bbdev_data(decoding_op[cb_index],
                                     *in_mbuf_ptr,
@@ -153,7 +170,8 @@ bool hw_accelerator_pusch_dec_acc100_impl::hw_enqueue(span<const int8_t> data,
                                     soft_data_len,
                                     cb_index,
                                     dec_config.absolute_cb_id,
-                                    bbdev_accelerator->get_logger());
+                                    bbdev_accelerator->get_logger(),
+                                    input_attached.test(cb_index));
 
     // HAL logging.
     ocudulog::basic_logger& logger = bbdev_accelerator->get_logger();
@@ -217,14 +235,26 @@ bool hw_accelerator_pusch_dec_acc100_impl::hw_dequeue(span<uint8_t> data,
       harq_context_entries[segment_index]->soft_data_len =
           ::dpdk::read_ldpc_dec_bbdev_data(data, soft_data, decoding_op[segment_index]);
 
+      // The accelerator no longer reads the input soft bits.
+      detach_input(segment_index);
+
       // Update the enqueued task counter.
       --nof_enqueued_op;
     }
   } else if (dropped) {
+    detach_input(segment_index);
     dequeued = true;
   }
 
   return dequeued;
+}
+
+void hw_accelerator_pusch_dec_acc100_impl::detach_input(unsigned cb_index)
+{
+  if (input_attached.test(cb_index)) {
+    ::rte_pktmbuf_detach_extbuf(in_mbuf_vec[cb_index]);
+    input_attached.reset(cb_index);
+  }
 }
 
 void hw_accelerator_pusch_dec_acc100_impl::hw_read_outputs(hw_pusch_decoder_outputs& out,

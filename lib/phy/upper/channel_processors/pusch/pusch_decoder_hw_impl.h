@@ -11,6 +11,7 @@
 #include "ocudu/adt/mutexed_mpsc_queue.h"
 #include "ocudu/hal/hw_accelerator.h"
 #include "ocudu/hal/phy/upper/channel_processors/pusch/hw_accelerator_pusch_dec.h"
+#include "ocudu/hal/phy/upper/channel_processors/pusch/hw_pusch_decoder_softbits_buffer.h"
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/phy/upper/channel_coding/crc_calculator.h"
 #include "ocudu/phy/upper/channel_coding/ldpc/ldpc_segmenter_rx.h"
@@ -61,16 +62,19 @@ public:
   /// \param[in] decoder_pool_ Hardware decoder pool.
   /// \param[in] executor_     Optional asynchronous processing task executor. Set to \c nullptr for synchronous
   /// operation.
-  pusch_decoder_hw_impl(std::unique_ptr<ldpc_segmenter_rx> seg,
-                        sch_crc&                           c,
-                        std::shared_ptr<hw_decoder_pool>   decoder_pool_,
-                        task_executor*                     executor_) :
+  /// \param[in] softbits_storage_ Optional soft bit buffer that the accelerator reads without copying. Set to
+  /// \c nullptr to use a buffer in host memory.
+  pusch_decoder_hw_impl(std::unique_ptr<ldpc_segmenter_rx>                     seg,
+                        sch_crc&                                               c,
+                        std::shared_ptr<hw_decoder_pool>                       decoder_pool_,
+                        task_executor*                                         executor_,
+                        std::unique_ptr<hal::hw_pusch_decoder_softbits_buffer> softbits_storage_ = nullptr) :
     logger(ocudulog::fetch_basic_logger("PHY")),
     segmenter(std::move(seg)),
     crc_set({std::move(c.crc16), std::move(c.crc24A), std::move(c.crc24B)}),
     decoder_pool(std::move(decoder_pool_)),
     executor(executor_),
-    softbits_buffer(pdsch_constants::CODEWORD_MAX_SIZE.value()),
+    softbits_storage(std::move(softbits_storage_)),
     cb_stats(MAX_NOF_SEGMENTS)
   {
     ocudu_assert(segmenter, "Invalid LDPC segmenter factory.");
@@ -85,6 +89,17 @@ public:
                  "Not a CRC generator of type CRC24B.");
     ocudu_assert(decoder_pool, "Invalid hardware-accelerated PUSCH decoder pool.");
     absolute_cb_ids.resize(MAX_NOF_SEGMENTS);
+
+    // A log-likelihood ratio takes one byte, as the accelerator expects.
+    static_assert(sizeof(log_likelihood_ratio) == sizeof(int8_t), "Unexpected log-likelihood ratio size.");
+    if (softbits_storage) {
+      span<int8_t> storage = softbits_storage->get();
+      softbits_buffer =
+          span<log_likelihood_ratio>(reinterpret_cast<log_likelihood_ratio*>(storage.data()), storage.size());
+    } else {
+      softbits_heap.resize(pdsch_constants::CODEWORD_MAX_SIZE.value());
+      softbits_buffer = softbits_heap;
+    }
   }
 
   // See interface for the documentation.
@@ -112,8 +127,12 @@ private:
   std::shared_ptr<hw_decoder_pool> decoder_pool;
   /// Asynchronous task executor. Set it to \c nullptr for disabling the asynchronous operation.
   task_executor* executor = nullptr;
+  /// Soft bit buffer allocated by the accelerator, if any.
+  std::unique_ptr<hal::hw_pusch_decoder_softbits_buffer> softbits_storage;
+  /// Soft bit buffer in host memory, used without accelerator storage.
+  std::vector<log_likelihood_ratio> softbits_heap;
   /// Soft bit buffer.
-  std::vector<log_likelihood_ratio> softbits_buffer;
+  span<log_likelihood_ratio> softbits_buffer;
   /// Counts the number of soft bits in the buffer.
   unsigned softbits_count;
   /// Current transport block.

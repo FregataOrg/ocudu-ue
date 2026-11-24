@@ -95,4 +95,20 @@ create_ofdm_prach_demodulator_factory_sw(std::shared_ptr<dft_processor_factory> 
                                          sampling_rate                          srate,
                                          frequency_range                        fr);
 
+/// \brief Creates a PRACH demodulator factory that transforms the preambles on the GPU.
+///
+/// The demodulator it builds transforms every OFDM symbol of a time domain occasion in one
+/// submission to the GPU. An occasion the GPU refuses is demodulated with the generic demodulator
+/// \c dft_factory builds.
+///
+/// \param[in] dft_factory DFT factory.
+/// \param[in] srate       Sampling rate.
+/// \param[in] fr          Frequency range.
+/// \return A PRACH demodulator factory, or nullptr when the build has no CUDA support and when no
+///         device is available.
+std::shared_ptr<ofdm_prach_demodulator_factory>
+create_ofdm_prach_demodulator_factory_cuda(std::shared_ptr<dft_processor_factory> dft_factory,
+                                           sampling_rate                          srate,
+                                           frequency_range                        fr);
+
 } // namespace ocudu

@@ -3,7 +3,11 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 /// \file
-/// \brief Separating the shared channel from the control payloads it shares a grant with.
+/// \brief Uplink shared channel demultiplexing on the GPU, as per TS 38.212, Section 6.2.7.
+///
+/// The generic ulsch_demultiplex separates the shared channel from the control payloads over the
+/// codeword, with a mask of the resource elements each one takes. The functions here separate them
+/// over the ratios, with the indices of those resource elements, on the device.
 ///
 /// An uplink grant carries the shared channel. It may also carry acknowledgements and channel
 /// state reports, which the transmitter places in resource elements of that same grant. Each
@@ -28,7 +32,7 @@ namespace ocudu {
 namespace cuda {
 
 /// Resource elements of a grant that the shared channel occupies.
-struct pusch_sch_llr_compaction_config {
+struct ulsch_demultiplex_config {
   /// Resource elements the shared channel occupies.
   const int* d_sch_re_indices = nullptr;
   /// Number of those resource elements.
@@ -51,7 +55,7 @@ struct pusch_sch_llr_compaction_config {
 };
 
 /// One control payload the grant carries inside the shared channel.
-struct pusch_uci_field {
+struct ulsch_uci_field {
   /// Resource elements the payload occupies, in ascending order.
   const int* d_re_indices = nullptr;
   /// Number of those resource elements.
@@ -74,10 +78,10 @@ struct pusch_uci_field {
 /// \return A successful result, or a description of the error.
 ///
 /// \remark Enqueues nothing and reports success when the grant carries no shared channel.
-cuda_result compact_sch_llrs(__half*                                d_sch_llrs,
-                             const __half*                          d_full_llrs,
-                             const pusch_sch_llr_compaction_config& config,
-                             const cuda_stream&                     stream);
+cuda_result demultiplex_sch_llrs(__half*                         d_sch_llrs,
+                                 const __half*                   d_full_llrs,
+                                 const ulsch_demultiplex_config& config,
+                                 const cuda_stream&              stream);
 
 /// \brief Gathers the shared channel and decodes both control payloads, in a single launch.
 ///
@@ -100,12 +104,12 @@ cuda_result compact_sch_llrs(__half*                                d_sch_llrs,
 ///
 /// \remark The control payloads are decoded only when the shared channel is gathered. A grant that
 /// carries no shared channel leaves both payloads untouched.
-cuda_result compact_sch_llrs_and_detect_uci(__half*                                d_sch_llrs,
-                                            const __half*                          d_full_llrs,
-                                            const pusch_sch_llr_compaction_config& config,
-                                            const pusch_uci_field&                 harq_ack,
-                                            const pusch_uci_field&                 csi_part1,
-                                            const cuda_stream&                     stream);
+cuda_result demultiplex_and_detect_uci(__half*                         d_sch_llrs,
+                                       const __half*                   d_full_llrs,
+                                       const ulsch_demultiplex_config& config,
+                                       const ulsch_uci_field&          harq_ack,
+                                       const ulsch_uci_field&          csi_part1,
+                                       const cuda_stream&              stream);
 
 } // namespace cuda
 } // namespace ocudu

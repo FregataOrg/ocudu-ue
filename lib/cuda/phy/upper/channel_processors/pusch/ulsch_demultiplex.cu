@@ -6,7 +6,7 @@
 /// \brief Separating the shared channel from the control payloads it shares a grant with.
 
 #include "../../channel_coding/short/short_block_detector_device.h"
-#include "ocudu/cuda/phy/upper/channel_processors/pusch/pusch_sch_llr_compactor.h"
+#include "ocudu/cuda/phy/upper/channel_processors/pusch/ulsch_demultiplex.h"
 #include <cuda_runtime.h>
 #include <string>
 
@@ -16,15 +16,15 @@ namespace cuda {
 namespace {
 
 /// Threads a gathering block is launched with.
-constexpr unsigned compactor_block_size = 256;
+constexpr unsigned demultiplex_block_size = 256;
 
-__global__ void compact_sch_llrs_kernel(const __half* __restrict__ full_llrs,
-                                        __half* __restrict__ sch_llrs,
-                                        const int* __restrict__ sch_re_indices,
-                                        unsigned nof_sch_llrs,
-                                        unsigned nof_bits_per_re,
-                                        const int* __restrict__ sch_erasure_re_indices,
-                                        unsigned nof_sch_erasure_re)
+__global__ void demultiplex_sch_llrs_kernel(const __half* __restrict__ full_llrs,
+                                            __half* __restrict__ sch_llrs,
+                                            const int* __restrict__ sch_re_indices,
+                                            unsigned nof_sch_llrs,
+                                            unsigned nof_bits_per_re,
+                                            const int* __restrict__ sch_erasure_re_indices,
+                                            unsigned nof_sch_erasure_re)
 {
   unsigned dst_idx = blockIdx.x * blockDim.x + threadIdx.x;
   if (dst_idx >= nof_sch_llrs) {
@@ -39,22 +39,22 @@ __global__ void compact_sch_llrs_kernel(const __half* __restrict__ full_llrs,
   sch_llrs[dst_idx] = erase ? __float2half(0.0F) : full_llrs[src_re_idx * nof_bits_per_re + bit_idx];
 }
 
-__global__ void compact_sch_llrs_and_detect_uci_kernel(const __half* __restrict__ full_llrs,
-                                                       __half* __restrict__ sch_llrs,
-                                                       const int* __restrict__ sch_re_indices,
-                                                       unsigned nof_sch_llrs,
-                                                       const int* __restrict__ harq_ack_re_indices,
-                                                       unsigned           nof_harq_ack_re,
-                                                       unsigned           nof_harq_ack_bits,
-                                                       uci_decode_result* harq_ack_result,
-                                                       const int* __restrict__ csi_part1_re_indices,
-                                                       unsigned           nof_csi_part1_re,
-                                                       unsigned           nof_csi_part1_bits,
-                                                       uci_decode_result* csi_part1_result,
-                                                       unsigned           nof_bits_per_re,
-                                                       unsigned           bits_per_symbol,
-                                                       const int* __restrict__ sch_erasure_re_indices,
-                                                       unsigned nof_sch_erasure_re)
+__global__ void demultiplex_and_detect_uci_kernel(const __half* __restrict__ full_llrs,
+                                                  __half* __restrict__ sch_llrs,
+                                                  const int* __restrict__ sch_re_indices,
+                                                  unsigned nof_sch_llrs,
+                                                  const int* __restrict__ harq_ack_re_indices,
+                                                  unsigned           nof_harq_ack_re,
+                                                  unsigned           nof_harq_ack_bits,
+                                                  uci_decode_result* harq_ack_result,
+                                                  const int* __restrict__ csi_part1_re_indices,
+                                                  unsigned           nof_csi_part1_re,
+                                                  unsigned           nof_csi_part1_bits,
+                                                  uci_decode_result* csi_part1_result,
+                                                  unsigned           nof_bits_per_re,
+                                                  unsigned           bits_per_symbol,
+                                                  const int* __restrict__ sch_erasure_re_indices,
+                                                  unsigned nof_sch_erasure_re)
 {
   unsigned dst_idx = blockIdx.x * blockDim.x + threadIdx.x;
   if (dst_idx < nof_sch_llrs) {
@@ -93,7 +93,7 @@ namespace {
 
 /// Reports the arguments that both entry points share.
 cuda_result
-validate_compaction(const __half* d_sch_llrs, const __half* d_full_llrs, const pusch_sch_llr_compaction_config& config)
+validate_demultiplex(const __half* d_sch_llrs, const __half* d_full_llrs, const ulsch_demultiplex_config& config)
 {
   if ((d_sch_llrs == nullptr) || (d_full_llrs == nullptr)) {
     return make_unexpected(std::string("The shared channel ratio buffers are not allocated"));
@@ -113,12 +113,12 @@ validate_compaction(const __half* d_sch_llrs, const __half* d_full_llrs, const p
 
 } // namespace
 
-cuda_result compact_sch_llrs(__half*                                d_sch_llrs,
-                             const __half*                          d_full_llrs,
-                             const pusch_sch_llr_compaction_config& config,
-                             const cuda_stream&                     stream)
+cuda_result demultiplex_sch_llrs(__half*                         d_sch_llrs,
+                                 const __half*                   d_full_llrs,
+                                 const ulsch_demultiplex_config& config,
+                                 const cuda_stream&              stream)
 {
-  cuda_result validation = validate_compaction(d_sch_llrs, d_full_llrs, config);
+  cuda_result validation = validate_demultiplex(d_sch_llrs, d_full_llrs, config);
   if (!validation.has_value()) {
     return validation;
   }
@@ -127,36 +127,36 @@ cuda_result compact_sch_llrs(__half*                                d_sch_llrs,
   }
 
   unsigned nof_sch_llrs = config.nof_sch_re * config.nof_bits_per_re;
-  unsigned grid_size    = (nof_sch_llrs + compactor_block_size - 1) / compactor_block_size;
+  unsigned grid_size    = (nof_sch_llrs + demultiplex_block_size - 1) / demultiplex_block_size;
 
   ::cudaStream_t native_stream = static_cast<::cudaStream_t>(stream.native());
 
-  compact_sch_llrs_kernel<<<grid_size, compactor_block_size, 0, native_stream>>>(d_full_llrs,
-                                                                                 d_sch_llrs,
-                                                                                 config.d_sch_re_indices,
-                                                                                 nof_sch_llrs,
-                                                                                 config.nof_bits_per_re,
-                                                                                 config.d_sch_erasure_re_indices,
-                                                                                 config.nof_sch_erasure_re);
+  demultiplex_sch_llrs_kernel<<<grid_size, demultiplex_block_size, 0, native_stream>>>(d_full_llrs,
+                                                                                       d_sch_llrs,
+                                                                                       config.d_sch_re_indices,
+                                                                                       nof_sch_llrs,
+                                                                                       config.nof_bits_per_re,
+                                                                                       config.d_sch_erasure_re_indices,
+                                                                                       config.nof_sch_erasure_re);
 
   return check_last_cuda_error("shared channel ratio gathering");
 }
 
-cuda_result compact_sch_llrs_and_detect_uci(__half*                                d_sch_llrs,
-                                            const __half*                          d_full_llrs,
-                                            const pusch_sch_llr_compaction_config& config,
-                                            const pusch_uci_field&                 harq_ack,
-                                            const pusch_uci_field&                 csi_part1,
-                                            const cuda_stream&                     stream)
+cuda_result demultiplex_and_detect_uci(__half*                         d_sch_llrs,
+                                       const __half*                   d_full_llrs,
+                                       const ulsch_demultiplex_config& config,
+                                       const ulsch_uci_field&          harq_ack,
+                                       const ulsch_uci_field&          csi_part1,
+                                       const cuda_stream&              stream)
 {
-  cuda_result validation = validate_compaction(d_sch_llrs, d_full_llrs, config);
+  cuda_result validation = validate_demultiplex(d_sch_llrs, d_full_llrs, config);
   if (!validation.has_value()) {
     return validation;
   }
   if (config.bits_per_symbol == 0) {
     return make_unexpected(std::string("The modulation carries no bits per symbol"));
   }
-  for (const pusch_uci_field& field : {harq_ack, csi_part1}) {
+  for (const ulsch_uci_field& field : {harq_ack, csi_part1}) {
     if (field.d_result == nullptr) {
       continue;
     }
@@ -172,11 +172,11 @@ cuda_result compact_sch_llrs_and_detect_uci(__half*                             
   }
 
   unsigned nof_sch_llrs = config.nof_sch_re * config.nof_bits_per_re;
-  unsigned grid_size    = (nof_sch_llrs + compactor_block_size - 1) / compactor_block_size;
+  unsigned grid_size    = (nof_sch_llrs + demultiplex_block_size - 1) / demultiplex_block_size;
 
   ::cudaStream_t native_stream = static_cast<::cudaStream_t>(stream.native());
 
-  compact_sch_llrs_and_detect_uci_kernel<<<grid_size, compactor_block_size, 0, native_stream>>>(
+  demultiplex_and_detect_uci_kernel<<<grid_size, demultiplex_block_size, 0, native_stream>>>(
       d_full_llrs,
       d_sch_llrs,
       config.d_sch_re_indices,

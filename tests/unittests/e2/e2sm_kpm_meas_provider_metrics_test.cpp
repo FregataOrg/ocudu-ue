@@ -40,6 +40,21 @@ bool get_metric_definition(std::string metric_name, e2sm_kpm_metric_t& e2sm_kpm_
   return false;
 }
 
+/// PCI and NR-CGI of the cell the DU measurements of these tests belong to.
+static constexpr pci_t           test_pci = 1;
+static const nr_cell_global_id_t test_cgi =
+    nr_cell_global_id_t{plmn_identity::parse("00101").value(), nr_cell_identity::create(0x19b0).value()};
+
+/// Returns the Cell Global ID that scopes an action to the cell of these tests.
+static std::optional<asn1::e2sm::cgi_c> test_action_cgi()
+{
+  asn1::e2sm::cgi_c     cell_global_id;
+  asn1::e2sm::nr_cgi_s& nr_cgi = cell_global_id.set_nr_cgi();
+  nr_cgi.plmn_id               = test_cgi.plmn_id.to_bytes();
+  nr_cgi.nr_cell_id.from_number(test_cgi.nci.value());
+  return cell_global_id;
+}
+
 static rlc_metrics generate_non_zero_rlc_metrics(uint32_t ue_idx, uint32_t bearer_id)
 {
   rlc_metrics rlc_metric;
@@ -76,6 +91,7 @@ static rlc_metrics generate_non_zero_rlc_metrics(uint32_t ue_idx, uint32_t beare
 static scheduler_cell_metrics generate_non_zero_sched_metrics()
 {
   scheduler_cell_metrics sched_metric;
+  sched_metric.pci                   = test_pci;
   sched_metric.nof_prbs              = 52;
   sched_metric.nof_dl_slots          = 14;
   sched_metric.nof_ul_slots          = 14;
@@ -83,7 +99,7 @@ static scheduler_cell_metrics generate_non_zero_sched_metrics()
 
   scheduler_ue_metrics ue_metrics;
   ue_metrics.ue_index = to_du_ue_index(0);
-  ue_metrics.pci      = 1;
+  ue_metrics.pci      = test_pci;
   ue_metrics.rnti     = static_cast<rnti_t>(0x1000 + 1);
   // Mean per-slot usage (total / nof_slots) must stay below nof_prbs, or RRU.PrbAvail* is legitimately 0.
   ue_metrics.tot_pdsch_prbs_used = 20 * sched_metric.nof_dl_slots;
@@ -163,8 +179,9 @@ protected:
     ocudulog::fetch_basic_logger("TEST").set_level(ocudulog::basic_levels::debug);
     ocudulog::init();
     f1ap_ue_id_mapper = std::make_unique<dummy_f1ap_ue_id_translator>();
-    du_meas_provider  = std::make_unique<e2sm_kpm_du_meas_provider_impl>(*f1ap_ue_id_mapper);
-    metrics           = std::make_unique<dummy_e2_du_metrics_notifier>();
+    du_meas_provider  = std::make_unique<e2sm_kpm_du_meas_provider_impl>(
+        *f1ap_ue_id_mapper, std::map<pci_t, nr_cell_global_id_t>{{test_pci, test_cgi}});
+    metrics = std::make_unique<dummy_e2_du_metrics_notifier>();
     metrics->connect_e2_du_meas_provider(du_meas_provider.get());
   }
 
@@ -231,7 +248,7 @@ TEST_F(e2sm_kpm_meas_provider_metrics_test, e2sm_kpm_return_e2_level_metric_with
   // E2-NODE-LEVEL metrics have to be always returned, even if 0 or NAN
   e2sm_kpm_metric_level_enum       metric_level = E2_NODE_LEVEL;
   meas_type_c                      meas_type;
-  std::optional<asn1::e2sm::cgi_c> cell_global_id = {};
+  std::optional<asn1::e2sm::cgi_c> cell_global_id = test_action_cgi();
   e2sm_kpm_metric_t                e2sm_kpm_metric_definition;
 
   label_info_list_l label_info_list;
@@ -295,7 +312,7 @@ TEST_F(e2sm_kpm_meas_provider_metrics_test, e2sm_kpm_return_e2_level_metric_with
   // E2-NODE-LEVEL metrics have to be always returned, even if 0 or NAN
   e2sm_kpm_metric_level_enum       metric_level = E2_NODE_LEVEL;
   meas_type_c                      meas_type;
-  std::optional<asn1::e2sm::cgi_c> cell_global_id = {};
+  std::optional<asn1::e2sm::cgi_c> cell_global_id = test_action_cgi();
   e2sm_kpm_metric_t                e2sm_kpm_metric_definition;
 
   label_info_list_l label_info_list;
@@ -356,6 +373,7 @@ TEST_F(e2sm_kpm_meas_provider_metrics_test, e2sm_kpm_prb_metrics_with_zero_slots
 {
   // Regression test: nof_dl_slots=0 / nof_ul_slots=0 with UEs present triggered SIGFPE.
   scheduler_cell_metrics sched_metrics;
+  sched_metrics.pci          = test_pci;
   sched_metrics.nof_prbs     = 52;
   sched_metrics.nof_dl_slots = 0;
   sched_metrics.nof_ul_slots = 0;
@@ -372,7 +390,7 @@ TEST_F(e2sm_kpm_meas_provider_metrics_test, e2sm_kpm_prb_metrics_with_zero_slots
   label_info_item.meas_label.no_label         = meas_label_s::no_label_e_::true_value;
   label_info_list.push_back(label_info_item);
 
-  const std::optional<asn1::e2sm::cgi_c> cell_global_id = {};
+  const std::optional<asn1::e2sm::cgi_c> cell_global_id = test_action_cgi();
   meas_type_c                            meas_type;
   std::vector<meas_record_item_c>        meas_records;
 
@@ -411,6 +429,7 @@ TEST_F(e2sm_kpm_meas_provider_metrics_test, e2sm_kpm_prb_perc_metrics_with_zero_
 {
   // Regression test: nof_prbs=0 triggered SIGFPE in PrbTot* percentage calculation.
   scheduler_cell_metrics sched_metrics;
+  sched_metrics.pci          = test_pci;
   sched_metrics.nof_prbs     = 0;
   sched_metrics.nof_dl_slots = 14;
   sched_metrics.nof_ul_slots = 14;
@@ -427,7 +446,7 @@ TEST_F(e2sm_kpm_meas_provider_metrics_test, e2sm_kpm_prb_perc_metrics_with_zero_
   label_info_item.meas_label.no_label         = meas_label_s::no_label_e_::true_value;
   label_info_list.push_back(label_info_item);
 
-  const std::optional<asn1::e2sm::cgi_c> cell_global_id = {};
+  const std::optional<asn1::e2sm::cgi_c> cell_global_id = test_action_cgi();
   meas_type_c                            meas_type;
   std::vector<meas_record_item_c>        meas_records;
 
@@ -445,6 +464,7 @@ TEST_F(e2sm_kpm_meas_provider_metrics_test, e2sm_kpm_prb_avail_metrics_without_u
 {
   // Regression test: PrbAvailDl/Ul reported 0 while no UE was attached, instead of the full cell PRB count.
   scheduler_cell_metrics sched_metrics;
+  sched_metrics.pci          = test_pci;
   sched_metrics.nof_prbs     = 52;
   sched_metrics.nof_dl_slots = 14;
   sched_metrics.nof_ul_slots = 14;
@@ -456,7 +476,7 @@ TEST_F(e2sm_kpm_meas_provider_metrics_test, e2sm_kpm_prb_avail_metrics_without_u
   label_info_item.meas_label.no_label         = meas_label_s::no_label_e_::true_value;
   label_info_list.push_back(label_info_item);
 
-  const std::optional<asn1::e2sm::cgi_c> cell_global_id = {};
+  const std::optional<asn1::e2sm::cgi_c> cell_global_id = test_action_cgi();
   meas_type_c                            meas_type;
   std::vector<meas_record_item_c>        meas_records;
 
@@ -486,6 +506,7 @@ TEST_F(e2sm_kpm_meas_provider_metrics_test, e2sm_kpm_prb_avail_metrics_do_not_un
 {
   // Regression test: a mean PRB usage above the cell PRB count wrapped around in unsigned arithmetic.
   scheduler_cell_metrics sched_metrics;
+  sched_metrics.pci          = test_pci;
   sched_metrics.nof_prbs     = 52;
   sched_metrics.nof_dl_slots = 1;
   sched_metrics.nof_ul_slots = 1;
@@ -502,7 +523,7 @@ TEST_F(e2sm_kpm_meas_provider_metrics_test, e2sm_kpm_prb_avail_metrics_do_not_un
   label_info_item.meas_label.no_label         = meas_label_s::no_label_e_::true_value;
   label_info_list.push_back(label_info_item);
 
-  const std::optional<asn1::e2sm::cgi_c> cell_global_id = {};
+  const std::optional<asn1::e2sm::cgi_c> cell_global_id = test_action_cgi();
   meas_type_c                            meas_type;
   std::vector<meas_record_item_c>        meas_records;
 
@@ -539,7 +560,7 @@ TEST_F(e2sm_kpm_meas_provider_metrics_test, e2sm_kpm_drb_latency_with_zero_sdus_
   ue_id.set_gnb_du_ue_id()      = ueid_gnb_du;
   std::vector<ue_id_c> ues      = {ue_id};
 
-  const std::optional<asn1::e2sm::cgi_c> cell_global_id = {};
+  const std::optional<asn1::e2sm::cgi_c> cell_global_id = test_action_cgi();
   meas_type_c                            meas_type;
   std::vector<meas_record_item_c>        meas_records;
 
@@ -561,6 +582,7 @@ TEST_F(e2sm_kpm_meas_provider_metrics_test, e2sm_kpm_drb_throughput_preserves_fr
   std::get<rlc_am_tx_metrics_lower>(rlc_metric.tx.tx_low.mode_specific).num_pdu_bytes_with_segmentation = 0;
   rlc_metric.rx.num_pdu_bytes                                                                           = 100;
   metrics->report_metrics(rlc_metric);
+  metrics->report_metrics(generate_non_zero_sched_metrics());
 
   label_info_list_l label_info_list;
   label_info_item_s label_info_item           = {};
@@ -574,7 +596,7 @@ TEST_F(e2sm_kpm_meas_provider_metrics_test, e2sm_kpm_drb_throughput_preserves_fr
   ueid_gnb_du.ran_ue_id_present = false;
   ue_id.set_gnb_du_ue_id()      = ueid_gnb_du;
 
-  const std::optional<asn1::e2sm::cgi_c> cell_global_id = {};
+  const std::optional<asn1::e2sm::cgi_c> cell_global_id = test_action_cgi();
   meas_type_c                            meas_type;
   std::vector<meas_record_item_c>        meas_records;
 
@@ -599,6 +621,7 @@ TEST_F(e2sm_kpm_meas_provider_metrics_test, e2sm_kpm_drb_latency_does_not_overfl
   rlc_metric.rx.sdu_latency_us            = 3000000000U;
   rlc_metric.rx.num_sdus                  = 3000000U;
   metrics->report_metrics(rlc_metric);
+  metrics->report_metrics(generate_non_zero_sched_metrics());
 
   label_info_list_l label_info_list;
   label_info_item_s label_info_item           = {};
@@ -612,7 +635,7 @@ TEST_F(e2sm_kpm_meas_provider_metrics_test, e2sm_kpm_drb_latency_does_not_overfl
   ueid_gnb_du.ran_ue_id_present = false;
   ue_id.set_gnb_du_ue_id()      = ueid_gnb_du;
 
-  const std::optional<asn1::e2sm::cgi_c> cell_global_id = {};
+  const std::optional<asn1::e2sm::cgi_c> cell_global_id = test_action_cgi();
   meas_type_c                            meas_type;
   std::vector<meas_record_item_c>        meas_records;
 

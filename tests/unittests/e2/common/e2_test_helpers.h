@@ -590,6 +590,7 @@ public:
   virtual bool is_test_cond_supported(const asn1::e2sm::test_cond_type_c& test_cond_type) override { return true; }
 
   virtual bool get_ues_matching_test_conditions(const asn1::e2sm::matching_cond_list_l& matching_cond_list,
+                                                const std::optional<asn1::e2sm::cgi_c>  cell_global_id,
                                                 std::vector<asn1::e2sm::ue_id_c>&       ues) override
   {
     return get_ues_matching_cond(ues);
@@ -597,6 +598,7 @@ public:
 
   virtual bool
   get_ues_matching_test_conditions(const asn1::e2sm::matching_ue_cond_per_sub_list_l& matching_ue_cond_list,
+                                   const std::optional<asn1::e2sm::cgi_c>             cell_global_id,
                                    std::vector<asn1::e2sm::ue_id_c>&                  ues) override
   {
     return get_ues_matching_cond(ues);

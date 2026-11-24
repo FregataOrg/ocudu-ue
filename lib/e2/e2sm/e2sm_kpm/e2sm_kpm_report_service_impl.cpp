@@ -273,7 +273,7 @@ bool e2sm_kpm_report_service_style3::collect_measurements()
     // Get UEs matching the required conditions.
     all_matching_ues.clear();
     cur_matching_ues.clear();
-    meas_provider.get_ues_matching_test_conditions(meas_cond_ueid.matching_cond, cur_matching_ues);
+    meas_provider.get_ues_matching_test_conditions(meas_cond_ueid.matching_cond, cell_global_id, cur_matching_ues);
 
     if (meas_cond_ueid.matching_ue_id_list.size() == 0 and cur_matching_ues.size() > 0) {
       // First measurement collection is will be now.
@@ -382,7 +382,7 @@ bool e2sm_kpm_report_service_style4::collect_measurements()
   // Get UEs matching the required conditions.
   all_matching_ues.clear();
   cur_matching_ues.clear();
-  meas_provider.get_ues_matching_test_conditions(action_def.matching_ue_cond_list, cur_matching_ues);
+  meas_provider.get_ues_matching_test_conditions(action_def.matching_ue_cond_list, cell_global_id, cur_matching_ues);
 
   if (ric_ind_message.ue_meas_report_list.size() == 0 and cur_matching_ues.size() > 0) {
     nof_collected_meas_data = 0;

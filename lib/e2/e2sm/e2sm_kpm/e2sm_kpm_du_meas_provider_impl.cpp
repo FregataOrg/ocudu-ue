@@ -9,17 +9,13 @@ using namespace asn1::e2ap;
 using namespace asn1::e2sm;
 using namespace ocudu;
 
-e2sm_kpm_du_meas_provider_impl::e2sm_kpm_du_meas_provider_impl(odu::f1ap_ue_id_translator& f1ap_ue_id_translator_) :
-  logger(ocudulog::fetch_basic_logger("E2SM-KPM")), f1ap_ue_id_provider(f1ap_ue_id_translator_)
+e2sm_kpm_du_meas_provider_impl::e2sm_kpm_du_meas_provider_impl(odu::f1ap_ue_id_translator& f1ap_ue_id_translator_,
+                                                               std::map<pci_t, nr_cell_global_id_t> served_cells_) :
+  logger(ocudulog::fetch_basic_logger("E2SM-KPM")),
+  f1ap_ue_id_provider(f1ap_ue_id_translator_),
+  served_cells(std::move(served_cells_))
 {
   // Array of supported metrics.
-  supported_metrics.emplace(
-      "CQI", e2sm_kpm_supported_metric_t{NO_LABEL, UNKNOWN_LEVEL, false, &e2sm_kpm_du_meas_provider_impl::get_cqi});
-  supported_metrics.emplace(
-      "RSRP", e2sm_kpm_supported_metric_t{NO_LABEL, UNKNOWN_LEVEL, false, &e2sm_kpm_du_meas_provider_impl::get_rsrp});
-  supported_metrics.emplace(
-      "RSRQ", e2sm_kpm_supported_metric_t{NO_LABEL, UNKNOWN_LEVEL, false, &e2sm_kpm_du_meas_provider_impl::get_rsrq});
-
   supported_metrics.emplace(
       "RRU.PrbAvailDl",
       e2sm_kpm_supported_metric_t{
@@ -95,8 +91,9 @@ e2sm_kpm_du_meas_provider_impl::e2sm_kpm_du_meas_provider_impl(odu::f1ap_ue_id_t
 }
 
 e2sm_kpm_du_meas_provider_impl::e2sm_kpm_du_meas_provider_impl(odu::f1ap_ue_id_translator& f1ap_ue_id_translator_,
-                                                               int                         max_rlc_metrics_) :
-  e2sm_kpm_du_meas_provider_impl(f1ap_ue_id_translator_)
+                                                               int                         max_rlc_metrics_,
+                                                               std::map<pci_t, nr_cell_global_id_t> served_cells_) :
+  e2sm_kpm_du_meas_provider_impl(f1ap_ue_id_translator_, std::move(served_cells_))
 {
   max_rlc_metrics = max_rlc_metrics_;
 }
@@ -133,16 +130,57 @@ bool e2sm_kpm_du_meas_provider_impl::check_e2sm_kpm_metrics_definitions(span<con
 
 void e2sm_kpm_du_meas_provider_impl::report_metrics(const scheduler_cell_metrics& cell_metrics)
 {
-  last_ue_metrics.clear();
-  nof_cell_prbs          = cell_metrics.nof_prbs;
-  nof_dl_slots           = cell_metrics.nof_dl_slots;
-  nof_ul_slots           = cell_metrics.nof_ul_slots;
-  nof_ded_cell_preambles = cell_metrics.total_prach_preambles;
-  for (auto& ue_metric : cell_metrics.ue_metrics) {
-    last_ue_metrics.push_back(ue_metric);
+  // Every cell reports on its own, so only the entry of the reporting cell is refreshed.
+  cell_meas_context& cell = cell_meas[cell_metrics.pci];
+  cell.nof_prbs           = cell_metrics.nof_prbs;
+  cell.nof_dl_slots       = cell_metrics.nof_dl_slots;
+  cell.nof_ul_slots       = cell_metrics.nof_ul_slots;
+  cell.nof_ded_preambles  = cell_metrics.total_prach_preambles;
+  cell.ue_metrics         = cell_metrics.ue_metrics;
+  // RLC measurements carry no cell, so the cell a UE is last seen on is kept for as long as the UE lives.
+  for (const scheduler_ue_metrics& ue_meas : cell_metrics.ue_metrics) {
+    ue_serving_cell[static_cast<uint32_t>(ue_meas.ue_index)] = cell_metrics.pci;
   }
   // Scheduler metrics are always delivered, RLC only when UEs are present to clear RLC history.
   clear_rlc_metrics();
+}
+
+bool e2sm_kpm_du_meas_provider_impl::no_ue_meas_available(std::optional<pci_t> cell_pci) const
+{
+  for (const auto& [pci, cell] : cell_meas) {
+    if (cell_pci.has_value() and pci != cell_pci.value()) {
+      continue;
+    }
+    if (not cell.ue_metrics.empty()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+e2sm_kpm_du_meas_provider_impl::ue_meas_context
+e2sm_kpm_du_meas_provider_impl::find_ue_meas(uint32_t ue_index, std::optional<pci_t> cell_pci) const
+{
+  for (const auto& [pci, cell] : cell_meas) {
+    if (cell_pci.has_value() and pci != cell_pci.value()) {
+      continue;
+    }
+    for (const auto& ue_meas : cell.ue_metrics) {
+      if (static_cast<uint32_t>(ue_meas.ue_index) == ue_index) {
+        return {&cell, &ue_meas};
+      }
+    }
+  }
+  return {};
+}
+
+bool e2sm_kpm_du_meas_provider_impl::ue_in_cell(uint32_t ue_index, std::optional<pci_t> cell_pci) const
+{
+  if (not cell_pci.has_value()) {
+    return true;
+  }
+  auto ue = ue_serving_cell.find(ue_index);
+  return ue != ue_serving_cell.end() and ue->second == cell_pci.value();
 }
 
 void e2sm_kpm_du_meas_provider_impl::report_metrics(const rlc_metrics& metrics)
@@ -166,7 +204,14 @@ void e2sm_kpm_du_meas_provider_impl::clear_rlc_metrics()
   }
 
   last_rlc_metrics_clear_time = current_time;
-  auto it                     = ue_aggr_rlc_metrics.begin();
+  for (auto ue = ue_serving_cell.begin(); ue != ue_serving_cell.end();) {
+    if (f1ap_ue_id_provider.get_gnb_du_ue_f1ap_id(to_du_ue_index(ue->first)) == gnb_du_ue_f1ap_id_t::invalid) {
+      ue = ue_serving_cell.erase(ue);
+    } else {
+      ++ue;
+    }
+  }
+  auto it = ue_aggr_rlc_metrics.begin();
   while (it != ue_aggr_rlc_metrics.end()) {
     du_ue_index_t       ue_index   = to_du_ue_index(it->first);
     gnb_du_ue_f1ap_id_t ue_f1ap_id = f1ap_ue_id_provider.get_gnb_du_ue_f1ap_id(ue_index);
@@ -191,10 +236,34 @@ std::vector<std::string> e2sm_kpm_du_meas_provider_impl::get_supported_metric_na
   return metrics;
 }
 
+std::optional<pci_t> e2sm_kpm_du_meas_provider_impl::resolve_cell(const asn1::e2sm::cgi_c& cell_global_id) const
+{
+  if (cell_global_id.type() != asn1::e2sm::cgi_c::types_opts::nr_cgi) {
+    return std::nullopt;
+  }
+  const asn1::e2sm::nr_cgi_s& asn1_cgi = cell_global_id.nr_cgi();
+
+  auto plmn = plmn_identity::from_bytes(asn1_cgi.plmn_id.to_bytes());
+  if (not plmn.has_value()) {
+    return std::nullopt;
+  }
+  auto nci = nr_cell_identity::create(asn1_cgi.nr_cell_id.to_number());
+  if (not nci.has_value()) {
+    return std::nullopt;
+  }
+
+  nr_cell_global_id_t cgi{plmn.value(), nci.value()};
+  for (const auto& [pci, served_cgi] : served_cells) {
+    if (served_cgi == cgi) {
+      return pci;
+    }
+  }
+  return std::nullopt;
+}
+
 bool e2sm_kpm_du_meas_provider_impl::is_cell_supported(const asn1::e2sm::cgi_c& cell_global_id)
 {
-  // TODO: check if CELL is supported
-  return true;
+  return resolve_cell(cell_global_id).has_value();
 }
 
 bool e2sm_kpm_du_meas_provider_impl::is_ue_supported(const asn1::e2sm::ue_id_c& ueid)
@@ -233,47 +302,61 @@ bool e2sm_kpm_du_meas_provider_impl::is_metric_supported(const asn1::e2sm::meas_
   return false;
 }
 
+void e2sm_kpm_du_meas_provider_impl::fill_serving_cell(asn1::e2sm::ue_id_gnb_du_s& ueid, pci_t pci, rnti_t rnti) const
+{
+  auto cell = served_cells.find(pci);
+  if (cell == served_cells.end()) {
+    return;
+  }
+  ueid.cell_rnti.set_present();
+  ueid.cell_rnti->c_rnti       = to_underlying(rnti);
+  asn1::e2sm::nr_cgi_s& nr_cgi = ueid.cell_rnti->cell_global_id.set_nr_cgi();
+  nr_cgi.plmn_id               = cell->second.plmn_id.to_bytes();
+  nr_cgi.nr_cell_id.from_number(cell->second.nci.value());
+}
+
+void e2sm_kpm_du_meas_provider_impl::collect_reporting_ues(std::optional<pci_t>              cell_pci,
+                                                           std::vector<asn1::e2sm::ue_id_c>& ues) const
+{
+  // The scheduler measurements carry the PCI and the C-RNTI that the serving cell of a UE is reported with.
+  for (const auto& [pci, cell] : cell_meas) {
+    if (cell_pci.has_value() and pci != cell_pci.value()) {
+      continue;
+    }
+    for (const scheduler_ue_metrics& ue_meas : cell.ue_metrics) {
+      std::optional<gnb_cu_ue_f1ap_id_t> gnb_cu_ue_f1ap_id =
+          f1ap_ue_id_provider.get_gnb_cu_ue_f1ap_id(ue_meas.ue_index);
+      if (not gnb_cu_ue_f1ap_id.has_value()) {
+        continue;
+      }
+      ue_id_c        ueid;
+      ue_id_gnb_du_s ueid_gnb_du{};
+      ueid_gnb_du.gnb_cu_ue_f1ap_id = to_underlying(gnb_cu_ue_f1ap_id.value());
+      ueid_gnb_du.ran_ue_id_present = false;
+      fill_serving_cell(ueid_gnb_du, pci, ue_meas.rnti);
+      ueid.set_gnb_du_ue_id() = ueid_gnb_du;
+      ues.push_back(ueid);
+    }
+  }
+}
+
 bool e2sm_kpm_du_meas_provider_impl::get_ues_matching_test_conditions(
     const asn1::e2sm::matching_cond_list_l& matching_cond_list,
+    const std::optional<asn1::e2sm::cgi_c>  cell_global_id,
     std::vector<asn1::e2sm::ue_id_c>&       ues)
 {
   // TODO: add test condition checking, now return all UEs
-  for (const auto& ue : ue_aggr_rlc_metrics) {
-    du_ue_index_t                      ue_index          = to_du_ue_index(ue.first);
-    std::optional<gnb_cu_ue_f1ap_id_t> gnb_cu_ue_f1ap_id = f1ap_ue_id_provider.get_gnb_cu_ue_f1ap_id(ue_index);
-    if (not gnb_cu_ue_f1ap_id.has_value()) {
-      continue;
-    }
-    ue_id_c        ueid;
-    ue_id_gnb_du_s ueid_gnb_du{};
-    ueid_gnb_du.gnb_cu_ue_f1ap_id = to_underlying(gnb_cu_ue_f1ap_id.value());
-    ueid_gnb_du.ran_ue_id_present = false;
-    ueid.set_gnb_du_ue_id()       = ueid_gnb_du;
-    ues.push_back(ueid);
-  }
-
+  collect_reporting_ues(cell_global_id.has_value() ? resolve_cell(cell_global_id.value()) : std::nullopt, ues);
   return true;
 }
 
 bool e2sm_kpm_du_meas_provider_impl::get_ues_matching_test_conditions(
     const asn1::e2sm::matching_ue_cond_per_sub_list_l& matching_ue_cond_list,
+    const std::optional<asn1::e2sm::cgi_c>             cell_global_id,
     std::vector<asn1::e2sm::ue_id_c>&                  ues)
 {
   // TODO: add test condition checking, now return all UEs
-  for (const auto& ue : ue_aggr_rlc_metrics) {
-    du_ue_index_t                      ue_index          = to_du_ue_index(ue.first);
-    std::optional<gnb_cu_ue_f1ap_id_t> gnb_cu_ue_f1ap_id = f1ap_ue_id_provider.get_gnb_cu_ue_f1ap_id(ue_index);
-    if (not gnb_cu_ue_f1ap_id.has_value()) {
-      continue;
-    }
-    ue_id_c        ueid;
-    ue_id_gnb_du_s ueid_gnb_du{};
-    ueid_gnb_du.gnb_cu_ue_f1ap_id = to_underlying(gnb_cu_ue_f1ap_id.value());
-    ueid_gnb_du.ran_ue_id_present = false;
-    ueid.set_gnb_du_ue_id()       = ueid_gnb_du;
-    ues.push_back(ueid);
-  }
-
+  collect_reporting_ues(cell_global_id.has_value() ? resolve_cell(cell_global_id.value()) : std::nullopt, ues);
   return true;
 }
 
@@ -291,7 +374,18 @@ bool e2sm_kpm_du_meas_provider_impl::get_meas_data(const asn1::e2sm::meas_type_c
   }
   metric_meas_getter_func = it->second.func;
   ocudu_assert(metric_meas_getter_func != nullptr, "Metric getter function cannot be empty.");
-  return (this->*metric_meas_getter_func)(label_info_list, ues, cell_global_id, items);
+
+  // An action that names no cell covers every cell the DU serves.
+  std::optional<pci_t> cell_pci;
+  if (cell_global_id.has_value()) {
+    cell_pci = resolve_cell(cell_global_id.value());
+    if (not cell_pci.has_value()) {
+      logger.debug("Metric {} requested for a cell that the E2 node does not serve.",
+                   meas_type.meas_name().to_string());
+      return false;
+    }
+  }
+  return (this->*metric_meas_getter_func)(label_info_list, ues, cell_pci, items);
 }
 
 bool e2sm_kpm_du_meas_provider_impl::handle_no_meas_data_available(
@@ -318,73 +412,21 @@ bool e2sm_kpm_du_meas_provider_impl::handle_no_meas_data_available(
   return false;
 }
 
-bool e2sm_kpm_du_meas_provider_impl::get_cqi(const asn1::e2sm::label_info_list_l          label_info_list,
-                                             const std::vector<asn1::e2sm::ue_id_c>&      ues,
-                                             const std::optional<asn1::e2sm::cgi_c>       cell_global_id,
-                                             std::vector<asn1::e2sm::meas_record_item_c>& items)
-{
-  bool meas_collected = false;
-  if (last_ue_metrics.empty()) {
-    return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::integer);
-  }
-  scheduler_ue_metrics ue_metrics = last_ue_metrics[0];
-
-  meas_record_item_c meas_record_item;
-  meas_record_item.set_integer() = ue_metrics.cqi_stats.get_nof_observations() > 0
-                                       ? static_cast<uint64_t>(std::round(ue_metrics.cqi_stats.get_mean()))
-                                       : 0;
-  items.push_back(meas_record_item);
-  meas_collected = true;
-
-  return meas_collected;
-}
-
-bool e2sm_kpm_du_meas_provider_impl::get_rsrp(const asn1::e2sm::label_info_list_l          label_info_list,
-                                              const std::vector<asn1::e2sm::ue_id_c>&      ues,
-                                              const std::optional<asn1::e2sm::cgi_c>       cell_global_id,
-                                              std::vector<asn1::e2sm::meas_record_item_c>& items)
-{
-  bool meas_collected = false;
-  if (last_ue_metrics.empty()) {
-    return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::integer);
-  }
-  scheduler_ue_metrics ue_metrics = last_ue_metrics[0];
-
-  meas_record_item_c meas_record_item;
-  meas_record_item.set_integer() = (int)ue_metrics.pusch_snr_db;
-  items.push_back(meas_record_item);
-  meas_collected = true;
-
-  return meas_collected;
-}
-
-bool e2sm_kpm_du_meas_provider_impl::get_rsrq(const asn1::e2sm::label_info_list_l          label_info_list,
-                                              const std::vector<asn1::e2sm::ue_id_c>&      ues,
-                                              const std::optional<asn1::e2sm::cgi_c>       cell_global_id,
-                                              std::vector<asn1::e2sm::meas_record_item_c>& items)
-{
-  bool meas_collected = false;
-  if (last_ue_metrics.empty()) {
-    return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::integer);
-  }
-  scheduler_ue_metrics ue_metrics = last_ue_metrics[0];
-
-  meas_record_item_c meas_record_item;
-  meas_record_item.set_integer() = (int)ue_metrics.pusch_snr_db;
-  items.push_back(meas_record_item);
-  meas_collected = true;
-
-  return meas_collected;
-}
-
 bool e2sm_kpm_du_meas_provider_impl::get_prb_avail_dl(const asn1::e2sm::label_info_list_l          label_info_list,
                                                       const std::vector<asn1::e2sm::ue_id_c>&      ues,
-                                                      const std::optional<asn1::e2sm::cgi_c>       cell_global_id,
+                                                      const std::optional<pci_t>                   cell_pci,
                                                       std::vector<asn1::e2sm::meas_record_item_c>& items)
 {
   bool meas_collected = false;
   // Cell-level metric: available without UEs.
-  if (nof_cell_prbs == 0) {
+  unsigned nof_prbs_in_scope = 0;
+  for (const auto& [pci, cell] : cell_meas) {
+    if (cell_pci.has_value() and pci != cell_pci.value()) {
+      continue;
+    }
+    nof_prbs_in_scope += cell.nof_prbs;
+  }
+  if (nof_prbs_in_scope == 0) {
     return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::integer);
   }
   if ((label_info_list.size() > 1 or
@@ -392,15 +434,22 @@ bool e2sm_kpm_du_meas_provider_impl::get_prb_avail_dl(const asn1::e2sm::label_in
     logger.debug("Metric: RRU.PrbAvailDl supports only NO_LABEL label.");
     return meas_collected;
   }
-  unsigned sum_dl_prbs_used = std::accumulate(
-      last_ue_metrics.begin(), last_ue_metrics.end(), 0u, [](unsigned sum, const scheduler_ue_metrics& metric) {
-        return sum + metric.tot_pdsch_prbs_used;
-      });
-  int mean_dl_prbs_used = nof_dl_slots > 0 ? static_cast<int>(sum_dl_prbs_used / nof_dl_slots) : 0;
+  int avail_dl_prbs = 0;
+  for (const auto& [pci, cell] : cell_meas) {
+    if (cell_pci.has_value() and pci != cell_pci.value()) {
+      continue;
+    }
+    unsigned sum_dl_prbs_used = std::accumulate(
+        cell.ue_metrics.begin(), cell.ue_metrics.end(), 0u, [](unsigned sum, const scheduler_ue_metrics& metric) {
+          return sum + metric.tot_pdsch_prbs_used;
+        });
+    int mean_dl_prbs_used = cell.nof_dl_slots > 0 ? static_cast<int>(sum_dl_prbs_used / cell.nof_dl_slots) : 0;
+    avail_dl_prbs += std::max(static_cast<int>(cell.nof_prbs) - mean_dl_prbs_used, 0);
+  }
 
   for (size_t i = 0; i < std::max(ues.size(), size_t(1)); ++i) {
     meas_record_item_c meas_record_item;
-    meas_record_item.set_integer() = std::max(static_cast<int>(nof_cell_prbs) - mean_dl_prbs_used, 0);
+    meas_record_item.set_integer() = avail_dl_prbs;
     items.push_back(meas_record_item);
     meas_collected = true;
   }
@@ -410,12 +459,19 @@ bool e2sm_kpm_du_meas_provider_impl::get_prb_avail_dl(const asn1::e2sm::label_in
 
 bool e2sm_kpm_du_meas_provider_impl::get_prb_avail_ul(const asn1::e2sm::label_info_list_l          label_info_list,
                                                       const std::vector<asn1::e2sm::ue_id_c>&      ues,
-                                                      const std::optional<asn1::e2sm::cgi_c>       cell_global_id,
+                                                      const std::optional<pci_t>                   cell_pci,
                                                       std::vector<asn1::e2sm::meas_record_item_c>& items)
 {
   bool meas_collected = false;
   // Cell-level metric: available without UEs.
-  if (nof_cell_prbs == 0) {
+  unsigned nof_prbs_in_scope = 0;
+  for (const auto& [pci, cell] : cell_meas) {
+    if (cell_pci.has_value() and pci != cell_pci.value()) {
+      continue;
+    }
+    nof_prbs_in_scope += cell.nof_prbs;
+  }
+  if (nof_prbs_in_scope == 0) {
     return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::integer);
   }
   if ((label_info_list.size() > 1 or
@@ -423,15 +479,22 @@ bool e2sm_kpm_du_meas_provider_impl::get_prb_avail_ul(const asn1::e2sm::label_in
     logger.debug("Metric: RRU.PrbAvailUl supports only NO_LABEL label.");
     return meas_collected;
   }
-  unsigned sum_ul_prbs_used = std::accumulate(
-      last_ue_metrics.begin(), last_ue_metrics.end(), 0u, [](unsigned sum, const scheduler_ue_metrics& metric) {
-        return sum + metric.tot_pusch_prbs_used;
-      });
-  int mean_ul_prbs_used = nof_ul_slots > 0 ? static_cast<int>(sum_ul_prbs_used / nof_ul_slots) : 0;
+  int avail_ul_prbs = 0;
+  for (const auto& [pci, cell] : cell_meas) {
+    if (cell_pci.has_value() and pci != cell_pci.value()) {
+      continue;
+    }
+    unsigned sum_ul_prbs_used = std::accumulate(
+        cell.ue_metrics.begin(), cell.ue_metrics.end(), 0u, [](unsigned sum, const scheduler_ue_metrics& metric) {
+          return sum + metric.tot_pusch_prbs_used;
+        });
+    int mean_ul_prbs_used = cell.nof_ul_slots > 0 ? static_cast<int>(sum_ul_prbs_used / cell.nof_ul_slots) : 0;
+    avail_ul_prbs += std::max(static_cast<int>(cell.nof_prbs) - mean_ul_prbs_used, 0);
+  }
 
   for (size_t i = 0; i < std::max(ues.size(), size_t(1)); ++i) {
     meas_record_item_c meas_record_item;
-    meas_record_item.set_integer() = std::max(static_cast<int>(nof_cell_prbs) - mean_ul_prbs_used, 0);
+    meas_record_item.set_integer() = avail_ul_prbs;
     items.push_back(meas_record_item);
     meas_collected = true;
   }
@@ -441,11 +504,11 @@ bool e2sm_kpm_du_meas_provider_impl::get_prb_avail_ul(const asn1::e2sm::label_in
 
 bool e2sm_kpm_du_meas_provider_impl::get_prb_used_dl(const asn1::e2sm::label_info_list_l          label_info_list,
                                                      const std::vector<asn1::e2sm::ue_id_c>&      ues,
-                                                     const std::optional<asn1::e2sm::cgi_c>       cell_global_id,
+                                                     const std::optional<pci_t>                   cell_pci,
                                                      std::vector<asn1::e2sm::meas_record_item_c>& items)
 {
   bool meas_collected = false;
-  if (last_ue_metrics.empty()) {
+  if (no_ue_meas_available(cell_pci)) {
     return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::integer);
   }
   if ((label_info_list.size() > 1 or
@@ -455,11 +518,17 @@ bool e2sm_kpm_du_meas_provider_impl::get_prb_used_dl(const asn1::e2sm::label_inf
   }
 
   if (ues.empty()) {
-    unsigned sum_dl_prbs = std::accumulate(
-        last_ue_metrics.begin(), last_ue_metrics.end(), 0u, [](unsigned sum, const scheduler_ue_metrics& metric) {
-          return sum + metric.tot_pdsch_prbs_used;
-        });
-    double             dl_prbs_used = nof_dl_slots > 0 ? sum_dl_prbs / nof_dl_slots : 0;
+    unsigned dl_prbs_used = 0;
+    for (const auto& [pci, cell] : cell_meas) {
+      if (cell_pci.has_value() and pci != cell_pci.value()) {
+        continue;
+      }
+      unsigned sum_dl_prbs = std::accumulate(
+          cell.ue_metrics.begin(), cell.ue_metrics.end(), 0u, [](unsigned sum, const scheduler_ue_metrics& metric) {
+            return sum + metric.tot_pdsch_prbs_used;
+          });
+      dl_prbs_used += cell.nof_dl_slots > 0 ? sum_dl_prbs / cell.nof_dl_slots : 0;
+    }
     meas_record_item_c meas_record_item;
     meas_record_item.set_integer() = dl_prbs_used;
     items.push_back(meas_record_item);
@@ -469,9 +538,11 @@ bool e2sm_kpm_du_meas_provider_impl::get_prb_used_dl(const asn1::e2sm::label_inf
   for (auto& ue : ues) {
     gnb_cu_ue_f1ap_id_t gnb_cu_ue_f1ap_id = int_to_gnb_cu_ue_f1ap_id(ue.gnb_du_ue_id().gnb_cu_ue_f1ap_id);
     uint32_t            ue_idx            = f1ap_ue_id_provider.get_ue_index(gnb_cu_ue_f1ap_id);
+    ue_meas_context     ue_meas           = find_ue_meas(ue_idx, cell_pci);
     meas_record_item_c  meas_record_item;
-    if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && ue_idx < last_ue_metrics.size()) {
-      unsigned ue_mean_dl_prbs_used = nof_dl_slots > 0 ? last_ue_metrics[ue_idx].tot_pdsch_prbs_used / nof_dl_slots : 0;
+    if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && ue_meas.ue_meas != nullptr) {
+      unsigned ue_mean_dl_prbs_used =
+          ue_meas.cell->nof_dl_slots > 0 ? ue_meas.ue_meas->tot_pdsch_prbs_used / ue_meas.cell->nof_dl_slots : 0;
       meas_record_item.set_integer() = ue_mean_dl_prbs_used;
     } else {
       meas_record_item.set_no_value();
@@ -485,11 +556,11 @@ bool e2sm_kpm_du_meas_provider_impl::get_prb_used_dl(const asn1::e2sm::label_inf
 
 bool e2sm_kpm_du_meas_provider_impl::get_prb_used_ul(const asn1::e2sm::label_info_list_l          label_info_list,
                                                      const std::vector<asn1::e2sm::ue_id_c>&      ues,
-                                                     const std::optional<asn1::e2sm::cgi_c>       cell_global_id,
+                                                     const std::optional<pci_t>                   cell_pci,
                                                      std::vector<asn1::e2sm::meas_record_item_c>& items)
 {
   bool meas_collected = false;
-  if (last_ue_metrics.empty()) {
+  if (no_ue_meas_available(cell_pci)) {
     return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::integer);
   }
   if ((label_info_list.size() > 1 or
@@ -499,11 +570,17 @@ bool e2sm_kpm_du_meas_provider_impl::get_prb_used_ul(const asn1::e2sm::label_inf
   }
 
   if (ues.empty()) {
-    unsigned sum_ul_prbs = std::accumulate(
-        last_ue_metrics.begin(), last_ue_metrics.end(), 0u, [](unsigned sum, const scheduler_ue_metrics& metric) {
-          return sum + metric.tot_pusch_prbs_used;
-        });
-    double             ul_prbs_used = nof_ul_slots > 0 ? sum_ul_prbs / nof_ul_slots : 0;
+    unsigned ul_prbs_used = 0;
+    for (const auto& [pci, cell] : cell_meas) {
+      if (cell_pci.has_value() and pci != cell_pci.value()) {
+        continue;
+      }
+      unsigned sum_ul_prbs = std::accumulate(
+          cell.ue_metrics.begin(), cell.ue_metrics.end(), 0u, [](unsigned sum, const scheduler_ue_metrics& metric) {
+            return sum + metric.tot_pusch_prbs_used;
+          });
+      ul_prbs_used += cell.nof_ul_slots > 0 ? sum_ul_prbs / cell.nof_ul_slots : 0;
+    }
     meas_record_item_c meas_record_item;
     meas_record_item.set_integer() = ul_prbs_used;
     items.push_back(meas_record_item);
@@ -513,9 +590,11 @@ bool e2sm_kpm_du_meas_provider_impl::get_prb_used_ul(const asn1::e2sm::label_inf
   for (auto& ue : ues) {
     gnb_cu_ue_f1ap_id_t gnb_cu_ue_f1ap_id = int_to_gnb_cu_ue_f1ap_id(ue.gnb_du_ue_id().gnb_cu_ue_f1ap_id);
     uint32_t            ue_idx            = f1ap_ue_id_provider.get_ue_index(gnb_cu_ue_f1ap_id);
+    ue_meas_context     ue_meas           = find_ue_meas(ue_idx, cell_pci);
     meas_record_item_c  meas_record_item;
-    if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && ue_idx < last_ue_metrics.size()) {
-      unsigned ue_mean_ul_prbs_used = nof_ul_slots > 0 ? last_ue_metrics[ue_idx].tot_pusch_prbs_used / nof_ul_slots : 0;
+    if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && ue_meas.ue_meas != nullptr) {
+      unsigned ue_mean_ul_prbs_used =
+          ue_meas.cell->nof_ul_slots > 0 ? ue_meas.ue_meas->tot_pusch_prbs_used / ue_meas.cell->nof_ul_slots : 0;
       meas_record_item.set_integer() = ue_mean_ul_prbs_used;
     } else {
       meas_record_item.set_no_value();
@@ -529,11 +608,11 @@ bool e2sm_kpm_du_meas_provider_impl::get_prb_used_ul(const asn1::e2sm::label_inf
 
 bool e2sm_kpm_du_meas_provider_impl::get_prb_use_perc_dl(const asn1::e2sm::label_info_list_l          label_info_list,
                                                          const std::vector<asn1::e2sm::ue_id_c>&      ues,
-                                                         const std::optional<asn1::e2sm::cgi_c>       cell_global_id,
+                                                         const std::optional<pci_t>                   cell_pci,
                                                          std::vector<asn1::e2sm::meas_record_item_c>& items)
 {
   bool meas_collected = false;
-  if (last_ue_metrics.empty()) {
+  if (no_ue_meas_available(cell_pci)) {
     return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::integer);
   }
   if ((label_info_list.size() > 1 or
@@ -543,13 +622,22 @@ bool e2sm_kpm_du_meas_provider_impl::get_prb_use_perc_dl(const asn1::e2sm::label
   }
 
   if (ues.empty()) {
-    unsigned sum_dl_prbs_used = std::accumulate(
-        last_ue_metrics.begin(), last_ue_metrics.end(), 0u, [](unsigned sum, const scheduler_ue_metrics& metric) {
-          return sum + metric.tot_pdsch_prbs_used;
-        });
-    double             mean_dl_prbs_used = nof_dl_slots > 0 ? sum_dl_prbs_used / nof_dl_slots : 0;
+    // Cell-level usage: the PRBs the cell uses over the PRBs it offers.
+    unsigned mean_dl_prbs_used = 0;
+    unsigned nof_prbs          = 0;
+    for (const auto& [pci, cell] : cell_meas) {
+      if (cell_pci.has_value() and pci != cell_pci.value()) {
+        continue;
+      }
+      unsigned sum_dl_prbs_used = std::accumulate(
+          cell.ue_metrics.begin(), cell.ue_metrics.end(), 0u, [](unsigned sum, const scheduler_ue_metrics& metric) {
+            return sum + metric.tot_pdsch_prbs_used;
+          });
+      mean_dl_prbs_used += cell.nof_dl_slots > 0 ? sum_dl_prbs_used / cell.nof_dl_slots : 0;
+      nof_prbs += cell.nof_prbs;
+    }
     meas_record_item_c meas_record_item;
-    meas_record_item.set_integer() = nof_cell_prbs > 0 ? mean_dl_prbs_used * 100 / nof_cell_prbs : 0;
+    meas_record_item.set_integer() = nof_prbs > 0 ? mean_dl_prbs_used * 100 / nof_prbs : 0;
     items.push_back(meas_record_item);
     meas_collected = true;
   }
@@ -557,10 +645,13 @@ bool e2sm_kpm_du_meas_provider_impl::get_prb_use_perc_dl(const asn1::e2sm::label
   for (auto& ue : ues) {
     gnb_cu_ue_f1ap_id_t gnb_cu_ue_f1ap_id = int_to_gnb_cu_ue_f1ap_id(ue.gnb_du_ue_id().gnb_cu_ue_f1ap_id);
     uint32_t            ue_idx            = f1ap_ue_id_provider.get_ue_index(gnb_cu_ue_f1ap_id);
+    ue_meas_context     ue_meas           = find_ue_meas(ue_idx, cell_pci);
     meas_record_item_c  meas_record_item;
-    if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && ue_idx < last_ue_metrics.size()) {
-      unsigned ue_mean_dl_prbs_used = nof_dl_slots > 0 ? last_ue_metrics[ue_idx].tot_pdsch_prbs_used / nof_dl_slots : 0;
-      meas_record_item.set_integer() = nof_cell_prbs > 0 ? ue_mean_dl_prbs_used * 100 / nof_cell_prbs : 0;
+    if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && ue_meas.ue_meas != nullptr) {
+      unsigned ue_mean_dl_prbs_used =
+          ue_meas.cell->nof_dl_slots > 0 ? ue_meas.ue_meas->tot_pdsch_prbs_used / ue_meas.cell->nof_dl_slots : 0;
+      meas_record_item.set_integer() =
+          ue_meas.cell->nof_prbs > 0 ? ue_mean_dl_prbs_used * 100 / ue_meas.cell->nof_prbs : 0;
     } else {
       meas_record_item.set_no_value();
     }
@@ -573,11 +664,11 @@ bool e2sm_kpm_du_meas_provider_impl::get_prb_use_perc_dl(const asn1::e2sm::label
 
 bool e2sm_kpm_du_meas_provider_impl::get_prb_use_perc_ul(const asn1::e2sm::label_info_list_l          label_info_list,
                                                          const std::vector<asn1::e2sm::ue_id_c>&      ues,
-                                                         const std::optional<asn1::e2sm::cgi_c>       cell_global_id,
+                                                         const std::optional<pci_t>                   cell_pci,
                                                          std::vector<asn1::e2sm::meas_record_item_c>& items)
 {
   bool meas_collected = false;
-  if (last_ue_metrics.empty()) {
+  if (no_ue_meas_available(cell_pci)) {
     return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::integer);
   }
   if ((label_info_list.size() > 1 or
@@ -586,13 +677,22 @@ bool e2sm_kpm_du_meas_provider_impl::get_prb_use_perc_ul(const asn1::e2sm::label
     return meas_collected;
   }
   if (ues.empty()) {
-    unsigned sum_ul_prbs_used = std::accumulate(
-        last_ue_metrics.begin(), last_ue_metrics.end(), 0u, [](unsigned sum, const scheduler_ue_metrics& metric) {
-          return sum + metric.tot_pusch_prbs_used;
-        });
-    double             mean_ul_prbs_used = nof_ul_slots > 0 ? sum_ul_prbs_used / nof_ul_slots : 0;
+    // Cell-level usage: the PRBs the cell uses over the PRBs it offers.
+    unsigned mean_ul_prbs_used = 0;
+    unsigned nof_prbs          = 0;
+    for (const auto& [pci, cell] : cell_meas) {
+      if (cell_pci.has_value() and pci != cell_pci.value()) {
+        continue;
+      }
+      unsigned sum_ul_prbs_used = std::accumulate(
+          cell.ue_metrics.begin(), cell.ue_metrics.end(), 0u, [](unsigned sum, const scheduler_ue_metrics& metric) {
+            return sum + metric.tot_pusch_prbs_used;
+          });
+      mean_ul_prbs_used += cell.nof_ul_slots > 0 ? sum_ul_prbs_used / cell.nof_ul_slots : 0;
+      nof_prbs += cell.nof_prbs;
+    }
     meas_record_item_c meas_record_item;
-    meas_record_item.set_integer() = nof_cell_prbs > 0 ? mean_ul_prbs_used * 100 / nof_cell_prbs : 0;
+    meas_record_item.set_integer() = nof_prbs > 0 ? mean_ul_prbs_used * 100 / nof_prbs : 0;
     items.push_back(meas_record_item);
     meas_collected = true;
   }
@@ -600,10 +700,13 @@ bool e2sm_kpm_du_meas_provider_impl::get_prb_use_perc_ul(const asn1::e2sm::label
   for (auto& ue : ues) {
     gnb_cu_ue_f1ap_id_t gnb_cu_ue_f1ap_id = int_to_gnb_cu_ue_f1ap_id(ue.gnb_du_ue_id().gnb_cu_ue_f1ap_id);
     uint32_t            ue_idx            = f1ap_ue_id_provider.get_ue_index(gnb_cu_ue_f1ap_id);
+    ue_meas_context     ue_meas           = find_ue_meas(ue_idx, cell_pci);
     meas_record_item_c  meas_record_item;
-    if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && ue_idx < last_ue_metrics.size()) {
-      unsigned ue_mean_ul_prbs_used = nof_ul_slots > 0 ? last_ue_metrics[ue_idx].tot_pusch_prbs_used / nof_ul_slots : 0;
-      meas_record_item.set_integer() = nof_cell_prbs > 0 ? ue_mean_ul_prbs_used * 100 / nof_cell_prbs : 0;
+    if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && ue_meas.ue_meas != nullptr) {
+      unsigned ue_mean_ul_prbs_used =
+          ue_meas.cell->nof_ul_slots > 0 ? ue_meas.ue_meas->tot_pusch_prbs_used / ue_meas.cell->nof_ul_slots : 0;
+      meas_record_item.set_integer() =
+          ue_meas.cell->nof_prbs > 0 ? ue_mean_ul_prbs_used * 100 / ue_meas.cell->nof_prbs : 0;
     } else {
       meas_record_item.set_no_value();
     }
@@ -615,11 +718,11 @@ bool e2sm_kpm_du_meas_provider_impl::get_prb_use_perc_ul(const asn1::e2sm::label
 }
 bool e2sm_kpm_du_meas_provider_impl::get_delay_ul(const asn1::e2sm::label_info_list_l          label_info_list,
                                                   const std::vector<asn1::e2sm::ue_id_c>&      ues,
-                                                  const std::optional<asn1::e2sm::cgi_c>       cell_global_id,
+                                                  const std::optional<pci_t>                   cell_pci,
                                                   std::vector<asn1::e2sm::meas_record_item_c>& items)
 {
   bool meas_collected = false;
-  if (last_ue_metrics.empty()) {
+  if (no_ue_meas_available(cell_pci)) {
     return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::no_value);
   }
 
@@ -630,11 +733,19 @@ bool e2sm_kpm_du_meas_provider_impl::get_delay_ul(const asn1::e2sm::label_info_l
   }
 
   if (ues.empty()) {
-    float sum_ul_delay_ms = std::accumulate(
-        last_ue_metrics.begin(), last_ue_metrics.end(), 0.0f, [](float sum, const scheduler_ue_metrics& metric) {
-          return sum + metric.avg_crc_delay_ms.value_or(0.0f);
-        });
-    float              mean_ul_delay_ms = sum_ul_delay_ms / static_cast<float>(last_ue_metrics.size());
+    float    sum_ul_delay_ms = 0.0f;
+    unsigned nof_ues         = 0;
+    for (const auto& [pci, cell] : cell_meas) {
+      if (cell_pci.has_value() and pci != cell_pci.value()) {
+        continue;
+      }
+      sum_ul_delay_ms += std::accumulate(
+          cell.ue_metrics.begin(), cell.ue_metrics.end(), 0.0f, [](float sum, const scheduler_ue_metrics& metric) {
+            return sum + metric.avg_crc_delay_ms.value_or(0.0f);
+          });
+      nof_ues += cell.ue_metrics.size();
+    }
+    float              mean_ul_delay_ms = nof_ues > 0 ? sum_ul_delay_ms / static_cast<float>(nof_ues) : 0.0f;
     meas_record_item_c meas_record_item;
     if (mean_ul_delay_ms) {
       meas_record_item.set_real().value = mean_ul_delay_ms * 10; // unit is 0.1ms
@@ -648,10 +759,11 @@ bool e2sm_kpm_du_meas_provider_impl::get_delay_ul(const asn1::e2sm::label_info_l
   for (auto& ue : ues) {
     gnb_cu_ue_f1ap_id_t gnb_cu_ue_f1ap_id = int_to_gnb_cu_ue_f1ap_id(ue.gnb_du_ue_id().gnb_cu_ue_f1ap_id);
     uint32_t            ue_idx            = f1ap_ue_id_provider.get_ue_index(gnb_cu_ue_f1ap_id);
+    ue_meas_context     ue_meas           = find_ue_meas(ue_idx, cell_pci);
     meas_record_item_c  meas_record_item;
-    if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && ue_idx < last_ue_metrics.size()) {
-      if (last_ue_metrics[ue_idx].avg_crc_delay_ms.has_value()) {
-        meas_record_item.set_real().value = (last_ue_metrics[ue_idx].avg_crc_delay_ms.value() * 10); // unit is 0.1ms
+    if (ue_idx != du_ue_index_t::INVALID_DU_UE_INDEX && ue_meas.ue_meas != nullptr) {
+      if (ue_meas.ue_meas->avg_crc_delay_ms.has_value()) {
+        meas_record_item.set_real().value = (ue_meas.ue_meas->avg_crc_delay_ms.value() * 10); // unit is 0.1ms
       } else {
         meas_record_item.set_no_value();
       }
@@ -667,11 +779,11 @@ bool e2sm_kpm_du_meas_provider_impl::get_delay_ul(const asn1::e2sm::label_info_l
 
 bool e2sm_kpm_du_meas_provider_impl::get_prach_cell_count(const asn1::e2sm::label_info_list_l          label_info_list,
                                                           const std::vector<asn1::e2sm::ue_id_c>&      ues,
-                                                          const std::optional<asn1::e2sm::cgi_c>       cell_global_id,
+                                                          const std::optional<pci_t>                   cell_pci,
                                                           std::vector<asn1::e2sm::meas_record_item_c>& items)
 {
   bool meas_collected = false;
-  if (last_ue_metrics.empty()) {
+  if (no_ue_meas_available(cell_pci)) {
     return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::integer);
   }
 
@@ -680,8 +792,15 @@ bool e2sm_kpm_du_meas_provider_impl::get_prach_cell_count(const asn1::e2sm::labe
     logger.debug("Metric: RACH.PreambleDedCell supports only NO_LABEL label.");
     return meas_collected;
   }
+  unsigned nof_ded_preambles = 0;
+  for (const auto& [pci, cell] : cell_meas) {
+    if (cell_pci.has_value() and pci != cell_pci.value()) {
+      continue;
+    }
+    nof_ded_preambles += cell.nof_ded_preambles;
+  }
   meas_record_item_c meas_record_item;
-  meas_record_item.set_integer() = nof_ded_cell_preambles;
+  meas_record_item.set_integer() = nof_ded_preambles;
   items.push_back(meas_record_item);
   meas_collected = true;
 
@@ -696,7 +815,7 @@ double e2sm_kpm_du_meas_provider_impl::bytes_to_kbits(double value)
 
 bool e2sm_kpm_du_meas_provider_impl::get_drb_dl_mean_throughput(const asn1::e2sm::label_info_list_l     label_info_list,
                                                                 const std::vector<asn1::e2sm::ue_id_c>& ues,
-                                                                const std::optional<asn1::e2sm::cgi_c>  cell_global_id,
+                                                                const std::optional<pci_t>              cell_pci,
                                                                 std::vector<asn1::e2sm::meas_record_item_c>& items)
 {
   bool meas_collected = false;
@@ -711,6 +830,9 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_dl_mean_throughput(const asn1::e2sm
   double                     seconds = 1;
   std::map<uint16_t, double> ue_throughput;
   for (auto& ue : ue_aggr_rlc_metrics) {
+    if (not ue_in_cell(ue.first, cell_pci)) {
+      continue;
+    }
     size_t num_pdu_bytes_with_segmentation;
     if (std::holds_alternative<rlc_um_tx_metrics_lower>(ue.second.front().tx.tx_low.mode_specific)) {
       // get average from queue
@@ -769,7 +891,7 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_dl_mean_throughput(const asn1::e2sm
 
 bool e2sm_kpm_du_meas_provider_impl::get_drb_ul_mean_throughput(const asn1::e2sm::label_info_list_l     label_info_list,
                                                                 const std::vector<asn1::e2sm::ue_id_c>& ues,
-                                                                const std::optional<asn1::e2sm::cgi_c>  cell_global_id,
+                                                                const std::optional<pci_t>              cell_pci,
                                                                 std::vector<asn1::e2sm::meas_record_item_c>& items)
 {
   bool meas_collected = false;
@@ -785,6 +907,9 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_ul_mean_throughput(const asn1::e2sm
   double                     seconds = 1;
   std::map<uint16_t, double> ue_throughput;
   for (auto& ue : ue_aggr_rlc_metrics) {
+    if (not ue_in_cell(ue.first, cell_pci)) {
+      continue;
+    }
     auto num_pdu_bytes =
         std::accumulate(ue.second.begin(), ue.second.end(), size_t{0}, [](size_t sum, const rlc_metrics& metric) {
           return sum + metric.rx.num_pdu_bytes;
@@ -825,7 +950,7 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_ul_mean_throughput(const asn1::e2sm
 bool e2sm_kpm_du_meas_provider_impl::get_drb_rlc_packet_drop_rate_dl(
     const asn1::e2sm::label_info_list_l          label_info_list,
     const std::vector<asn1::e2sm::ue_id_c>&      ues,
-    const std::optional<asn1::e2sm::cgi_c>       cell_global_id,
+    const std::optional<pci_t>                   cell_pci,
     std::vector<asn1::e2sm::meas_record_item_c>& items)
 {
   bool meas_collected = false;
@@ -839,17 +964,18 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_rlc_packet_drop_rate_dl(
     return meas_collected;
   }
 
-  if (cell_global_id.has_value()) {
-    logger.debug("Metric: DRB.RlcPacketDropRateDl currently does not support cell_global_id filter.");
-  }
-
   if (ues.empty()) {
     // E2 level measurements.
     meas_record_item_c meas_record_item;
     float              drop_rate          = 0;
     uint32_t           total_dropped_sdus = 0;
     uint32_t           total_tx_num_sdus  = 0;
+    bool               ue_in_scope        = false;
     for (auto& rlc_metric : ue_aggr_rlc_metrics) {
+      if (not ue_in_cell(rlc_metric.first, cell_pci)) {
+        continue;
+      }
+      ue_in_scope = true;
       total_dropped_sdus += std::accumulate(
           rlc_metric.second.begin(), rlc_metric.second.end(), 0, [](size_t sum, const rlc_metrics& metric) {
             return sum + metric.tx.tx_high.num_dropped_sdus + metric.tx.tx_high.num_discarded_sdus;
@@ -858,6 +984,9 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_rlc_packet_drop_rate_dl(
           rlc_metric.second.begin(), rlc_metric.second.end(), 0, [](size_t sum, const rlc_metrics& metric) {
             return sum + metric.tx.tx_high.num_sdus;
           });
+    }
+    if (not ue_in_scope) {
+      return handle_no_meas_data_available(ues, items, asn1::e2sm::meas_record_item_c::types::options::no_value);
     }
     if (total_tx_num_sdus) {
       drop_rate = 1.0 * total_dropped_sdus / total_tx_num_sdus;
@@ -872,7 +1001,7 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_rlc_packet_drop_rate_dl(
       meas_record_item_c  meas_record_item;
       gnb_cu_ue_f1ap_id_t gnb_cu_ue_f1ap_id = int_to_gnb_cu_ue_f1ap_id(ue.gnb_du_ue_id().gnb_cu_ue_f1ap_id);
       uint32_t            ue_idx            = f1ap_ue_id_provider.get_ue_index(gnb_cu_ue_f1ap_id);
-      if (ue_aggr_rlc_metrics.count(ue_idx) == 0) {
+      if (ue_aggr_rlc_metrics.count(ue_idx) == 0 or not ue_in_cell(ue_idx, cell_pci)) {
         meas_record_item.set_no_value();
         items.push_back(meas_record_item);
         meas_collected = true;
@@ -906,7 +1035,7 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_rlc_packet_drop_rate_dl(
 bool e2sm_kpm_du_meas_provider_impl::get_drb_rlc_sdu_transmitted_volume_dl(
     const asn1::e2sm::label_info_list_l          label_info_list,
     const std::vector<asn1::e2sm::ue_id_c>&      ues,
-    const std::optional<asn1::e2sm::cgi_c>       cell_global_id,
+    const std::optional<pci_t>                   cell_pci,
     std::vector<asn1::e2sm::meas_record_item_c>& items)
 {
   bool meas_collected = false;
@@ -920,15 +1049,14 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_rlc_sdu_transmitted_volume_dl(
     return false;
   }
 
-  if (cell_global_id.has_value()) {
-    logger.debug("Metric: DRB.RlcSduTransmittedVolumeDL currently does not support cell_global_id filter.");
-  }
-
   if (ues.empty()) {
     // E2 level measurements.
     meas_record_item_c meas_record_item;
     size_t             total_tx_num_sdu_bytes = 0;
     for (auto& rlc_metric : ue_aggr_rlc_metrics) {
+      if (not ue_in_cell(rlc_metric.first, cell_pci)) {
+        continue;
+      }
       total_tx_num_sdu_bytes += std::accumulate(
           rlc_metric.second.begin(), rlc_metric.second.end(), 0, [](size_t sum, const rlc_metrics& metric) {
             return sum + metric.tx.tx_high.num_sdu_bytes;
@@ -943,7 +1071,7 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_rlc_sdu_transmitted_volume_dl(
       meas_record_item_c  meas_record_item;
       gnb_cu_ue_f1ap_id_t gnb_cu_ue_f1ap_id = int_to_gnb_cu_ue_f1ap_id(ue.gnb_du_ue_id().gnb_cu_ue_f1ap_id);
       uint32_t            ue_idx            = f1ap_ue_id_provider.get_ue_index(gnb_cu_ue_f1ap_id);
-      if (ue_aggr_rlc_metrics.count(ue_idx) == 0) {
+      if (ue_aggr_rlc_metrics.count(ue_idx) == 0 or not ue_in_cell(ue_idx, cell_pci)) {
         meas_record_item.set_no_value();
         items.push_back(meas_record_item);
         meas_collected = true;
@@ -965,7 +1093,7 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_rlc_sdu_transmitted_volume_dl(
 bool e2sm_kpm_du_meas_provider_impl::get_drb_rlc_sdu_transmitted_volume_ul(
     const asn1::e2sm::label_info_list_l          label_info_list,
     const std::vector<asn1::e2sm::ue_id_c>&      ues,
-    const std::optional<asn1::e2sm::cgi_c>       cell_global_id,
+    const std::optional<pci_t>                   cell_pci,
     std::vector<asn1::e2sm::meas_record_item_c>& items)
 {
   bool meas_collected = false;
@@ -979,15 +1107,14 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_rlc_sdu_transmitted_volume_ul(
     return meas_collected;
   }
 
-  if (cell_global_id.has_value()) {
-    logger.debug("Metric: DRB.RlcSduTransmittedVolumeUL currently does not support cell_global_id filter.");
-  }
-
   if (ues.empty()) {
     // E2 level measurements.
     meas_record_item_c meas_record_item;
     size_t             total_rx_num_sdu_bytes = 0;
     for (auto& rlc_metric : ue_aggr_rlc_metrics) {
+      if (not ue_in_cell(rlc_metric.first, cell_pci)) {
+        continue;
+      }
       total_rx_num_sdu_bytes += std::accumulate(
           rlc_metric.second.begin(), rlc_metric.second.end(), 0, [](size_t sum, const rlc_metrics& metric) {
             return sum + metric.rx.num_sdu_bytes;
@@ -1002,7 +1129,7 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_rlc_sdu_transmitted_volume_ul(
       meas_record_item_c  meas_record_item;
       gnb_cu_ue_f1ap_id_t gnb_cu_ue_f1ap_id = int_to_gnb_cu_ue_f1ap_id(ue.gnb_du_ue_id().gnb_cu_ue_f1ap_id);
       uint32_t            ue_idx            = f1ap_ue_id_provider.get_ue_index(gnb_cu_ue_f1ap_id);
-      if (ue_aggr_rlc_metrics.count(ue_idx) == 0) {
+      if (ue_aggr_rlc_metrics.count(ue_idx) == 0 or not ue_in_cell(ue_idx, cell_pci)) {
         meas_record_item.set_no_value();
         items.push_back(meas_record_item);
         meas_collected = true;
@@ -1023,7 +1150,7 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_rlc_sdu_transmitted_volume_ul(
 
 bool e2sm_kpm_du_meas_provider_impl::get_drb_dl_rlc_sdu_latency(const asn1::e2sm::label_info_list_l     label_info_list,
                                                                 const std::vector<asn1::e2sm::ue_id_c>& ues,
-                                                                const std::optional<asn1::e2sm::cgi_c>  cell_global_id,
+                                                                const std::optional<pci_t>              cell_pci,
                                                                 std::vector<asn1::e2sm::meas_record_item_c>& items)
 {
   bool meas_collected = false;
@@ -1040,7 +1167,11 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_dl_rlc_sdu_latency(const asn1::e2sm
   if (ues.empty()) {
     meas_record_item_c meas_record_item;
     double             av_ue_sdu_latency_us = 0;
+    unsigned           nof_ues_in_scope     = 0;
     for (auto& rlc_metric : ue_aggr_rlc_metrics) {
+      if (not ue_in_cell(rlc_metric.first, cell_pci)) {
+        continue;
+      }
       uint64_t tot_num_of_pulled_sdus = std::accumulate(
           rlc_metric.second.begin(), rlc_metric.second.end(), uint64_t{0}, [](uint64_t sum, const rlc_metrics& metric) {
             return sum + metric.tx.tx_low.num_of_pulled_sdus;
@@ -1051,10 +1182,11 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_dl_rlc_sdu_latency(const asn1::e2sm
           });
       if (tot_num_of_pulled_sdus && tot_sum_sdu_latency_us) {
         av_ue_sdu_latency_us += static_cast<double>(tot_sum_sdu_latency_us) / tot_num_of_pulled_sdus;
+        ++nof_ues_in_scope;
       }
     }
     if (av_ue_sdu_latency_us) {
-      float av_ue_sdu_latency_ms = (av_ue_sdu_latency_us / ue_aggr_rlc_metrics.size()) / 100; // Unit is 0.1 ms.
+      float av_ue_sdu_latency_ms = (av_ue_sdu_latency_us / nof_ues_in_scope) / 100; // Unit is 0.1 ms.
       av_ue_sdu_latency_ms       = std::round(av_ue_sdu_latency_ms * 10.0f) / 10.0f;
       meas_record_item.set_real();
       meas_record_item.real().value = av_ue_sdu_latency_ms;
@@ -1071,7 +1203,7 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_dl_rlc_sdu_latency(const asn1::e2sm
       meas_record_item_c  meas_record_item;
       gnb_cu_ue_f1ap_id_t gnb_cu_ue_f1ap_id = int_to_gnb_cu_ue_f1ap_id(ue.gnb_du_ue_id().gnb_cu_ue_f1ap_id);
       uint32_t            ue_idx            = f1ap_ue_id_provider.get_ue_index(gnb_cu_ue_f1ap_id);
-      if (ue_aggr_rlc_metrics.count(ue_idx) == 0) {
+      if (ue_aggr_rlc_metrics.count(ue_idx) == 0 or not ue_in_cell(ue_idx, cell_pci)) {
         meas_record_item.set_no_value();
         items.push_back(meas_record_item);
         meas_collected = true;
@@ -1106,7 +1238,7 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_dl_rlc_sdu_latency(const asn1::e2sm
 
 bool e2sm_kpm_du_meas_provider_impl::get_drb_ul_rlc_sdu_latency(const asn1::e2sm::label_info_list_l     label_info_list,
                                                                 const std::vector<asn1::e2sm::ue_id_c>& ues,
-                                                                const std::optional<asn1::e2sm::cgi_c>  cell_global_id,
+                                                                const std::optional<pci_t>              cell_pci,
                                                                 std::vector<asn1::e2sm::meas_record_item_c>& items)
 {
   bool meas_collected = false;
@@ -1123,7 +1255,11 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_ul_rlc_sdu_latency(const asn1::e2sm
   if (ues.empty()) {
     meas_record_item_c meas_record_item;
     double             av_ue_sdu_latency_us = 0;
+    unsigned           nof_ues_in_scope     = 0;
     for (auto& rlc_metric : ue_aggr_rlc_metrics) {
+      if (not ue_in_cell(rlc_metric.first, cell_pci)) {
+        continue;
+      }
       uint64_t tot_num_sdus = std::accumulate(
           rlc_metric.second.begin(), rlc_metric.second.end(), uint64_t{0}, [](uint64_t sum, const rlc_metrics& metric) {
             return sum + metric.rx.num_sdus;
@@ -1134,11 +1270,12 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_ul_rlc_sdu_latency(const asn1::e2sm
           });
       if (tot_num_sdus && tot_sdu_latency_us) {
         av_ue_sdu_latency_us += static_cast<double>(tot_sdu_latency_us) / tot_num_sdus;
+        ++nof_ues_in_scope;
       }
     }
     if (av_ue_sdu_latency_us) {
       meas_record_item.set_real();
-      meas_record_item.real().value = (av_ue_sdu_latency_us / ue_aggr_rlc_metrics.size()) / 100; // Unit is 0.1ms.
+      meas_record_item.real().value = (av_ue_sdu_latency_us / nof_ues_in_scope) / 100; // Unit is 0.1ms.
       items.push_back(meas_record_item);
       meas_collected = true;
     } else {
@@ -1152,7 +1289,7 @@ bool e2sm_kpm_du_meas_provider_impl::get_drb_ul_rlc_sdu_latency(const asn1::e2sm
       meas_record_item_c  meas_record_item;
       gnb_cu_ue_f1ap_id_t gnb_cu_ue_f1ap_id = int_to_gnb_cu_ue_f1ap_id(ue.gnb_du_ue_id().gnb_cu_ue_f1ap_id);
       uint32_t            ue_idx            = f1ap_ue_id_provider.get_ue_index(gnb_cu_ue_f1ap_id);
-      if (ue_aggr_rlc_metrics.count(ue_idx) == 0) {
+      if (ue_aggr_rlc_metrics.count(ue_idx) == 0 or not ue_in_cell(ue_idx, cell_pci)) {
         meas_record_item.set_no_value();
         items.push_back(meas_record_item);
         meas_collected = true;

@@ -9,8 +9,11 @@
 #include "ocudu/ran/gnb_cu_up_id.h"
 #include "ocudu/ran/gnb_du_id.h"
 #include "ocudu/ran/gnb_id.h"
+#include "ocudu/ran/nr_cgi.h"
+#include "ocudu/ran/pci.h"
 #include "ocudu/support/timers.h"
 #include <chrono>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -53,6 +56,8 @@ struct e2ap_dependencies {
   task_executor&                                     e2_exec;
   std::unique_ptr<e2_node_component_config_provider> node_component_config_provider;
   ocudulog::basic_logger&                            logger;
+  /// NR-CGI of every cell served by the E2 node, indexed by its PCI.
+  std::map<pci_t, nr_cell_global_id_t> served_cells;
 };
 
 } // namespace ocudu

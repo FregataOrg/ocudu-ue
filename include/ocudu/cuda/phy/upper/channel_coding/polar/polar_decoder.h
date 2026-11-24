@@ -77,8 +77,8 @@ public:
   ///
   /// \param[out] d_result         Outcome in device memory. \c decoded reports that the decoder
   ///                              reached a verdict, and \c status reports that the checksum
-  ///                              matched. A payload whose checksum did not match is left as all
-  ///                              ones.
+  ///                              matched. The payload carries the decoded bits either way, so
+  ///                              a caller reads them only when \c status is set.
   /// \param[in]  d_llrs           Log-likelihood ratios in device memory, of \c E entries.
   /// \param[in]  nof_payload_bits Payload size, excluding the filler bits and the checksum.
   /// \param[in]  nof_filler_bits  Number of filler bits the payload was padded with.

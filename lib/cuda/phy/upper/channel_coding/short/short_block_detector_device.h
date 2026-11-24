@@ -263,8 +263,9 @@ inline __device__ float detect_3_11_device(uint8_t* output, const float* input, 
 ///
 /// The result carries 2 separate flags. \c decoded reports that the decoder reached a verdict, and
 /// \c status reports that the verdict is trusted, which happens when the detection metric passes
-/// the threshold for the payload size. A payload the receiver rejects is left as all-ones, which
-/// is how an undetected acknowledgement is reported to the upper layers.
+/// the threshold for the payload size. The payload carries the detected bits either way, so a
+/// caller reads them only when \c status is set. The payload is filled with ones before the
+/// detection runs, so a result the decoder gave up on carries no bits of an earlier grant.
 ///
 /// The decoder also gives up before detecting anything when the grant carries fewer non-zero
 /// ratios than the shortest codeword needs. This happens when the scheduler placed the control

@@ -21,7 +21,10 @@ namespace cuda {
 ///
 /// \c decoded and \c status answer different questions, and a caller tests both.
 struct uci_decode_result {
-  /// The decoded payload, one bit per byte. Left as all ones when the checksum did not match.
+  /// \brief The decoded payload, one bit per byte.
+  ///
+  /// A decoder writes the bits it read whether or not it trusts them, so a caller reads them
+  /// only when \c status is set.
   uint8_t payload[polar_uci_max_codeblock_payload_bits];
   /// Number of payload bits the decoder wrote.
   uint16_t nof_bits;

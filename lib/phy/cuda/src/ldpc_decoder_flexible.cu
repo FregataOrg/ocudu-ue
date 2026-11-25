@@ -3447,6 +3447,38 @@ ldpc_decode_layered_half2_kernel(
 // Half the shared memory of the 2-CB kernel → more blocks per SM.
 // ============================================================================
 
+
+/// Row skipping of the box-plus decoders; OCUDU_LDPC_ROW_SKIP=0 disables it (read when a decoder is created).
+__device__ int d_ldpc_row_skip_enabled = 1;
+
+/// Marks the rows a box-plus decoder processes: the core rows (0 to 3) always, and each extension row whose
+/// degree-1 parity column (Kb_base + row) holds a nonzero input LLR. Ends with a block barrier.
+template<int BG>
+__device__ __forceinline__ void ldpc_mark_active_rows(unsigned char* s_row_active,
+                                                      const __half*  channel,
+                                                      int            M,
+                                                      int            Z,
+                                                      int            tid,
+                                                      int            llr_stride)
+{
+    const bool skip_enabled = d_ldpc_row_skip_enabled != 0;
+    for (int r = tid; r < M; r += Z) {
+        s_row_active[r] = ((r < 4) || !skip_enabled) ? 1 : 0;
+    }
+    __syncthreads();
+    if (skip_enabled) {
+        constexpr int PARITY_BASE = (BG == 1) ? 22 : 10;
+        const __half  zero        = __float2half(0.0f);
+        for (int r = 4; r < M; ++r) {
+            const int idx = (PARITY_BASE + r) * Z + tid;
+            if ((idx < llr_stride) && !__heq(__ldg(&channel[idx]), zero)) {
+                s_row_active[r] = 1;
+            }
+        }
+    }
+    __syncthreads();
+}
+
 template<int BG, bool FULL_SHMEM = true, bool OFFSET_ZERO = true>
 __global__ void __launch_bounds__(384, 2)
 ldpc_decode_boxplus_half_kernel(
@@ -3526,6 +3558,14 @@ ldpc_decode_boxplus_half_kernel(
 
     __syncthreads();
 
+    // Extension rows (4 and up) each own a degree-1 parity column, Kb_base + row, that no other row uses. When that
+    // column holds no received LLR (rate matching punctured it), the row's check-to-variable messages towards every
+    // other column are exactly zero, so processing it cannot change any systematic APP value: skipping it leaves the
+    // decoded bits, the CRC and the iteration count unchanged. At high code rates most rows are such rows. The decision
+    // reads the decoder's input, so a HARQ-combined buffer keeps every row that any transmission covered.
+    __shared__ unsigned char s_row_active[BG1_M];
+    ldpc_mark_active_rows<BG>(s_row_active, channel, M, Z, tid, llr_stride);
+
     if (tid == 0) {
         s_final_iter = max_iterations;
     }
@@ -3554,6 +3594,9 @@ ldpc_decode_boxplus_half_kernel(
         bool check_syndrome = true;
 
         for (int row = 0; row < M; row++) {
+            if (!s_row_active[row]) {
+                continue;
+            }
             int row_start = row_ptr[row];
             int row_end = row_ptr[row + 1];
             int degree = row_end - row_start;
@@ -4002,6 +4045,13 @@ ldpc_decode_boxplus_bg1_z384_direct_kernel(
     __half zero = __float2half(0.0f);
     __half large = __float2half(1e4f);
 
+    // Rows whose degree-1 parity column holds a received LLR, as in ldpc_mark_active_rows().
+    __shared__ unsigned char s_row_active[BG1_M];
+    for (int r = tid; r < M; r += Z) {
+        s_row_active[r] = ((r < 4) || (d_ldpc_row_skip_enabled == 0)) ? 1 : 0;
+    }
+    __syncthreads();
+
     for (int col = 0; col < N; col++) {
         int idx = col * Z + tid;
         __half llr = load_direct_rm_llr_bg1_z384(d_rate_matched_llrs,
@@ -4025,13 +4075,26 @@ ldpc_decode_boxplus_bg1_z384_direct_kernel(
         } else {
             app_global[idx] = llr;
         }
+        if ((col >= Kb + 4) && !__heq(llr, zero)) {
+            s_row_active[col - Kb] = 1;
+        }
     }
 
     __syncthreads();
 
+    // Next active row after each row, for the C2V prefetch.
+    __shared__ unsigned char s_next_active[BG1_M];
     if (tid == 0) {
+        int next = M;
+        for (int r = M - 1; r >= 0; --r) {
+            s_next_active[r] = static_cast<unsigned char>(next);
+            if (s_row_active[r]) {
+                next = r;
+            }
+        }
         s_final_iter = max_iterations;
     }
+    __syncthreads();
 
     constexpr int BP_MAX_DEG = BG1_MAX_DEG;
     uint16_t v2c_cache_raw[BP_MAX_DEG];
@@ -4043,6 +4106,9 @@ ldpc_decode_boxplus_bg1_z384_direct_kernel(
             prefetched_summary = c2v_comp[tid];
         }
         for (int row = 0; row < M; row++) {
+            if (!s_row_active[row]) {
+                continue;
+            }
             int row_start = d_bg1_row_ptr[row];
             int row_end = d_bg1_row_ptr[row + 1];
             int degree = row_end - row_start;
@@ -4051,8 +4117,9 @@ ldpc_decode_boxplus_bg1_z384_direct_kernel(
             if (iter > 0) {
                 if constexpr (ROW_PREFETCH) {
                     old_summary = prefetched_summary;
-                    if (row + 1 < M) {
-                        prefetched_summary = c2v_comp[(row + 1) * Z + tid];
+                    const int next_row = s_next_active[row];
+                    if (next_row < M) {
+                        prefetched_summary = c2v_comp[next_row * Z + tid];
                     }
                 } else {
                     old_summary = c2v_comp[row * Z + tid];
@@ -5341,6 +5408,14 @@ void ldpc_decoder_params_init(ldpc_decoder_params_t* params) {
     params->use_boxplus = false;             // Default to min-sum (well-tested)
 }
 
+nr_ldpc_status_t ldpc_decoder_set_row_skip(int enabled)
+{
+    const int value = (enabled != 0) ? 1 : 0;
+    return (cudaMemcpyToSymbol(d_ldpc_row_skip_enabled, &value, sizeof(value)) == cudaSuccess)
+               ? NR_LDPC_SUCCESS
+               : NR_LDPC_ERROR_CUDA_FAILED;
+}
+
 nr_ldpc_status_t ldpc_decoder_create(ldpc_decoder_handle_t* handle) {
     FlexibleLdpcDecoder* dec = new (std::nothrow) FlexibleLdpcDecoder;
     if (!dec) return NR_LDPC_ERROR_ALLOC_FAILED;
@@ -5349,6 +5424,13 @@ nr_ldpc_status_t ldpc_decoder_create(ldpc_decoder_handle_t* handle) {
 
     // Initialize CRC24B table for early termination (one-time init, thread-safe)
     init_crc24b_table_ldpc();
+
+    // Row skipping of the box-plus decoders, on unless OCUDU_LDPC_ROW_SKIP=0 (A/B measurements).
+    static const nr_ldpc_status_t row_skip_set = []() {
+        const char* v = std::getenv("OCUDU_LDPC_ROW_SKIP");
+        return ldpc_decoder_set_row_skip(((v != nullptr) && (v[0] == '0')) ? 0 : 1);
+    }();
+    (void)row_skip_set;
 
     // Initialize Φ LUT for true box-plus (sum-product) decoding
     init_phi_lut();

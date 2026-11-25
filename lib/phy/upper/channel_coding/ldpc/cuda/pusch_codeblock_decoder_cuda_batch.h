@@ -292,8 +292,9 @@ private:
   };
   resident_export_state resident_export_;
 
-  /// Host staging for exported fp16 dematched LLRs.
-  cuda_pinned_host_buffer<uint16_t> h_export_half_;
+  /// Soft bits of the HARQ export, converted on the device (pusch_softbit_export()) and staged for the host.
+  int8_t*                         d_export_i8_ = nullptr;
+  cuda_pinned_host_buffer<int8_t> h_export_i8_;
 
   /// Device memory for batched output bits (all CBs contiguous).
   uint32_t* d_output_batch_ = nullptr;

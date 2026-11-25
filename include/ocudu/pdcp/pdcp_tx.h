@@ -139,7 +139,7 @@ public:
   pdcp_tx_upper_data_interface& operator=(pdcp_tx_upper_data_interface&&)      = delete;
 
   /// Handle the incoming SDU.
-  virtual void handle_sdu(byte_buffer sdu) = 0;
+  virtual void handle_sdu(byte_buffer sdu, std::optional<uint32_t> sn = std::nullopt) = 0;
 };
 
 /// This interface represents the control SAP of the transmitting side of a PDCP entity.
@@ -175,6 +175,9 @@ public:
 
   virtual bool suspend() = 0;
   virtual bool resume()  = 0;
+
+  /// Get the TX SN size.
+  virtual pdcp_rlc_mode get_rlc_mode() const = 0;
 
   /// Get the TX SN size.
   virtual pdcp_sn_size get_sn_size() const = 0;

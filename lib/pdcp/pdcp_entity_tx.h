@@ -148,40 +148,26 @@ public:
   void start_dl_forwarding(pdcp_tx_forward_notifier* tx_forward_) override;
 
   /// Get the TX SN size.
+  pdcp_rlc_mode get_rlc_mode() const override { return cfg.rlc_mode; }
+
+  /// Get the TX SN size.
   pdcp_sn_size get_sn_size() const override { return cfg.sn_size; }
 
   /// \brief Get the TX count for status transfer.
-  pdcp_count_info get_count() const override
-  {
-    pdcp_count_info count_info;
-    uint32_t        count = st.tx_next;
-    count_info.sn         = SN(count);
-    count_info.hfn        = HFN(count);
-    logger.log_info("Getting PDCP COUNT info. hfn={} sn={}", count_info.hfn, count_info.sn);
-    return count_info;
-  }
+  pdcp_count_info get_count() const override;
 
   /// \brief Set the TX count for status transfer
-  void set_count(pdcp_count_info count_info) override
-  {
-    uint32_t count = COUNT(count_info.hfn, count_info.sn);
-    if (st.tx_next != 0 || st.tx_trans_crypto != 0 || st.tx_reord_crypto != 0 || st.tx_trans != 0 ||
-        st.tx_next_ack != 0) {
-      logger.log_warning("Status transfer applied to bearer with non-zero state. st={} count={}", st, count);
-    }
-    st = {count, count, count, count, count};
-    logger.log_info("Setted PDCP TX state. {}", st);
-  }
+  void set_count(pdcp_count_info count_info) override;
 
   void reset_count() override;
 
   // Tx/Rx interconnect
   void set_status_provider(pdcp_rx_status_provider* status_provider_) { status_provider = status_provider_; }
 
-  /*
-   * SDU/PDU handlers
-   */
-  void handle_sdu(byte_buffer buf) override;
+  //
+  // SDU/PDU handlers
+  //
+  void handle_sdu(byte_buffer buf, std::optional<uint32_t> sn = std::nullopt) override;
 
   void handle_transmit_notification(uint32_t notif_sn) override;
   void handle_delivery_notification(uint32_t notif_sn) override;
@@ -233,6 +219,12 @@ public:
   /// \param[inout] buf Reference to a byte_buffer that is prepended by the header bytes.
   /// \param[in] cpt Control PDU type.
   [[nodiscard]] bool prepend_control_pdu_header(byte_buffer& buf, pdcp_control_pdu_type cpt) const;
+
+  //
+  // Buffering helpers.
+  //
+  void buffer_regular_sdu(byte_buffer buf);
+  void buffer_forwarded_sdu(byte_buffer buf, uint32_t sn);
 
   /*
    * Testing helpers
@@ -317,6 +309,13 @@ private:
   bool                     resume_requested = false;
   ring_buffer<byte_buffer> sdu_buffer{2048};
 
+  struct forward_sdu_info {
+    byte_buffer buf;
+    uint32_t    sn;
+  };
+  ring_buffer<forward_sdu_info> forward_buffer{2048};
+  bool                          fwd_state_updated = false;
+
   /// Apply ciphering and integrity protection to SDU+header buffer.
   /// It will pass this buffer to the crypto engine for parallization.
   void apply_reordering(pdcp_tx_buffer_info buf_info);
@@ -380,6 +379,9 @@ private:
   void handle_delivery_notification_impl(uint32_t notif_sn, bool is_retx);
 
   void handle_reordering_timeout();
+
+  /// \brief Estimate the PDCP COUNT from the received SN that was forwarded along the SDU.
+  expected<uint32_t> estimate_forwarded_sdu_count(uint32_t sn);
 
   pdcp_tx_metrics          metrics;
   pdcp_metrics_aggregator& metrics_agg;

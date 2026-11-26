@@ -7,6 +7,7 @@
 
 #include "../../resource_request_pool.h"
 #include "pdxch_baseband_modulator.h"
+#include "pdxch_baseband_modulator_accelerator.h"
 #include "pdxch_processor_modulator_notifier.h"
 #include "ocudu/gateways/baseband/buffer/baseband_gateway_buffer_dynamic.h"
 #include "ocudu/phy/lower/modulation/ofdm_modulator.h"
@@ -44,6 +45,14 @@ public:
     cyclic_prefix      cp;
     sampling_rate      srate;
     antenna_topology   tx_ant_topology;
+    /// \brief Linear amplitude scaling factor at the transform output.
+    ///
+    /// An amplitude of one at the transform output corresponds to the full scale of the samples.
+    float scale;
+    /// Carrier centre frequency in hertz, which the phase compensation rests on.
+    double center_freq_Hz;
+    /// Set to true to modulate each slot on an accelerator instead of the CPU.
+    bool use_accelerator;
   };
 
   /// Constructs a physical downlink channel baseband processor.
@@ -56,12 +65,36 @@ public:
                beamforming_codebook.get_nof_antennas(),
                config.srate.to_kHz()),
     common_ofdm_modulator(std::move(modulator)),
+    accelerators(max_slot_modulation_concurrency),
     modulators(max_slot_modulation_concurrency)
   {
+    // The accelerator maps the resource grid port onto the antenna port of the same index, which is the mapping a
+    // topology without a beam grid asks for.
+    if (config.use_accelerator && !has_beam_grid(config.tx_ant_topology)) {
+      pdxch_baseband_modulator_accelerator_config accelerator_config = {.scs   = config.scs,
+                                                                        .cp    = config.cp,
+                                                                        .srate = config.srate,
+                                                                        .nof_ports =
+                                                                            beamforming_codebook.get_nof_antennas(),
+                                                                        .scale          = config.scale,
+                                                                        .center_freq_Hz = config.center_freq_Hz,
+                                                                        .wait_timeout   = accelerator_wait_timeout};
+      std::generate(accelerators.begin(), accelerators.end(), [&accelerator_config]() {
+        return create_cuda_pdxch_baseband_modulator_accelerator(accelerator_config);
+      });
+    }
+
     // Generate baseband modulators.
-    std::generate(modulators.begin(), modulators.end(), [this, &config, &executor]() {
-      return std::make_unique<pdxch_baseband_modulator>(
-          config.scs, config.cp, config.srate, executor, *common_ofdm_modulator, beamforming_codebook, *this);
+    unsigned i_modulator = 0;
+    std::generate(modulators.begin(), modulators.end(), [this, &config, &executor, &i_modulator]() {
+      return std::make_unique<pdxch_baseband_modulator>(config.scs,
+                                                        config.cp,
+                                                        config.srate,
+                                                        executor,
+                                                        *common_ofdm_modulator,
+                                                        beamforming_codebook,
+                                                        *this,
+                                                        accelerators[i_modulator++].get());
     });
   }
 
@@ -96,6 +129,11 @@ private:
   /// It must divide the request pool size and be greater than the number of slots the TTI boundary is notified in
   /// advance.
   static constexpr unsigned max_slot_modulation_concurrency = 8;
+
+  /// \brief Longest an accelerated modulation waits for its slot before the modulation is given up.
+  ///
+  /// It holds the task executor, so it is kept well below the slot the modulation belongs to.
+  static constexpr std::chrono::microseconds accelerator_wait_timeout{1000};
 
   /// Buffer request pool alias.
   using buffer_request_pool = resource_request_pool<baseband_gateway_buffer_ptr>;
@@ -136,6 +174,10 @@ private:
   baseband_gateway_buffer_pool bb_buffers;
   /// Common OFDM symbol modulators. It must be thread-safe.
   std::unique_ptr<ofdm_symbol_modulator> common_ofdm_modulator;
+  /// \brief Accelerators, one for each baseband modulator.
+  ///
+  /// An entry is nullptr when the modulation of its modulator runs on the CPU.
+  std::vector<std::unique_ptr<pdxch_baseband_modulator_accelerator>> accelerators;
   /// Downlink physical channel baseband modulators.
   std::vector<std::unique_ptr<pdxch_baseband_modulator>> modulators;
   /// Circular concurrent pool of transmit requests.

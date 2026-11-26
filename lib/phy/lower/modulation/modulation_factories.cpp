@@ -8,6 +8,7 @@
 #include "ofdm_demodulator_pool.h"
 #include "ofdm_modulator_impl.h"
 #include "ofdm_modulator_pool.h"
+#include "ofdm_prach_demodulator_cuda.h"
 #include "ofdm_prach_demodulator_impl.h"
 #include "ocudu/adt/format.h"
 
@@ -144,6 +145,7 @@ class ofdm_prach_demodulator_factory_sw : public ofdm_prach_demodulator_factory
   std::shared_ptr<dft_processor_factory> dft_factory;
   sampling_rate                          srate;
   frequency_range                        fr;
+  bool                                   use_accelerator;
 
   static constexpr std::array<prach_subcarrier_spacing, 5> fr1_prach_scs = {prach_subcarrier_spacing::kHz15,
                                                                             prach_subcarrier_spacing::kHz30,
@@ -156,8 +158,9 @@ class ofdm_prach_demodulator_factory_sw : public ofdm_prach_demodulator_factory
 public:
   ofdm_prach_demodulator_factory_sw(std::shared_ptr<dft_processor_factory> dft_factory_,
                                     sampling_rate                          srate_,
-                                    frequency_range                        fr_) :
-    dft_factory(std::move(dft_factory_)), srate(srate_), fr(fr_)
+                                    frequency_range                        fr_,
+                                    bool                                   use_accelerator_) :
+    dft_factory(std::move(dft_factory_)), srate(srate_), fr(fr_), use_accelerator(use_accelerator_)
   {
     ocudu_assert(dft_factory, "Invalid DFT factory.");
   }
@@ -187,7 +190,19 @@ public:
       dft_processors.emplace(ra_scs, std::move(dft_proc));
     }
 
-    return std::make_unique<ofdm_prach_demodulator_impl>(srate, std::move(dft_processors));
+    std::unique_ptr<ofdm_prach_demodulator> demodulator =
+        std::make_unique<ofdm_prach_demodulator_impl>(srate, std::move(dft_processors));
+
+    if (!use_accelerator) {
+      return demodulator;
+    }
+
+    // The accelerated demodulator keeps the generic one, which takes the occasions the GPU refuses.
+    std::unique_ptr<ofdm_prach_demodulator> accelerated =
+        create_cuda_ofdm_prach_demodulator(srate, std::move(demodulator));
+    ocudu_assert(accelerated, "Invalid accelerated PRACH demodulator.");
+
+    return accelerated;
   }
 };
 
@@ -222,5 +237,17 @@ ocudu::create_ofdm_prach_demodulator_factory_sw(std::shared_ptr<dft_processor_fa
                                                 sampling_rate                          srate,
                                                 frequency_range                        fr)
 {
-  return std::make_shared<ofdm_prach_demodulator_factory_sw>(std::move(dft_factory), srate, fr);
+  return std::make_shared<ofdm_prach_demodulator_factory_sw>(std::move(dft_factory), srate, fr, false);
+}
+
+std::shared_ptr<ofdm_prach_demodulator_factory>
+ocudu::create_ofdm_prach_demodulator_factory_cuda(std::shared_ptr<dft_processor_factory> dft_factory,
+                                                  sampling_rate                          srate,
+                                                  frequency_range                        fr)
+{
+  if (!is_cuda_ofdm_prach_demodulator_available()) {
+    return nullptr;
+  }
+
+  return std::make_shared<ofdm_prach_demodulator_factory_sw>(std::move(dft_factory), srate, fr, true);
 }

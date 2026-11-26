@@ -13,8 +13,8 @@ namespace {
 class puxch_processor_factory_sw : public puxch_processor_factory
 {
 public:
-  explicit puxch_processor_factory_sw(std::shared_ptr<ofdm_demodulator_factory> ofdm_factory_) :
-    ofdm_factory(std::move(ofdm_factory_))
+  puxch_processor_factory_sw(std::shared_ptr<ofdm_demodulator_factory> ofdm_factory_, bool use_accelerator_) :
+    ofdm_factory(std::move(ofdm_factory_)), use_accelerator(use_accelerator_)
   {
     ocudu_assert(ofdm_factory, "Invalid demodulator factory.");
   }
@@ -41,8 +41,15 @@ public:
         .center_freq_Hz = config.center_freq_Hz};
 
     // Prepare PUxCH processor configuration.
-    puxch_processor_impl::configuration proc_config = {
-        .cp = config.cp, .nof_rx_ports = config.nof_rx_ports, .dft_size = demodulator_config.dft_size};
+    puxch_processor_impl::configuration proc_config = {.cp                        = config.cp,
+                                                       .scs                       = config.scs,
+                                                       .srate                     = config.srate,
+                                                       .nof_rx_ports              = config.nof_rx_ports,
+                                                       .dft_size                  = demodulator_config.dft_size,
+                                                       .nof_samples_window_offset = nof_samples_window_offset,
+                                                       .scale                     = demodulator_config.scale,
+                                                       .center_freq_Hz            = config.center_freq_Hz,
+                                                       .use_accelerator           = use_accelerator};
 
     return std::make_unique<puxch_processor_impl>(
         ofdm_factory->create_ofdm_symbol_demodulator(demodulator_config), demodulation_executor, proc_config);
@@ -50,6 +57,7 @@ public:
 
 private:
   std::shared_ptr<ofdm_demodulator_factory> ofdm_factory;
+  bool                                      use_accelerator;
 };
 
 } // namespace
@@ -57,5 +65,15 @@ private:
 std::shared_ptr<puxch_processor_factory>
 ocudu::create_puxch_processor_factory_sw(std::shared_ptr<ofdm_demodulator_factory> ofdm_demod_factory)
 {
-  return std::make_shared<puxch_processor_factory_sw>(std::move(ofdm_demod_factory));
+  return std::make_shared<puxch_processor_factory_sw>(std::move(ofdm_demod_factory), false);
+}
+
+std::shared_ptr<puxch_processor_factory>
+ocudu::create_puxch_processor_factory_cuda(std::shared_ptr<ofdm_demodulator_factory> ofdm_demod_factory)
+{
+  if (!is_cuda_puxch_baseband_demodulator_accelerator_available()) {
+    return nullptr;
+  }
+
+  return std::make_shared<puxch_processor_factory_sw>(std::move(ofdm_demod_factory), true);
 }

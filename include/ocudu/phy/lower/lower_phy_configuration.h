@@ -38,6 +38,17 @@ enum class lower_phy_baseband_buffer_size_policy : unsigned {
   optimal_slot,
 };
 
+/// \brief Processor the lower PHY runs its transforms on.
+///
+/// The transforms are the modulation of the downlink channels, the demodulation of the uplink
+/// channels and the demodulation of the PRACH occasions.
+enum class lower_phy_accelerator {
+  /// The lower PHY runs its transforms on the CPU.
+  none = 0,
+  /// The lower PHY offloads its transforms to a CUDA device.
+  cuda,
+};
+
 /// Lower physical layer configuration.
 struct lower_phy_configuration {
   /// Sector identifier.
@@ -96,6 +107,11 @@ struct lower_phy_configuration {
   ///
   /// See \ref create_dft_processor_factory for the available types.
   std::string dft_processor_type;
+  /// \brief Processor the transforms run on.
+  ///
+  /// A transform the accelerator refuses runs on the CPU, with the processor the DFT processor type
+  /// selects.
+  lower_phy_accelerator accelerator = lower_phy_accelerator::none;
 };
 
 /// Lower physical layer dependencies.

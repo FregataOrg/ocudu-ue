@@ -41,6 +41,12 @@ struct ru_sdr_unit_expert_config {
   /// \note Powering up the transmitter ahead of time requires starting the transmission earlier, and reduces the time
   /// window for the radio to transmit the provided samples.
   float power_ramping_time_us = 0.0F;
+  /// \brief Selects the processor the lower PHY runs its transforms on.
+  ///
+  /// Selects the processor between the available options:
+  ///   - none: the lower PHY runs its transforms on the CPU.
+  ///   - cuda: the lower PHY offloads its transforms to a CUDA device.
+  std::string accelerator = "none";
 };
 
 /// Amplitude control application configuration.

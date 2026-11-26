@@ -55,4 +55,19 @@ public:
 std::shared_ptr<pdxch_processor_factory>
 create_pdxch_processor_factory_sw(std::shared_ptr<ofdm_modulator_factory> ofdm_mod_factory, float gain_backoff_dB);
 
+/// \brief Creates a PDxCH processor factory that modulates each slot on a CUDA device.
+///
+/// The processor modulates the whole slot in one submission instead of one task per OFDM symbol and antenna port. It
+/// modulates a slot the device refuses on the CPU, with the modulator the given factory builds.
+///
+/// The accelerated modulation maps the resource grid port onto the antenna port of the same index, so a processor
+/// whose transmit antenna topology carries a beam grid modulates on the CPU.
+///
+/// \param[in] ofdm_mod_factory OFDM modulator factory, which builds the modulator of the CPU path.
+/// \param[in] gain_backoff_dB  Baseband gain back-off in decibels to accommodate the signal peak-to-average power
+///                             ratio.
+/// \return A PDxCH processor factory, or nullptr when the build has no CUDA support and when no device is available.
+std::shared_ptr<pdxch_processor_factory>
+create_pdxch_processor_factory_cuda(std::shared_ptr<ofdm_modulator_factory> ofdm_mod_factory, float gain_backoff_dB);
+
 } // namespace ocudu

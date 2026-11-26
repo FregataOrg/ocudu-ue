@@ -7,6 +7,7 @@
 
 #include "../../resource_request_pool.h"
 #include "puxch_baseband_demodulator.h"
+#include "puxch_baseband_demodulator_accelerator.h"
 #include "puxch_processor_demodulator_notifier.h"
 #include "ocudu/gateways/baseband/buffer/baseband_gateway_buffer_ptr_view.h"
 #include "ocudu/phy/lower/modulation/ofdm_demodulator.h"
@@ -20,6 +21,7 @@
 #include "ocudu/support/executors/task_executor.h"
 #include "ocudu/support/synchronization/stop_event.h"
 #include <algorithm>
+#include <chrono>
 #include <vector>
 
 namespace ocudu {
@@ -33,9 +35,15 @@ class puxch_processor_impl : public puxch_processor,
 {
 public:
   struct configuration {
-    cyclic_prefix cp;
-    unsigned      nof_rx_ports;
-    unsigned      dft_size;
+    cyclic_prefix      cp;
+    subcarrier_spacing scs;
+    sampling_rate      srate;
+    unsigned           nof_rx_ports;
+    unsigned           dft_size;
+    unsigned           nof_samples_window_offset;
+    float              scale;
+    double             center_freq_Hz;
+    bool               use_accelerator;
   };
 
   puxch_processor_impl(std::unique_ptr<ofdm_symbol_demodulator> demodulator_,
@@ -43,14 +51,34 @@ public:
                        const configuration&                     config) :
     nof_symbols_per_slot(get_nsymb_per_slot(config.cp)),
     common_ofdm_demodulator(std::move(demodulator_)),
+    accelerators(config.use_accelerator ? max_nof_concurrent_slots : 0),
     demodulators(max_nof_concurrent_slots)
   {
     ocudu_assert(common_ofdm_demodulator, "Invalid demodulator.");
 
+    // Generate the accelerators, one per baseband demodulator.
+    std::generate(accelerators.begin(), accelerators.end(), [&config]() {
+      puxch_baseband_demodulator_accelerator_config accelerator_config = {.scs       = config.scs,
+                                                                          .cp        = config.cp,
+                                                                          .srate     = config.srate,
+                                                                          .nof_ports = config.nof_rx_ports,
+                                                                          .nof_samples_window_offset =
+                                                                              config.nof_samples_window_offset,
+                                                                          .scale          = config.scale,
+                                                                          .center_freq_Hz = config.center_freq_Hz,
+                                                                          .wait_timeout   = accelerator_wait_timeout};
+      return create_cuda_puxch_baseband_demodulator_accelerator(accelerator_config);
+    });
+
     // Generate baseband demodulators.
-    std::generate(demodulators.begin(), demodulators.end(), [this, &config, &executor]() {
+    unsigned i_demodulator = 0;
+    std::generate(demodulators.begin(), demodulators.end(), [this, &config, &executor, &i_demodulator]() {
+      puxch_baseband_demodulator_accelerator* accelerator =
+          (i_demodulator < accelerators.size()) ? accelerators[i_demodulator].get() : nullptr;
+      ++i_demodulator;
+
       return std::make_unique<puxch_baseband_demodulator>(
-          config.cp, config.nof_rx_ports, executor, *common_ofdm_demodulator, *this);
+          config.cp, config.nof_rx_ports, executor, *common_ofdm_demodulator, *this, accelerator);
     });
   }
 
@@ -109,8 +137,16 @@ private:
   unsigned nof_symbols_per_slot;
   /// Physical channel baseband processor event notifier.
   puxch_processor_notifier* notifier = nullptr;
+  /// \brief Longest an accelerated demodulation waits for its OFDM symbol before it is given up.
+  ///
+  /// It holds the task executor, so it is kept well below the OFDM symbol the demodulation belongs
+  /// to.
+  static constexpr std::chrono::microseconds accelerator_wait_timeout{1000};
+
   /// Common OFDM symbol demodulator.
   std::unique_ptr<ofdm_symbol_demodulator> common_ofdm_demodulator;
+  /// Accelerators the OFDM symbols are demodulated with, empty when the lower PHY demodulates on the CPU.
+  std::vector<std::unique_ptr<puxch_baseband_demodulator_accelerator>> accelerators;
   /// Uplink physical channel baseband demodulators.
   std::vector<std::unique_ptr<puxch_baseband_demodulator>> demodulators;
   /// \brief Points to a PUxCH demodulator for processing the current slot receiving samples.

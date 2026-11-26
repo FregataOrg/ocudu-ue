@@ -68,6 +68,8 @@ static lower_phy_configuration generate_lower_phy_config(const flexible_o_du_ru_
 
   out_cfg.gain_backoff_dB    = ru_cfg.amplitude_cfg.gain_backoff_dB;
   out_cfg.dft_processor_type = dft_processor_type;
+  out_cfg.accelerator =
+      (ru_cfg.expert_cfg.accelerator == "cuda") ? lower_phy_accelerator::cuda : lower_phy_accelerator::none;
 
   if (!is_valid_lower_phy_config(out_cfg)) {
     report_error("Invalid lower PHY configuration.\n");

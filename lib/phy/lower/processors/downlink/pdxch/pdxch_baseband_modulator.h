@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "pdxch_baseband_modulator_accelerator.h"
 #include "pdxch_processor_modulator_notifier.h"
 #include "ocudu/gateways/baseband/buffer/baseband_gateway_buffer_dynamic.h"
 #include "ocudu/gateways/baseband/buffer/baseband_gateway_buffer_reader_view.h"
@@ -34,6 +35,9 @@ namespace ocudu {
 /// This class asynchronously modulates transmission requests for downlink channels from a resource grid and a baseband
 /// buffer. The modulation process is split in tasks per OFDM symbol and port.
 ///
+/// An accelerator, where one is given, takes the whole slot in a single task instead. The modulation
+/// returns to the per-symbol tasks for the slots the accelerator refuses.
+///
 /// This class contains a finite state machine with the following states:
 /// - Idle: it is the initial state and the modulator accepts the handling of new transmissions.
 /// - Modulating: The modulator has forked several tasks and it is waiting for their completion.
@@ -50,13 +54,16 @@ public:
   /// \param[in] beamforming_codebook_  Beamfoming coefficient codebook. It determines the number of antenna ports and
   ///                                   beams.
   /// \param[in] notifier_              Reference to the interface for notifying the completion of the processing.
-  pdxch_baseband_modulator(subcarrier_spacing                  scs,
-                           cyclic_prefix                       cp,
-                           sampling_rate                       srate,
-                           task_executor&                      executor_,
-                           ofdm_symbol_modulator&              modulator_,
-                           const beam_weights_codebook&        beamforming_codebook_,
-                           pdxch_processor_modulator_notifier& notifier_) :
+  /// \param[in] accelerator_           Accelerator that modulates a whole slot, or nullptr to modulate each OFDM
+  ///                                   symbol and port on the CPU.
+  pdxch_baseband_modulator(subcarrier_spacing                    scs,
+                           cyclic_prefix                         cp,
+                           sampling_rate                         srate,
+                           task_executor&                        executor_,
+                           ofdm_symbol_modulator&                modulator_,
+                           const beam_weights_codebook&          beamforming_codebook_,
+                           pdxch_processor_modulator_notifier&   notifier_,
+                           pdxch_baseband_modulator_accelerator* accelerator_ = nullptr) :
     logger(ocudulog::fetch_basic_logger("PHY")),
     nof_ports(beamforming_codebook_.get_nof_antennas()),
     nof_beams(beamforming_codebook_.get_nof_beams()),
@@ -64,7 +71,8 @@ public:
     executor(executor_),
     modulator(modulator_),
     beamforming_codebook(beamforming_codebook_),
-    notifier(notifier_)
+    notifier(notifier_),
+    accelerator(accelerator_)
   {
     unsigned nof_slots_per_subframe = get_nof_slots_per_subframe(scs);
 
@@ -77,6 +85,14 @@ public:
 
   /// Stops the modulator. It blocks until all the pending modulation tasks are completed.
   void stop() { stop_control.stop(); }
+
+  /// Sets the carrier centre frequency the accelerated phase compensation rests on.
+  void set_center_frequency(double center_freq_Hz)
+  {
+    if (accelerator != nullptr) {
+      accelerator->set_center_frequency(center_freq_Hz);
+    }
+  }
 
   /// \brief Handles a transmission request.
   ///
@@ -117,9 +133,9 @@ public:
                  nof_beams);
 
     // Try transitioning to modulate plus all modulation tasks.
+    uint32_t nof_tasks      = (accelerator != nullptr) ? 1 : (nof_symbols_per_slot * nof_ports);
     uint32_t expected_state = state_idle;
-    if (!current_state.compare_exchange_strong(expected_state,
-                                               state_modulate_mask + nof_symbols_per_slot * nof_ports)) {
+    if (!current_state.compare_exchange_strong(expected_state, state_modulate_mask + nof_tasks)) {
       return false;
     }
 
@@ -138,6 +154,33 @@ public:
 
     // Prepare baseband buffer.
     current_buffer->resize(nof_samples_slot);
+
+    if (accelerator != nullptr) {
+      // The task keeps a stop token until it is destroyed, so the modulator does not stop with pending tasks.
+      auto token = stop_control.get_token();
+
+      // Skip the modulation of the slot if the modulator is stopped.
+      if (OCUDU_UNLIKELY(token.is_stop_requested())) {
+        zero_slot();
+        complete_symbol_task();
+        return true;
+      }
+
+      bool success = executor.defer([this, i_symbol_sf_begin, tk = std::move(token)]() {
+        modulate_slot(i_symbol_sf_begin);
+        complete_symbol_task();
+      });
+
+      if (!success) {
+        logger.error(current_context.slot.sfn(),
+                     current_context.slot.slot_index(),
+                     "Failed to enqueue the modulation task of the slot.");
+        zero_slot();
+        complete_symbol_task();
+      }
+
+      return true;
+    }
 
     unsigned i_symbol_start = 0;
     for (unsigned i_symbol = 0; i_symbol != nof_symbols_per_slot; ++i_symbol) {
@@ -159,21 +202,7 @@ public:
         }
 
         bool success = executor.defer([this, i_symbol_sf, i_port, i_symbol_start, tk = std::move(token)]() {
-          unsigned symbol_size = symbol_sizes_sf[i_symbol_sf];
-
-          // Create view to the writer offset.
-          span<ci16_t> ci16_buf = current_buffer->get_writer()[i_port].subspan(i_symbol_start, symbol_size);
-
-          // Start tracing.
-          trace_point tp = ru_tracer.now();
-
-          // Obtain the beamforming coefficients for this antenna port.
-          span<const cf_t> port_weights = beamforming_codebook.get_antenna_coefficients(i_port);
-
-          // OFDM modulation.
-          modulator.modulate(ci16_buf, current_grid.get_reader(), port_weights, i_symbol_sf);
-
-          ru_tracer << trace_event("PDxCH modulation", tp);
+          modulate_port_symbol(i_symbol_sf, i_port, i_symbol_start);
 
           // Indicate completion of the task.
           complete_symbol_task();
@@ -200,6 +229,59 @@ public:
   }
 
 private:
+  /// Modulates one OFDM symbol of one antenna port on the CPU.
+  void modulate_port_symbol(unsigned i_symbol_sf, unsigned i_port, unsigned i_symbol_start)
+  {
+    unsigned symbol_size = symbol_sizes_sf[i_symbol_sf];
+
+    // Create view to the writer offset.
+    span<ci16_t> ci16_buf = current_buffer->get_writer()[i_port].subspan(i_symbol_start, symbol_size);
+
+    // Start tracing.
+    trace_point tp = ru_tracer.now();
+
+    // Obtain the beamforming coefficients for this antenna port.
+    span<const cf_t> port_weights = beamforming_codebook.get_antenna_coefficients(i_port);
+
+    // OFDM modulation.
+    modulator.modulate(ci16_buf, current_grid.get_reader(), port_weights, i_symbol_sf);
+
+    ru_tracer << trace_event("PDxCH modulation", tp);
+  }
+
+  /// \brief Modulates every OFDM symbol and antenna port of the slot through the accelerator.
+  ///
+  /// A slot the accelerator refuses is modulated on the CPU, one OFDM symbol and port after another.
+  void modulate_slot(unsigned i_symbol_sf_begin)
+  {
+    span<const unsigned> symbol_sizes(symbol_sizes_sf.data() + i_symbol_sf_begin, nof_symbols_per_slot);
+
+    trace_point tp = ru_tracer.now();
+    if (accelerator->modulate(
+            current_buffer->get_writer(), current_grid.get_reader(), i_symbol_sf_begin, symbol_sizes)) {
+      ru_tracer << trace_event("PDxCH modulation", tp);
+      return;
+    }
+
+    unsigned i_symbol_start = 0;
+    for (unsigned i_symbol = 0; i_symbol != nof_symbols_per_slot; ++i_symbol) {
+      unsigned i_symbol_sf = i_symbol + i_symbol_sf_begin;
+      for (unsigned i_port = 0; i_port != nof_ports; ++i_port) {
+        modulate_port_symbol(i_symbol_sf, i_port, i_symbol_start);
+      }
+      i_symbol_start += symbol_sizes_sf[i_symbol_sf];
+    }
+  }
+
+  /// Sets the samples of every antenna port of the slot to zero.
+  void zero_slot()
+  {
+    baseband_gateway_buffer_writer& writer = current_buffer->get_writer();
+    for (unsigned i_port = 0; i_port != nof_ports; ++i_port) {
+      ocuduvec::zero(writer[i_port]);
+    }
+  }
+
   /// Helper method for performing the tasks upon the completion of the modulation.
   void complete_symbol_task()
   {
@@ -265,6 +347,10 @@ private:
   const beam_weights_codebook& beamforming_codebook;
   /// Notifier containing the completion notification callback.
   pdxch_processor_modulator_notifier& notifier;
+  /// \brief Accelerator that modulates a whole slot.
+  ///
+  /// It is nullptr when the modulation runs on the CPU.
+  pdxch_baseband_modulator_accelerator* accelerator;
   /// Stop control.
   rt_stop_event_source stop_control;
 };

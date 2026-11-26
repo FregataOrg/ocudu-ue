@@ -7,6 +7,7 @@
 #include "ocudu/cuda/adt/cuda_stream.h"
 #include "ocudu/cuda/adt/device_vector.h"
 #include "ocudu/cuda/adt/managed_vector.h"
+#include "ocudu/cuda/adt/pinned_vector.h"
 #include "ocudu/cuda/support/cuda_device.h"
 #include <algorithm>
 #include <chrono>
@@ -55,6 +56,44 @@ TEST_F(cuda_adt_test, stream_is_created_and_synchronizes)
   cuda_result result = stream.value().synchronize();
   ASSERT_TRUE(result.has_value()) << result.error();
   ASSERT_TRUE(stream.value().is_completed());
+}
+
+TEST_F(cuda_adt_test, bounded_wait_returns_on_a_drained_stream)
+{
+  cuda_expected<cuda_stream> stream = cuda_stream::create();
+  ASSERT_TRUE(stream.has_value()) << stream.error();
+
+  cuda_expected<cuda_wait_outcome> outcome = stream.value().synchronize_for(std::chrono::seconds(10));
+  ASSERT_TRUE(outcome.has_value()) << outcome.error();
+  ASSERT_EQ(outcome.value(), cuda_wait_outcome::completed);
+}
+
+TEST_F(cuda_adt_test, bounded_wait_gives_up_on_work_that_outlasts_it)
+{
+  cuda_expected<cuda_stream> stream = cuda_stream::create();
+  ASSERT_TRUE(stream.has_value()) << stream.error();
+
+  // A host function holds the stream for longer than the wait allows, so the wait has to give up
+  // without the outcome resting on how fast the device is.
+  ASSERT_EQ(cudaLaunchHostFunc(static_cast<cudaStream_t>(stream.value().native()), occupy_stream, nullptr),
+            cudaSuccess);
+
+  cuda_expected<cuda_wait_outcome> outcome = stream.value().synchronize_for(std::chrono::milliseconds(1));
+  ASSERT_TRUE(outcome.has_value()) << outcome.error();
+  ASSERT_EQ(outcome.value(), cuda_wait_outcome::timed_out);
+
+  // Giving up leaves the work queued, so the stream is drained before it is destroyed.
+  cuda_result drained = stream.value().synchronize();
+  ASSERT_TRUE(drained.has_value()) << drained.error();
+}
+
+TEST_F(cuda_adt_test, bounded_wait_on_a_stream_that_is_not_valid_reports_an_error)
+{
+  cuda_stream stream;
+  ASSERT_FALSE(stream.is_valid());
+
+  cuda_expected<cuda_wait_outcome> outcome = stream.synchronize_for(std::chrono::milliseconds(1));
+  ASSERT_FALSE(outcome.has_value());
 }
 
 TEST_F(cuda_adt_test, high_priority_stream_is_created)
@@ -131,6 +170,27 @@ TEST_F(cuda_adt_test, waiting_on_an_event_that_is_not_valid_reports_an_error)
   ASSERT_FALSE(waited.has_value());
 }
 
+TEST_F(cuda_adt_test, waiting_for_a_recorded_event_returns_once_it_completes)
+{
+  cuda_expected<cuda_stream> stream = cuda_stream::create();
+  ASSERT_TRUE(stream.has_value()) << stream.error();
+  cuda_expected<cuda_event> event = cuda_event::create();
+  ASSERT_TRUE(event.has_value()) << event.error();
+
+  cuda_result recorded = event.value().record(stream.value());
+  ASSERT_TRUE(recorded.has_value()) << recorded.error();
+
+  cuda_result waited = event.value().wait_for(std::chrono::milliseconds(500));
+  ASSERT_TRUE(waited.has_value()) << waited.error();
+  ASSERT_TRUE(event.value().is_completed());
+}
+
+TEST_F(cuda_adt_test, waiting_for_an_invalid_event_reports_an_error)
+{
+  cuda_event invalid;
+  ASSERT_FALSE(invalid.wait_for(std::chrono::milliseconds(1)).has_value());
+}
+
 TEST_F(cuda_adt_test, event_on_an_invalid_stream_reports_an_error)
 {
   cuda_expected<cuda_event> event = cuda_event::create();
@@ -190,6 +250,76 @@ TEST_F(cuda_adt_test, data_survives_a_round_trip_through_device_memory)
   ASSERT_TRUE(read.has_value()) << read.error();
 
   ASSERT_EQ(source, destination);
+}
+
+TEST_F(cuda_adt_test, reserve_makes_room_and_keeps_the_elements)
+{
+  std::vector<int> source(128);
+  std::iota(source.begin(), source.end(), 1);
+
+  cuda_expected<device_vector<int>> block = device_vector<int>::create(source.size());
+  ASSERT_TRUE(block.has_value()) << block.error();
+  cuda_result written = copy_to_device(block.value(), span<const int>(source));
+  ASSERT_TRUE(written.has_value()) << written.error();
+
+  cuda_result reserved = block.value().reserve(4 * source.size());
+  ASSERT_TRUE(reserved.has_value()) << reserved.error();
+  ASSERT_EQ(block.value().capacity(), 4 * source.size());
+  ASSERT_EQ(block.value().size(), source.size());
+
+  std::vector<int> destination(source.size(), -1);
+  cuda_result      read = copy_to_host(span<int>(destination), block.value());
+  ASSERT_TRUE(read.has_value()) << read.error();
+  ASSERT_EQ(source, destination);
+}
+
+TEST_F(cuda_adt_test, reserve_within_the_capacity_leaves_the_block_where_it_is)
+{
+  cuda_expected<device_vector<int>> block = device_vector<int>::create(64);
+  ASSERT_TRUE(block.has_value()) << block.error();
+
+  int*        data     = block.value().data();
+  cuda_result reserved = block.value().reserve(32);
+  ASSERT_TRUE(reserved.has_value()) << reserved.error();
+
+  ASSERT_EQ(block.value().data(), data);
+  ASSERT_EQ(block.value().capacity(), 64);
+  ASSERT_EQ(block.value().size(), 64);
+}
+
+TEST_F(cuda_adt_test, resize_grows_the_block_and_keeps_what_was_there)
+{
+  std::vector<int> source(64);
+  std::iota(source.begin(), source.end(), 1);
+
+  cuda_expected<device_vector<int>> block = device_vector<int>::create(source.size());
+  ASSERT_TRUE(block.has_value()) << block.error();
+  cuda_result written = copy_to_device(block.value(), span<const int>(source));
+  ASSERT_TRUE(written.has_value()) << written.error();
+
+  cuda_result resized = block.value().resize(256);
+  ASSERT_TRUE(resized.has_value()) << resized.error();
+  ASSERT_EQ(block.value().size(), 256);
+  ASSERT_GE(block.value().capacity(), 256);
+
+  std::vector<int> destination(256, -1);
+  cuda_result      read = copy_to_host(span<int>(destination), block.value());
+  ASSERT_TRUE(read.has_value()) << read.error();
+  ASSERT_TRUE(std::equal(source.begin(), source.end(), destination.begin()));
+}
+
+TEST_F(cuda_adt_test, resize_below_the_capacity_keeps_the_allocation)
+{
+  cuda_expected<device_vector<int>> block = device_vector<int>::create(256);
+  ASSERT_TRUE(block.has_value()) << block.error();
+
+  int*        data    = block.value().data();
+  cuda_result resized = block.value().resize(16);
+  ASSERT_TRUE(resized.has_value()) << resized.error();
+
+  ASSERT_EQ(block.value().data(), data);
+  ASSERT_EQ(block.value().size(), 16);
+  ASSERT_EQ(block.value().capacity(), 256);
 }
 
 TEST_F(cuda_adt_test, asynchronous_round_trip_completes_after_synchronization)
@@ -278,6 +408,72 @@ TEST_F(cuda_adt_test, a_view_larger_than_the_destination_reports_an_error)
   std::vector<int> destination(8, -1);
   cuda_result      read = copy_to_host(span<int>(destination), span<const int>(block.value()));
   ASSERT_FALSE(read.has_value());
+}
+
+TEST_F(cuda_adt_test, pinned_vector_allocates_the_requested_size)
+{
+  cuda_expected<pinned_vector<int>> data = pinned_vector<int>::create(64);
+  ASSERT_TRUE(data.has_value()) << data.error();
+  ASSERT_NE(data.value().data(), nullptr);
+  ASSERT_EQ(data.value().size(), 64);
+  ASSERT_EQ(data.value().size_bytes(), 64 * sizeof(int));
+  ASSERT_FALSE(data.value().empty());
+}
+
+TEST_F(cuda_adt_test, empty_pinned_vector_is_valid)
+{
+  cuda_expected<pinned_vector<int>> data = pinned_vector<int>::create(0);
+  ASSERT_TRUE(data.has_value()) << data.error();
+  ASSERT_EQ(data.value().data(), nullptr);
+  ASSERT_TRUE(data.value().empty());
+}
+
+TEST_F(cuda_adt_test, moved_from_pinned_vector_releases_ownership)
+{
+  cuda_expected<pinned_vector<int>> data = pinned_vector<int>::create(16);
+  ASSERT_TRUE(data.has_value()) << data.error();
+
+  pinned_vector<int> moved = std::move(data.value());
+  ASSERT_NE(moved.data(), nullptr);
+  ASSERT_EQ(moved.size(), 16);
+  ASSERT_EQ(data.value().data(), nullptr);
+  ASSERT_TRUE(data.value().empty());
+}
+
+TEST_F(cuda_adt_test, pinned_memory_is_addressable_from_the_host)
+{
+  cuda_expected<pinned_vector<int>> data = pinned_vector<int>::create(32);
+  ASSERT_TRUE(data.has_value()) << data.error();
+
+  std::iota(data.value().data(), data.value().data() + data.value().size(), 0);
+  for (std::size_t i = 0; i != data.value().size(); ++i) {
+    ASSERT_EQ(data.value().data()[i], static_cast<int>(i));
+  }
+}
+
+TEST_F(cuda_adt_test, an_asynchronous_copy_out_of_pinned_memory_reaches_the_device)
+{
+  cuda_expected<cuda_stream> stream = cuda_stream::create();
+  ASSERT_TRUE(stream.has_value()) << stream.error();
+
+  cuda_expected<pinned_vector<int>> source = pinned_vector<int>::create(128);
+  ASSERT_TRUE(source.has_value()) << source.error();
+  std::iota(source.value().data(), source.value().data() + source.value().size(), 1);
+
+  cuda_expected<device_vector<int>> destination = device_vector<int>::create(128);
+  ASSERT_TRUE(destination.has_value()) << destination.error();
+
+  cuda_result queued = copy_to_device_async(
+      destination.value(), span<const int>(source.value().data(), source.value().size()), stream.value());
+  ASSERT_TRUE(queued.has_value()) << queued.error();
+  ASSERT_TRUE(stream.value().synchronize().has_value());
+
+  std::vector<int> read_back(128);
+  cuda_result      copied = copy_to_host(span<int>(read_back), destination.value());
+  ASSERT_TRUE(copied.has_value()) << copied.error();
+  for (std::size_t i = 0; i != read_back.size(); ++i) {
+    ASSERT_EQ(read_back[i], static_cast<int>(i) + 1);
+  }
 }
 
 TEST_F(cuda_adt_test, managed_vector_allocates_the_requested_size)

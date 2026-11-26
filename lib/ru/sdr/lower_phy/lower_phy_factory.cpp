@@ -19,6 +19,13 @@ static std::shared_ptr<lower_phy_factory> create_lower_phy_factory(const lower_p
   // Deduce the number of transmit ports from the antenna topology.
   unsigned nof_tx_ports = get_total_nof_ports(config.tx_ant_topology);
 
+  // An accelerated factory returns nullptr when the build has no CUDA support and when the host has
+  // no device, so the errors below tell that apart from the other reasons a factory fails.
+  bool        use_accelerator  = (config.accelerator == lower_phy_accelerator::cuda);
+  const char* accelerator_hint = use_accelerator ? " The lower PHY is set to run its transforms on a CUDA device, and "
+                                                   "the build or the host has none."
+                                                 : "";
+
   // Create DFT factory.
   report_fatal_error_if_not(!config.dft_processor_type.empty(), "Lower PHY DFT processor type is not set.");
   std::shared_ptr<dft_processor_factory> dft_factory = create_dft_processor_factory(config.dft_processor_type);
@@ -47,13 +54,16 @@ static std::shared_ptr<lower_phy_factory> create_lower_phy_factory(const lower_p
 
   // Create OFDM PRACH demodulator factory.
   std::shared_ptr<ofdm_prach_demodulator_factory> prach_demodulator_factory =
-      create_ofdm_prach_demodulator_factory_sw(dft_factory, config.srate, fr);
-  report_fatal_error_if_not(prach_demodulator_factory, "Failed to create PRACH demodulator factory.");
+      use_accelerator ? create_ofdm_prach_demodulator_factory_cuda(dft_factory, config.srate, fr)
+                      : create_ofdm_prach_demodulator_factory_sw(dft_factory, config.srate, fr);
+  report_fatal_error_if_not(
+      prach_demodulator_factory, "Failed to create PRACH demodulator factory.{}", accelerator_hint);
 
   // Create PDxCH processor factory.
   std::shared_ptr<pdxch_processor_factory> pdxch_proc_factory =
-      create_pdxch_processor_factory_sw(modulator_factory, config.gain_backoff_dB);
-  report_fatal_error_if_not(pdxch_proc_factory, "Failed to create PDxCH processor factory.");
+      use_accelerator ? create_pdxch_processor_factory_cuda(modulator_factory, config.gain_backoff_dB)
+                      : create_pdxch_processor_factory_sw(modulator_factory, config.gain_backoff_dB);
+  report_fatal_error_if_not(pdxch_proc_factory, "Failed to create PDxCH processor factory.{}", accelerator_hint);
 
   // Create PRACH processor factory.
   std::shared_ptr<prach_processor_factory> prach_proc_factory =
@@ -65,8 +75,10 @@ static std::shared_ptr<lower_phy_factory> create_lower_phy_factory(const lower_p
   report_fatal_error_if_not(prach_proc_factory, "Failed to create PRACH processor factory.");
 
   // Create PUxCH processor factory.
-  std::shared_ptr<puxch_processor_factory> puxch_proc_factory = create_puxch_processor_factory_sw(demodulator_factory);
-  report_fatal_error_if_not(puxch_proc_factory, "Failed to create PUxCH processor factory.");
+  std::shared_ptr<puxch_processor_factory> puxch_proc_factory =
+      use_accelerator ? create_puxch_processor_factory_cuda(demodulator_factory)
+                      : create_puxch_processor_factory_sw(demodulator_factory);
+  report_fatal_error_if_not(puxch_proc_factory, "Failed to create PUxCH processor factory.{}", accelerator_hint);
 
   // Create Downlink processor factory.
   std::shared_ptr<lower_phy_downlink_processor_factory> downlink_proc_factory =

@@ -31,6 +31,13 @@ static void configure_cli11_ru_sdr_expert_args(CLI::App& app, ru_sdr_unit_expert
     return "Invalid transmission mode. Accepted values [continuous,discontinuous,same-port]";
   };
 
+  auto accelerator_check = [](const std::string& value) -> std::string {
+    if ((value == "none") || (value == "cuda")) {
+      return {};
+    }
+    return "Invalid lower PHY accelerator. Accepted values [none,cuda]";
+  };
+
   add_option(app,
              "--low_phy_dl_throttling",
              config.lphy_dl_throttling,
@@ -56,6 +63,15 @@ static void configure_cli11_ru_sdr_expert_args(CLI::App& app, ru_sdr_unit_expert
              "Specifies the power ramping time in microseconds, it proactively initiates the transmission and \n"
              "mitigates transient effects.")
       ->capture_default_str();
+
+  add_option(app,
+             "--accelerator",
+             config.accelerator,
+             "Selects the processor the lower PHY runs its transforms on.\n"
+             "  none: the transforms run on the CPU.\n"
+             "  cuda: the transforms run on a CUDA device.\n")
+      ->capture_default_str()
+      ->check(accelerator_check);
 }
 
 static void configure_cli11_ru_sdr_args(CLI::App& app, ru_sdr_unit_config& config)

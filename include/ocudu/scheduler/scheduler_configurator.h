@@ -8,6 +8,7 @@
 #include "ocudu/ran/drx_config.h"
 #include "ocudu/ran/du_types.h"
 #include "ocudu/ran/meas_gap_config.h"
+#include "ocudu/ran/ntn_cell_params.h"
 #include "ocudu/ran/rnti.h"
 #include "ocudu/ran/rrm.h"
 #include "ocudu/ran/slot_point.h"
@@ -131,6 +132,10 @@ struct sched_ue_config_request {
   std::optional<meas_gap_config> meas_gap_cfg;
   /// Whether the UE accepts a Differential Koffset MAC CE, as per TS 38.321, Section 5.18.24.
   bool ue_specific_koffset_supported = false;
+  /// \brief RACH-less handover of the UE into its PCell, as per TS 38.321, Section 5.33.
+  ///
+  /// Absent when the UE is not being handed over without random access.
+  std::optional<rach_less_ho_config> rach_less_ho;
   /// Whether this configuration was triggered by RRC.
   causes cause = causes::other_rrc_proc;
 };

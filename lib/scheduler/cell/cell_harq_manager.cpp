@@ -965,6 +965,7 @@ void ul_harq_process_handle::save_grant_params(const ul_harq_alloc_context& ctx,
     prev_tx_params.tbs                              = pusch.tb_size_bytes;
     prev_tx_params.slice_id                         = ctx.slice_id;
     prev_tx_params.nof_dmrs_cdm_groups_without_data = pusch.dmrs.num_dmrs_cdm_grps_no_data;
+    prev_tx_params.is_rach_less_ho                  = ctx.is_rach_less_ho;
   } else {
     ocudu_assert(ctx.dci_cfg_type == prev_tx_params.dci_cfg_type,
                  "DCI format and RNTI type cannot change during HARQ retxs");

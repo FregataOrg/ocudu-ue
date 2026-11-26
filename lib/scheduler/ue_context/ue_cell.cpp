@@ -211,8 +211,16 @@ expected<ue_cell::crc_outcome, ue_cell::crc_not_concluded> ue_cell::handle_crc_p
     return crc_outcome{.tbs = units::bytes(0U), .pusch_transmitted = false, .is_cg = is_cg};
   }
 
-  // With CG, MCS is fixed, thus we don't want to update OLLA or channel state.
-  if (not is_cg) {
+  // The grants for the first PUSCH of a RACH-less handover precede the arrival of the UE in the cell. A failed one went
+  // unused, so it is a DTX rather than an uplink failure. This holds for its CRC even after the UE has arrived.
+  const bool is_rach_less_ho_grant = h_ul->is_rach_less_ho();
+  if (is_rach_less_ho_grant and not combined_crc_success) {
+    return crc_outcome{.tbs = units::bytes(0U), .pusch_transmitted = false, .is_cg = is_cg};
+  }
+
+  // With CG, MCS is fixed, thus we don't want to update OLLA or channel state. Neither for the first PUSCH grants of a
+  // RACH-less handover, which use the fixed Msg3 MCS.
+  if (not is_cg and not is_rach_less_ho_grant) {
     // Update link adaptation controller.
     components.ue_mcs_calculator->handle_ul_crc_info(combined_crc_success,
                                                      h_ul->get_grant_params().mcs,

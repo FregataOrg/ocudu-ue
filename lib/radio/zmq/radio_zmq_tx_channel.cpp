@@ -46,6 +46,12 @@ radio_zmq_tx_channel::radio_zmq_tx_channel(void*                      zmq_contex
     return;
   }
 
+  // Monitor the socket to learn when its peer disconnects. The monitor must be opened before binding.
+  if (!monitor.open(zmq_context, sock)) {
+    logger.error("Failed to monitor transmitter socket ({}). {}.", config.address, ::zmq_strerror(::zmq_errno()));
+    return;
+  }
+
   // Bind socket.
   logger.info("Binding to address {}.", config.address);
   bool     bind_success     = false;
@@ -107,10 +113,28 @@ radio_zmq_tx_channel::radio_zmq_tx_channel(void*                      zmq_contex
 
 radio_zmq_tx_channel::~radio_zmq_tx_channel()
 {
+  monitor.close();
+
   // Close socket if opened.
   if (sock != nullptr) {
     ::zmq_close(sock);
     sock = nullptr;
+  }
+}
+
+void radio_zmq_tx_channel::drop_requests()
+{
+  // The socket cannot take another request until the pending one is replied, and a reply to a peer that is gone is
+  // discarded.
+  if (state_fsm.has_pending_request()) {
+    ::zmq_send(sock, nullptr, 0, ZMQ_DONTWAIT);
+    state_fsm.on_request_dropped();
+  }
+
+  // A peer can leave requests that it made before disconnecting.
+  uint8_t dummy = 0;
+  while (::zmq_recv(sock, &dummy, sizeof(dummy), ZMQ_DONTWAIT) >= 0) {
+    ::zmq_send(sock, nullptr, 0, ZMQ_DONTWAIT);
   }
 }
 
@@ -181,6 +205,7 @@ void radio_zmq_tx_channel::send_response()
     return;
   }
 
+  sent_count += count;
   logger.debug("Socket sent {} samples.", count);
 
   // If successful transition to wait for data.
@@ -192,6 +217,16 @@ void radio_zmq_tx_channel::run_async()
   auto token = stop_control.get_token();
   if (OCUDU_UNLIKELY(token.is_stop_requested())) {
     return;
+  }
+
+  if (monitor.has_disconnected()) {
+    logger.info("Peer disconnected, dropping its requests.");
+    drop_requests();
+
+    // Nothing is sent until the next peer makes a request, so it starts to receive from the next sample to send. It is
+    // known before the next peer sends any sample, which would otherwise be received without being aligned.
+    peer_start.sample.store(sent_count, std::memory_order_relaxed);
+    peer_start.count.fetch_add(1, std::memory_order_release);
   }
 
   // Receive request if there is no pending request. Otherwise, send response.
@@ -318,6 +353,7 @@ void radio_zmq_tx_channel::start(uint64_t init_time)
   stop_control.reset();
 
   sample_count = init_time;
+  sent_count   = init_time;
 
   // Start processing.
   state_fsm.on_start();

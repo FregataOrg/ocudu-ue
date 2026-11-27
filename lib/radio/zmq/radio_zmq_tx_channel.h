@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "radio_zmq_peer_start.h"
+#include "radio_zmq_socket_monitor.h"
 #include "radio_zmq_tx_channel_fsm.h"
 #include "ocudu/adt/blocking_queue.h"
 #include "ocudu/adt/complex.h"
@@ -29,6 +31,8 @@ class radio_zmq_tx_channel
   radio_zmq_tx_channel_fsm state_fsm;
   /// ZMQ socket.
   void* sock = nullptr;
+  /// Tells when the peer of the ZMQ socket is lost.
+  radio_zmq_socket_monitor monitor;
   /// ZMQ socket type.
   int socket_type;
   /// Logger.
@@ -82,6 +86,9 @@ public:
 
   bool is_successful() const { return state_fsm.is_initiated(); }
 
+  /// Tells where the current peer starts in the stream of samples.
+  const radio_zmq_peer_start& get_peer_start() const { return peer_start; }
+
   void start(uint64_t init_time);
 
   void stop();
@@ -91,6 +98,14 @@ public:
   void transmit(span<const cf_t> buffer);
 
 private:
+  /// Where the current peer starts in the stream of samples.
+  radio_zmq_peer_start peer_start;
+  /// Number of samples sent to peers, including the ones that were lost. Used by the asynchronous task only.
+  uint64_t sent_count = 0;
+
+  /// Drops the requests that a lost peer made, so that the next request comes from a new peer.
+  void drop_requests();
+
   void receive_request();
 
   void send_response();

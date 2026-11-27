@@ -37,6 +37,9 @@ protected:
   static std::shared_ptr<dmrs_pucch_estimator_factory_spy> dmrs_factory_spy;
   /// PUCCH detector spy factory.
   static std::shared_ptr<pucch_detector_factory_spy> detector_factory_spy;
+  /// Keepalive DFT processor: prevents fftwf_cleanup() from being called between test cases, which triggers an FFTW
+  /// internal assertion on some platforms after many cleanup/re-init cycles.
+  static std::unique_ptr<dft_processor> s_dft_keepalive;
 
   static void SetUpTestSuite()
   {
@@ -55,8 +58,16 @@ protected:
       std::shared_ptr<pseudo_random_generator_factory> prg_factory = create_pseudo_random_generator_sw_factory();
       ASSERT_NE(prg_factory, nullptr) << "Cannot create pseudo random generator factory.";
 
-      std::shared_ptr<dft_processor_factory> dft_factory = create_dft_processor_factory_fftw_slow();
+      // Disable wisdom: tests run concurrently in CI and all share the same wisdom file path, which can corrupt it.
+      std::shared_ptr<dft_processor_factory> dft_factory = create_dft_processor_factory_fftw_slow(true);
       ASSERT_NE(dft_factory, nullptr) << "Cannot create DFT processor factory";
+
+      // Keep one FFTW plan alive so fftw_count never reaches zero between test cases. Without this, fftwf_cleanup() is
+      // called after every test, and repeated cleanup/re-init cycles trigger an internal FFTW assertion on some
+      // platforms (observed with FFTW on Ubuntu 26.04 after ~83 cycles).
+      s_dft_keepalive = dft_factory->create(
+          {.size = static_cast<unsigned>(NOF_SUBCARRIERS_PER_RB), .dir = dft_processor::direction::DIRECT});
+      ASSERT_NE(s_dft_keepalive, nullptr) << "Cannot create keepalive DFT processor.";
 
       std::shared_ptr<transform_precoder_factory> precoding_factory =
           create_dft_transform_precoder_factory(dft_factory, pucch_constants::f3::MAX_NOF_RBS + 1);
@@ -82,6 +93,14 @@ protected:
           dmrs_factory_spy, detector_factory_spy, pucch_demod_factory, decoder_factory, channel_estimate_dimensions);
       ASSERT_NE(processor_factory, nullptr) << "Cannot create PUCCH processor factory.";
     }
+  }
+
+  static void TearDownTestSuite()
+  {
+    s_dft_keepalive.reset();
+    processor_factory.reset();
+    dmrs_factory_spy.reset();
+    detector_factory_spy.reset();
   }
 
   void SetUp() override
@@ -176,6 +195,7 @@ protected:
 std::shared_ptr<pucch_processor_factory>          PucchProcessorFormat1Fixture::processor_factory    = nullptr;
 std::shared_ptr<dmrs_pucch_estimator_factory_spy> PucchProcessorFormat1Fixture::dmrs_factory_spy     = nullptr;
 std::shared_ptr<pucch_detector_factory_spy>       PucchProcessorFormat1Fixture::detector_factory_spy = nullptr;
+std::unique_ptr<dft_processor>                    PucchProcessorFormat1Fixture::s_dft_keepalive      = nullptr;
 
 pucch_processor::format1_configuration
 create_full_config(const pucch_processor::format1_common_configuration&                    common,

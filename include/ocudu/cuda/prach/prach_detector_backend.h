@@ -10,6 +10,7 @@
 #include "ocudu/adt/static_vector.h"
 #include "ocudu/cuda/adt/cuda_error.h"
 #include "ocudu/cuda/adt/cuda_stream.h"
+#include "ocudu/cuda/support/vkfft_kernel_cache.h"
 #include "ocudu/ran/prach/prach_constants.h"
 #include <cstdint>
 #include <memory>
@@ -55,6 +56,9 @@ struct prach_detector_geometry {
   float threshold = 0.0F;
 };
 
+/// Returns the number of inverse DFT batches a detection of \c geometry transforms.
+unsigned get_nof_idft_batches(const prach_detector_geometry& geometry);
+
 /// \brief Single preamble reported by the accelerated detector.
 struct prach_detector_candidate {
   /// Preamble index within the searched range.
@@ -83,8 +87,10 @@ class prach_detector_backend
 {
 public:
   /// \brief Creates a detector backend on the CUDA device currently selected.
+  ///
+  /// \param[in] kernel_cache Cache holding the compiled inverse DFT kernels.
   /// \return A backend on success, otherwise the reason of the failure.
-  static cuda_expected<prach_detector_backend> create();
+  static cuda_expected<prach_detector_backend> create(vkfft_kernel_cache kernel_cache);
 
   ~prach_detector_backend();
 
@@ -93,6 +99,18 @@ public:
 
   prach_detector_backend(prach_detector_backend&& other) noexcept;
   prach_detector_backend& operator=(prach_detector_backend&& other) noexcept;
+
+  /// \brief Builds the inverse DFT plan and the device blocks that a detection of \c geometry needs.
+  ///
+  /// Building the plan compiles a kernel, which costs tens of milliseconds. A caller that cannot
+  /// afford it on the thread a detection arrives on prepares the geometry ahead of that detection.
+  ///
+  /// \param[in] geometry Geometry the backend is prepared for.
+  /// \param[in] stream   CUDA stream the plan is built against.
+  /// \return Nothing on success, otherwise the reason of the failure.
+  /// \remark Selects the device the backend was created on, so it may run on any thread as long as
+  /// no detection is in progress.
+  cuda_result prepare(const prach_detector_geometry& geometry, const cuda_stream& stream);
 
   /// \brief Detects the PRACH preambles present in a received occasion.
   ///

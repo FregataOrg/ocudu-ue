@@ -15,6 +15,6 @@ target_include_directories(ocudu_cuda_prach PRIVATE ${VkFFT_INCLUDE_DIRS})
 
 # The inverse DFT plan is built through the CUDA driver API, which VkFFT takes a device handle from,
 # and VkFFT compiles the transform for the target GPU at run time through NVRTC
-target_link_libraries(ocudu_cuda_prach ocudu_cuda_adt ocudu_support CUDA::cudart CUDA::cuda_driver CUDA::nvrtc)
+target_link_libraries(ocudu_cuda_prach ocudu_cuda_adt ocudu_cuda_support ocudu_support CUDA::cudart CUDA::cuda_driver CUDA::nvrtc)
 
 add_to_exported_libs(ocudu_cuda_prach)

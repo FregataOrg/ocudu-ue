@@ -4,7 +4,8 @@
 
 
 set(SOURCES
-        cuda_device.cpp)
+        cuda_device.cpp
+        vkfft_kernel_cache.cpp)
 
 add_library(ocudu_cuda_support ${SOURCES})
 

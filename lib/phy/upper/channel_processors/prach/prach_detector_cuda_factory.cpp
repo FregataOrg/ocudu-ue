@@ -36,7 +36,10 @@ public:
       return fallback_factory->create();
     }
 
-    cuda::cuda_expected<cuda::prach_detector_backend> backend = cuda::prach_detector_backend::create();
+    cuda::vkfft_kernel_cache kernel_cache(cuda::vkfft_kernel_cache::resolve_directory(config.kernel_cache_directory));
+
+    cuda::cuda_expected<cuda::prach_detector_backend> backend =
+        cuda::prach_detector_backend::create(std::move(kernel_cache));
     if (!backend.has_value()) {
       return fallback_factory->create();
     }

@@ -12,6 +12,8 @@
 #include "ocudu/support/math/math_utils.h"
 #include <algorithm>
 #include <cmath>
+#include <mutex>
+#include <utility>
 
 using namespace ocudu;
 
@@ -24,10 +26,20 @@ prach_detector_cuda_impl::prach_detector_cuda_impl(std::unique_ptr<prach_generat
   fallback(std::move(fallback_)),
   backend(std::move(backend_)),
   stream(std::move(stream_)),
-  offload_limits(config_)
+  offload_limits(config_),
+  warmup_executor(config_.warmup_executor)
 {
   ocudu_assert(generator, "Invalid PRACH generator");
   ocudu_assert(fallback, "Invalid fallback PRACH detector");
+}
+
+prach_detector_cuda_impl::~prach_detector_cuda_impl()
+{
+  // Set before any member is destroyed, so that a plan still being built cannot outlive the
+  // backend it is built on. A build that holds the gate keeps this call waiting until it is done,
+  // and a build the executor has not started yet reads the flag and leaves the detector alone.
+  std::lock_guard<std::mutex> lock(gate->mutex);
+  gate->cancelled = true;
 }
 
 prach_detector_cuda_impl::detection_geometry
@@ -165,6 +177,89 @@ void prach_detector_cuda_impl::prepare_roots(const prach_detector::configuration
   roots_key = key;
 }
 
+uint64_t prach_detector_cuda_impl::make_plan_key(const detection_geometry& geometry)
+{
+  // Bit zero marks a plan, keeping zero for "none held".
+  uint64_t key = 1;
+  key |= static_cast<uint64_t>(geometry.device.dft_size) << 1;
+  key |= static_cast<uint64_t>(cuda::get_nof_idft_batches(geometry.device)) << 32;
+  return key;
+}
+
+bool prach_detector_cuda_impl::request_warmup(const detection_geometry& geometry, uint64_t plan_key)
+{
+  // Reached from the thread the occasions arrive on alone, so the list of requested plans is read
+  // and written without a lock.
+  //
+  // The flag is read with acquire. A build releases it as it finishes, so reading it as clear
+  // orders everything that build wrote, the backend and "failed_plan_key" among it, before the
+  // build this call queues. detect() stops at "warm_plan_key" when the plan the occasion needs is
+  // a different one, so nothing on the way here acquires anything.
+  if (warmup_in_flight.load(std::memory_order_acquire)) {
+    return false;
+  }
+
+  // A build that failed retires its key, so that the plan is requested again rather than left to
+  // the generic detector for as long as this detector lives.
+  if (uint64_t failed = failed_plan_key.exchange(0, std::memory_order_relaxed); failed != 0) {
+    requested_plan_keys.erase(std::remove(requested_plan_keys.begin(), requested_plan_keys.end(), failed),
+                              requested_plan_keys.end());
+  }
+
+  if (std::find(requested_plan_keys.begin(), requested_plan_keys.end(), plan_key) != requested_plan_keys.end()) {
+    return false;
+  }
+
+  // Building replaces the plan the backend holds before it can fail, so no plan is warm from the
+  // moment the build is queued until it succeeds. The key the plan had is kept, for the refusal
+  // below to put back.
+  uint64_t previous_plan_key = warm_plan_key.exchange(0, std::memory_order_release);
+  warmup_in_flight.store(true, std::memory_order_release);
+
+  // The task carries the shape it builds for and the gate the destructor closes, so the detector
+  // holds nothing the build reads through.
+  cuda::prach_detector_geometry device_geometry = geometry.device;
+  bool enqueued = warmup_executor->defer([this, device_geometry, plan_key, build_gate = gate]() mutable {
+    std::lock_guard<std::mutex> lock(build_gate->mutex);
+    if (build_gate->cancelled) {
+      // The detector is gone, and so is everything this task would write.
+      return;
+    }
+
+    // Every occasion goes to the fallback while this is in flight, so the backend is reached
+    // from this task alone.
+    cuda::cuda_result prepared = backend.prepare(device_geometry, stream);
+    if (prepared.has_value()) {
+      warm_plan_key.store(plan_key, std::memory_order_release);
+    } else {
+      failed_plan_key.store(plan_key, std::memory_order_relaxed);
+      // Reported on every build that fails, so that a shape left on the generic detector says so
+      // as often as it is asked for.
+      logger.warning("PRACH detector: the plan build for an inverse DFT of {} samples and {} batches failed, so "
+                     "the occasions of that shape go to the generic detector: {}",
+                     device_geometry.dft_size,
+                     cuda::get_nof_idft_batches(device_geometry),
+                     prepared.error());
+    }
+    warmup_in_flight.store(false, std::memory_order_release);
+  });
+
+  if (!enqueued) {
+    // A build the executor refuses never runs, so the backend still holds the plan it held.
+    warm_plan_key.store(previous_plan_key, std::memory_order_release);
+    warmup_in_flight.store(false, std::memory_order_release);
+    return false;
+  }
+
+  requested_plan_keys.push_back(plan_key);
+  return true;
+}
+
+bool prach_detector_cuda_impl::is_warm_for(const prach_detector::configuration& config) const
+{
+  return warm_plan_key.load(std::memory_order_acquire) == make_plan_key(make_geometry(config));
+}
+
 void prach_detector_cuda_impl::pack_input(const prach_buffer&                  input,
                                           const prach_detector::configuration& config,
                                           const detection_geometry&            geometry)
@@ -193,6 +288,14 @@ prach_detection_result prach_detector_cuda_impl::detect(const prach_buffer&     
     return fallback->detect(input, config);
   }
 
+  uint64_t plan_key = make_plan_key(geometry);
+  if ((warmup_executor != nullptr) && ((warm_plan_key.load(std::memory_order_acquire) != plan_key) ||
+                                       warmup_in_flight.load(std::memory_order_acquire))) {
+    // Building the plan here would hold this thread for tens of milliseconds. See \ref warmup.
+    request_warmup(geometry, plan_key);
+    return fallback->detect(input, config);
+  }
+
   prepare_roots(config, geometry);
   pack_input(input, config, geometry);
 
@@ -205,6 +308,7 @@ prach_detection_result prach_detector_cuda_impl::detect(const prach_buffer&     
     // the next PRACH occasion.
     return fallback->detect(input, config);
   }
+  warm_plan_key.store(plan_key, std::memory_order_release);
 
   prach_detection_result detection;
   detection.rssi_dB          = convert_power_to_dB(output.rssi);

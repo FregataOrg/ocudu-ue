@@ -8,10 +8,13 @@
 #include "ocudu/cuda/adt/cuda_event.h"
 #include "ocudu/cuda/adt/device_vector.h"
 #include "ocudu/cuda/prach/prach_detector_backend.h"
+#include "ocudu/cuda/support/vkfft_kernel_cache.h"
+#include <cstdio>
 #include <cstring>
 #include <cuComplex.h>
 #include <cuda.h>
 #include <cuda_runtime.h>
+#include <string>
 #include <vector>
 
 using namespace ocudu;
@@ -378,7 +381,7 @@ static kernel_config make_kernel_config(const prach_detector_geometry& geometry)
 }
 
 /// Returns a description of what makes the geometry unusable, or an empty string if the geometry is valid.
-static std::string validate(const prach_detector_geometry& geometry, span<const uint32_t> input, span<const cf_t> roots)
+static std::string validate_geometry(const prach_detector_geometry& geometry)
 {
   if ((geometry.sequence_length == 0) || (geometry.dft_size < geometry.sequence_length)) {
     return "Invalid PRACH sequence length or inverse DFT size";
@@ -399,6 +402,17 @@ static std::string validate(const prach_detector_geometry& geometry, span<const 
     return "The PRACH geometry combines more port and symbol batches than the detector supports";
   }
 
+  return {};
+}
+
+/// Returns a description of what makes the detection unusable, or an empty string if it is valid.
+static std::string validate(const prach_detector_geometry& geometry, span<const uint32_t> input, span<const cf_t> roots)
+{
+  std::string invalid = validate_geometry(geometry);
+  if (!invalid.empty()) {
+    return invalid;
+  }
+
   if (input.size() < static_cast<size_t>(geometry.nof_rx_ports) * geometry.nof_symbols * geometry.sequence_length) {
     return "The PRACH input is smaller than the geometry requires";
   }
@@ -416,6 +430,8 @@ static std::string validate(const prach_detector_geometry& geometry, span<const 
 class prach_detector_backend::impl
 {
 public:
+  explicit impl(vkfft_kernel_cache kernel_cache_) : kernel_cache(std::move(kernel_cache_)) {}
+
   ~impl()
   {
     if (vkfft_valid) {
@@ -431,6 +447,11 @@ public:
                      span<const cf_t>               roots,
                      const prach_detector_geometry& geometry,
                      const cuda_stream&             stream);
+
+  cuda_result prepare(const prach_detector_geometry& geometry, const cuda_stream& stream);
+
+  /// Records the device the backend was created on, so that a preparation can select it again.
+  void set_device_id(int device_id_) { device_id = device_id_; }
 
 private:
   /// Reallocates a block when it is too small for the number of elements requested.
@@ -449,8 +470,18 @@ private:
     return {};
   }
 
+  /// Grows the device blocks to what a detection of the geometry needs.
+  cuda_result ensure_blocks(const kernel_config& cfg, int total_batches);
+
   /// Builds, or rebuilds, the inverse DFT plan when the transform shape or the stream changes.
   cuda_result ensure_plan(int dft_size, int batch, const cuda_stream& stream);
+
+  /// Returns the cache key of the plan a configuration builds, or an empty string when the compiled
+  /// kernel cannot be identified.
+  std::string make_kernel_key(const VkFFTConfiguration& configuration) const;
+
+  /// Device the backend was created on.
+  int device_id = 0;
 
   device_vector<uint32_t>       d_input;
   device_vector<cuFloatComplex> d_roots;
@@ -467,6 +498,11 @@ private:
   int              vkfft_batch       = 0;
   bool             vkfft_valid       = false;
 
+  /// Cache the compiled inverse DFT kernels are read from and written to.
+  vkfft_kernel_cache kernel_cache;
+  /// Image the current plan was loaded from. Empty when the plan was compiled.
+  std::vector<char> kernel_image;
+
   /// Shape of the root sequences currently held on the device so that an unchanged set is not
   /// uploaded again.
   size_t cached_roots_size = 0;
@@ -480,6 +516,33 @@ private:
   /// real-time thread where allocation is not admissible.
   cuda_event done_event;
 };
+
+std::string prach_detector_backend::impl::make_kernel_key(const VkFFTConfiguration& configuration) const
+{
+  int            device     = 0;
+  cudaDeviceProp properties = {};
+  if ((::cudaGetDevice(&device) != cudaSuccess) || (::cudaGetDeviceProperties(&properties, device) != cudaSuccess)) {
+    return {};
+  }
+
+  // Everything that changes the compiled binary goes into the key, so an image is never loaded into
+  // a plan it was not compiled for.
+  char key[128];
+  int  length = std::snprintf(key,
+                             sizeof(key),
+                             "prach_idft_vk%d_rt%d_cc%d%d_d%llu_b%llu_t%llu",
+                             VkFFTGetVersion(),
+                             CUDART_VERSION,
+                             properties.major,
+                             properties.minor,
+                             static_cast<unsigned long long>(configuration.size[0]),
+                             static_cast<unsigned long long>(configuration.numberBatches),
+                             static_cast<unsigned long long>(configuration.aimThreads));
+  if ((length <= 0) || (static_cast<size_t>(length) >= sizeof(key))) {
+    return {};
+  }
+  return std::string(key, length);
+}
 
 cuda_result prach_detector_backend::impl::ensure_plan(int dft_size, int batch, const cuda_stream& stream)
 {
@@ -524,32 +587,46 @@ cuda_result prach_detector_backend::impl::ensure_plan(int dft_size, int batch, c
   configuration.useLUT                 = 1;
   configuration.aimThreads             = (dft_size >= 512) ? 256 : 128;
 
-  if (initializeVkFFT(&vkfft_app, configuration) != VKFFT_SUCCESS) {
+  std::string       key = kernel_cache.is_enabled() ? make_kernel_key(configuration) : std::string();
+  std::vector<char> image;
+  if (!key.empty() && kernel_cache.read(key, image)) {
+    configuration.loadApplicationFromString = 1;
+    configuration.loadApplicationString     = image.data();
+  } else if (!key.empty()) {
+    configuration.saveApplicationToString = 1;
+  }
+
+  VkFFTResult built = initializeVkFFT(&vkfft_app, configuration);
+  if ((built != VKFFT_SUCCESS) && (configuration.loadApplicationFromString != 0)) {
+    // The image checked out as a file but this VkFFT would not take it, so compile as if the cache
+    // had been empty and replace what is stored.
+    std::memset(&vkfft_app, 0, sizeof(vkfft_app));
+    image.clear();
+    configuration.loadApplicationFromString = 0;
+    configuration.loadApplicationString     = nullptr;
+    configuration.saveApplicationToString   = 1;
+    built                                   = initializeVkFFT(&vkfft_app, configuration);
+  }
+  if (built != VKFFT_SUCCESS) {
     std::memset(&vkfft_app, 0, sizeof(vkfft_app));
     return make_unexpected(std::string("Failed to build the PRACH inverse DFT plan"));
   }
 
+  if (configuration.saveApplicationToString != 0) {
+    kernel_cache.write(key, vkfft_app.saveApplicationString, vkfft_app.applicationStringSize);
+  }
+
+  // Held for as long as the plan is, so that the image VkFFT was pointed at outlives the call that
+  // read it.
+  kernel_image   = std::move(image);
   vkfft_dft_size = dft_size;
   vkfft_batch    = batch;
   vkfft_valid    = true;
   return {};
 }
 
-cuda_result prach_detector_backend::impl::detect(prach_detector_output&         output,
-                                                 span<const uint32_t>           input,
-                                                 span<const cf_t>               roots,
-                                                 const prach_detector_geometry& geometry,
-                                                 const cuda_stream&             stream)
+cuda_result prach_detector_backend::impl::ensure_blocks(const kernel_config& cfg, int total_batches)
 {
-  std::string invalid = validate(geometry, input, roots);
-  if (!invalid.empty()) {
-    return make_unexpected(invalid);
-  }
-
-  kernel_config cfg                  = make_kernel_config(geometry);
-  int           batches_per_sequence = cfg.nof_rx_ports * (cfg.combine_symbols ? 1 : cfg.nof_symbols);
-  int           total_batches        = batches_per_sequence * cfg.nof_sequences;
-
   size_t input_size = static_cast<size_t>(cfg.nof_rx_ports) * cfg.nof_symbols * cfg.sequence_length;
   size_t roots_size = static_cast<size_t>(cfg.nof_sequences) * cfg.sequence_length;
   size_t idft_size  = static_cast<size_t>(total_batches) * cfg.dft_size;
@@ -566,7 +643,52 @@ cuda_result prach_detector_backend::impl::detect(prach_detector_output&         
   if (!result.has_value()) {
     return result;
   }
-  result = ensure_capacity(d_results, 1);
+  return ensure_capacity(d_results, 1);
+}
+
+cuda_result prach_detector_backend::impl::prepare(const prach_detector_geometry& geometry, const cuda_stream& stream)
+{
+  std::string invalid = validate_geometry(geometry);
+  if (!invalid.empty()) {
+    return make_unexpected(invalid);
+  }
+
+  // The call runs on a thread of the caller's choosing, which carries the default device until it is
+  // told otherwise.
+  cuda_result result = check_cuda_error(::cudaSetDevice(device_id), "select the CUDA device");
+  if (!result.has_value()) {
+    return result;
+  }
+
+  kernel_config cfg           = make_kernel_config(geometry);
+  int           total_batches = static_cast<int>(get_nof_idft_batches(geometry));
+
+  result = ensure_blocks(cfg, total_batches);
+  if (!result.has_value()) {
+    return result;
+  }
+  return ensure_plan(cfg.dft_size, total_batches, stream);
+}
+
+cuda_result prach_detector_backend::impl::detect(prach_detector_output&         output,
+                                                 span<const uint32_t>           input,
+                                                 span<const cf_t>               roots,
+                                                 const prach_detector_geometry& geometry,
+                                                 const cuda_stream&             stream)
+{
+  std::string invalid = validate(geometry, input, roots);
+  if (!invalid.empty()) {
+    return make_unexpected(invalid);
+  }
+
+  kernel_config cfg                  = make_kernel_config(geometry);
+  int           batches_per_sequence = cfg.nof_rx_ports * (cfg.combine_symbols ? 1 : cfg.nof_symbols);
+  int           total_batches        = static_cast<int>(get_nof_idft_batches(geometry));
+
+  size_t input_size = static_cast<size_t>(cfg.nof_rx_ports) * cfg.nof_symbols * cfg.sequence_length;
+  size_t roots_size = static_cast<size_t>(cfg.nof_sequences) * cfg.sequence_length;
+
+  cuda_result result = ensure_blocks(cfg, total_batches);
   if (!result.has_value()) {
     return result;
   }
@@ -669,13 +791,26 @@ cuda_result prach_detector_backend::impl::detect(prach_detector_output&         
   return {};
 }
 
-cuda_expected<prach_detector_backend> prach_detector_backend::create()
+unsigned ocudu::cuda::get_nof_idft_batches(const prach_detector_geometry& geometry)
+{
+  unsigned batches_per_sequence = geometry.nof_rx_ports * (geometry.combine_symbols ? 1U : geometry.nof_symbols);
+  return batches_per_sequence * geometry.nof_sequences;
+}
+
+cuda_expected<prach_detector_backend> prach_detector_backend::create(vkfft_kernel_cache kernel_cache)
 {
   if (!is_prach_detector_backend_available()) {
     return make_unexpected(std::string("No CUDA device is available for the PRACH detector"));
   }
 
-  auto pimpl = std::make_unique<impl>();
+  auto pimpl = std::make_unique<impl>(std::move(kernel_cache));
+
+  int         device   = 0;
+  cuda_result selected = check_cuda_error(::cudaGetDevice(&device), "query the current CUDA device");
+  if (!selected.has_value()) {
+    return make_unexpected(selected.error());
+  }
+  pimpl->set_device_id(device);
 
   cuda_expected<cuda_event> done = cuda_event::create();
   if (!done.has_value()) {
@@ -693,6 +828,11 @@ prach_detector_backend::~prach_detector_backend() = default;
 prach_detector_backend::prach_detector_backend(prach_detector_backend&& other) noexcept = default;
 
 prach_detector_backend& prach_detector_backend::operator=(prach_detector_backend&& other) noexcept = default;
+
+cuda_result prach_detector_backend::prepare(const prach_detector_geometry& geometry, const cuda_stream& stream)
+{
+  return pimpl->prepare(geometry, stream);
+}
 
 cuda_result prach_detector_backend::detect(prach_detector_output&         output,
                                            span<const uint32_t>           input,

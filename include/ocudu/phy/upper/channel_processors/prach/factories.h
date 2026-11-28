@@ -10,6 +10,7 @@
 #include "ocudu/phy/upper/channel_processors/prach/prach_detector.h"
 #include "ocudu/phy/upper/channel_processors/prach/prach_generator.h"
 #include <memory>
+#include <string>
 
 namespace ocudu {
 
@@ -49,6 +50,21 @@ struct prach_detector_cuda_configuration {
   unsigned min_short_preamble_work = 64;
   /// Smallest amount of work offloaded for a long preamble.
   unsigned min_long_preamble_work = 4;
+  /// \brief Optional background task executor that builds the detector kernels.
+  ///
+  /// Building a kernel costs tens of milliseconds. That is too long for real-time operation.
+  /// When this field is set, the fallback detector serves the first occasion that needs a new
+  /// kernel, and the executor builds that kernel. Do not use an executor that the slot chain
+  /// waits on.
+  ///
+  /// Set to \c nullptr for building the PRACH detector kernels from the caller thread.
+  task_executor* warmup_executor = nullptr;
+  /// \brief Directory holding the compiled kernels of the accelerated detector.
+  ///
+  /// Empty or \c auto holds them under the cache directory of the user running the process. \c none
+  /// turns the cache off, and the kernels are compiled on every start. Any other value names the
+  /// directory itself, so a directory called \c auto or \c none is named by its path.
+  std::string kernel_cache_directory;
 };
 
 /// \brief Creates a PRACH detector factory that searches the preambles on an NVIDIA GPU.

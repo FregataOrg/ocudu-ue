@@ -22,12 +22,13 @@
 #include "apps/services/cmdline/cmdline_command_dispatcher.h"
 #include "apps/services/metrics/metrics_channel.h"
 #include "apps/services/metrics/metrics_manager.h"
+#include "apps/services/pcap/pcap_service.h"
 #include "apps/services/remote_control/remote_server.h"
 #include "apps/services/worker_manager/worker_manager.h"
 #include "apps/services/worker_manager/worker_manager_config.h"
 #include "apps/units/o_cu_up/o_cu_up_application_unit.h"
+#include "apps/units/o_cu_up/o_cu_up_pcaps.h"
 #include "apps/units/o_cu_up/o_cu_up_unit_config.h"
-#include "apps/units/o_cu_up/pcap_factory.h"
 #include "cu_up_appconfig.h"
 #include "cu_up_appconfig_yaml_writer.h"
 #include "ocudu/adt/scope_exit.h"
@@ -329,11 +330,11 @@ int main(int argc, char** argv)
   std::optional<io_timer_source> time_source(
       std::in_place_t{}, app_timers, *epoll_broker, workers.get_timer_source_executor(), std::chrono::milliseconds{1});
 
-  // Create layer specific PCAPs.
-  auto on_pcap_close = make_scope_exit([&cu_up_logger]() { cu_up_logger.info("PCAP files successfully closed."); });
-  o_cu_up_dlt_pcaps cu_up_dlt_pcaps = create_o_cu_up_dlt_pcaps(
-      o_cu_up_app_unit->get_o_cu_up_unit_config(), workers.get_cu_up_pcap_executors(), cleanup_signal_dispatcher);
-  auto on_pcap_close_init = make_scope_exit([&cu_up_logger]() { cu_up_logger.info("Closing PCAP files..."); });
+  // Create layer specific PCAPs through the centralized PCAP service.
+  // NG-U is exposed as a manager-owned proxy, removing any ordering dependency from main().
+  app_services::pcap_service pcap_mngr({.signal_source = cleanup_signal_dispatcher, .logger = cu_up_logger});
+  auto                       cu_up_pcaps =
+      create_cu_up_pcaps(o_cu_up_app_unit->get_o_cu_up_unit_config(), pcap_mngr, workers.get_cu_up_pcap_executors());
 
   // Create F1-U GW.
 
@@ -345,16 +346,15 @@ int main(int argc, char** argv)
   std::unique_ptr<gtpu_teid_pool> cu_f1u_teid_allocator = create_gtpu_allocator(cu_f1u_alloc_msg);
 
   // > Create GTP-U Demux.
-  gtpu_demux_creation_request cu_f1u_gtpu_msg = {.cfg = gtpu_demux_cfg_t{.lif  = gtpu_logical_interface::f1u_cu_up,
-                                                                         .name = "CU-NR-U-DEMUX",
-                                                                         .warn_on_drop = true,
-                                                                         .test_mode    = false,
-                                                                         .queue_size   = DEFAULT_GTPU_DEMUX_QUEUE_SIZE,
-                                                                         .batch_size   = DEFAULT_GTPU_DEMUX_BATCH_SIZE},
-                                                 .teid_linger_checker = *cu_f1u_teid_allocator,
-                                                 .gtpu_pcap           = *cu_up_dlt_pcaps.f1u,
-                                                 .rate_limiter        = nullptr};
-
+  gtpu_demux_creation_request cu_f1u_gtpu_msg   = {.cfg = gtpu_demux_cfg_t{.lif  = gtpu_logical_interface::f1u_cu_up,
+                                                                           .name = "CU-NR-U-DEMUX",
+                                                                           .warn_on_drop = true,
+                                                                           .test_mode    = false,
+                                                                           .queue_size   = DEFAULT_GTPU_DEMUX_QUEUE_SIZE,
+                                                                           .batch_size   = DEFAULT_GTPU_DEMUX_BATCH_SIZE},
+                                                   .teid_linger_checker = *cu_f1u_teid_allocator,
+                                                   .gtpu_pcap           = *cu_up_pcaps.f1u,
+                                                   .rate_limiter        = nullptr};
   std::unique_ptr<gtpu_demux> cu_f1u_gtpu_demux = create_gtpu_demux(cu_f1u_gtpu_msg);
   // > Create UDP gateway(s).
   gtpu_gateway_maps f1u_gw_maps;
@@ -370,12 +370,12 @@ int main(int argc, char** argv)
 
     f1u_gw_maps.add_gtpu_gateway(sock_cfg.sst, sock_cfg.sd, sock_cfg.five_qi, std::move(cu_f1u_gw));
   }
-  std::unique_ptr<f1u_cu_up_udp_gateway> cu_f1u_conn =
-      create_f1u_cu_up_split_gateway(f1u_cu_up_split_gateway_config{.gw_maps   = f1u_gw_maps,
-                                                                    .demux     = *cu_f1u_gtpu_demux,
-                                                                    .pcap      = *cu_up_dlt_pcaps.f1u,
-                                                                    .peer_port = cu_up_cfg.f1u_cfg.peer_port},
-                                     f1u_cu_up_split_gateway_dependencies{});
+  std::unique_ptr<f1u_cu_up_udp_gateway> cu_f1u_conn = ocudu::create_f1u_cu_up_split_gateway(
+      ocudu::f1u_cu_up_split_gateway_config{.gw_maps   = f1u_gw_maps,
+                                            .demux     = *cu_f1u_gtpu_demux,
+                                            .pcap      = *cu_up_pcaps.f1u,
+                                            .peer_port = cu_up_cfg.f1u_cfg.peer_port},
+      ocudu::f1u_cu_up_split_gateway_dependencies{});
 
   // Instantiate E1 client gateway(s).
   std::vector<std::unique_ptr<ocuup::e1_connection_client>> e1_gws;
@@ -395,7 +395,7 @@ int main(int argc, char** argv)
     }
     // > Create E1 gateway.
     std::unique_ptr<ocuup::e1_connection_client> e1_gw = create_e1_gateway_client(e1_cu_up_sctp_gateway_config{
-        e1_sctp, *epoll_broker, workers.get_cu_up_executor_mapper().e1_rx_executor(), *cu_up_dlt_pcaps.e1ap});
+        e1_sctp, *epoll_broker, workers.get_cu_up_executor_mapper().e1_rx_executor(), *cu_up_pcaps.e1ap});
     e1_gws.push_back(std::move(e1_gw));
   }
 
@@ -404,7 +404,7 @@ int main(int argc, char** argv)
       generate_e2_client_gateway_config(o_cu_up_app_unit->get_o_cu_up_unit_config().e2_cfg.base_config,
                                         *epoll_broker,
                                         workers.get_cu_up_executor_mapper().e2_rx_executor(),
-                                        *cu_up_dlt_pcaps.e2ap,
+                                        *cu_up_pcaps.e2ap,
                                         E2_UP_PPID));
 
   // Create app-level resource usage service and metrics.
@@ -423,8 +423,8 @@ int main(int argc, char** argv)
                                              .e1ap_conn_client       = {},
                                              .f1u_teid_allocator     = *cu_f1u_teid_allocator,
                                              .f1u_gateway            = *cu_f1u_conn,
-                                             .ngu_gtpu_pcap          = *cu_up_dlt_pcaps.ngu,
-                                             .xnu_gtpu_pcap          = *cu_up_dlt_pcaps.xnu,
+                                             .ngu_gtpu_pcap          = *cu_up_pcaps.ngu,
+                                             .xnu_gtpu_pcap          = *cu_up_pcaps.xnu,
                                              .timers                 = app_timers,
                                              .io_brk                 = *epoll_broker};
 

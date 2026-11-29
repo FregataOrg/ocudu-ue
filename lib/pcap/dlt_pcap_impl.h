@@ -30,9 +30,9 @@ public:
 
   void close() override;
 
-  bool is_write_enabled() const override { return writer.is_write_enabled(); }
-
   void push_pdu(byte_buffer pdu) override;
+
+  void push_pdu(const pdu_producer& make_pdu) override;
 
   void push_pdu(const_span<uint8_t> pdu) override;
 

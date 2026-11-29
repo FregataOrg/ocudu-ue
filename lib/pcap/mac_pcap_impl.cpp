@@ -4,6 +4,7 @@
 
 #include "mac_pcap_impl.h"
 #include "pcap_dlts.h"
+#include "ocudu/support/compiler.h"
 #include <netinet/in.h>
 
 using namespace ocudu;
@@ -32,6 +33,29 @@ void mac_pcap_impl::close()
   writer.close();
 }
 
+void mac_pcap_impl::push_pdu(const mac_nr_context_info& context, const pdu_producer& make_pdu)
+{
+  if (OCUDU_LIKELY(!writer.is_write_enabled())) {
+    // The PCAP is disabled: do not pay the cost of producing the PDU.
+    return;
+  }
+  auto pdu = make_pdu();
+  if (!pdu.has_value() || pdu.value().empty()) {
+    // A failed producer (e.g. failed ASN.1 pack) or an empty PDU is silently skipped.
+    return;
+  }
+  push_pdu(context, std::move(pdu.value()));
+}
+
+void mac_pcap_impl::push_pdus(const pdu_batch_writer& write_fn)
+{
+  if (OCUDU_LIKELY(!writer.is_write_enabled())) {
+    // The PCAP is disabled: do not pay the cost of the write pass.
+    return;
+  }
+  write_fn();
+}
+
 void mac_pcap_impl::push_pdu(const mac_nr_context_info& context, const_span<uint8_t> pdu)
 {
   auto pdu_buffer = byte_buffer::create(pdu);
@@ -43,7 +67,7 @@ void mac_pcap_impl::push_pdu(const mac_nr_context_info& context, const_span<uint
 
 void mac_pcap_impl::push_pdu(const mac_nr_context_info& context, byte_buffer pdu)
 {
-  if (!is_write_enabled() || pdu.empty()) {
+  if (OCUDU_LIKELY(!writer.is_write_enabled() || pdu.empty())) {
     // skip.
     return;
   }

@@ -38,10 +38,8 @@ public:
       return;
     }
 
-    // Push Tx PDU to pcap.
-    if (pcap_writer.is_write_enabled()) {
-      pcap_writer.push_pdu(tx_sdu.copy());
-    }
+    // Push Tx PDU to pcap (the copy is only made if the PCAP is enabled).
+    pcap_writer.push_pdu([&tx_sdu]() { return tx_sdu.copy(); });
 
     // Forward packed E1AP Tx PDU to SCTP gateway.
     sctp_sender->on_new_sdu(std::move(tx_sdu));
@@ -74,10 +72,8 @@ public:
       return false;
     }
 
-    // Forward SCTP Rx SDU to pcap, if enabled.
-    if (pcap_writer.is_write_enabled()) {
-      pcap_writer.push_pdu(sdu.copy());
-    }
+    // Forward SCTP Rx SDU to pcap (the copy is only made if the PCAP is enabled).
+    pcap_writer.push_pdu([&sdu]() { return sdu.copy(); });
 
     // Forward unpacked Rx PDU to the CU-CP.
     e1ap_notifier->on_new_message(msg);

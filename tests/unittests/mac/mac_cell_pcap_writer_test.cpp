@@ -20,7 +20,6 @@ class mac_pcap_spy : public mac_pcap
 public:
   void flush() override {}
   void close() override {}
-  bool is_write_enabled() const override { return write_enabled; }
   void push_pdu(const mac_nr_context_info& context, const_span<uint8_t> pdu) override
   {
     contexts.push_back(context);
@@ -30,6 +29,20 @@ public:
   {
     contexts.push_back(context);
     payloads.emplace_back(pdu.begin(), pdu.end());
+  }
+  void push_pdu(const mac_nr_context_info& context, const pdu_producer& make_pdu) override
+  {
+    contexts.push_back(context);
+    auto pdu = make_pdu();
+    if (pdu.has_value()) {
+      payloads.emplace_back(pdu.value().begin(), pdu.value().end());
+    }
+  }
+  void push_pdus(const pdu_batch_writer& write_fn) override
+  {
+    if (write_enabled) {
+      write_fn();
+    }
   }
 
   bool                              write_enabled = true;
@@ -137,8 +150,23 @@ protected:
 
 TEST_F(mac_cell_pcap_writer_test, when_pcap_write_is_disabled_then_no_pdu_is_written)
 {
-  pcap.write_enabled = false;
+  // A spy with the write pass disabled observes the exercised path directly: the writer may not push any PDU.
+  mac_pcap_spy disabled_pcap;
+  disabled_pcap.write_enabled = false;
+  mac_cell_pcap_writer disabled_writer(disabled_pcap, true, span<const si_message_scheduling_config>{si_messages});
+  add_ue_grant(true);
+
+  disabled_writer.write_slot_result(sl_tx, sched_res, data_res);
+
+  ASSERT_TRUE(disabled_pcap.contexts.empty());
+}
+
+TEST_F(mac_cell_pcap_writer_test, when_pcap_sink_does_not_write_then_write_pass_is_not_invoked)
+{
+  // The whole write pass is deferred to the sink: a sink that writes no PDUs never invokes it, so the per-slot
+  // PCAP bookkeeping (PDU iteration, context building) is skipped entirely when the PCAP is disabled.
   create_writer();
+  pcap.write_enabled = false;
   add_ue_grant(true);
 
   writer->write_slot_result(sl_tx, sched_res, data_res);

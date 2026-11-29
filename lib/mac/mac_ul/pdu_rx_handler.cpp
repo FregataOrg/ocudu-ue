@@ -565,20 +565,21 @@ bool pdu_rx_handler::handle_crnti_ce(const decoded_mac_rx_pdu& ctx, const mac_ul
 
 void pdu_rx_handler::write_pcap_rx_pdu(slot_point sl_rx, const mac_rx_pdu& pdu)
 {
-  if (not pcap.is_write_enabled()) {
-    return;
-  }
+  auto context = ocudu::mac_nr_context_info{
+      .radioType           = PCAP_FDD_RADIO,
+      .direction           = PCAP_DIRECTION_UPLINK,
+      .rntiType            = PCAP_C_RNTI,
+      .rnti                = to_underlying(pdu.rnti),
+      .ueid                = static_cast<uint16_t>(rnti_table[pdu.rnti] == du_ue_index_t::INVALID_DU_UE_INDEX
+                                        ? du_ue_index_t::INVALID_DU_UE_INDEX
+                                        : rnti_table[pdu.rnti] + 1),
+      .harqid              = pdu.harq_id,
+      .phr_type2_othercell = 0U,
+      .system_frame_number = static_cast<uint16_t>(sl_rx.sfn()),
+      .sub_frame_number    = static_cast<uint8_t>(sl_rx.subframe_index()),
+      .length              = static_cast<uint16_t>(pdu.pdu.length())};
 
-  ocudu::mac_nr_context_info context = {};
-  context.radioType                  = PCAP_FDD_RADIO;
-  context.direction                  = PCAP_DIRECTION_UPLINK;
-  context.rntiType                   = PCAP_C_RNTI;
-  context.rnti                       = to_underlying(pdu.rnti);
-  context.ueid   = rnti_table[pdu.rnti] == du_ue_index_t::INVALID_DU_UE_INDEX ? du_ue_index_t::INVALID_DU_UE_INDEX
-                                                                              : rnti_table[pdu.rnti] + 1;
-  context.harqid = pdu.harq_id;
-  context.system_frame_number = sl_rx.sfn();
-  context.sub_frame_number    = sl_rx.subframe_index();
-  context.length              = pdu.pdu.length();
-  pcap.push_pdu(context, pdu.pdu.copy());
+  // The PDU copy is deferred: the producer is invoked only when the sink actually writes PDUs, so a disabled
+  // PCAP skips the copy entirely.
+  pcap.push_pdu(context, [&]() { return pdu.pdu.copy(); });
 }

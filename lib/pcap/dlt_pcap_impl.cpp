@@ -5,6 +5,7 @@
 #include "dlt_pcap_impl.h"
 #include "pcap_dlts.h"
 #include "ocudu/adt/byte_buffer.h"
+#include "ocudu/support/compiler.h"
 
 using namespace ocudu;
 
@@ -34,7 +35,7 @@ void dlt_pcap_impl::close()
 
 void dlt_pcap_impl::push_pdu(const_span<uint8_t> pdu)
 {
-  if (not is_write_enabled() or pdu.empty()) {
+  if (OCUDU_LIKELY(!writer.is_write_enabled() || pdu.empty())) {
     // skip.
     return;
   }
@@ -47,11 +48,25 @@ void dlt_pcap_impl::push_pdu(const_span<uint8_t> pdu)
 
 void dlt_pcap_impl::push_pdu(byte_buffer pdu)
 {
-  if (not is_write_enabled() or pdu.empty()) {
+  if (OCUDU_LIKELY(!writer.is_write_enabled() || pdu.empty())) {
     // skip.
     return;
   }
   writer.write_pdu(std::move(pdu));
+}
+
+void dlt_pcap_impl::push_pdu(const pdu_producer& make_pdu)
+{
+  if (OCUDU_LIKELY(!writer.is_write_enabled())) {
+    // The PCAP is disabled: do not pay the cost of producing the PDU.
+    return;
+  }
+  auto pdu = make_pdu();
+  if (!pdu.has_value() || pdu.value().empty()) {
+    // A failed producer (e.g. failed ASN.1 pack) or an empty PDU is silently skipped.
+    return;
+  }
+  push_pdu(std::move(pdu.value()));
 }
 
 static std::unique_ptr<dlt_pcap> create_dlt_pcap(unsigned           dlt,

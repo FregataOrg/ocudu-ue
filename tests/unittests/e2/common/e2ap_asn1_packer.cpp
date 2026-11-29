@@ -20,9 +20,7 @@ void e2ap_asn1_packer::handle_packed_pdu(const byte_buffer& bytes)
 {
   logger.info("Received PDU of {} bytes", bytes.length());
 
-  if (pcap.is_write_enabled()) {
-    pcap.push_pdu(bytes.copy());
-  }
+  pcap.push_pdu([&bytes]() { return bytes.copy(); });
 
   asn1::cbit_ref bref(bytes);
   e2_message     msg = {};
@@ -45,9 +43,7 @@ void e2ap_asn1_packer::handle_message(const e2_message& msg)
     return;
   }
 
-  if (pcap.is_write_enabled()) {
-    pcap.push_pdu(tx_pdu.copy());
-  }
+  pcap.push_pdu([&tx_pdu]() { return tx_pdu.copy(); });
 
   gw.on_new_sdu(std::move(tx_pdu));
 }

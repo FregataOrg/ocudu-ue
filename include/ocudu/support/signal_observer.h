@@ -69,12 +69,12 @@ private:
   signal_callback callback;
 };
 
-void signal_dispatcher::attach(signal_observer& observer)
+inline void signal_dispatcher::attach(signal_observer& observer)
 {
   observers.push_back(&observer);
 }
 
-void signal_dispatcher::detach(signal_observer& observer)
+inline void signal_dispatcher::detach(signal_observer& observer)
 {
   for (auto it = observers.begin(); it != observers.end();) {
     if (*it == &observer) {
@@ -85,7 +85,7 @@ void signal_dispatcher::detach(signal_observer& observer)
   }
 }
 
-void signal_dispatcher::notify_signal(int signal)
+inline void signal_dispatcher::notify_signal(int signal)
 {
   for (auto observer : observers) {
     observer->handle_signal(signal);

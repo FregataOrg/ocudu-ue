@@ -1582,15 +1582,6 @@ struct du_high_unit_pcap_config {
     std::string type     = "udp";
     bool        enabled  = false;
   } mac;
-
-  /// When using the gNB app, there is no point in instantiating
-  /// F1 pcaps twice. This function force disables them.
-  /// TODO: revisit
-  void disable_f1_pcaps()
-  {
-    f1u.enabled  = false;
-    f1ap.enabled = false;
-  }
 };
 
 /// Configuration of the task executors queues.

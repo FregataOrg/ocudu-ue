@@ -4,12 +4,14 @@
 
 #pragma once
 
+#include "pdu_producer.h"
 #include "ocudu/adt/byte_buffer.h"
 #include "ocudu/ran/du_types.h"
 #include "ocudu/ran/rb_id.h"
 #include "ocudu/rlc/rlc_config.h"
 #include "fmt/base.h"
 #include <cstdint>
+#include <optional>
 
 namespace ocudu {
 
@@ -21,11 +23,19 @@ class rlc_pcap
 public:
   virtual ~rlc_pcap() = default;
 
+  /// Type of a callable that produces a PDU on demand. \c std::nullopt (or an empty slice) means "skip the write".
+  using pdu_producer = pdu_producer_view<std::optional<byte_buffer_slice>>;
+
   virtual void flush()                                                                     = 0;
   virtual void close()                                                                     = 0;
-  virtual bool is_write_enabled() const                                                    = 0;
   virtual void push_pdu(const pcap_rlc_pdu_context& context, const span<uint8_t> pdu)      = 0;
   virtual void push_pdu(const pcap_rlc_pdu_context& context, const byte_buffer_slice& pdu) = 0;
+
+  /// \brief Push a lazily-produced PDU to be written to the PCAP file.
+  ///
+  /// \param make_pdu Producer of the PDU; invoked only when this sink actually writes PDUs, so the cost of building
+  /// or copying the PDU is not paid when the PCAP is disabled (see dlt_pcap).
+  virtual void push_pdu(const pcap_rlc_pdu_context& context, const pdu_producer& make_pdu) = 0;
 };
 
 /// \brief Context information for every RLC NR PDU that will be logged.
@@ -91,9 +101,10 @@ public:
 
   void flush() override {}
   void close() override {}
-  bool is_write_enabled() const override { return false; }
   void push_pdu(const pcap_rlc_pdu_context& context, const span<uint8_t> pdu) override {}
   void push_pdu(const pcap_rlc_pdu_context& context, const byte_buffer_slice& pdu) override {}
+  /// Disabled sink: the producer is deliberately not invoked.
+  void push_pdu(const pcap_rlc_pdu_context& context, const pdu_producer& make_pdu) override {}
 };
 
 // Pre-defined values for data fields of the PCAP PDU context as defined in Wireshark's "packet-rlc-nr.h"

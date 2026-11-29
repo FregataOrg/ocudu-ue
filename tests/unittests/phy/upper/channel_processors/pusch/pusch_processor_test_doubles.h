@@ -13,16 +13,16 @@ namespace ocudu {
 class pusch_processor_spy : public pusch_processor
 {
 public:
-  void process(pusch_processor_result_notifier& notifier,
-               const resource_grid_reader&      grid,
-               const common_parameters&         common,
-               span<ue_specific_parameters>     ues) override
+  void process(pusch_processor_result_notifier&                      notifier,
+               const resource_grid_reader&                           grid,
+               const pusch_receive_configuration::common_parameters& common,
+               span<ue_specific_parameters>                          ues) override
   {
     processed_method_been_called = true;
 
     // Notify the results of each UE.
     for (const ue_specific_parameters& ue_params : ues) {
-      const ue_grant& ue = ue_params.grant;
+      const pusch_receive_configuration::ue_grant& ue = ue_params.grant;
 
       // Notify completion of PUSCH UCI.
       if ((ue.uci.nof_harq_ack != 0) || (ue.uci.nof_csi_part1 != 0)) {

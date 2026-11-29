@@ -31,7 +31,7 @@ dmrs_port_mask make_dmrs_ports(unsigned nof_ports)
 }
 
 /// Default valid UE grant.
-const pusch_processor::ue_grant base_ue = {
+const pusch_receive_configuration::ue_grant base_ue = {
     .context    = {.rnti = to_rnti(8323), .harq_id = INVALID_HARQ_ID, .n_rapid = std::nullopt},
     .mcs_descr  = {modulation_scheme::PI_2_BPSK, 0.1},
     .codeword   = {{0, ldpc_base_graph_type::BG2, true}},
@@ -42,34 +42,35 @@ const pusch_processor::ue_grant base_ue = {
 /// Collects the common parameters and the UE grants of a PUSCH transmission.
 struct test_pdu {
   /// Parameters common to all the UEs.
-  pusch_processor::common_parameters common;
+  pusch_receive_configuration::common_parameters common;
   /// Grants of the UEs.
-  static_vector<pusch_processor::ue_grant, pusch_constants::MAX_NOF_MU_MIMO_UES> ues;
+  static_vector<pusch_receive_configuration::ue_grant, pusch_constants::MAX_NOF_MU_MIMO_UES> ues;
 };
 
 /// Default valid PUSCH processor configuration.
-const test_pdu base_pdu = {.common = {.slot             = {0, 9},
-                                      .slot_offset      = 0,
-                                      .bwp_size_rb      = 25,
-                                      .bwp_start_rb     = 0,
-                                      .cp               = cyclic_prefix::NORMAL,
-                                      .rx_ports         = {0, 1, 2, 3},
-                                      .dmrs_symbol_mask = dmrs_symbol_mask,
-                                      .dmrs       = pusch_processor::dmrs_configuration{.dmrs = dmrs_config_type::type1,
-                                                                                        .scrambling_id               = 0,
-                                                                                        .n_scid                      = false,
-                                                                                        .nof_cdm_groups_without_data = 2},
-                                      .freq_alloc = rb_allocation::make_type1(15, 1),
-                                      .start_symbol_index = 0,
-                                      .nof_symbols        = 14,
-                                      .dc_position        = std::nullopt},
-                           .ues    = {base_ue}};
+const test_pdu base_pdu = {
+    .common = {.slot               = {0, 9},
+               .slot_offset        = 0,
+               .bwp_size_rb        = 25,
+               .bwp_start_rb       = 0,
+               .cp                 = cyclic_prefix::NORMAL,
+               .rx_ports           = {0, 1, 2, 3},
+               .dmrs_symbol_mask   = dmrs_symbol_mask,
+               .dmrs               = pusch_receive_configuration::dmrs_configuration{.dmrs          = dmrs_config_type::type1,
+                                                                                     .scrambling_id = 0,
+                                                                                     .n_scid        = false,
+                                                                                     .nof_cdm_groups_without_data = 2},
+               .freq_alloc         = rb_allocation::make_type1(15, 1),
+               .start_symbol_index = 0,
+               .nof_symbols        = 14,
+               .dc_position        = std::nullopt},
+    .ues    = {base_ue}};
 
 /// Validates a test PDU, wrapping each UE grant in a UE-specific parameter set without buffers.
 error_type<std::string> validate(const pusch_pdu_validator& validator, const test_pdu& pdu)
 {
   static_vector<pusch_processor::ue_specific_parameters, pusch_constants::MAX_NOF_MU_MIMO_UES> ues;
-  for (const pusch_processor::ue_grant& grant : pdu.ues) {
+  for (const pusch_receive_configuration::ue_grant& grant : pdu.ues) {
     ues.push_back({.grant = grant, .rm_buffer = unique_rx_buffer(), .data = {}});
   }
   return validator.is_valid(pdu.common, ues);
@@ -212,21 +213,21 @@ const std::vector<test_case_t> pusch_processor_validator_test_data = {
      },
      R"(The symbol allocation \(i\.e\., \[0, 15\)\) exceeds the slot size \(i\.e\., 14\)\.)"},
     {[] {
-       test_pdu pdu                                                        = base_pdu;
-       std::get<pusch_processor::dmrs_configuration>(pdu.common.dmrs).dmrs = dmrs_config_type::type2;
+       test_pdu pdu                                                                    = base_pdu;
+       std::get<pusch_receive_configuration::dmrs_configuration>(pdu.common.dmrs).dmrs = dmrs_config_type::type2;
        return pdu;
      },
      R"(Only DM-RS Type 1 is currently supported\.)"},
     {[] {
-       test_pdu pdu                                                                               = base_pdu;
-       std::get<pusch_processor::dmrs_configuration>(pdu.common.dmrs).nof_cdm_groups_without_data = 1;
+       test_pdu pdu = base_pdu;
+       std::get<pusch_receive_configuration::dmrs_configuration>(pdu.common.dmrs).nof_cdm_groups_without_data = 1;
        return pdu;
      },
      R"(Only two CDM groups without data are currently supported\.)"},
     {[] {
-       test_pdu pdu                                                                               = base_pdu;
-       std::get<pusch_processor::dmrs_configuration>(pdu.common.dmrs).nof_cdm_groups_without_data = 1;
-       pdu.ues.front().dmrs_ports                                                                 = make_dmrs_ports(3);
+       test_pdu pdu = base_pdu;
+       std::get<pusch_receive_configuration::dmrs_configuration>(pdu.common.dmrs).nof_cdm_groups_without_data = 1;
+       pdu.ues.front().dmrs_ports = make_dmrs_ports(3);
        return pdu;
      },
      R"(The DM-RS ports of rnti=.* \(i\.e\., .*\) belong to CDM groups that carry data \(number of CDM groups without data is 1\)\.)"},
@@ -240,21 +241,21 @@ const std::vector<test_case_t> pusch_processor_validator_test_data = {
                  MAX_NOF_SUBCARRIERS)},
     {[] {
        test_pdu pdu               = base_pdu;
-       pdu.common.dmrs            = pusch_processor::dmrs_transform_precoding_configuration{.n_rs_id = 0};
+       pdu.common.dmrs            = pusch_receive_configuration::dmrs_transform_precoding_configuration{.n_rs_id = 0};
        pdu.ues.front().dmrs_ports = make_dmrs_ports(2);
        return pdu;
      },
      R"(Transform precoding is only possible with one layer\.)"},
     {[] {
        test_pdu pdu          = base_pdu;
-       pdu.common.dmrs       = pusch_processor::dmrs_transform_precoding_configuration{.n_rs_id = 0};
+       pdu.common.dmrs       = pusch_receive_configuration::dmrs_transform_precoding_configuration{.n_rs_id = 0};
        pdu.common.freq_alloc = rb_allocation::make_custom({0, 2});
        return pdu;
      },
      R"(Transform precoding is only possible with contiguous allocations\.)"},
     {[] {
        test_pdu pdu          = base_pdu;
-       pdu.common.dmrs       = pusch_processor::dmrs_transform_precoding_configuration{.n_rs_id = 0};
+       pdu.common.dmrs       = pusch_receive_configuration::dmrs_transform_precoding_configuration{.n_rs_id = 0};
        pdu.common.freq_alloc = rb_allocation::make_type1(0, 7);
        return pdu;
      },

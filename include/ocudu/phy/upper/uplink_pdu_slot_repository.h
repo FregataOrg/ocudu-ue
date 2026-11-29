@@ -7,7 +7,7 @@
 
 #include "ocudu/phy/support/shared_resource_grid.h"
 #include "ocudu/phy/upper/channel_processors/pucch/pucch_processor.h"
-#include "ocudu/phy/upper/channel_processors/pusch/pusch_processor.h"
+#include "ocudu/phy/upper/channel_processors/pusch/pusch_receive_configuration_pool.h"
 #include "ocudu/phy/upper/signal_processors/srs/srs_estimator_configuration.h"
 #include "ocudu/phy/upper/uplink_processor_context.h"
 #include "ocudu/support/synchronization/stop_event.h"
@@ -21,22 +21,6 @@ namespace ocudu {
 class uplink_pdu_slot_repository
 {
 public:
-  /// PUSCH PDU configuration of a single UE.
-  struct pusch_ue_pdu {
-    /// UE grant.
-    pusch_processor::ue_grant grant;
-    /// Transport block size.
-    units::bytes tb_size;
-  };
-
-  /// PUSCH PDU configuration.
-  struct pusch_pdu {
-    /// Parameters common to all the UEs that share the transmission.
-    pusch_processor::common_parameters common;
-    /// Parameters of each UE that shares the transmission.
-    static_vector<pusch_ue_pdu, pusch_constants::MAX_NOF_MU_MIMO_UES> ues;
-  };
-
   /// PUCCH PDU configuration.
   struct pucch_pdu {
     /// PUCCH context.
@@ -61,8 +45,8 @@ public:
   /// Default destructor.
   virtual ~uplink_pdu_slot_repository() = default;
 
-  /// Adds the given PUSCH PDU to the repository.
-  virtual void add_pusch_pdu(const pusch_pdu& pdu) = 0;
+  /// Adds the given PUSCH configuration to the repository.
+  virtual void add_pusch_pdu(pusch_receive_configuration_ptr config) = 0;
 
   /// Adds the given PUCCH PDU to the repository.
   virtual void add_pucch_pdu(const pucch_pdu& pdu) = 0;

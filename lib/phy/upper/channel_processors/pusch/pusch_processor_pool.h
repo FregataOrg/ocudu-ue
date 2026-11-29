@@ -35,10 +35,10 @@ public:
   }
 
   // See pusch_processor interface for documentation.
-  void process(pusch_processor_result_notifier& notifier_,
-               const resource_grid_reader&      grid,
-               const common_parameters&         common,
-               span<ue_specific_parameters>     ues) override
+  void process(pusch_processor_result_notifier&                      notifier_,
+               const resource_grid_reader&                           grid,
+               const pusch_receive_configuration::common_parameters& common,
+               span<ue_specific_parameters>                          ues) override
   {
     // Save original notifier.
     [[maybe_unused]] pusch_processor_result_notifier* prev_notifier = std::exchange(notifier, &notifier_);
@@ -114,10 +114,10 @@ public:
   }
 
   // See interface for documentation.
-  void process(pusch_processor_result_notifier& notifier,
-               const resource_grid_reader&      grid,
-               const common_parameters&         common,
-               span<ue_specific_parameters>     ues) override
+  void process(pusch_processor_result_notifier&                      notifier,
+               const resource_grid_reader&                           grid,
+               const pusch_receive_configuration::common_parameters& common,
+               span<ue_specific_parameters>                          ues) override
   {
     // Get a processor and process normally.
     auto unique_processor = processors.get();

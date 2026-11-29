@@ -150,12 +150,12 @@ protected:
     unsigned nof_slots_per_subframe = get_nof_slots_per_subframe(scs);
 
     // Generate PDU with a single UE.
-    pusch_processor::ue_grant& ue = grant;
-    pdu.slot                      = slot_point(numerology, slot_count_dist(rgen) % (10240 * nof_slots_per_subframe));
-    pdu.slot_offset               = slot_offset_dist(rgen);
-    ue.context.rnti               = to_rnti(rnti_dist(rgen));
-    ue.context.harq_id            = to_harq_id(rnti_dist(rgen) % MAX_NOF_HARQS);
-    pdu.bwp_start_rb              = bwp_start_dist(rgen);
+    pusch_receive_configuration::ue_grant& ue = grant;
+    pdu.slot                = slot_point(numerology, slot_count_dist(rgen) % (10240 * nof_slots_per_subframe));
+    pdu.slot_offset         = slot_offset_dist(rgen);
+    ue.context.rnti         = to_rnti(rnti_dist(rgen));
+    ue.context.harq_id      = to_harq_id(rnti_dist(rgen) % MAX_NOF_HARQS);
+    pdu.bwp_start_rb        = bwp_start_dist(rgen);
     pdu.bwp_size_rb         = std::min(static_cast<unsigned>(MAX_NOF_PRBS) - pdu.bwp_start_rb, bwp_size_dist(rgen));
     pdu.cp                  = cyclic_prefix_conf;
     ue.mcs_descr.modulation = modulation;
@@ -187,10 +187,10 @@ protected:
     ue.dmrs_ports.set(0);
     pdu.rx_ports.resize(nof_rx_ports);
     std::generate(pdu.rx_ports.begin(), pdu.rx_ports.end(), []() { return rx_port_dist(rgen); });
-    pdu.dmrs               = pusch_processor::dmrs_configuration{.dmrs                        = dmrs_config_type::type1,
-                                                                 .scrambling_id               = scrambling_id_dist(rgen),
-                                                                 .n_scid                      = n_scid_dist(rgen) == 0,
-                                                                 .nof_cdm_groups_without_data = 2};
+    pdu.dmrs               = pusch_receive_configuration::dmrs_configuration{.dmrs                        = dmrs_config_type::type1,
+                                                                             .scrambling_id               = scrambling_id_dist(rgen),
+                                                                             .n_scid                      = n_scid_dist(rgen) == 0,
+                                                                             .nof_cdm_groups_without_data = 2};
     pdu.freq_alloc         = rb_allocation::make_type1(rb_alloc_start, rb_alloc_count);
     pdu.start_symbol_index = start_symbol_index_dist(rgen);
     pdu.nof_symbols        = nof_symbols_slot - pdu.start_symbol_index;
@@ -258,8 +258,8 @@ protected:
   static std::uniform_real_distribution<float>   target_code_rate_dist;
   static std::uniform_int_distribution<unsigned> n_rapid_dist;
 
-  pusch_processor::common_parameters pdu;
-  pusch_processor::ue_grant          grant;
+  pusch_receive_configuration::common_parameters pdu;
+  pusch_receive_configuration::ue_grant          grant;
 };
 
 dmrs_pusch_estimator_spy* PuschProcessorFixture::estimator_spy     = nullptr;
@@ -309,13 +309,13 @@ TEST_P(PuschProcessorFixture, PuschProcessorUnittest)
   ASSERT_NE(uci_dec_spy, nullptr);
 
   // The PDU contains a single UE.
-  const pusch_processor::ue_grant& ue = grant;
+  const pusch_receive_configuration::ue_grant& ue = grant;
 
   // Calculate number of symbols carrying DM-RS.
   unsigned nof_dmrs_symbols = pdu.dmrs_symbol_mask.count();
 
   // Calculate the total number of DM-RS per PRB.
-  const auto& dmrs_config = std::get<pusch_processor::dmrs_configuration>(pdu.dmrs);
+  const auto& dmrs_config = std::get<pusch_receive_configuration::dmrs_configuration>(pdu.dmrs);
   unsigned    nof_dmrs_per_prb =
       get_nof_re_per_prb(dmrs_config.dmrs) * dmrs_config.nof_cdm_groups_without_data * nof_dmrs_symbols;
 

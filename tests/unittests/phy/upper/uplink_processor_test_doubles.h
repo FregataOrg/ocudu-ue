@@ -39,10 +39,7 @@ public:
   unsigned get_last_end_symbol_index() const { return last_end_symbol_index; }
 
 private:
-  void add_pusch_pdu(const uplink_pdu_slot_repository::pusch_pdu& pdu) override
-  {
-    has_add_pusch_pdu_method_called = true;
-  }
+  void add_pusch_pdu(pusch_receive_configuration_ptr config) override { has_add_pusch_pdu_method_called = true; }
 
   void add_pucch_pdu(const uplink_pdu_slot_repository::pucch_pdu& pdu) override
   {

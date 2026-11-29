@@ -31,9 +31,9 @@ private:
 
 namespace fmt {
 
-/// \brief Custom formatter for \c pusch_processor::codeword_description.
+/// \brief Custom formatter for \c pusch_receive_configuration::codeword_description.
 template <>
-struct formatter<ocudu::pusch_processor::codeword_description> {
+struct formatter<ocudu::pusch_receive_configuration::codeword_description> {
   /// Helper used to parse formatting options and format fields.
   ocudu::delimited_formatter helper;
 
@@ -47,7 +47,7 @@ struct formatter<ocudu::pusch_processor::codeword_description> {
   }
 
   template <typename FormatContext>
-  auto format(const ocudu::pusch_processor::codeword_description& codeword, FormatContext& ctx) const
+  auto format(const ocudu::pusch_receive_configuration::codeword_description& codeword, FormatContext& ctx) const
   {
     helper.format_always(ctx, "rv={}", codeword.rv);
     helper.format_if_verbose(ctx, "bg={}", fmt::underlying(codeword.ldpc_base_graph));
@@ -58,9 +58,9 @@ struct formatter<ocudu::pusch_processor::codeword_description> {
   }
 };
 
-/// \brief Custom formatter for \c pusch_processor::uci_description.
+/// \brief Custom formatter for \c pusch_receive_configuration::uci_description.
 template <>
-struct formatter<ocudu::pusch_processor::uci_description> {
+struct formatter<ocudu::pusch_receive_configuration::uci_description> {
   /// Helper used to parse formatting options and format fields.
   ocudu::delimited_formatter helper;
 
@@ -74,7 +74,7 @@ struct formatter<ocudu::pusch_processor::uci_description> {
   }
 
   template <typename FormatContext>
-  auto format(const ocudu::pusch_processor::uci_description& uci_desc, FormatContext& ctx) const
+  auto format(const ocudu::pusch_receive_configuration::uci_description& uci_desc, FormatContext& ctx) const
   {
     // Number of ACK, CSI Part 1 and CSI Part 2 bits.
     helper.format_if_verbose(ctx, "oack={}", uci_desc.nof_harq_ack);
@@ -94,9 +94,9 @@ struct formatter<ocudu::pusch_processor::uci_description> {
   }
 };
 
-/// \brief Custom formatter for \c pusch_processor::ue_grant.
+/// \brief Custom formatter for \c pusch_receive_configuration::ue_grant.
 template <>
-struct formatter<ocudu::pusch_processor::ue_grant> {
+struct formatter<ocudu::pusch_receive_configuration::ue_grant> {
   /// Helper used to parse formatting options and format fields.
   ocudu::delimited_formatter helper;
 
@@ -110,7 +110,7 @@ struct formatter<ocudu::pusch_processor::ue_grant> {
   }
 
   template <typename FormatContext>
-  auto format(const ocudu::pusch_processor::ue_grant& ue, FormatContext& ctx) const
+  auto format(const ocudu::pusch_receive_configuration::ue_grant& ue, FormatContext& ctx) const
   {
     helper.format_always(ctx, "rnti={}", ue.context.rnti);
     helper.format_always(ctx, "harq_id={}", underlying(ue.context.harq_id));
@@ -137,9 +137,9 @@ struct formatter<ocudu::pusch_processor::ue_grant> {
   }
 };
 
-/// \brief Custom formatter for \c pusch_processor::common_parameters.
+/// \brief Custom formatter for \c pusch_receive_configuration::common_parameters.
 template <>
-struct formatter<ocudu::pusch_processor::common_parameters> {
+struct formatter<ocudu::pusch_receive_configuration::common_parameters> {
   /// Helper used to parse formatting options and format fields.
   ocudu::delimited_formatter helper;
 
@@ -153,7 +153,7 @@ struct formatter<ocudu::pusch_processor::common_parameters> {
   }
 
   template <typename FormatContext>
-  auto format(const ocudu::pusch_processor::common_parameters& pdu, FormatContext& ctx) const
+  auto format(const ocudu::pusch_receive_configuration::common_parameters& pdu, FormatContext& ctx) const
   {
     if (pdu.slot_offset != 0) {
       helper.format_always(ctx, "ue_ul_slot={}", pdu.slot - pdu.slot_offset);
@@ -170,14 +170,15 @@ struct formatter<ocudu::pusch_processor::common_parameters> {
     helper.format_if_verbose(ctx, "ports={}", ocudu::span<const uint8_t>(pdu.rx_ports));
     helper.format_if_verbose(ctx, "dc_position={}", pdu.dc_position);
 
-    if (std::holds_alternative<ocudu::pusch_processor::dmrs_configuration>(pdu.dmrs)) {
-      const auto& dmrs_config = std::get<ocudu::pusch_processor::dmrs_configuration>(pdu.dmrs);
+    if (std::holds_alternative<ocudu::pusch_receive_configuration::dmrs_configuration>(pdu.dmrs)) {
+      const auto& dmrs_config = std::get<ocudu::pusch_receive_configuration::dmrs_configuration>(pdu.dmrs);
       helper.format_if_verbose(ctx, "n_scr_id={}", dmrs_config.scrambling_id);
       helper.format_if_verbose(ctx, "n_scid={}", dmrs_config.n_scid);
       helper.format_if_verbose(ctx, "n_cdm_g_wd={}", dmrs_config.nof_cdm_groups_without_data);
       helper.format_if_verbose(ctx, "dmrs_type={}", (dmrs_config.dmrs == ocudu::dmrs_config_type::type1) ? 1 : 2);
     } else {
-      const auto& dmrs_config = std::get<ocudu::pusch_processor::dmrs_transform_precoding_configuration>(pdu.dmrs);
+      const auto& dmrs_config =
+          std::get<ocudu::pusch_receive_configuration::dmrs_transform_precoding_configuration>(pdu.dmrs);
       helper.format_if_verbose(ctx, "n_rs_id={}", dmrs_config.n_rs_id);
     }
 

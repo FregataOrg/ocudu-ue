@@ -17,9 +17,11 @@
 #include "ocudu/fapi_adaptor/uci_part2_correspondence_repository.h"
 #include "ocudu/ocudulog/logger.h"
 #include "ocudu/phy/upper/channel_processors/pdsch/pdsch_processor.h"
+#include "ocudu/phy/upper/channel_processors/pusch/pusch_receive_configuration_pool.h"
 #include "ocudu/phy/upper/downlink_processor.h"
 #include "ocudu/phy/upper/uplink_pdu_slot_repository.h"
 #include "ocudu/ran/prach/rach_config_common.h"
+#include "ocudu/ran/slot_pdu_capacity_constants.h"
 #include <atomic>
 
 namespace ocudu {
@@ -52,6 +54,10 @@ struct fapi_to_phy_fastpath_translator_config {
   std::vector<uint8_t> prach_ports;
   /// NTN k_mac in slots at the cell SCS; zero for terrestrial cells.
   unsigned ntn_k_mac_slots = 0;
+  /// \brief Number of PUSCH receive configurations in the pool.
+  ///
+  /// It must cover the PUSCH PDUs of all the slots that the upper PHY processes at the same time.
+  unsigned nof_pusch_configurations = MAX_PUSCH_PDUS_PER_SLOT;
 };
 
 /// FAPI-to-PHY fastpath translator dependencies.
@@ -193,6 +199,11 @@ public:
   fapi_to_phy_fastpath_translator(const fapi_to_phy_fastpath_translator_config& config,
                                   fapi_to_phy_fastpath_translator_dependencies  dependencies);
 
+  /// \brief Destroys the translator.
+  ///
+  /// The upper PHY must return all the PUSCH receive configurations to the pool before the destruction.
+  ~fapi_to_phy_fastpath_translator() override;
+
   // See interface for documentation.
   void send_dl_tti_request(const fapi::dl_tti_request& msg) override;
 
@@ -279,6 +290,8 @@ private:
   const unsigned ntn_k_mac_slots;
   /// PDSCH PDU repository.
   pdsch_pdu_repository pdsch_repository;
+  /// Pool of PUSCH receive configurations.
+  pusch_receive_configuration_pool pusch_config_pool;
 
   static_assert(std::atomic<decltype(current_slot_point)>::is_always_lock_free);
 };

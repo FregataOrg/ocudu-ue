@@ -97,8 +97,8 @@ public:
   {
     return default_success_t();
   }
-  error_type<std::string> is_valid(const pusch_processor::common_parameters&           common,
-                                   span<const pusch_processor::ue_specific_parameters> ues) const override
+  error_type<std::string> is_valid(const pusch_receive_configuration::common_parameters& common,
+                                   span<const pusch_processor::ue_specific_parameters>   ues) const override
   {
     return default_success_t();
   }
@@ -198,7 +198,7 @@ public:
     return unique_uplink_pdu_slot_repository(*this);
   }
 
-  const std::vector<pusch_pdu>& get_pusch_pdus() const { return pusch_pdus; }
+  const std::vector<pusch_receive_configuration>& get_pusch_pdus() const { return pusch_pdus; }
 
   const std::vector<pucch_pdu>& get_pucch_pdus() const { return pucch_pdus; }
 
@@ -212,7 +212,8 @@ public:
 private:
   shared_resource_grid finish_adding_pdus() override { return {*this, grid_ref_count}; }
 
-  void add_pusch_pdu(const pusch_pdu& pdu) override { pusch_pdus.emplace_back(pdu); }
+  // Keeps a copy of the configuration and returns the original to the translator pool.
+  void add_pusch_pdu(pusch_receive_configuration_ptr config) override { pusch_pdus.emplace_back(*config); }
 
   void add_pucch_pdu(const pucch_pdu& pdu) override { pucch_pdus.emplace_back(pdu); }
 
@@ -222,14 +223,14 @@ private:
 
   void notify_release_scope() override {}
 
-  slot_point               current_slot;
-  std::vector<pusch_pdu>   pusch_pdus;
-  std::vector<pucch_pdu>   pucch_pdus;
-  std::vector<srs_pdu>     srs_pdus;
-  resource_grid_reader_spy rg_reader;
-  resource_grid_writer_spy rg_writer;
-  resource_grid_spy        grid_spy;
-  std::atomic<unsigned>    grid_ref_count = 0;
+  slot_point                               current_slot;
+  std::vector<pusch_receive_configuration> pusch_pdus;
+  std::vector<pucch_pdu>                   pucch_pdus;
+  std::vector<srs_pdu>                     srs_pdus;
+  resource_grid_reader_spy                 rg_reader;
+  resource_grid_writer_spy                 rg_writer;
+  resource_grid_spy                        grid_spy;
+  std::atomic<unsigned>                    grid_ref_count = 0;
 };
 
 } // namespace
@@ -592,6 +593,53 @@ TEST_F(fapi_to_phy_translator_fixture, pusch_pdu_with_nof_layers_not_matching_dm
   ASSERT_EQ(error_msg.message_id, fapi::message_type_id::ul_tti_request);
   ASSERT_EQ(error_msg.error_code, fapi::error_code_id::msg_slot_err);
   ASSERT_EQ(error_msg.slot, slot);
+}
+
+/// Verify that the UL_TTI.request is dropped when the PUSCH receive configuration pool runs out.
+TEST_F(fapi_to_phy_translator_fixture, pusch_pdu_is_rejected_when_the_configuration_pool_is_exhausted)
+{
+  // Build a translator with a single PUSCH receive configuration.
+  fapi_to_phy_fastpath_translator_config small_pool_cfg = config;
+  small_pool_cfg.nof_pusch_configurations               = 1;
+  fapi_to_phy_fastpath_translator small_pool_translator(
+      small_pool_cfg,
+      {ocudulog::fetch_basic_logger("FAPI"),
+       dl_processor_pool,
+       rg_pool,
+       dl_pdu_validator,
+       ul_request_processor,
+       pdu_repo,
+       ul_pdu_validator,
+       std::move(std::get<std::unique_ptr<precoding_codebook_repository>>(
+           generate_precoding_codebooks(pmi_codebook_one_port{}, antenna_topology::one_port, 0))),
+       std::move(
+           std::get<std::unique_ptr<uci_part2_correspondence_repository>>(generate_uci_part2_correspondence(1)))});
+  small_pool_translator.set_error_indication_notifier(error_notifier_spy);
+  small_pool_translator.handle_new_slot(slot);
+
+  // Two PUSCH PDUs need two configurations.
+  fapi::ul_tti_request msg;
+  msg.slot = slot;
+  msg.pusch_pdus.push_back(unittest::build_valid_ul_pusch_pdu());
+  msg.pusch_pdus.push_back(unittest::build_valid_ul_pusch_pdu());
+  small_pool_translator.send_ul_tti_request(msg);
+
+  // No PDU must reach the PHY.
+  ASSERT_TRUE(pdu_repo.get_pusch_pdus().empty());
+
+  // The UL_TTI.request must be reported as invalid.
+  ASSERT_TRUE(error_notifier_spy.has_on_error_indication_been_called());
+  const fapi::error_indication& error_msg = error_notifier_spy.get_message();
+  ASSERT_EQ(error_msg.message_id, fapi::message_type_id::ul_tti_request);
+  ASSERT_EQ(error_msg.error_code, fapi::error_code_id::msg_slot_err);
+  ASSERT_EQ(error_msg.slot, slot);
+
+  // A message with a single PUSCH PDU fits in the pool, as the rejected message returned its configuration.
+  error_notifier_spy = {};
+  msg.pusch_pdus.pop_back();
+  small_pool_translator.send_ul_tti_request(msg);
+  ASSERT_EQ(pdu_repo.get_pusch_pdus().size(), 1U);
+  ASSERT_FALSE(error_notifier_spy.has_on_error_indication_been_called());
 }
 
 // ---- NTN k_mac PUCCH slot tests -------------------------------------------------------

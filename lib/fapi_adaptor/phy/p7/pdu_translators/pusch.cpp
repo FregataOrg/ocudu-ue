@@ -12,12 +12,12 @@ using namespace ocudu;
 using namespace fapi_adaptor;
 
 /// Fills the optional codeword description parameter of the PUSCH UE grant, if present.
-static void fill_codeword(uplink_pdu_slot_repository::pusch_ue_pdu& pdu, const fapi::ul_pusch_pdu& fapi_pdu)
+static void fill_codeword(pusch_receive_configuration::ue_configuration& pdu, const fapi::ul_pusch_pdu& fapi_pdu)
 {
   if (!fapi_pdu.pusch_data.has_value()) {
     return;
   }
-  pusch_processor::codeword_description cw;
+  pusch_receive_configuration::codeword_description cw;
   cw.rv              = fapi_pdu.pusch_data->rv_index;
   cw.ldpc_base_graph = fapi_pdu.ldpc_base_graph;
   cw.new_data        = fapi_pdu.pusch_data->new_data;
@@ -25,20 +25,21 @@ static void fill_codeword(uplink_pdu_slot_repository::pusch_ue_pdu& pdu, const f
 
   pdu.tb_size = fapi_pdu.pusch_data->tb_size;
 
-  pdu.grant.codeword = std::optional<pusch_processor::codeword_description>(cw);
+  pdu.grant.codeword = std::optional<pusch_receive_configuration::codeword_description>(cw);
 }
 
 /// Fills the \c rb_allocation parameter of the PUSCH PDU.
-static void fill_rb_allocation(pusch_processor::common_parameters& proc_pdu, const fapi::ul_pusch_pdu& fapi_pdu)
+static void fill_rb_allocation(pusch_receive_configuration::common_parameters& proc_pdu,
+                               const fapi::ul_pusch_pdu&                       fapi_pdu)
 {
   proc_pdu.freq_alloc = rb_allocation::make_type1(
       fapi_pdu.resource_allocation_1.vrbs.start(), fapi_pdu.resource_allocation_1.vrbs.length(), std::nullopt);
 }
 
 /// Fills the \c UCI parameters of the PUSCH UE grant.
-static void fill_uci(pusch_processor::ue_grant&           proc_pdu,
-                     const fapi::ul_pusch_pdu&            fapi_pdu,
-                     uci_part2_correspondence_repository& part2_repo)
+static void fill_uci(pusch_receive_configuration::ue_grant& proc_pdu,
+                     const fapi::ul_pusch_pdu&              fapi_pdu,
+                     uci_part2_correspondence_repository&   part2_repo)
 {
   if (!fapi_pdu.pusch_uci.has_value()) {
     // Set every bitlength to 0.
@@ -50,8 +51,8 @@ static void fill_uci(pusch_processor::ue_grant&           proc_pdu,
   }
 
   // Fill the UCI parameters.
-  pusch_processor::uci_description& phy_uci  = proc_pdu.uci;
-  const fapi::ul_pusch_uci&         fapi_uci = *fapi_pdu.pusch_uci;
+  pusch_receive_configuration::uci_description& phy_uci  = proc_pdu.uci;
+  const fapi::ul_pusch_uci&                     fapi_uci = *fapi_pdu.pusch_uci;
 
   phy_uci.nof_harq_ack          = fapi_uci.harq_ack_bit.value();
   phy_uci.nof_csi_part1         = fapi_uci.csi_part1_bit.value();
@@ -78,38 +79,41 @@ static void fill_uci(pusch_processor::ue_grant&           proc_pdu,
   }
 }
 
-void ocudu::fapi_adaptor::convert_pusch_fapi_to_phy(uplink_pdu_slot_repository::pusch_pdu& pdu,
-                                                    const fapi::ul_pusch_pdu&              fapi_pdu,
-                                                    slot_point                             slot,
-                                                    uint16_t                               num_rx_ant,
-                                                    uci_part2_correspondence_repository&   part2_repo,
-                                                    unsigned                               ntn_k_mac_slots)
+void ocudu::fapi_adaptor::convert_pusch_fapi_to_phy(pusch_receive_configuration&         pdu,
+                                                    const fapi::ul_pusch_pdu&            fapi_pdu,
+                                                    slot_point                           slot,
+                                                    uint16_t                             num_rx_ant,
+                                                    uci_part2_correspondence_repository& part2_repo,
+                                                    unsigned                             ntn_k_mac_slots)
 {
   // Fill the PUSCH processor common parameters.
-  pusch_processor::common_parameters& proc_pdu = pdu.common;
-  proc_pdu.slot                                = slot;
-  proc_pdu.slot_offset                         = ntn_k_mac_slots;
-  proc_pdu.bwp_start_rb                        = fapi_pdu.bwp.start();
-  proc_pdu.bwp_size_rb                         = fapi_pdu.bwp.length();
-  proc_pdu.cp                                  = fapi_pdu.cp;
+  pusch_receive_configuration::common_parameters& proc_pdu = pdu.common;
+  proc_pdu.slot                                            = slot;
+  proc_pdu.slot_offset                                     = ntn_k_mac_slots;
+  proc_pdu.bwp_start_rb                                    = fapi_pdu.bwp.start();
+  proc_pdu.bwp_size_rb                                     = fapi_pdu.bwp.length();
+  proc_pdu.cp                                              = fapi_pdu.cp;
   // This value is defined in field UL DMRS symbol position in SCF-222 v4.0 Section 3.4.3.2, in table PUSCH PDU, DMRS
   // subsection.
   proc_pdu.dmrs_symbol_mask = fapi_pdu.ul_dmrs_symb_pos;
 
   if (const auto* tp_enabled =
           std::get_if<fapi::ul_pusch_pdu::transform_precoding_enabled>(&fapi_pdu.transform_precoding)) {
-    proc_pdu.dmrs = pusch_processor::dmrs_transform_precoding_configuration{.n_rs_id = tp_enabled->pusch_dmrs_identity};
+    proc_pdu.dmrs =
+        pusch_receive_configuration::dmrs_transform_precoding_configuration{.n_rs_id = tp_enabled->pusch_dmrs_identity};
   } else if (const auto* tp_disabled =
                  std::get_if<fapi::ul_pusch_pdu::transform_precoding_disabled>(&fapi_pdu.transform_precoding)) {
-    proc_pdu.dmrs =
-        pusch_processor::dmrs_configuration{.dmrs                        = fapi_pdu.dmrs_type,
-                                            .scrambling_id               = fapi_pdu.pusch_dmrs_scrambling_id,
-                                            .n_scid                      = (fapi_pdu.nscid == 1),
-                                            .nof_cdm_groups_without_data = tp_disabled->num_dmrs_cdm_grps_no_data};
+    proc_pdu.dmrs = pusch_receive_configuration::dmrs_configuration{.dmrs          = fapi_pdu.dmrs_type,
+                                                                    .scrambling_id = fapi_pdu.pusch_dmrs_scrambling_id,
+                                                                    .n_scid        = (fapi_pdu.nscid == 1),
+                                                                    .nof_cdm_groups_without_data =
+                                                                        tp_disabled->num_dmrs_cdm_grps_no_data};
   }
   proc_pdu.start_symbol_index = fapi_pdu.symbols.start();
   proc_pdu.nof_symbols        = fapi_pdu.symbols.length();
 
+  // Reset the DC position explicitly, as the configuration may come from a pool and keep a previous value.
+  proc_pdu.dc_position.reset();
   if (fapi_pdu.tx_direct_current_location < 3300) {
     proc_pdu.dc_position = static_cast<unsigned>(fapi_pdu.tx_direct_current_location);
   }
@@ -122,8 +126,8 @@ void ocudu::fapi_adaptor::convert_pusch_fapi_to_phy(uplink_pdu_slot_repository::
 
   // Fill the UE grant. Each FAPI PUSCH PDU carries a single UE.
   pdu.ues.clear();
-  uplink_pdu_slot_repository::pusch_ue_pdu& ue_pdu = pdu.ues.emplace_back();
-  pusch_processor::ue_grant&                ue     = ue_pdu.grant;
+  pusch_receive_configuration::ue_configuration& ue_pdu = pdu.ues.emplace_back();
+  pusch_receive_configuration::ue_grant&         ue     = ue_pdu.grant;
   ue.context                    = {.rnti = fapi_pdu.rnti, .harq_id = fapi_pdu.harq_id, .n_rapid = fapi_pdu.rapid};
   ue.mcs_descr.modulation       = fapi_pdu.qam_mod_order;
   ue.mcs_descr.target_code_rate = fapi_pdu.target_code_rate;

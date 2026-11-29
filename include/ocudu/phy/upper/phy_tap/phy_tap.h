@@ -54,7 +54,7 @@ public:
                                 const resource_grid_reader&                               grid_reader,
                                 slot_point                                                slot,
                                 unsigned                                                  symbol,
-                                span<const uplink_pdu_slot_repository::pusch_pdu>         pusch_pdus,
+                                span<const pusch_receive_configuration_ptr>               pusch_pdus,
                                 span<const uplink_pdu_slot_repository::pucch_pdu>         pucch_pdus,
                                 span<const pucch_processor::format1_common_configuration> pucch_f1_pdus,
                                 span<const uplink_pdu_slot_repository::srs_pdu>           srs_pdus) = 0;

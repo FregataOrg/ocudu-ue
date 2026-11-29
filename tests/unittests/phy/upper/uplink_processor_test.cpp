@@ -86,6 +86,15 @@ public:
   }
 
 protected:
+  /// Gets a PUSCH configuration from the fixture pool and fills it with the given configuration.
+  pusch_receive_configuration_ptr make_pusch_config(const pusch_receive_configuration& config)
+  {
+    pusch_receive_configuration_ptr ptr = pusch_config_pool.get();
+    report_fatal_error_if_not(ptr, "The PUSCH configuration pool is exhausted.");
+    *ptr = config;
+    return ptr;
+  }
+
   /// Asserts that every given PUCCH result is a discarded result of the fixture PDU with the same format.
   static void assert_discarded_pucch_results(span<const ul_pucch_results> results)
   {
@@ -137,7 +146,7 @@ protected:
   static constexpr unsigned   slot_end_symbol_index        = MAX_NSYMB_PER_SLOT - 1;
   static constexpr slot_point slot                         = {0, 9};
 
-  const uplink_pdu_slot_repository::pusch_pdu pusch_pdu = {
+  const pusch_receive_configuration pusch_pdu = {
       .common =
           {
               .slot         = slot,
@@ -148,10 +157,10 @@ protected:
               .rx_ports     = {0, 1, 2, 3},
               .dmrs_symbol_mask =
                   {false, false, true, false, false, false, false, false, false, false, false, true, false, false},
-              .dmrs               = pusch_processor::dmrs_configuration{.dmrs                        = dmrs_config_type::type1,
-                                                                        .scrambling_id               = 0,
-                                                                        .n_scid                      = false,
-                                                                        .nof_cdm_groups_without_data = 2},
+              .dmrs               = pusch_receive_configuration::dmrs_configuration{.dmrs          = dmrs_config_type::type1,
+                                                                                    .scrambling_id = 0,
+                                                                                    .n_scid        = false,
+                                                                                    .nof_cdm_groups_without_data = 2},
               .freq_alloc         = rb_allocation::make_type1(15, 1),
               .start_symbol_index = 0,
               .nof_symbols        = max_nof_symbols,
@@ -330,6 +339,8 @@ protected:
                                                         .occ_length         = 2,
                                                         .max_code_rate      = 0.5}};
 
+  /// Pool of PUSCH configurations. It must outlive the uplink processor.
+  pusch_receive_configuration_pool        pusch_config_pool{MAX_PUSCH_PDUS_PER_SLOT};
   prach_detector_spy*                     prach_spy = nullptr;
   pusch_processor_spy*                    pusch_spy = nullptr;
   pucch_processor_spy*                    pucch_spy = nullptr;
@@ -436,7 +447,7 @@ TEST_F(UplinkProcessorFixture, pusch_normal_workflow)
 {
   // Get PDU repository, add PDU and release repository. Keep the grid alive until the end of the test.
   unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
-  repository->add_pusch_pdu(pusch_pdu);
+  repository->add_pusch_pdu(make_pusch_config(pusch_pdu));
   shared_resource_grid grid = repository.release();
 
   unsigned pusch_end_symbol_index = pusch_pdu.common.start_symbol_index + pusch_pdu.common.nof_symbols - 1;
@@ -604,7 +615,7 @@ TEST_F(UplinkProcessorFixture, rx_symbol_bad_order)
 {
   // Get PDU repository, add PDU and release repository. Keep the grid alive until the end of the test.
   unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
-  repository->add_pusch_pdu(pusch_pdu);
+  repository->add_pusch_pdu(make_pusch_config(pusch_pdu));
   shared_resource_grid grid = repository.release();
 
   unsigned end_symbol_index = pusch_pdu.common.start_symbol_index + pusch_pdu.common.nof_symbols - 1;
@@ -645,7 +656,7 @@ TEST_F(UplinkProcessorFixture, pusch_wrong_slot)
 {
   // Get PDU repository, add PDU and release repository. Keep the grid alive until the end of the test.
   unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
-  repository->add_pusch_pdu(pusch_pdu);
+  repository->add_pusch_pdu(make_pusch_config(pusch_pdu));
   shared_resource_grid grid = repository.release();
 
   unsigned end_symbol_index = pusch_pdu.common.start_symbol_index + pusch_pdu.common.nof_symbols - 1;
@@ -684,12 +695,12 @@ TEST_F(UplinkProcessorFixture, pusch_wrong_slot)
 TEST_F(UplinkProcessorFixture, pusch_exceed_tb_size)
 {
   // Create PDU with a larger TB than the one the pool contains.
-  uplink_pdu_slot_repository::pusch_pdu pusch_pdu_large = pusch_pdu;
-  pusch_pdu_large.ues.front().tb_size                   = units::bytes(2 * max_nof_layers * 156 * max_nof_prb);
+  pusch_receive_configuration pusch_pdu_large = pusch_pdu;
+  pusch_pdu_large.ues.front().tb_size         = units::bytes(2 * max_nof_layers * 156 * max_nof_prb);
 
   // Get PDU repository, add PDU and release repository. Keep the grid alive until the end of the test.
   unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(pusch_pdu_large.common.slot);
-  repository->add_pusch_pdu(pusch_pdu_large);
+  repository->add_pusch_pdu(make_pusch_config(pusch_pdu_large));
   shared_resource_grid grid = repository.release();
 
   unsigned end_symbol_index = pusch_pdu_large.common.start_symbol_index + pusch_pdu_large.common.nof_symbols - 1;
@@ -712,7 +723,7 @@ TEST_F(UplinkProcessorFixture, pusch_locked_rx_buffer)
 {
   // Get PDU repository, add PDU and release repository. Keep the grid alive until the end of the test.
   unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
-  repository->add_pusch_pdu(pusch_pdu);
+  repository->add_pusch_pdu(make_pusch_config(pusch_pdu));
   shared_resource_grid grid = repository.release();
 
   unsigned end_symbol_index = pusch_pdu.common.start_symbol_index + pusch_pdu.common.nof_symbols - 1;
@@ -737,7 +748,7 @@ TEST_F(UplinkProcessorFixture, pdu_fail_defer_workflow)
   // Get PDU repository, add a PDU of each and release repository.
   {
     unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
-    repository->add_pusch_pdu(pusch_pdu);
+    repository->add_pusch_pdu(make_pusch_config(pusch_pdu));
     repository->add_pucch_pdu(pucch_f0_pdu);
     repository->add_pucch_pdu(pucch_f1_pdu);
     repository->add_pucch_pdu(pucch_f2_pdu);
@@ -781,7 +792,7 @@ TEST_F(UplinkProcessorFixture, discard_slot_before_first_rx)
 {
   // Get PDU repository, add PDU and release repository. Keep the grid alive until the end of the test.
   unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
-  repository->add_pusch_pdu(pusch_pdu);
+  repository->add_pusch_pdu(make_pusch_config(pusch_pdu));
   repository->add_pucch_pdu(pucch_f0_pdu);
   repository->add_pucch_pdu(pucch_f1_pdu);
   repository->add_pucch_pdu(pucch_f2_pdu);
@@ -861,7 +872,7 @@ TEST_F(UplinkProcessorFixture, invalid_first_symbol)
   // Get PDU repository, add PDU and release repository. Keep the grid alive until the end of the test.
   {
     unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
-    repository->add_pusch_pdu(pusch_pdu);
+    repository->add_pusch_pdu(make_pusch_config(pusch_pdu));
     repository->add_pucch_pdu(pucch_f0_pdu);
     repository->add_pucch_pdu(pucch_f1_pdu);
     repository->add_pucch_pdu(pucch_f2_pdu);
@@ -897,7 +908,7 @@ TEST_F(UplinkProcessorFixture, invalid_middle_symbol_with_pusch)
   // Get PDU repository, add PDU and release repository. Keep the grid alive until the end of the test.
   {
     unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
-    repository->add_pusch_pdu(pusch_pdu);
+    repository->add_pusch_pdu(make_pusch_config(pusch_pdu));
   }
 
   // Notify some valid symbols.
@@ -982,7 +993,7 @@ TEST_F(UplinkProcessorFixture, discard_invalid_symbol_twice)
   repository->add_pucch_pdu(pucch_f2_pdu);
   repository->add_pucch_pdu(pucch_f3_pdu);
   repository->add_pucch_pdu(pucch_f4_pdu);
-  repository->add_pusch_pdu(pusch_pdu);
+  repository->add_pusch_pdu(make_pusch_config(pusch_pdu));
   shared_resource_grid grid = repository.release();
 
   // Notify the PUCCH last OFDM symbol as valid. It enqueues the PUCCH processing task.
@@ -1045,7 +1056,7 @@ TEST_F(UplinkProcessorFixture, pusch_execute_after_stop)
   // Get PDU repository, add PDU, release repository and ignore the grid.
   {
     unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
-    repository->add_pusch_pdu(pusch_pdu);
+    repository->add_pusch_pdu(make_pusch_config(pusch_pdu));
   }
 
   unsigned end_symbol_index = pusch_pdu.common.start_symbol_index + pusch_pdu.common.nof_symbols - 1;
@@ -1053,20 +1064,21 @@ TEST_F(UplinkProcessorFixture, pusch_execute_after_stop)
   // Get processor before stopping. Otherwise, the processor will not be available.
   uplink_slot_processor& processor = ul_processor->get_slot_processor(slot);
 
-  // Stop processor.
+  // Stop processor. It discards the pending PDUs and returns the PUSCH configuration to the pool.
   ul_processor->stop();
+  ASSERT_EQ(pusch_config_pool.size_approx(), pusch_config_pool.capacity());
 
   // Notify reception of receive symbol.
   processor.handle_rx_symbol(end_symbol_index, true);
 
-  // Check PUSCH processing has been enqueued and the processor was not called.
+  // Check PUSCH processing has not been enqueued, the processor was not called and the discard was notified.
   ASSERT_FALSE(pusch_executor.has_pending_tasks());
   ASSERT_FALSE(pusch_spy->has_process_method_been_called());
   ASSERT_TRUE(results_notifier.has_pusch_data_result_been_notified());
   ASSERT_TRUE(results_notifier.has_pusch_uci_result_been_notified());
 
-  // Assert tap handles were not invoked.
-  ASSERT_EQ(tap_spy->get_handle_ul_symbol_count(), max_nof_symbols);
+  // Assert tap handles were not invoked, as the slot was discarded at stop.
+  ASSERT_EQ(tap_spy->get_handle_ul_symbol_count(), 0);
   ASSERT_EQ(tap_spy->get_handle_quiet_grid_count(), 0);
 }
 
@@ -1096,7 +1108,7 @@ TEST_F(UplinkProcessorFixture, reserve_slot_twice_with_request)
 {
   // Get PDU repository, add PDU and release repository. Keep the grid alive until the end of the test.
   unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
-  repository->add_pusch_pdu(pusch_pdu);
+  repository->add_pusch_pdu(make_pusch_config(pusch_pdu));
   shared_resource_grid grid = repository.release();
 
   // Get the repository for the second time - it shall return an invalid repository as long as the grid is alive.
@@ -1121,7 +1133,7 @@ TEST_F(UplinkProcessorFixture, reserve_slot_twice_pending_exec)
 
   // Get PDU repository, add PDU and release repository. Keep the grid alive until the end of the test.
   unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
-  repository->add_pusch_pdu(pusch_pdu);
+  repository->add_pusch_pdu(make_pusch_config(pusch_pdu));
   shared_resource_grid grid = repository.release();
 
   // Notify reception of receive symbol and release grid.
@@ -1215,7 +1227,7 @@ TEST_F(UplinkProcessorFixture, stop_while_pending_task)
 {
   // Get PDU repository, add PDU and release repository. Keep the grid alive until the end of the test.
   unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
-  repository->add_pusch_pdu(pusch_pdu);
+  repository->add_pusch_pdu(make_pusch_config(pusch_pdu));
   shared_resource_grid grid = repository.release();
 
   // Notify reception of receive symbol - an asynchronous task is expected.
@@ -1237,11 +1249,17 @@ TEST_F(UplinkProcessorFixture, stop_while_pending_task)
   ASSERT_TRUE(results_notifier.has_pusch_data_result_been_notified());
   ASSERT_TRUE(results_notifier.has_pusch_uci_result_been_notified());
 
+  // The repository still holds the PUSCH configuration.
+  ASSERT_EQ(pusch_config_pool.size_approx(), pusch_config_pool.capacity() - 1);
+
   // Release grid.
   grid.release();
 
   // Synchronize stopping thread.
   stop_thread.join();
+
+  // Stopping returns the PUSCH configuration to the pool.
+  ASSERT_EQ(pusch_config_pool.size_approx(), pusch_config_pool.capacity());
 }
 
 TEST_F(UplinkProcessorFixture, stop_while_grid_alive)
@@ -1270,15 +1288,19 @@ TEST_F(UplinkProcessorFixture, pusch_discard_after_stop)
   // Add PDU to the repository.
   {
     unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
-    repository->add_pusch_pdu(pusch_pdu);
+    repository->add_pusch_pdu(make_pusch_config(pusch_pdu));
   }
 
   uplink_slot_processor& slot_processor = ul_processor->get_slot_processor(slot);
 
-  // Stop.
+  // Stop. It reports the pending PUSCH as discarded and returns its configuration to the pool.
   ul_processor->stop();
+  ASSERT_TRUE(results_notifier.has_pusch_data_result_been_notified());
+  ASSERT_TRUE(results_notifier.has_pusch_uci_result_been_notified());
+  ASSERT_EQ(pusch_config_pool.size_approx(), pusch_config_pool.capacity());
+  results_notifier.clear();
 
-  // Discard.
+  // Discard after stop has no effect.
   slot_processor.discard_slot();
 
   // Assert results.
@@ -1354,7 +1376,7 @@ TEST_F(UplinkProcessorFixture, simultaneous_pusch_discard_and_stop)
   // Add PDU to the repository.
   {
     unique_uplink_pdu_slot_repository repository = ul_processor->get_pdu_slot_repository(slot);
-    repository->add_pusch_pdu(pusch_pdu);
+    repository->add_pusch_pdu(make_pusch_config(pusch_pdu));
   }
 
   uplink_slot_processor& slot_processor = ul_processor->get_slot_processor(slot);

@@ -917,13 +917,7 @@ const ue_cell_configuration* ra_scheduler::find_uci_on_msg3_ue_cfg(rnti_t crnti)
   }
   // Semi-static beta offsets are required to size the UCI on the PUSCH, and only come with the dedicated config.
   const ue_cell_configuration& ue_cfg = ue_cc->cfg();
-  const auto*                  ul_ded = ue_cfg.init_bwp().ul.ded();
-  if (ul_ded == nullptr or not ul_ded->pusch_cfg.has_value() or not ul_ded->pusch_cfg->uci_cfg.has_value()) {
-    return nullptr;
-  }
-  const auto& beta_offsets_cfg = ul_ded->pusch_cfg->uci_cfg->beta_offsets_cfg;
-  if (not beta_offsets_cfg.has_value() or
-      not std::holds_alternative<uci_on_pusch::beta_offsets_semi_static>(beta_offsets_cfg.value())) {
+  if (not ue_cfg.has_dedicated_cfg()) {
     return nullptr;
   }
   return &ue_cfg;

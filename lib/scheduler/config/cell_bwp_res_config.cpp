@@ -53,6 +53,23 @@ static cell_dl_bwp_res_config make_cell_dl_bwp_res_config(const ran_cell_config&
   return res;
 }
 
+/// Makes the configured grant of the cell from the one that the RRM allocates.
+static std::optional<cell_cg_res_config> make_cell_cg_res_config(const std::optional<cell_cg_rrm_config>& cg)
+{
+  if (not cg.has_value()) {
+    return std::nullopt;
+  }
+  cell_cg_res_config cfg{.periodicity        = cg->periodicity,
+                         .nof_harq_processes = cg->nof_harq_processes,
+                         .uci_beta_offsets   = cg->uci_beta_offsets};
+  if (cg->type1.has_value()) {
+    cfg.type1 = cell_cg_res_config::type1_grant{.time_domain_allocation = cg->type1->time_domain_allocation,
+                                                .mcs                    = cg->type1->mcs,
+                                                .bwp_nof_rbs            = cg->type1->bwp_nof_rbs};
+  }
+  return cfg;
+}
+
 cell_bwp_res_config ocudu::make_cell_bwp_res_config(const ran_cell_config& cell_cfg, const cell_rrm_config& rrm_cfg)
 {
   const unsigned bwp_size_rbs     = cell_cfg.ul_cfg_common.init_ul_bwp.generic_params.crbs.length();
@@ -64,7 +81,13 @@ cell_bwp_res_config ocudu::make_cell_bwp_res_config(const ran_cell_config& cell_
                      .common    = config_helpers::generate_cell_common_pucch_res_list(pucch_res_common, bwp_size_rbs),
                      .dedicated = rrm_cfg.pucch.res,
                  },
-             .pusch = {.x_ov_head = rrm_cfg.pusch.x_ov_head}}};
+             .pusch = {.x_ov_head                   = rrm_cfg.pusch.x_ov_head,
+                       .transform_precoding_enabled = rrm_cfg.pusch.transform_precoding_enabled,
+                       .dmrs_add_pos                = rrm_cfg.pusch.dmrs_add_pos,
+                       .dmrs_max_len                = rrm_cfg.pusch.dmrs_max_len,
+                       .uci_beta_offsets            = rrm_cfg.pusch.uci_beta_offsets,
+                       .rep_td_alloc_list           = rrm_cfg.pusch.rep_td_alloc_list},
+             .cg    = make_cell_cg_res_config(rrm_cfg.cg)}};
   res.dl.pdsch = {.x_ov_head         = rrm_cfg.pdsch.x_ov_head,
                   .dmrs_add_pos      = rrm_cfg.pdsch.dmrs_add_pos,
                   .dmrs_max_len      = rrm_cfg.pdsch.dmrs_max_len,

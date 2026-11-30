@@ -9,6 +9,7 @@
 #include "ocudu/ran/harq_id.h"
 #include "ocudu/ran/pdcch/dci_packing.h"
 #include "ocudu/ran/pdsch/pdsch_mcs.h"
+#include "ocudu/ran/pusch/pusch_mcs.h"
 #include "ocudu/ran/radio_link_monitoring.h"
 #include "ocudu/ran/resource_allocation/vrb_to_prb.h"
 #include "ocudu/ran/sch/tbs_calculator.h"
@@ -86,7 +87,7 @@ struct pusch_builder_params {
   /// value pos2.
   dmrs_additional_positions additional_positions{dmrs_additional_positions::pos2};
   /// UCI beta offsets (semi-static) for PUSCH.
-  std::optional<uci_on_pusch::beta_offsets_semi_static> uci_beta_offsets;
+  std::optional<beta_offsets> uci_beta_offsets;
   /// P0-PUSCH-AlphaSet alpha for PUSCH power control.
   std::optional<alpha> p0_pusch_alpha;
   /// \c p0-NominalWithoutGrant for PUSCH power control.

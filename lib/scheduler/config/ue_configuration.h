@@ -216,6 +216,9 @@ public:
                                : static_cast<unsigned>(x_overhead::not_set);
   }
 
+  /// Gets the maximum number of front-loaded DMRS symbols of the PUSCH of the cell.
+  dmrs_max_length pusch_dmrs_max_len() const { return cell_cfg_common.bwp_res[init_bwp().id].ul().pusch.dmrs_max_len; }
+
   /// \brief Number of PRBs of overhead that the PUSCH scheduling of the UE assumes.
   ///
   /// It is \c xOverhead of the PUSCH-ServingCellConfig, as per TS 38.214, Section 6.1.4.2. A UE without dedicated
@@ -226,6 +229,32 @@ public:
                                : static_cast<unsigned>(x_overhead::not_set);
   }
 
+  /// Whether the UE has a configured grant.
+  bool has_cg() const { return init_bwp().ul.ue_cfg() != nullptr and init_bwp().ul.ue_cfg()->cg.has_value(); }
+
+  /// Configured grant parameters of the cell, which are the same for all the UEs. Valid only if the UE has a CG.
+  const cell_cg_res_config& cg_cfg() const
+  {
+    ocudu_assert(has_cg(), "The UE has no configured grant");
+    return cell_cfg_common.bwp_res[to_bwp_id(0)].ul().cg.value();
+  }
+
+  /// Configured grant resources of the UE. Valid only if the UE has a CG.
+  const ue_cg_config& ue_cg() const
+  {
+    ocudu_assert(has_cg(), "The UE has no configured grant");
+    return init_bwp().ul.ue_cfg()->cg.value();
+  }
+
+  /// Beta offsets of the UCI that the UE multiplexes on the PUSCH.
+  const beta_offsets& pusch_uci_beta_offsets() const
+  {
+    return cell_cfg_common.bwp_res[to_bwp_id(0)].ul().pusch.uci_beta_offsets;
+  }
+
+  /// [Implementation-defined] Scaling of the UCI on the PUSCH.
+  static constexpr alpha_scaling_opt pusch_uci_alpha_scaling = alpha_scaling_opt::f1;
+
   /// \brief Transport block size for limited buffer rate matching of the UE PDSCHs.
   ///
   /// Parameter \f$TBS_{LBRM}\f$ of TS 38.212, Section 5.4.2.1, derived from the UE configuration.
@@ -234,7 +263,9 @@ public:
   /// Determines the use of transform precoding for DCI Format 0_1 for C-RNTI.
   bool use_pusch_transform_precoding_dci_0_1() const
   {
-    return use_pusch_transform_precoding(init_bwp().ul.pusch_ded(), cell_cfg_common.use_msg3_transform_precoder());
+    // Without dedicated configuration, the UE uses the transform precoding of the msg3.
+    return has_dedicated_cfg() ? cell_cfg_common.bwp_res[to_bwp_id(0)].ul().pusch.transform_precoding_enabled
+                               : cell_cfg_common.use_msg3_transform_precoder();
   }
 
   /// \brief Gets the PUSCH transmit scheme codebook configuration.

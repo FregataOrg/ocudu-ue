@@ -8,8 +8,7 @@
 #include "cell_configuration.h"
 #include "ocudu/adt/format.h"
 #include "ocudu/asn1/rrc_nr/rrc_nr.h"
-#include "ocudu/ran/configured_grant/cg_configuration.h"
-#include "ocudu/ran/pusch/pusch_antenna_ports_mapping.h"
+#include "ocudu/ran/configured_grant/cg_parameters.h"
 #include "ocudu/scheduler/config/ran_cell_config_helper.h"
 #include "ocudu/scheduler/config/serving_cell_config_validator.h"
 #include "ocudu/scheduler/config/time_domain_resource_helper.h"
@@ -21,61 +20,32 @@ using namespace config_validators;
 static validator_result
 validate_cg_cfg(const serving_cell_config& serv_cell_cfg, const ue_rrm_config& rrm, const cell_configuration& cell_cfg)
 {
-  const uplink_config& ul_cfg         = serv_cell_cfg.ul_config.value();
-  const auto&          bwp_ul_ded_cfg = ul_cfg.init_ul_bwp;
-  VERIFY(bwp_ul_ded_cfg.cg_cfg.has_value(), "Configured Grant configuration not set");
-  const auto& cg_cfg = bwp_ul_ded_cfg.cg_cfg.value();
+  VERIFY(rrm.cg.has_value(), "Configured Grant configuration not set");
 
   VERIFY(cell_cfg.params.init_bwp.cg_cfg.has_value(),
          "UE is configured with a Configured Grant, but the cell has no Configured Grant configured");
   const auto& cell_cg_cfg = cell_cfg.params.init_bwp.cg_cfg.value();
-
-  // Every UE of a cell must use the cell's CG period: the CG scheduler's slot wheel is sized to that period and derives
-  // every UE's grant positions from it alone. The per-UE periodicity exists because it has to be signalled to the UE
-  // over RRC, not because it may differ from the cell's.
-  VERIFY(cg_cfg.periodicity == cell_cg_cfg.periodicity,
-         "Configured Grant period of the UE ({} slots) differs from the period of the cell ({} slots)",
-         static_cast<unsigned>(cg_cfg.periodicity),
-         static_cast<unsigned>(cell_cg_cfg.periodicity));
+  const auto& cg_cfg      = cell_cfg.bwp_res[to_bwp_id(0)].ul().cg.value();
 
   // NOTE: the actual HARQ timeout (in slots) is the configured_grant_timer multiplied by the CG period in slot.
-  VERIFY(cg_configuration::configured_grant_timer <= cg_cfg.nof_harq_processes,
+  VERIFY(CG_TIMER <= cg_cfg.nof_harq_processes,
          "configured_grant_timer ({}) must be <= nof_harq_processes ({}) so the CG HARQ timeout expires before the "
          "next CG occasion for the same HARQ ID",
-         cg_configuration::configured_grant_timer,
+         CG_TIMER,
          cg_cfg.nof_harq_processes);
-
-  // As per TS 38.214, Section 6.1.3, the CG PUSCH waveform is set by transformPrecoder in configuredGrantConfig, or by
-  // msg3-transformPrecoder when absent. The dedicated pusch-Config transformPrecoder does not apply to it.
-  const bool cg_tp_enabled = cg_cfg.trans_precoder.value_or(cell_cfg.use_msg3_transform_precoder());
-  // The CG path assumes a CP-OFDM waveform (i.e., no transform precoding) throughout.
-  VERIFY(not cg_tp_enabled, "Configured Grant is not supported with PUSCH transform precoding enabled");
-
-  // The Antenna ports field of a CG Type 1 grant and of a CG Type 2 activation DCI signals a row of the table of the
-  // CG DM-RS configuration. The scheduler only holds the tables for DM-RS type 1.
-  VERIFY(not get_pusch_antenna_port_mapping_table(false, cg_cfg.cg_dmrs_cfg.type, cg_cfg.cg_dmrs_cfg.max_length, 1)
-                 .empty(),
-         "Configured Grant is not supported with DM-RS {} and maximum length {}",
-         cg_cfg.cg_dmrs_cfg.type,
-         fmt::underlying(cg_cfg.cg_dmrs_cfg.max_length));
 
   const bool type2 = cell_cg_cfg.is_type2();
   if (type2) {
     // The size of the Antenna ports field of the activation DCI follows the DM-RS configuration of the dedicated
     // pusch-Config, while its row is taken from the table of the CG DM-RS configuration. Both tables must be the same.
-    VERIFY(bwp_ul_ded_cfg.pusch_cfg.has_value() and bwp_ul_ded_cfg.pusch_cfg->pusch_mapping_type_a_dmrs.has_value(),
-           "Configured Grant Type 2 requires the DM-RS configuration of the dynamic PUSCH");
-    const dmrs_uplink_config& ded_dmrs_cfg = bwp_ul_ded_cfg.pusch_cfg->pusch_mapping_type_a_dmrs.value();
-    VERIFY(ded_dmrs_cfg.type == cg_cfg.cg_dmrs_cfg.type and ded_dmrs_cfg.max_length == cg_cfg.cg_dmrs_cfg.max_length,
-           "Configured Grant Type 2 requires the same DM-RS type and maximum length for the CG and the dynamic PUSCH");
+    VERIFY(cell_cfg.bwp_res[to_bwp_id(0)].ul().pusch.dmrs_max_len == CG_DMRS_MAX_LEN,
+           "Configured Grant Type 2 requires the same DM-RS maximum length for the CG and the dynamic PUSCH");
 
     // The DCI format 0_1 size, including the Antenna ports field, follows the dedicated pusch-Config transformPrecoder
     // (or msg3-transformPrecoder when not set), while build_dci_f0_1_cg_activation() picks the antenna-port row from
     // the CP-OFDM table. As TS 38.212, Section 7.3.1.1.2 does not state which table the UE applies to an activation
     // DCI when the two waveforms differ, the dedicated PUSCH must be CP-OFDM too.
-    const bool ded_tp_enabled =
-        use_pusch_transform_precoding(bwp_ul_ded_cfg.pusch_cfg.has_value() ? &*bwp_ul_ded_cfg.pusch_cfg : nullptr,
-                                      cell_cfg.use_msg3_transform_precoder());
+    const bool ded_tp_enabled = cell_cfg.bwp_res[to_bwp_id(0)].ul().pusch.transform_precoding_enabled;
     VERIFY(not ded_tp_enabled,
            "Configured Grant Type 2 is not supported with transform precoding enabled for the dynamic PUSCH");
   }
@@ -96,11 +66,6 @@ validate_cg_cfg(const serving_cell_config& serv_cell_cfg, const ue_rrm_config& r
            "TDD configuration is not compatible with CG period");
   }
 
-  VERIFY(cg_cfg.rrc_configured_ul_grant_cfg.has_value() != type2,
-         "Configured Grant type {} requires rrc_configured_ul_grant to be {}",
-         type2 ? 2 : 1,
-         type2 ? "absent" : "present");
-
   if (type2) {
     // The activation DCI is scrambled with the CS-RNTI, which a UE only monitors unconditionally in a UE-specific
     // SearchSpace (TS 38.213, Section 10.1), and of the UL formats TS 38.213, Table 10.2-1 allows for the activation
@@ -119,13 +84,13 @@ validate_cg_cfg(const serving_cell_config& serv_cell_cfg, const ue_rrm_config& r
     // A Type 2 CG has no configured time-domain row: the scheduler picks one at activation, from the same list the
     // activation DCI is resolved against, and skips the rows that overlap the SRS region or ask for slot repetitions.
     // If none is found, activation fails on every attempt.
-    const bool has_ded_td_list =
-        bwp_ul_ded_cfg.pusch_cfg.has_value() and not bwp_ul_ded_cfg.pusch_cfg->pusch_td_alloc_list.empty();
+    const std::vector<pusch_time_domain_resource_allocation> ded_td_list = make_ue_pusch_td_alloc_list(
+        cell_cfg.bwp_res[to_bwp_id(0)].ul().pusch.rep_td_alloc_list, rrm.pusch.max_nof_repetitions);
+    const bool                                              has_ded_td_list = not ded_td_list.empty();
     const span<const pusch_time_domain_resource_allocation> activation_td_list =
-        has_ded_td_list
-            ? span<const pusch_time_domain_resource_allocation>(bwp_ul_ded_cfg.pusch_cfg->pusch_td_alloc_list)
-            : span<const pusch_time_domain_resource_allocation>(
-                  cell_cfg.init_bwp.ul.pusch_common()->pusch_td_alloc_list);
+        has_ded_td_list ? span<const pusch_time_domain_resource_allocation>(ded_td_list)
+                        : span<const pusch_time_domain_resource_allocation>(
+                              cell_cfg.init_bwp.ul.pusch_common()->pusch_td_alloc_list);
 
     const unsigned last_non_srs_symbol = config_helpers::compute_last_non_srs_symbol(cell_cfg.params);
     VERIFY(std::any_of(activation_td_list.begin(),
@@ -156,7 +121,7 @@ validate_cg_cfg(const serving_cell_config& serv_cell_cfg, const ue_rrm_config& r
     return {};
   }
 
-  const auto& cg_ul_grant = cg_cfg.rrc_configured_ul_grant_cfg.value();
+  const auto& cg_ul_grant = cg_cfg.type1.value();
 
   // TS 38.214, Section 6.1.2.3: a Type 1 CG with PUSCH repetition Type A selects its TDRA table as for DCI format 0_0
   // in a UE-specific search space, i.e. by Table 6.1.2.1.1-1. The only dedicated list that table admits is
@@ -170,9 +135,9 @@ validate_cg_cfg(const serving_cell_config& serv_cell_cfg, const ue_rrm_config& r
       cg_ul_grant.time_domain_allocation,
       pusch_td_list.size());
 
-  VERIFY(cg_ul_grant.time_domain_offset < static_cast<uint16_t>(cg_cfg.periodicity),
+  VERIFY(rrm.cg->cg_offset < static_cast<uint16_t>(cg_cfg.periodicity),
          "Configured Grant Type 1 time domain offset ({}) exceeds CG periodicity ({} slots)",
-         cg_ul_grant.time_domain_offset,
+         rrm.cg->cg_offset,
          fmt::underlying(cg_cfg.periodicity));
 
   return {};
@@ -224,9 +189,11 @@ static validator_result validate_ue_cells(span<const sched_ue_cell_config> cells
             validate_srs_cfg(serv_cell_cfg, cell_cfg.params.ul_cfg_common.init_ul_bwp.generic_params.crbs, k1_list));
       }
 
-      HANDLE_ERROR(validate_pusch_cfg(serv_cell_cfg.ul_config.value(), cell_cfg.params.init_bwp.csi.has_value()));
+      HANDLE_ERROR(validate_pusch_cfg(serv_cell_cfg.ul_config.value(),
+                                      cell_cfg.bwp_res[to_bwp_id(0)].ul().pusch.uci_beta_offsets,
+                                      cell_cfg.params.init_bwp.csi.has_value()));
 
-      if (serv_cell_cfg.ul_config->init_ul_bwp.cg_cfg.has_value()) {
+      if (cell.ded->rrm.cg.has_value()) {
         HANDLE_ERROR(validate_cg_cfg(serv_cell_cfg, cell.ded->rrm, cell_cfg));
       }
     }

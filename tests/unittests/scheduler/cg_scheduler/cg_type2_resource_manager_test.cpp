@@ -10,6 +10,7 @@
 #include "lib/scheduler/configured_grant/cg_type2_resource_manager.h"
 #include "tests/unittests/scheduler/test_utils/config_generators.h"
 #include "ocudu/scheduler/config/cg_builder_params.h"
+#include "ocudu/scheduler/config/ran_cell_config_helper.h"
 #include <gtest/gtest.h>
 
 using namespace ocudu;
@@ -29,9 +30,9 @@ protected:
     auto req = cfg_mng.get_default_cell_config_request();
     // max_nof_cell_cg_rbs defaults to 10, which yields a single CG resource per slot offset and could not expose an
     // overlap between two of them. Widen the CG band so that several resources fit side by side.
-    req.ran.init_bwp.cg_cfg = cg_builder_params{.periodicity         = cg_configuration::periodicity_t::sl40,
-                                                .type                = cg_builder_params::cg_type::type2,
-                                                .max_nof_cell_cg_rbs = 40};
+    req.ran.init_bwp.cg_cfg = cg_builder_params{
+        .periodicity = cg_periodicity::sl40, .type = cg_builder_params::cg_type::type2, .max_nof_cell_cg_rbs = 40};
+    req.rrm.cg = config_helpers::make_cell_cg_rrm_config(req.ran);
     return req;
   }
 

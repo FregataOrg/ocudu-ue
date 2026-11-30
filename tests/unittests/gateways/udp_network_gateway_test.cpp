@@ -7,6 +7,8 @@
 #include "ocudu/gateways/udp_network_gateway_factory.h"
 #include "ocudu/support/executors/inline_task_executor.h"
 #include "ocudu/support/executors/manual_task_worker.h"
+#include <cerrno>
+#include <sys/socket.h>
 
 using namespace ocudu;
 
@@ -129,6 +131,105 @@ TEST_F(udp_network_gateway_tester, when_binding_on_bogus_v6_address_then_bind_fa
   config.reuse_addr   = true;
   set_config(config, config);
   ASSERT_FALSE(server->create_and_bind());
+}
+
+TEST_F(udp_network_gateway_tester, when_binding_on_invalid_interface_then_bind_fails)
+{
+  udp_network_gateway_config valid_config;
+  valid_config.bind_address   = "127.0.0.1";
+  valid_config.bind_port      = 0;
+  valid_config.bind_interface = "lo";
+
+  udp_network_gateway_config invalid_config = valid_config;
+  invalid_config.bind_interface             = "invalid";
+
+  set_config(valid_config, invalid_config);
+
+  ASSERT_TRUE(server->create_and_bind());
+  unique_fd server_socket{server->get_socket_fd()};
+
+  std::optional<uint16_t> server_port = server->get_bind_port();
+  ASSERT_TRUE(server_port.has_value());
+  ASSERT_NE(server_port.value(), 0);
+
+  ASSERT_FALSE(client->create_and_bind());
+  EXPECT_EQ(client->get_socket_fd(), -1);
+  EXPECT_FALSE(client->get_bind_port().has_value());
+
+  std::string client_address = "sentinel";
+  EXPECT_FALSE(client->get_bind_address(client_address));
+  EXPECT_EQ(client_address, "no address");
+}
+
+TEST_F(udp_network_gateway_tester, when_binding_with_an_empty_address_then_bind_fails)
+{
+  udp_network_gateway_config valid_config;
+  valid_config.bind_address = "127.0.0.1";
+  valid_config.bind_port    = 0;
+
+  udp_network_gateway_config invalid_config = valid_config;
+  invalid_config.bind_address               = "";
+
+  set_config(valid_config, invalid_config);
+
+  ASSERT_TRUE(server->create_and_bind());
+  unique_fd server_socket{server->get_socket_fd()};
+
+  EXPECT_TRUE(server->get_bind_port().has_value());
+
+  ASSERT_FALSE(client->create_and_bind());
+  EXPECT_EQ(client->get_socket_fd(), -1);
+  EXPECT_FALSE(client->get_bind_port().has_value());
+}
+
+TEST_F(udp_network_gateway_tester, when_binding_to_a_port_already_in_use_then_bind_fails)
+{
+  udp_network_gateway_config server_config;
+  server_config.bind_address = "127.0.0.1";
+  server_config.bind_port    = 0;
+
+  server = create_udp_network_gateway({server_config, server_data_notifier, io_tx_executor, io_tx_executor});
+  ASSERT_NE(server, nullptr);
+  ASSERT_TRUE(server->create_and_bind());
+  unique_fd server_socket{server->get_socket_fd()};
+
+  std::optional<uint16_t> server_port = server->get_bind_port();
+  ASSERT_TRUE(server_port.has_value());
+  ASSERT_NE(server_port.value(), 0);
+
+  udp_network_gateway_config conflicting_config = server_config;
+  conflicting_config.bind_port                  = server_port.value();
+
+  client = create_udp_network_gateway({conflicting_config, client_data_notifier, io_tx_executor, io_tx_executor});
+  ASSERT_NE(client, nullptr);
+
+  ASSERT_FALSE(client->create_and_bind());
+  EXPECT_EQ(client->get_socket_fd(), -1);
+  EXPECT_FALSE(client->get_bind_port().has_value());
+  EXPECT_EQ(server->get_bind_port(), server_port);
+}
+
+TEST_F(udp_network_gateway_tester, when_socket_not_initialized_then_getters_report_unavailable)
+{
+  udp_network_gateway_config config;
+  config.bind_address = "127.0.0.1";
+  config.bind_port    = 0;
+
+  set_config(config, config);
+
+  EXPECT_FALSE(server->get_bind_port().has_value());
+
+  std::string address = "sentinel";
+  EXPECT_FALSE(server->get_bind_address(address));
+  EXPECT_EQ(address, "no address");
+
+  ASSERT_TRUE(server->create_and_bind());
+  unique_fd server_socket{server->get_socket_fd()};
+
+  EXPECT_TRUE(server->get_bind_port().has_value());
+
+  EXPECT_TRUE(server->get_bind_address(address));
+  EXPECT_EQ(address, "127.0.0.1");
 }
 
 TEST_F(udp_network_gateway_tester, when_binding_on_localhost_then_bind_succeeds)
@@ -359,3 +460,194 @@ TEST_F(udp_network_gateway_tester, when_hostname_resolved_then_trx_succeeds)
   // oversized PDU not expected to be received
   ASSERT_TRUE(server_data_notifier.empty());
 }
+
+namespace {
+
+class udp_network_gateway_failure_test : public ::testing::Test
+{
+protected:
+  void SetUp() override
+  {
+    ocudulog::init();
+    peer = unique_fd{::socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, 0)};
+    ASSERT_TRUE(peer.is_open());
+
+    sockaddr_in address{};
+    address.sin_family      = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    ASSERT_EQ(::bind(peer.value(), reinterpret_cast<sockaddr*>(&address), sizeof(address)), 0);
+    socklen_t length = sizeof(peer_address);
+    ASSERT_EQ(::getsockname(peer.value(), reinterpret_cast<sockaddr*>(&peer_address), &length), 0);
+    make_gateway();
+  }
+
+  void TearDown() override
+  {
+    if (gateway) {
+      gateway->stop();
+    }
+    worker.run_pending_tasks();
+    gateway.reset();
+    ocudulog::flush();
+  }
+
+  void make_gateway()
+  {
+    udp_network_gateway_config config;
+    config.bind_address      = "127.0.0.1";
+    config.bind_port         = 0;
+    config.non_blocking_mode = true;
+    config.tx_qsize          = 2;
+    config.tx_max_mmsg       = 1;
+    gateway                  = create_udp_network_gateway({config, notifier, worker, worker});
+    ASSERT_NE(gateway, nullptr);
+  }
+
+  void bind_gateway()
+  {
+    ASSERT_TRUE(gateway->create_and_bind());
+    // An unsubscribed gateway does not own its socket's lifetime.
+    bound_socket = unique_fd{gateway->get_socket_fd()};
+  }
+
+  void submit(uint8_t tag)
+  {
+    byte_buffer pdu;
+    ASSERT_TRUE(pdu.append(tag));
+    gateway->handle_pdu(std::move(pdu), peer_address);
+  }
+
+  void expect_peer_packet(uint8_t tag)
+  {
+    uint8_t payload[2]{};
+    ASSERT_EQ(::recv(peer.value(), payload, sizeof(payload), 0), 1);
+    EXPECT_EQ(payload[0], tag);
+  }
+
+  void expect_peer_empty()
+  {
+    uint8_t payload[2]{};
+    ASSERT_EQ(::recv(peer.value(), payload, sizeof(payload), 0), -1);
+    EXPECT_EQ(errno, EAGAIN);
+  }
+
+  void send_to_gateway(uint8_t tag)
+  {
+    auto port = gateway->get_bind_port();
+    ASSERT_TRUE(port.has_value());
+    sockaddr_in destination{};
+    destination.sin_family      = AF_INET;
+    destination.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    destination.sin_port        = htons(port.value());
+    ASSERT_EQ(
+        ::sendto(peer.value(), &tag, sizeof(tag), 0, reinterpret_cast<sockaddr*>(&destination), sizeof(destination)),
+        1);
+  }
+
+  void expect_gateway_packet(uint8_t tag)
+  {
+    ASSERT_FALSE(notifier.empty());
+    auto pdu = notifier.get_rx_pdu_blocking();
+    ASSERT_TRUE(pdu.has_value());
+    ASSERT_EQ(pdu.value().length(), 1);
+    EXPECT_EQ(pdu.value()[0], tag);
+    EXPECT_TRUE(notifier.empty());
+  }
+
+  dummy_io_broker                                   broker;
+  manual_task_worker                                worker{1, false};
+  dummy_network_gateway_data_notifier_with_src_addr notifier;
+  std::unique_ptr<udp_network_gateway>              gateway;
+  unique_fd                                         bound_socket;
+  unique_fd                                         peer;
+  sockaddr_storage                                  peer_address{};
+};
+
+TEST_F(udp_network_gateway_failure_test, rejected_registration_reports_failure_and_accepting_broker_delivers_packets)
+{
+  bind_gateway();
+  broker.accept_next_fd = false;
+  ASSERT_EQ(bound_socket.release(), gateway->get_socket_fd());
+  EXPECT_FALSE(gateway->subscribe_to(broker));
+  EXPECT_EQ(broker.nof_registered_sockets(), 0);
+  EXPECT_TRUE(notifier.empty());
+
+  gateway.reset();
+  make_gateway();
+  bind_gateway();
+  broker.accept_next_fd = true;
+  ASSERT_EQ(bound_socket.release(), gateway->get_socket_fd());
+  ASSERT_TRUE(gateway->subscribe_to(broker));
+  EXPECT_TRUE(broker.is_socket_registered(gateway->get_socket_fd()));
+  send_to_gateway(0x21);
+  broker.handle_receive(gateway->get_socket_fd());
+  expect_gateway_packet(0x21);
+
+  gateway.reset();
+  EXPECT_EQ(broker.nof_registered_sockets(), 0);
+}
+
+TEST_F(udp_network_gateway_failure_test, rejected_executor_submission_drops_packet_and_later_submission_succeeds)
+{
+  bind_gateway();
+  ASSERT_TRUE(worker.defer([]() {}));
+  submit(0x31);
+  EXPECT_TRUE(worker.run_pending_tasks());
+  expect_peer_empty();
+
+  submit(0x32);
+  EXPECT_TRUE(worker.run_pending_tasks());
+  expect_peer_packet(0x32);
+  expect_peer_empty();
+}
+
+TEST_F(udp_network_gateway_failure_test, full_transmit_queue_drops_only_excess_packet_and_recovers_after_draining)
+{
+  bind_gateway();
+  submit(0x41);
+  submit(0x42);
+  submit(0x43);
+  expect_peer_empty();
+
+  EXPECT_TRUE(worker.run_pending_tasks());
+  expect_peer_packet(0x41);
+  expect_peer_packet(0x42);
+  expect_peer_empty();
+
+  submit(0x44);
+  EXPECT_TRUE(worker.run_pending_tasks());
+  expect_peer_packet(0x44);
+  expect_peer_empty();
+}
+
+TEST_F(udp_network_gateway_failure_test, transmission_before_binding_is_discarded_and_bound_transmission_succeeds)
+{
+  submit(0x51);
+  EXPECT_TRUE(worker.run_pending_tasks());
+  expect_peer_empty();
+
+  bind_gateway();
+  submit(0x52);
+  EXPECT_TRUE(worker.run_pending_tasks());
+  expect_peer_packet(0x52);
+  expect_peer_empty();
+}
+
+TEST_F(udp_network_gateway_failure_test, empty_nonblocking_receive_does_not_deliver_or_replay_a_packet)
+{
+  bind_gateway();
+  gateway->receive();
+  EXPECT_TRUE(notifier.empty());
+
+  send_to_gateway(0x61);
+  gateway->receive();
+  expect_gateway_packet(0x61);
+
+  gateway->receive();
+  EXPECT_TRUE(notifier.empty());
+  send_to_gateway(0x62);
+  gateway->receive();
+  expect_gateway_packet(0x62);
+}
+
+} // namespace

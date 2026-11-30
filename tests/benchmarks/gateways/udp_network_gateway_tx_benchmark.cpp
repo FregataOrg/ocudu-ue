@@ -43,9 +43,14 @@ static void parse_args(int argc, char** argv, bench_params& params)
       case 'l':
         params.pdu_len = std::strtol(optarg, nullptr, 10);
         break;
-      case 'n':
-        params.nof_pdus = std::strtol(optarg, nullptr, 10);
+      case 'n': {
+        auto value = parse_int<uint64_t>(optarg);
+        if (not value.has_value()) {
+          report_error("Invalid number of PDUs");
+        }
+        params.nof_pdus = value.value();
         break;
+      }
       case 'r': {
         auto rate = parse_int<unsigned>(optarg);
         if (!rate.has_value()) {
@@ -84,8 +89,8 @@ int main(int argc, char** argv)
   if (params.nof_pdus == 0) {
     report_error("Number of PDUs must be greater than zero");
   }
-  if (params.pdu_len == 0 || params.pdu_len > 9100) {
-    report_error("PDU length must be in the range [1, 9100]");
+  if (params.pdu_len < udp_benchmark_header_size || params.pdu_len > 9100) {
+    report_error("PDU length must be in the range [{}, 9100]", udp_benchmark_header_size);
   }
   if (params.nof_pdus > std::numeric_limits<uint64_t>::max() / (params.pdu_len * 8ULL)) {
     report_error("Benchmark workload overflows the bit counter");
@@ -93,11 +98,11 @@ int main(int argc, char** argv)
 
   udp_network_gateway_config gw1_cfg;
   gw1_cfg.bind_address      = "127.0.0.1";
-  gw1_cfg.bind_port         = 56701;
+  gw1_cfg.bind_port         = 0;
   gw1_cfg.non_blocking_mode = false;
   gw1_cfg.rx_max_mmsg       = 256;
 
-  dummy_network_gateway_data_notifier_with_src_addr gw1_dn{0, params.nof_pdus}; // no rx required
+  dummy_network_gateway_data_notifier_with_src_addr gw1_dn{0, 0, params.pdu_len};
   std::unique_ptr<udp_network_gateway>              gw1;
   std::unique_ptr<udp_network_gateway>              gw2;
 
@@ -110,19 +115,18 @@ int main(int argc, char** argv)
     report_error("Failed to bind UDP network gateway. bind_port={}", gw1_cfg.bind_port);
   }
 
-  sockaddr_storage gw2_addr = to_sockaddr_storage("127.0.0.1", 56702);
+  sockaddr_storage gw2_addr = to_sockaddr_storage("127.0.0.1", 56701);
 
-  byte_buffer pdu = make_tx_byte_buffer(params.pdu_len);
   fmt::print("Offered load: {} PDU/s (0 = unpaced), {} PDUs/burst\n", params.rate, params.burst_size);
 
   auto t_start = std::chrono::steady_clock::now();
 
-  send_udp_benchmark_pdus(*gw1, pdu, gw2_addr, params.nof_pdus, params.rate, params.burst_size);
+  send_udp_benchmark_pdus(*gw1, params.pdu_len, gw2_addr, params.nof_pdus, params.rate, params.burst_size);
   auto t_end    = std::chrono::steady_clock::now();
   auto duration = std::chrono::duration<double, std::micro>(t_end - t_start);
   fmt::print("Tx done\n\n");
 
-  std::this_thread::sleep_for(std::chrono::milliseconds(750));
+  gw1.reset();
 
   double   tx_duration_us = duration.count();
   uint64_t tx_bytes       = params.pdu_len * params.nof_pdus;

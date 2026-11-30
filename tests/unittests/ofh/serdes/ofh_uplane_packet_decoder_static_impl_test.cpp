@@ -57,11 +57,11 @@ TEST(ofh_uplane_packet_decoder_static_impl, valid_packet_should_decode_correctly
   ASSERT_EQ(results.params.symbol_id, 2);
 
   const uplane_section_params& section = results.sections.front();
-  ASSERT_EQ(section.section_id, 7);
-  ASSERT_EQ(section.start_prb, 36);
-  ASSERT_EQ(section.nof_prbs, 3);
-  ASSERT_TRUE(section.is_every_rb_used);
-  ASSERT_TRUE(section.use_current_symbol_number);
+  ASSERT_EQ(section.header.section_id, 7);
+  ASSERT_EQ(section.header.start_prb, 36);
+  ASSERT_EQ(section.header.nof_prbs, 3);
+  ASSERT_TRUE(section.header.is_every_rb_used);
+  ASSERT_TRUE(section.header.use_current_symbol_number);
 }
 
 TEST(ofh_uplane_packet_decoder_static_impl, missing_one_iq_sample_must_fail)
@@ -345,7 +345,7 @@ TEST(ofh_uplane_packet_decoder_static_impl, if_message_num_prbs_equals_zero_deco
   bool                           decode_result = decoder.decode(results, packet);
 
   ASSERT_TRUE(decode_result);
-  ASSERT_EQ(ru_nof_prbs, results.sections.front().nof_prbs);
+  ASSERT_EQ(ru_nof_prbs, results.sections.front().header.nof_prbs);
 }
 
 TEST(ofh_uplane_packet_decoder_static_impl, if_message_contains_one_valid_section_and_padding_passes)
@@ -370,7 +370,7 @@ TEST(ofh_uplane_packet_decoder_static_impl, if_message_contains_one_valid_sectio
   bool                           decode_result = decoder.decode(results, packet);
 
   ASSERT_TRUE(decode_result);
-  ASSERT_EQ(ru_nof_prbs, results.sections.front().nof_prbs);
+  ASSERT_EQ(ru_nof_prbs, results.sections.front().header.nof_prbs);
   ASSERT_EQ(1, results.sections.size());
 }
 

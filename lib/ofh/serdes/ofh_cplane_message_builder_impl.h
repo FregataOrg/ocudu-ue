@@ -16,8 +16,9 @@ class cplane_message_builder_impl : public cplane_message_builder
 {
 public:
   // See interface for documentation.
-  unsigned build_dl_ul_radio_channel_message(span<uint8_t>                          buffer,
-                                             const cplane_section_type1_parameters& msg_params) override;
+  unsigned build_dl_ul_radio_channel_message(span<uint8_t>                                         buffer,
+                                             const cplane_section_type1_parameters&                msg_params,
+                                             span<const cplane_dl_ul_radio_channel_section_fields> sections) override;
 
   // See interface for documentation.
   unsigned build_idle_guard_period_message(span<uint8_t>                          buffer,

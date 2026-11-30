@@ -17,25 +17,36 @@
 using namespace ocudu;
 using namespace ofh;
 
-/// Generates and returns the downlink Open Fronthaul user parameters for the given context.
-static uplane_message_params generate_dl_ofh_user_parameters(slot_point                   slot,
-                                                             unsigned                     symbol_id,
-                                                             unsigned                     start_prb,
-                                                             unsigned                     nof_prb,
-                                                             const ru_compression_params& comp)
+/// Generates and returns the downlink Open Fronthaul User-Plane message header parameters for the given context.
+static uplane_message_params generate_dl_ofh_user_parameters(slot_point slot, unsigned symbol_id)
 {
-  uplane_message_params params;
-  params.direction                     = data_direction::downlink;
-  params.slot                          = slot;
-  params.filter_index                  = filter_index_type::standard_channel_filter;
-  params.start_prb                     = start_prb;
-  params.nof_prb                       = nof_prb;
-  params.symbol_id                     = symbol_id;
-  params.sect_type                     = section_type::type_1;
-  params.compression_params.type       = comp.type;
-  params.compression_params.data_width = comp.data_width;
+  return uplane_message_params{
+      .direction    = data_direction::downlink,
+      .slot         = slot,
+      .filter_index = filter_index_type::standard_channel_filter,
+      .symbol_id    = symbol_id,
+  };
+}
 
-  return params;
+/// Generates and returns the downlink Open Fronthaul User-Plane section parameters for the given PRB range and IQ data.
+static uplane_section_tx_params generate_dl_ofh_section_parameters(unsigned                     start_prb,
+                                                                   unsigned                     nof_prb,
+                                                                   const ru_compression_params& comp,
+                                                                   span<const cbf16_t>          iq)
+{
+  return uplane_section_tx_params{
+      .header =
+          {
+              .section_id                = 0,
+              .is_every_rb_used          = true,
+              .use_current_symbol_number = true,
+              .start_prb                 = start_prb,
+              .nof_prbs                  = nof_prb,
+              .ud_comp_hdr               = comp,
+
+          },
+      .iq = iq,
+  };
 }
 
 /// Generates and returns the eCPRI IQ data parameters.
@@ -156,30 +167,31 @@ void data_flow_uplane_downlink_data_impl::enqueue_section_type_1_message_symbol_
 
       ofh_tracer << instant_trace_event{"ofh_uplane_symbol", instant_trace_event::cpu_scope::thread};
 
-      uplane_message_params up_params =
-          generate_dl_ofh_user_parameters(context.slot, symbol_id, fragment_start_prb, fragment_nof_prbs, compr_params);
+      uplane_message_params    up_params  = generate_dl_ofh_user_parameters(context.slot, symbol_id);
+      uplane_section_tx_params up_section = generate_dl_ofh_section_parameters(
+          fragment_start_prb,
+          fragment_nof_prbs,
+          compr_params,
+          iq_data.subspan(fragment_start_prb * NOF_SUBCARRIERS_PER_RB, fragment_nof_prbs * NOF_SUBCARRIERS_PER_RB));
 
-      unsigned used_size = enqueue_section_type_1_message_symbol(
-          iq_data.subspan(fragment_start_prb * NOF_SUBCARRIERS_PER_RB, fragment_nof_prbs * NOF_SUBCARRIERS_PER_RB),
-          up_params,
-          context.eaxc,
-          data);
+      unsigned used_size = enqueue_section_type_1_message_symbol(up_params, {&up_section, 1}, context.eaxc, data);
       scoped_buffer->set_size(used_size);
     } while (!is_last_fragment);
   }
 }
 
-unsigned data_flow_uplane_downlink_data_impl::enqueue_section_type_1_message_symbol(span<const cbf16_t> iq_symbol_data,
-                                                                                    const uplane_message_params& params,
-                                                                                    unsigned                     eaxc,
-                                                                                    span<uint8_t>                buffer)
+unsigned data_flow_uplane_downlink_data_impl::enqueue_section_type_1_message_symbol(
+    const uplane_message_params&         params,
+    span<const uplane_section_tx_params> sections,
+    unsigned                             eaxc,
+    span<uint8_t>                        buffer)
 {
   // Build the Open Fronthaul data message. Only one port supported.
   units::bytes  ether_header_size = eth_builder->get_header_size();
   units::bytes  ecpri_hdr_size    = ecpri_builder->get_header_size(ecpri::message_type::iq_data);
   units::bytes  offset            = ether_header_size + ecpri_hdr_size;
   span<uint8_t> ofh_buffer        = span<uint8_t>(buffer).last(buffer.size() - offset.value());
-  unsigned      bytes_written     = up_builder->build_message(ofh_buffer, iq_symbol_data, params);
+  unsigned      bytes_written     = up_builder->build_message(ofh_buffer, params, sections);
 
   // Add eCPRI header. Create a subspan with the payload that skips the Ethernet header.
   span<uint8_t> ecpri_buffer =
@@ -194,14 +206,18 @@ unsigned data_flow_uplane_downlink_data_impl::enqueue_section_type_1_message_sym
   eth_builder->build_frame(eth_buffer);
 
   if (OCUDU_UNLIKELY(logger.debug.enabled())) {
-    logger.debug("Sector#{}: packing a downlink User-Plane message for slot '{}' and eAxC '{}', symbol_id '{}', PRB "
-                 "range '{}:{}', size '{}' bytes",
+    const uplane_section_header& first = sections.front().header;
+    const uplane_section_header& last  = sections.back().header;
+
+    logger.debug("Sector#{}: packing a downlink User-Plane message for slot '{}' and eAxC '{}', symbol_id '{}', '{}' "
+                 "sections, PRB range '[{}, {})', size '{}' bytes",
                  sector_id,
                  params.slot,
                  eaxc,
                  params.symbol_id,
-                 params.start_prb,
-                 params.nof_prb,
+                 sections.size(),
+                 first.start_prb,
+                 last.start_prb + last.nof_prbs,
                  eth_buffer.size());
   }
 

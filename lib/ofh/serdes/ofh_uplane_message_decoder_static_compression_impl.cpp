@@ -14,7 +14,7 @@ uplane_message_decoder_static_compression_impl::decode_compression_header(
     network_order_binary_deserializer& deserializer)
 {
   // Copy the compression header to the results.
-  results.ud_comp_hdr = compression_params;
+  results.header.ud_comp_hdr = compression_params;
 
   return uplane_message_decoder_impl::decoded_section_status::ok;
 }

@@ -14,24 +14,14 @@ using namespace ofh;
 
 namespace {
 
-/// Open Fronthaul User-Plane section header size in bytes.
-constexpr unsigned OFH_UP_SECTION_HEADER_SIZE = 4;
-/// Open Fronthaul User-Plane radio application header size in bytes.
-constexpr unsigned OFH_UP_RADIO_APP_HEADER_SIZE = 4;
-
-/// Returns offset in number of bytes to the IQ data from the start of the packet.
-units::bytes get_iq_data_offset_static_config()
-{
-  unsigned header_size = OFH_UP_SECTION_HEADER_SIZE + OFH_UP_RADIO_APP_HEADER_SIZE;
-  return units::bytes(header_size);
-}
-
 /// Structure describing a test case.
 struct test_case_t {
   /// Original IQ data.
   std::vector<cf_t> iq_data;
-  /// OFH U-Plane packet builder parameters.
+  /// OFH U-Plane message header parameters.
   uplane_message_params params;
+  /// OFH U-Plane section header.
+  uplane_section_header section;
   /// Expected output packet.
   std::vector<uint8_t> packet;
 };
@@ -76,16 +66,10 @@ static const std::vector<test_case_t> ofh_uplane_builder_test_data = {
       {0.0217, 0.0217},
       {0.0220, 0.0220},
       {0.0223, 0.0223}},
-     // Params: direction downlink, Numerology 1, slot 2, filter index 0, startPRB 0, 3 PRBs, Symbol
-     // 9
-     {data_direction::downlink,
-      {1, 2},
-      filter_index_type::standard_channel_filter,
-      0,
-      3,
-      9,
-      section_type::type_1,
-      {compression_type::none, 16}},
+     // Params: direction downlink, Numerology 1, slot 2, filter index 0, Symbol 9.
+     {data_direction::downlink, {1, 2}, filter_index_type::standard_channel_filter, 9},
+     // Section: section ID 0, every RB used, current symbol, start PRB 0, 3 PRBs, compression none, bitwidth 16.
+     {0, true, true, 0, 3, {compression_type::none, 16}},
      // Packet
      {0x90, 0x00, 0x10, 0x09, 0x00, 0x00, 0x00, 0x03, 0x01, 0x7c, 0x01, 0x7c, 0x01, 0x86, 0x01, 0x86, 0x01,
       0x90, 0x01, 0x90, 0x01, 0x9a, 0x01, 0x9a, 0x01, 0xa4, 0x01, 0xa4, 0x01, 0xae, 0x01, 0xae, 0x01, 0xb8,
@@ -112,10 +96,12 @@ TEST(ofh_uplane_packet_builder_static_impl_test, non_compressed_packet_should_pa
     std::vector<cbf16_t> iq_data_cbf16(test_case.iq_data.size());
     ocuduvec::convert(iq_data_cbf16, test_case.iq_data);
 
-    builder.build_message(result_packet, iq_data_cbf16, test_case.params);
+    uplane_section_tx_params section   = {test_case.section, iq_data_cbf16};
+    unsigned                 nof_bytes = builder.build_message(result_packet, test_case.params, {&section, 1});
+    ASSERT_EQ(nof_bytes, test_case.packet.size());
 
     // First make sure basic header matches the expected one.
-    units::bytes header_size = get_iq_data_offset_static_config();
+    units::bytes header_size = builder.get_header_size(test_case.section.ud_comp_hdr);
     ASSERT_TRUE(
         std::equal(result_packet.begin(), result_packet.begin() + header_size.value(), test_case.packet.begin()))
         << "Wrong header in the generated U-Plane packet";

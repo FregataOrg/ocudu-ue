@@ -24,17 +24,18 @@ TEST(ofh_control_plane_packet_builder_dynamic_compression_impl_test, downlink_pa
   header.slot                             = slot_point(0, 0, 0);
   header.start_symbol                     = 0;
 
-  cplane_common_section_0_1_3_5_fields& section = packet_params.section_fields.common_fields;
-  section.section_id                            = 0;
-  section.prb_start                             = 0;
-  section.nof_prb                               = 0;
-  section.re_mask                               = 0xfff;
-  section.nof_symbols                           = 14;
-  packet_params.compr_params                    = {compression_type::BFP, 9};
+  cplane_dl_ul_radio_channel_section_fields section_fields;
+  cplane_common_section_0_1_3_5_fields&     section = section_fields.common_fields;
+  section.section_id                                = 0;
+  section.prb_start                                 = 0;
+  section.nof_prb                                   = 0;
+  section.re_mask                                   = 0xfff;
+  section.nof_symbols                               = 14;
+  packet_params.compr_params                        = {compression_type::BFP, 9};
 
   cplane_message_builder_dynamic_compression_impl builder;
 
-  unsigned nof_bytes = builder.build_dl_ul_radio_channel_message(result_packet, packet_params);
+  unsigned nof_bytes = builder.build_dl_ul_radio_channel_message(result_packet, packet_params, {&section_fields, 1});
 
   ASSERT_EQ(packet, result_packet);
   ASSERT_EQ(nof_bytes, packet.size());
@@ -56,17 +57,18 @@ TEST(ofh_control_plane_packet_builder_dynamic_compression_impl_test, uplink_pack
   header.slot                             = slot_point(0, 0, 0);
   header.start_symbol                     = 0;
 
-  cplane_common_section_0_1_3_5_fields& section = packet_params.section_fields.common_fields;
-  section.section_id                            = 0;
-  section.prb_start                             = 0;
-  section.nof_prb                               = 0;
-  section.re_mask                               = 0xfff;
-  section.nof_symbols                           = 14;
-  packet_params.compr_params                    = {compression_type::BFP, 9};
+  cplane_dl_ul_radio_channel_section_fields section_fields;
+  cplane_common_section_0_1_3_5_fields&     section = section_fields.common_fields;
+  section.section_id                                = 0;
+  section.prb_start                                 = 0;
+  section.nof_prb                                   = 0;
+  section.re_mask                                   = 0xfff;
+  section.nof_symbols                               = 14;
+  packet_params.compr_params                        = {compression_type::BFP, 9};
 
   cplane_message_builder_dynamic_compression_impl builder;
 
-  unsigned nof_bytes = builder.build_dl_ul_radio_channel_message(result_packet, packet_params);
+  unsigned nof_bytes = builder.build_dl_ul_radio_channel_message(result_packet, packet_params, {&section_fields, 1});
 
   ASSERT_EQ(packet, result_packet);
   ASSERT_EQ(nof_bytes, packet.size());
@@ -89,17 +91,18 @@ TEST(ofh_control_plane_packet_builder_dynamic_compression_impl_test, uplink_pack
   header.slot                             = slot_point(0, 0, 0);
   header.start_symbol                     = 0;
 
-  cplane_common_section_0_1_3_5_fields& section = packet_params.section_fields.common_fields;
-  section.section_id                            = 0;
-  section.prb_start                             = 0;
-  section.nof_prb                               = 0;
-  section.re_mask                               = 0xfff;
-  section.nof_symbols                           = 14;
-  packet_params.compr_params                    = {compression_type::none, 16};
+  cplane_dl_ul_radio_channel_section_fields section_fields;
+  cplane_common_section_0_1_3_5_fields&     section = section_fields.common_fields;
+  section.section_id                                = 0;
+  section.prb_start                                 = 0;
+  section.nof_prb                                   = 0;
+  section.re_mask                                   = 0xfff;
+  section.nof_symbols                               = 14;
+  packet_params.compr_params                        = {compression_type::none, 16};
 
   cplane_message_builder_dynamic_compression_impl builder;
 
-  unsigned nof_bytes = builder.build_dl_ul_radio_channel_message(result_packet, packet_params);
+  unsigned nof_bytes = builder.build_dl_ul_radio_channel_message(result_packet, packet_params, {&section_fields, 1});
 
   ASSERT_EQ(packet, result_packet);
   ASSERT_EQ(nof_bytes, packet.size());

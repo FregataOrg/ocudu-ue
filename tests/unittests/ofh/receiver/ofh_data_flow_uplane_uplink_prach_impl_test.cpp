@@ -138,7 +138,9 @@ public:
                      .slot         = slot,
                      .filter_index = filter_index_type::ul_prach_preamble_1p25khz,
                      .symbol_id    = 0},
-        .sections = {{.is_every_rb_used = true, .use_current_symbol_number = true, .start_prb = 0, .nof_prbs = 273}}};
+        .sections = {
+            {.header = {
+                 .is_every_rb_used = true, .use_current_symbol_number = true, .start_prb = 0, .nof_prbs = 273}}}};
     deco_results.sections.back().iq_samples.resize(MAX_NOF_SUBCARRIERS);
 
     return deco_results;
@@ -179,10 +181,10 @@ TEST_P(data_flow_uplane_uplink_prach_impl_fixture, invalid_filter_index_does_not
 TEST_P(data_flow_uplane_uplink_prach_impl_fixture, prbs_outside_prach_range_does_not_notify)
 {
   for (unsigned i = 0, e = nof_symbols; i != e; ++i) {
-    uplane_message_decoder_results deco_results = build_valid_decoder_results();
-    deco_results.params.symbol_id               = i;
-    deco_results.sections.front().start_prb     = 272;
-    deco_results.sections.front().nof_prbs      = 1;
+    uplane_message_decoder_results deco_results    = build_valid_decoder_results();
+    deco_results.params.symbol_id                  = i;
+    deco_results.sections.front().header.start_prb = 272;
+    deco_results.sections.front().header.nof_prbs  = 1;
     uplane_decoder->set_results(deco_results);
 
     data_flow.decode_type1_message(eaxc, {}, true);

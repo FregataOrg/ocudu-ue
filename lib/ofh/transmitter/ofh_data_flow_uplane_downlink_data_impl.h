@@ -101,11 +101,11 @@ private:
   void enqueue_section_type_1_message_symbol_burst(const data_flow_uplane_resource_grid_context& context,
                                                    const shared_resource_grid&                   grid);
 
-  /// Enqueues an User-Plane message symbol with the given context and grid.
-  unsigned enqueue_section_type_1_message_symbol(span<const cbf16_t>          iq_symbol_data,
-                                                 const uplane_message_params& params,
-                                                 unsigned                     eaxc,
-                                                 span<uint8_t>                buffer);
+  /// Enqueues a User-Plane message symbol with the given header and sections into the given buffer.
+  unsigned enqueue_section_type_1_message_symbol(const uplane_message_params&         params,
+                                                 span<const uplane_section_tx_params> sections,
+                                                 unsigned                             eaxc,
+                                                 span<uint8_t>                        buffer);
 
   // See interface for documentation.
   data_flow_message_encoding_metrics_collector* get_metrics_collector() override;

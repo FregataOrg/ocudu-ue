@@ -17,12 +17,9 @@ class ofh_uplane_message_builder_dynamic_compression_impl : public uplane_messag
 {
 public:
   ofh_uplane_message_builder_dynamic_compression_impl(ocudulog::basic_logger& logger_, iq_compressor& compressor_) :
-    uplane_message_builder_impl(logger_, compressor_)
+    uplane_message_builder_impl(logger_, compressor_, true)
   {
   }
-
-  // See interface for documentation.
-  units::bytes get_header_size(const ru_compression_params& params) const override;
 
 private:
   // See parent for documentation.

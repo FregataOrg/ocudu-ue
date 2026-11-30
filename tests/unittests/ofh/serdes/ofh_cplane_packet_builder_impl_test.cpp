@@ -4,6 +4,7 @@
 
 #include "../../../../lib/ofh/serdes/ofh_cplane_message_builder_static_compression_impl.h"
 #include "tests/ocudu_test_requirements.h"
+#include "tests/unittests/support/compare_sequences.h"
 #include "ocudu/ofh/compression/compression_properties.h"
 #include <gtest/gtest.h>
 
@@ -24,20 +25,23 @@ TEST(ofh_control_plane_packet_builder_impl_test, build_valid_control_packet_shou
   header.slot                             = slot_point(0, 0, 0);
   header.start_symbol                     = 0;
 
-  cplane_common_section_0_1_3_5_fields& section = packet_params.section_fields.common_fields;
-  section.section_id                            = 0;
-  section.prb_start                             = 0;
-  section.nof_prb                               = 0;
-  section.re_mask                               = 0xfff;
-  section.nof_symbols                           = 14;
-  packet_params.compr_params                    = {compression_type::none, 16};
+  cplane_dl_ul_radio_channel_section_fields section_fields;
+  cplane_common_section_0_1_3_5_fields&     section = section_fields.common_fields;
+  section.section_id                                = 0;
+  section.prb_start                                 = 0;
+  section.nof_prb                                   = 0;
+  section.re_mask                                   = 0xfff;
+  section.nof_symbols                               = 14;
+  packet_params.compr_params                        = {compression_type::none, 16};
 
   cplane_message_builder_static_compression_impl builder;
 
-  unsigned nof_bytes = builder.build_dl_ul_radio_channel_message(result_packet, packet_params);
+  unsigned nof_bytes = builder.build_dl_ul_radio_channel_message(result_packet, packet_params, {&section_fields, 1});
 
-  ASSERT_EQ(packet, result_packet);
   ASSERT_EQ(nof_bytes, packet.size());
+  error_type<std::string> compare_result =
+      compare_sequences(span<const uint8_t>(result_packet), span<const uint8_t>(packet));
+  ASSERT_TRUE(compare_result.has_value()) << compare_result.error();
 }
 
 TEST(ofh_control_plane_packet_builder_impl_test, build_valid_invented_control_packet_should_pass)
@@ -54,21 +58,24 @@ TEST(ofh_control_plane_packet_builder_impl_test, build_valid_invented_control_pa
   header.slot                             = slot_point(1, 2, 7);
   header.start_symbol                     = 4;
 
-  cplane_common_section_0_1_3_5_fields& section = packet_params.section_fields.common_fields;
-  section.section_id                            = 5;
-  section.prb_start                             = 6;
-  section.nof_prb                               = 7;
-  section.re_mask                               = 0xfff;
-  section.nof_symbols                           = 14;
+  cplane_dl_ul_radio_channel_section_fields section_fields;
+  cplane_common_section_0_1_3_5_fields&     section = section_fields.common_fields;
+  section.section_id                                = 5;
+  section.prb_start                                 = 6;
+  section.nof_prb                                   = 7;
+  section.re_mask                                   = 0xfff;
+  section.nof_symbols                               = 14;
 
   packet_params.compr_params = {compression_type::none, 16};
 
   cplane_message_builder_static_compression_impl builder;
 
-  unsigned nof_bytes = builder.build_dl_ul_radio_channel_message(result_packet, packet_params);
+  unsigned nof_bytes = builder.build_dl_ul_radio_channel_message(result_packet, packet_params, {&section_fields, 1});
 
-  ASSERT_EQ(packet, result_packet);
   ASSERT_EQ(nof_bytes, packet.size());
+  error_type<std::string> compare_result =
+      compare_sequences(span<const uint8_t>(result_packet), span<const uint8_t>(packet));
+  ASSERT_TRUE(compare_result.has_value()) << compare_result.error();
 }
 
 #ifdef ASSERTS_ENABLED
@@ -85,20 +92,21 @@ TEST(ofh_control_plane_packet_builder_impl_test, build_control_packet_with_beam_
   header.slot                             = slot_point(0, 0, 0);
   header.start_symbol                     = 0;
 
-  cplane_common_section_0_1_3_5_fields& section = packet_params.section_fields.common_fields;
-  section.section_id                            = 0;
-  section.prb_start                             = 0;
-  section.nof_prb                               = 0;
-  section.re_mask                               = 0xfff;
-  section.nof_symbols                           = 14;
-  packet_params.compr_params                    = {compression_type::none, 16};
+  cplane_dl_ul_radio_channel_section_fields section_fields;
+  cplane_common_section_0_1_3_5_fields&     section = section_fields.common_fields;
+  section.section_id                                = 0;
+  section.prb_start                                 = 0;
+  section.nof_prb                                   = 0;
+  section.re_mask                                   = 0xfff;
+  section.nof_symbols                               = 14;
+  packet_params.compr_params                        = {compression_type::none, 16};
 
   // Beam identifier without the section extension 1 that defines its weights.
-  packet_params.section_fields.beam_id = 0x1234;
+  section_fields.beam_id = 0x1234;
 
   cplane_message_builder_static_compression_impl builder;
 
-  ASSERT_DEATH(builder.build_dl_ul_radio_channel_message(result_packet, packet_params),
+  ASSERT_DEATH(builder.build_dl_ul_radio_channel_message(result_packet, packet_params, {&section_fields, 1}),
                "A non-zero beam identifier must be accompanied by the section extension 1 beamforming weights");
 }
 
@@ -115,21 +123,22 @@ TEST(ofh_control_plane_packet_builder_impl_test, build_control_packet_with_empty
   header.slot                             = slot_point(0, 0, 0);
   header.start_symbol                     = 0;
 
-  cplane_common_section_0_1_3_5_fields& section = packet_params.section_fields.common_fields;
-  section.section_id                            = 0;
-  section.prb_start                             = 0;
-  section.nof_prb                               = 0;
-  section.re_mask                               = 0xfff;
-  section.nof_symbols                           = 14;
-  packet_params.compr_params                    = {compression_type::none, 16};
+  cplane_dl_ul_radio_channel_section_fields section_fields;
+  cplane_common_section_0_1_3_5_fields&     section = section_fields.common_fields;
+  section.section_id                                = 0;
+  section.prb_start                                 = 0;
+  section.nof_prb                                   = 0;
+  section.re_mask                                   = 0xfff;
+  section.nof_symbols                               = 14;
+  packet_params.compr_params                        = {compression_type::none, 16};
 
   // Section extension 1 without beamforming weights.
-  packet_params.section_fields.beam_id = 0x1234;
-  packet_params.section_fields.extensions.emplace_back(cplane_section_extension_1_params{});
+  section_fields.beam_id = 0x1234;
+  section_fields.extensions.emplace_back(cplane_section_extension_1_params{});
 
   cplane_message_builder_static_compression_impl builder;
 
-  ASSERT_DEATH(builder.build_dl_ul_radio_channel_message(result_packet, packet_params),
+  ASSERT_DEATH(builder.build_dl_ul_radio_channel_message(result_packet, packet_params, {&section_fields, 1}),
                "Section extension 1 must carry the beamforming weights");
 }
 
@@ -146,25 +155,26 @@ TEST(ofh_control_plane_packet_builder_impl_test, build_control_packet_with_zero_
   header.slot                             = slot_point(0, 0, 0);
   header.start_symbol                     = 0;
 
-  cplane_common_section_0_1_3_5_fields& section = packet_params.section_fields.common_fields;
-  section.section_id                            = 0;
-  section.prb_start                             = 0;
-  section.nof_prb                               = 0;
-  section.re_mask                               = 0xfff;
-  section.nof_symbols                           = 14;
-  packet_params.compr_params                    = {compression_type::none, 16};
+  cplane_dl_ul_radio_channel_section_fields section_fields;
+  cplane_common_section_0_1_3_5_fields&     section = section_fields.common_fields;
+  section.section_id                                = 0;
+  section.prb_start                                 = 0;
+  section.nof_prb                                   = 0;
+  section.re_mask                                   = 0xfff;
+  section.nof_symbols                               = 14;
+  packet_params.compr_params                        = {compression_type::none, 16};
 
   std::vector<uint8_t> packed_weights = {
       0x7f, 0xff, 0x00, 0x00, 0x00, 0x00, 0x7f, 0xff, 0x80, 0x01, 0x00, 0x00, 0x00, 0x00, 0x80, 0x01};
 
   // Beamforming weights associated with the reserved beam identifier zero.
-  packet_params.section_fields.beam_id = 0;
-  packet_params.section_fields.extensions.emplace_back(cplane_section_extension_1_params{
+  section_fields.beam_id = 0;
+  section_fields.extensions.emplace_back(cplane_section_extension_1_params{
       .weights = {.compr_params = {compression_type::none, 16}, .packed_weights = packed_weights}});
 
   cplane_message_builder_static_compression_impl builder;
 
-  ASSERT_DEATH(builder.build_dl_ul_radio_channel_message(result_packet, packet_params),
+  ASSERT_DEATH(builder.build_dl_ul_radio_channel_message(result_packet, packet_params, {&section_fields, 1}),
                "Beamforming weights must be associated with a non-zero beam identifier");
 }
 #endif
@@ -186,28 +196,31 @@ TEST(ofh_control_plane_packet_builder_impl_test, build_control_packet_with_secti
   header.slot                             = slot_point(0, 0, 0);
   header.start_symbol                     = 0;
 
-  cplane_common_section_0_1_3_5_fields& section = packet_params.section_fields.common_fields;
-  section.section_id                            = 0;
-  section.prb_start                             = 0;
-  section.nof_prb                               = 0;
-  section.re_mask                               = 0xfff;
-  section.nof_symbols                           = 14;
-  packet_params.compr_params                    = {compression_type::none, 16};
+  cplane_dl_ul_radio_channel_section_fields section_fields;
+  cplane_common_section_0_1_3_5_fields&     section = section_fields.common_fields;
+  section.section_id                                = 0;
+  section.prb_start                                 = 0;
+  section.nof_prb                                   = 0;
+  section.re_mask                                   = 0xfff;
+  section.nof_symbols                               = 14;
+  packet_params.compr_params                        = {compression_type::none, 16};
 
   // Beamforming weights of 4 TRXs, uncompressed and 16 bits wide.
   std::vector<uint8_t> packed_weights = {
       0x7f, 0xff, 0x00, 0x00, 0x00, 0x00, 0x7f, 0xff, 0x80, 0x01, 0x00, 0x00, 0x00, 0x00, 0x80, 0x01};
 
-  packet_params.section_fields.beam_id = 0x1234;
-  packet_params.section_fields.extensions.emplace_back(cplane_section_extension_1_params{
+  section_fields.beam_id = 0x1234;
+  section_fields.extensions.emplace_back(cplane_section_extension_1_params{
       .weights = {.compr_params = {compression_type::none, 16}, .packed_weights = packed_weights}});
 
   cplane_message_builder_static_compression_impl builder;
 
-  unsigned nof_bytes = builder.build_dl_ul_radio_channel_message(result_packet, packet_params);
+  unsigned nof_bytes = builder.build_dl_ul_radio_channel_message(result_packet, packet_params, {&section_fields, 1});
 
-  ASSERT_EQ(packet, result_packet);
   ASSERT_EQ(nof_bytes, packet.size());
+  error_type<std::string> compare_result =
+      compare_sequences(span<const uint8_t>(result_packet), span<const uint8_t>(packet));
+  ASSERT_TRUE(compare_result.has_value()) << compare_result.error();
 }
 
 TEST(ofh_control_plane_packet_builder_impl_test, build_control_packet_with_bfp_compressed_section_extension_1)
@@ -227,13 +240,14 @@ TEST(ofh_control_plane_packet_builder_impl_test, build_control_packet_with_bfp_c
   header.slot                             = slot_point(0, 0, 0);
   header.start_symbol                     = 0;
 
-  cplane_common_section_0_1_3_5_fields& section = packet_params.section_fields.common_fields;
-  section.section_id                            = 0;
-  section.prb_start                             = 0;
-  section.nof_prb                               = 0;
-  section.re_mask                               = 0xfff;
-  section.nof_symbols                           = 14;
-  packet_params.compr_params                    = {compression_type::none, 16};
+  cplane_dl_ul_radio_channel_section_fields section_fields;
+  cplane_common_section_0_1_3_5_fields&     section = section_fields.common_fields;
+  section.section_id                                = 0;
+  section.prb_start                                 = 0;
+  section.nof_prb                                   = 0;
+  section.re_mask                                   = 0xfff;
+  section.nof_symbols                               = 14;
+  packet_params.compr_params                        = {compression_type::none, 16};
 
   // Invented beamforming weights of 4 TRXs, BFP compressed and 9 bits wide. The first Byte is the bfwCompParam field
   // holding the block exponent, followed by 9 Bytes of mantissas.
@@ -241,17 +255,254 @@ TEST(ofh_control_plane_packet_builder_impl_test, build_control_packet_with_bfp_c
   std::vector<uint8_t>        packed_weights   = {0x03, 0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x11};
   ASSERT_EQ(get_packed_beamforming_weights_size(4, bfw_compr_params).value(), packed_weights.size());
 
-  packet_params.section_fields.beam_id = 0x0007;
-  packet_params.section_fields.extensions.emplace_back(cplane_section_extension_1_params{
+  section_fields.beam_id = 0x0007;
+  section_fields.extensions.emplace_back(cplane_section_extension_1_params{
       .weights = {.compr_params = bfw_compr_params, .packed_weights = packed_weights}});
 
   cplane_message_builder_static_compression_impl builder;
 
-  unsigned nof_bytes = builder.build_dl_ul_radio_channel_message(result_packet, packet_params);
+  unsigned nof_bytes = builder.build_dl_ul_radio_channel_message(result_packet, packet_params, {&section_fields, 1});
 
-  ASSERT_EQ(packet, result_packet);
   ASSERT_EQ(nof_bytes, packet.size());
+  error_type<std::string> compare_result =
+      compare_sequences(span<const uint8_t>(result_packet), span<const uint8_t>(packet));
+  ASSERT_TRUE(compare_result.has_value()) << compare_result.error();
 }
+
+/// Returns a downlink section type 1 carrying the section extension 1 with the given beamforming weights.
+static cplane_dl_ul_radio_channel_section_fields build_section_1_with_weights(uint16_t                     section_id,
+                                                                              uint16_t                     prb_start,
+                                                                              uint16_t                     nof_prb,
+                                                                              uint8_t                      nof_symbols,
+                                                                              uint16_t                     beam_id,
+                                                                              const ru_compression_params& bfw_compr,
+                                                                              span<const uint8_t> packed_weights)
+{
+  cplane_dl_ul_radio_channel_section_fields section;
+  section.common_fields = {.section_id  = section_id,
+                           .prb_start   = prb_start,
+                           .nof_prb     = nof_prb,
+                           .re_mask     = 0xfff,
+                           .nof_symbols = nof_symbols};
+  section.beam_id       = beam_id;
+  section.extensions.emplace_back(
+      cplane_section_extension_1_params{.weights = {.compr_params = bfw_compr, .packed_weights = packed_weights}});
+  return section;
+}
+
+/// Returns the radio application header used by the multi-section tests.
+static cplane_radio_application_header build_radio_app_header()
+{
+  return {
+      .direction    = data_direction::downlink,
+      .filter_index = filter_index_type::standard_channel_filter,
+      .start_symbol = 2,
+      .slot         = slot_point(1, 2, 7),
+  };
+}
+
+TEST(ofh_control_plane_packet_builder_impl_test, section_extension_1_size_matches_spec)
+{
+  // K=4, 16 bit uncompressed weights: 3 fixed Bytes + 16 weight Bytes, padded to 20 Bytes.
+  ASSERT_EQ(get_cplane_section_extension_1_size(units::bytes(16)).value(), 20);
+  // K=4, BFP 9 bits: 1 exponent Byte + 9 mantissa Bytes, 3 fixed Bytes, padded to 16 Bytes.
+  ASSERT_EQ(get_cplane_section_extension_1_size(units::bytes(10)).value(), 16);
+  // Already aligned: 3 fixed Bytes + 1 weight Byte.
+  ASSERT_EQ(get_cplane_section_extension_1_size(units::bytes(1)).value(), 4);
+  // K=8, 16 bit uncompressed weights.
+  ASSERT_EQ(get_cplane_section_extension_1_size(units::bytes(32)).value(), 36);
+}
+
+TEST(ofh_control_plane_packet_builder_impl_test, build_multi_section_control_packet_with_section_extension_1)
+{
+  OCUDU_TEST_REQUIREMENTS("RU-OFH-CATB-WDBF");
+
+  // Hand crafted and verified with the Wireshark 4.6 O-RAN dissector.
+  std::vector<uint8_t> packet = {
+      // Common header: 3 sections, start symbol 2.
+      0x90,
+      0x02,
+      0x30,
+      0x42,
+      0x03,
+      0x01,
+      0x00,
+      0x00,
+      // Section 0: PRBs 0-47, 12 symbols, beamId 1, SE-1 with 16 bit weights.
+      0x00,
+      0x00,
+      0x00,
+      0x30,
+      0xff,
+      0xfc,
+      0x80,
+      0x01,
+      0x01,
+      0x05,
+      0x00,
+      0x7f,
+      0xff,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x7f,
+      0xff,
+      0x80,
+      0x01,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x80,
+      0x01,
+      0x00,
+      // Section 1: PRBs 48-99, 12 symbols, beamId 5, SE-1 with 16 bit weights.
+      0x00,
+      0x10,
+      0x30,
+      0x34,
+      0xff,
+      0xfc,
+      0x80,
+      0x05,
+      0x01,
+      0x05,
+      0x00,
+      0x5a,
+      0x82,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x5a,
+      0x82,
+      0xa5,
+      0x7e,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0xa5,
+      0x7e,
+      0x00,
+      // Section 291: PRBs 300-305, 1 symbol, beamId 7, SE-1 with BFP 9 bit weights.
+      0x12,
+      0x31,
+      0x2c,
+      0x06,
+      0xff,
+      0xf1,
+      0x80,
+      0x07,
+      0x01,
+      0x04,
+      0x91,
+      0x03,
+      0x12,
+      0x34,
+      0x56,
+      0x78,
+      0x9a,
+      0xbc,
+      0xde,
+      0xf0,
+      0x11,
+      0x00,
+      0x00,
+      0x00,
+  };
+
+  std::vector<uint8_t> result_packet(packet.size(), 0);
+
+  const ru_compression_params uncompressed_bfw = {compression_type::none, 16};
+  const ru_compression_params bfp_bfw          = {compression_type::BFP, 9};
+  std::vector<uint8_t>        weights_0        = {
+      0x7f, 0xff, 0x00, 0x00, 0x00, 0x00, 0x7f, 0xff, 0x80, 0x01, 0x00, 0x00, 0x00, 0x00, 0x80, 0x01};
+  std::vector<uint8_t> weights_1 = {
+      0x5a, 0x82, 0x00, 0x00, 0x00, 0x00, 0x5a, 0x82, 0xa5, 0x7e, 0x00, 0x00, 0x00, 0x00, 0xa5, 0x7e};
+  std::vector<uint8_t> weights_2 = {0x03, 0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x11};
+
+  std::vector<cplane_dl_ul_radio_channel_section_fields> sections = {
+      build_section_1_with_weights(0, 0, 48, 12, 1, uncompressed_bfw, weights_0),
+      build_section_1_with_weights(1, 48, 52, 12, 5, uncompressed_bfw, weights_1),
+      build_section_1_with_weights(291, 300, 6, 1, 7, bfp_bfw, weights_2)};
+
+  cplane_section_type1_parameters packet_params = {.radio_hdr    = build_radio_app_header(),
+                                                   .compr_params = {compression_type::none, 16}};
+
+  cplane_message_builder_static_compression_impl builder;
+
+  unsigned nof_bytes = builder.build_dl_ul_radio_channel_message(result_packet, packet_params, sections);
+
+  ASSERT_EQ(nof_bytes, packet.size());
+  error_type<std::string> compare_result =
+      compare_sequences(span<const uint8_t>(result_packet), span<const uint8_t>(packet));
+  ASSERT_TRUE(compare_result.has_value()) << compare_result.error();
+}
+
+#ifdef ASSERTS_ENABLED
+TEST(ofh_control_plane_packet_builder_impl_test, build_multi_section_control_packet_without_sections_should_fail)
+{
+  std::vector<uint8_t> result_packet(64, 0);
+
+  cplane_section_type1_parameters packet_params = {.radio_hdr    = build_radio_app_header(),
+                                                   .compr_params = {compression_type::none, 16}};
+
+  cplane_message_builder_static_compression_impl builder;
+
+  ASSERT_DEATH(builder.build_dl_ul_radio_channel_message(result_packet, packet_params, {}),
+               "The number of sections '0' must be between 1 and '64'");
+}
+
+TEST(ofh_control_plane_packet_builder_impl_test, build_multi_section_control_packet_with_too_many_sections_should_fail)
+{
+  std::vector<uint8_t> result_packet(4096, 0);
+
+  std::vector<cplane_dl_ul_radio_channel_section_fields> sections(MAX_NOF_CPLANE_SECTIONS_PER_MESSAGE + 1);
+
+  cplane_section_type1_parameters packet_params = {.radio_hdr    = build_radio_app_header(),
+                                                   .compr_params = {compression_type::none, 16}};
+
+  cplane_message_builder_static_compression_impl builder;
+
+  ASSERT_DEATH(builder.build_dl_ul_radio_channel_message(result_packet, packet_params, sections),
+               "The number of sections '65' must be between 1 and '64'");
+}
+
+TEST(ofh_control_plane_packet_builder_impl_test,
+     build_multi_section_control_packet_with_section_id_overflow_should_fail)
+{
+  std::vector<uint8_t> result_packet(64, 0);
+
+  std::vector<cplane_dl_ul_radio_channel_section_fields> sections(2);
+  sections[1].common_fields.section_id = 4096;
+
+  cplane_section_type1_parameters packet_params = {.radio_hdr    = build_radio_app_header(),
+                                                   .compr_params = {compression_type::none, 16}};
+
+  cplane_message_builder_static_compression_impl builder;
+
+  ASSERT_DEATH(builder.build_dl_ul_radio_channel_message(result_packet, packet_params, sections),
+               "The section identifier '4096' exceeds the maximum value of '4095'");
+}
+
+TEST(ofh_control_plane_packet_builder_impl_test, build_multi_section_control_packet_in_small_buffer_should_fail)
+{
+  // Header plus two sections without extensions need 24 Bytes.
+  std::vector<uint8_t> result_packet(23, 0);
+
+  std::vector<cplane_dl_ul_radio_channel_section_fields> sections(2);
+
+  cplane_section_type1_parameters packet_params = {.radio_hdr    = build_radio_app_header(),
+                                                   .compr_params = {compression_type::none, 16}};
+
+  cplane_message_builder_static_compression_impl builder;
+
+  ASSERT_DEATH(builder.build_dl_ul_radio_channel_message(result_packet, packet_params, sections),
+               "The buffer size '23' must fit the message size '24'");
+}
+#endif
 
 TEST(ofh_control_plane_packet_builder_impl_test, build_valid_invented_idle_packet_should_pass)
 {
@@ -282,8 +533,10 @@ TEST(ofh_control_plane_packet_builder_impl_test, build_valid_invented_idle_packe
 
   unsigned nof_bytes = builder.build_idle_guard_period_message(result_packet, packet_params);
 
-  ASSERT_EQ(packet, result_packet);
   ASSERT_EQ(nof_bytes, packet.size());
+  error_type<std::string> compare_result =
+      compare_sequences(span<const uint8_t>(result_packet), span<const uint8_t>(packet));
+  ASSERT_TRUE(compare_result.has_value()) << compare_result.error();
 }
 
 TEST(ofh_control_plane_packet_builder_impl_test, build_valid_prach_mixed_num_packet_should_pass)
@@ -318,6 +571,8 @@ TEST(ofh_control_plane_packet_builder_impl_test, build_valid_prach_mixed_num_pac
 
   unsigned nof_bytes = builder.build_prach_mixed_numerology_message(result_packet, packet_params);
 
-  ASSERT_EQ(packet, result_packet);
   ASSERT_EQ(nof_bytes, packet.size());
+  error_type<std::string> compare_result =
+      compare_sequences(span<const uint8_t>(result_packet), span<const uint8_t>(packet));
+  ASSERT_TRUE(compare_result.has_value()) << compare_result.error();
 }

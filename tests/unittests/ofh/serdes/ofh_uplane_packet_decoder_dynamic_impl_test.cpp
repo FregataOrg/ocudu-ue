@@ -113,13 +113,13 @@ TEST(ofh_uplane_packet_decoder_dynamic_impl, valid_packet_should_decode_correctl
   ASSERT_EQ(results.params.symbol_id, 2);
 
   const uplane_section_params& section = results.sections.front();
-  ASSERT_EQ(section.section_id, 7);
-  ASSERT_EQ(section.start_prb, 36);
-  ASSERT_EQ(section.nof_prbs, 3);
-  ASSERT_TRUE(section.is_every_rb_used);
-  ASSERT_TRUE(section.use_current_symbol_number);
-  ASSERT_EQ(section.ud_comp_hdr.data_width, compr_params.data_width);
-  ASSERT_EQ(section.ud_comp_hdr.type, compr_params.type);
+  ASSERT_EQ(section.header.section_id, 7);
+  ASSERT_EQ(section.header.start_prb, 36);
+  ASSERT_EQ(section.header.nof_prbs, 3);
+  ASSERT_TRUE(section.header.is_every_rb_used);
+  ASSERT_TRUE(section.header.use_current_symbol_number);
+  ASSERT_EQ(section.header.ud_comp_hdr.data_width, compr_params.data_width);
+  ASSERT_EQ(section.header.ud_comp_hdr.type, compr_params.type);
 }
 
 TEST(ofh_uplane_packet_decoder_dynamic_impl, missing_one_iq_sample_must_fail)
@@ -487,8 +487,8 @@ TEST(ofh_uplane_packet_decoder_dynamic_impl, supported_compression_types_should_
     ASSERT_TRUE(decoder.decode(results, case_packet))
         << to_string(test_case.type) << " with " << test_case.data_width << " bits was dropped";
     ASSERT_EQ(results.sections.size(), 1U);
-    ASSERT_EQ(results.sections.back().ud_comp_hdr.type, test_case.type);
-    ASSERT_EQ(results.sections.back().ud_comp_hdr.data_width, test_case.data_width);
+    ASSERT_EQ(results.sections.back().header.ud_comp_hdr.type, test_case.type);
+    ASSERT_EQ(results.sections.back().header.ud_comp_hdr.data_width, test_case.data_width);
   }
 }
 
@@ -586,8 +586,8 @@ TEST(ofh_uplane_packet_decoder_dynamic_impl, none_compression_with_15_bits_shoul
 
   ASSERT_TRUE(decode_result);
   const uplane_section_params& section = results.sections.front();
-  ASSERT_EQ(section.ud_comp_hdr.data_width, compr_params.data_width);
-  ASSERT_EQ(section.ud_comp_hdr.type, compr_params.type);
+  ASSERT_EQ(section.header.ud_comp_hdr.data_width, compr_params.data_width);
+  ASSERT_EQ(section.header.ud_comp_hdr.type, compr_params.type);
 }
 
 TEST(ofh_uplane_packet_decoder_dynamic_impl, bfp_with_9_bits_should_pass)
@@ -610,8 +610,8 @@ TEST(ofh_uplane_packet_decoder_dynamic_impl, bfp_with_9_bits_should_pass)
 
   ASSERT_TRUE(decode_result);
   const uplane_section_params& section = results.sections.front();
-  ASSERT_EQ(section.ud_comp_hdr.data_width, compr_params.data_width);
-  ASSERT_EQ(section.ud_comp_hdr.type, compr_params.type);
+  ASSERT_EQ(section.header.ud_comp_hdr.data_width, compr_params.data_width);
+  ASSERT_EQ(section.header.ud_comp_hdr.type, compr_params.type);
 }
 
 TEST(ofh_uplane_packet_decoder_dynamic_impl, bfp_with_15_bits_without_ud_comp_param_must_fail)
@@ -655,7 +655,7 @@ TEST(ofh_uplane_packet_decoder_dynamic_impl, if_message_num_prbs_equals_zero_dec
   bool                           decode_result = decoder.decode(results, packet);
 
   ASSERT_TRUE(decode_result);
-  ASSERT_EQ(ru_nof_prbs, results.sections.front().nof_prbs);
+  ASSERT_EQ(ru_nof_prbs, results.sections.front().header.nof_prbs);
 }
 
 TEST(ofh_uplane_packet_decoder_dynamic_impl, if_message_contains_one_valid_section_and_padding_passes)
@@ -679,7 +679,7 @@ TEST(ofh_uplane_packet_decoder_dynamic_impl, if_message_contains_one_valid_secti
   bool                           decode_result = decoder.decode(results, packet);
 
   ASSERT_TRUE(decode_result);
-  ASSERT_EQ(ru_nof_prbs, results.sections.front().nof_prbs);
+  ASSERT_EQ(ru_nof_prbs, results.sections.front().header.nof_prbs);
   ASSERT_EQ(1, results.sections.size());
 }
 

@@ -5,12 +5,17 @@
 #include "ofh_cplane_message_builder_impl.h"
 #include "../support/network_order_binary_serializer.h"
 #include "ofh_cuplane_constants.h"
-#include "ocudu/ofh/ofh_constants.h"
-#include "ocudu/support/math/math_utils.h"
 #include <algorithm>
 
 using namespace ocudu;
 using namespace ofh;
+
+/// Size of the section type 1 common header, from the dataDirection field to the reserved field, see O-RAN.WG4.CUS,
+/// 7.4.3.
+static constexpr units::bytes CPLANE_SECTION_TYPE1_COMMON_HEADER_SIZE{8};
+
+/// Size of a section type 1 without section extensions, including the ef and beamId fields, see O-RAN.WG4.CUS, 7.4.3.
+static constexpr units::bytes CPLANE_SECTION_TYPE1_FIELDS_SIZE{8};
 
 /// Encodes and returns the frame structure field. It is comprised by 4 LSB bits storing subcarrier spacing and 4 MSB
 /// bits storing the FFT/iFFT size.
@@ -119,7 +124,7 @@ static uint8_t encode_bfw_compression_header(const ru_compression_params& compr)
 
 /// \brief Encodes and returns the Byte holding the extension flag and the extension type of a section extension.
 ///
-/// The extension flag is set when another section extension follows the current one, see O-RAN.WG4.CUS, 7.3.2.
+/// The extension flag is set when another section extension follows the current one, see O-RAN.WG4.CUS, 7.6.2.2.
 static uint8_t encode_section_extension_type(uint8_t ext_type, bool more_extensions_follow)
 {
   static constexpr uint8_t ext_flag_mask = 0x80;
@@ -137,15 +142,10 @@ static void serialize_section_extension1(network_order_binary_serializer&       
   // Section extension 1 type.
   static constexpr uint8_t se1_ext_type = 1U;
 
-  // Number of Bytes of the section extension 1 fields that precede the beamforming weights, comprised by the extension
-  // flag and type, the extension length and the beamforming weights compression header.
-  static constexpr unsigned se1_fixed_fields_size = 3U;
-
-  // Number of Bytes every section extension is aligned to, see O-RAN.WG4.CUS, 7.3.2.
-  static constexpr unsigned se1_alignment_size = 4U;
-
-  unsigned nof_bytes = se1_fixed_fields_size + params.weights.packed_weights.size();
-  unsigned nof_words = divide_ceil(nof_bytes, se1_alignment_size);
+  units::bytes nof_bfw_bytes(params.weights.packed_weights.size());
+  units::bytes se1_size  = get_cplane_section_extension_1_size(nof_bfw_bytes);
+  units::bytes nof_bytes = CPLANE_SE1_FIXED_FIELDS_SIZE + nof_bfw_bytes;
+  unsigned     nof_words = se1_size.value() / CPLANE_SECTION_EXTENSION_ALIGNMENT_SIZE.value();
 
   // Extension flag and extension type (1 Byte).
   serializer.write(encode_section_extension_type(se1_ext_type, more_extensions_follow));
@@ -160,7 +160,7 @@ static void serialize_section_extension1(network_order_binary_serializer&       
   serializer.write(params.weights.packed_weights);
 
   // Zero padding up to the section extension alignment.
-  serialize_padding_bytes(serializer, nof_words * se1_alignment_size - nof_bytes);
+  serialize_padding_bytes(serializer, (se1_size - nof_bytes).value());
 }
 
 /// Serializes the 2 Bytes holding the extension flag and the beam identifier, see O-RAN.WG4.CUS, 7.4.3.
@@ -220,10 +220,44 @@ static void serialize_section_1(network_order_binary_serializer&                
   serialize_section_1_extensions(serializer, section.beam_id, section.extensions);
 }
 
-unsigned
-cplane_message_builder_impl::build_dl_ul_radio_channel_message(span<uint8_t>                          buffer,
-                                                               const cplane_section_type1_parameters& msg_params)
+/// Returns the size of the given section type 1, including its section extensions.
+static units::bytes get_section_1_size(const cplane_dl_ul_radio_channel_section_fields& section)
 {
+  units::bytes size = CPLANE_SECTION_TYPE1_FIELDS_SIZE;
+  for (const auto& extension : section.extensions) {
+    size += std::visit(
+        [](const cplane_section_extension_1_params& params) {
+          return get_cplane_section_extension_1_size(units::bytes(params.weights.packed_weights.size()));
+        },
+        extension);
+  }
+  return size;
+}
+
+/// Returns the size of the section type 1 message carrying the given sections.
+static units::bytes get_section_1_message_size(span<const cplane_dl_ul_radio_channel_section_fields> sections)
+{
+  units::bytes size = CPLANE_SECTION_TYPE1_COMMON_HEADER_SIZE;
+  for (const auto& section : sections) {
+    size += get_section_1_size(section);
+  }
+  return size;
+}
+
+unsigned cplane_message_builder_impl::build_dl_ul_radio_channel_message(
+    span<uint8_t>                                         buffer,
+    const cplane_section_type1_parameters&                msg_params,
+    span<const cplane_dl_ul_radio_channel_section_fields> sections)
+{
+  ocudu_assert(!sections.empty() && sections.size() <= MAX_NOF_CPLANE_SECTIONS_PER_MESSAGE,
+               "The number of sections '{}' must be between 1 and '{}'",
+               sections.size(),
+               MAX_NOF_CPLANE_SECTIONS_PER_MESSAGE);
+  ocudu_assert(buffer.size() >= get_section_1_message_size(sections).value(),
+               "The buffer size '{}' must fit the message size '{}'",
+               buffer.size(),
+               get_section_1_message_size(sections).value());
+
   network_order_binary_serializer serializer(buffer.data());
 
   // Data direction + payload version + filter index (1 Byte).
@@ -238,8 +272,8 @@ cplane_message_builder_impl::build_dl_ul_radio_channel_message(span<uint8_t>    
   // Slot identifier and start symbol (1 Byte).
   serializer.write(encode_slot_and_start_symbol(msg_params.radio_hdr.slot, msg_params.radio_hdr.start_symbol));
 
-  // Only 1 section (1 Byte).
-  serializer.write(uint8_t(1U));
+  // Number of sections (1 Byte).
+  serializer.write(static_cast<uint8_t>(sections.size()));
 
   // Section type for DL/UL radio channel is 1 (1 Byte).
   static constexpr uint8_t section_type = 1U;
@@ -252,8 +286,13 @@ cplane_message_builder_impl::build_dl_ul_radio_channel_message(span<uint8_t>    
   static constexpr uint8_t reserved = 0U;
   serializer.write(reserved);
 
-  // Write the section fields. Only one section supported.
-  serialize_section_1(serializer, msg_params.section_fields);
+  for (const auto& section : sections) {
+    ocudu_assert(section.common_fields.section_id <= MAX_SECTION_ID_VALUE,
+                 "The section identifier '{}' exceeds the maximum value of '{}'",
+                 section.common_fields.section_id,
+                 MAX_SECTION_ID_VALUE);
+    serialize_section_1(serializer, section);
+  }
 
   return serializer.get_offset();
 }

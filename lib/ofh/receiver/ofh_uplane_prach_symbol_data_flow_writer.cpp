@@ -44,33 +44,34 @@ bool uplane_prach_symbol_data_flow_writer::write_to_prach_buffer(unsigned       
   unsigned prach_data_start_prb    = nof_re_to_prach_data / NOF_SUBCARRIERS_PER_RB;
 
   for (const auto& section : results.sections) {
+    const auto& header = section.header;
     // Section PRBs are above the last PRB of the PRACH. Do not copy.
-    if (section.start_prb >= prach_nof_prbs) {
+    if (header.start_prb >= prach_nof_prbs) {
       continue;
     }
 
     // Section PRBs are below the first PRB of the PRACH. Do not copy.
-    if (section.start_prb + section.nof_prbs <= prach_data_start_prb) {
+    if (header.start_prb + header.nof_prbs <= prach_data_start_prb) {
       continue;
     }
 
     // By default, try to copy all the expected PRBs.
-    unsigned nof_prbs_to_write = prach_nof_prbs - section.start_prb;
+    unsigned nof_prbs_to_write = prach_nof_prbs - header.start_prb;
 
     // Section contains less PRBs than the PRACH buffer. Copy the whole section.
-    if (section.start_prb + section.nof_prbs < prach_nof_prbs) {
-      nof_prbs_to_write = section.nof_prbs;
+    if (header.start_prb + header.nof_prbs < prach_nof_prbs) {
+      nof_prbs_to_write = header.nof_prbs;
     }
 
     // Set the start resource element for the PRACH buffer.
-    unsigned start_re = std::max<int>(0, (section.start_prb * NOF_SUBCARRIERS_PER_RB - nof_re_to_prach_data));
+    unsigned start_re = std::max<int>(0, (header.start_prb * NOF_SUBCARRIERS_PER_RB - nof_re_to_prach_data));
 
     // Section RE start and number of REs.
-    unsigned section_start_re = section.start_prb * NOF_SUBCARRIERS_PER_RB;
+    unsigned section_start_re = header.start_prb * NOF_SUBCARRIERS_PER_RB;
     unsigned section_nof_re   = nof_prbs_to_write * NOF_SUBCARRIERS_PER_RB;
 
     // Remove the unused REs from the last PRB.
-    if (section.start_prb + section.nof_prbs >= prach_nof_prbs) {
+    if (header.start_prb + header.nof_prbs >= prach_nof_prbs) {
       section_nof_re -= nof_re_after_prach_data;
     }
 

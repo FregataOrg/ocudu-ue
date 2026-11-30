@@ -25,8 +25,5 @@ constexpr size_t MAX_SUPPORTED_EAXC_ID_VALUE = 64;
 /// by the largest supported topology.
 constexpr unsigned MAX_NOF_BEAMFORMING_WEIGHTS = get_max_nof_ports();
 
-/// Maximum allowed value for the beam identifier, see O-RAN.WG4.CUS, 7.5.3.9.
-constexpr unsigned MAX_BEAM_ID_VALUE = 32767;
-
 } // namespace ofh
 } // namespace ocudu

@@ -147,7 +147,10 @@ install_docker_dependencies_redhat() {
     # tar/gzip are not in ubi-minimal; required by build_uhd.sh / build_dpdk.sh / build_rohc.sh.
     local -a build_pkgs=(git ca-certificates make gcc gcc-c++ pkgconf-pkg-config which)
     build_pkgs+=(tar gzip)
-    local -a run_pkgs=(curl-minimal catatonit procps-ng findutils)
+    # util-linux-core provides dmesg (absent from ubi-minimal by default) and
+    # setsid, which every Helm entrypoint uses to start the OCUDU binary. Keep
+    # it for privileged/hostNetwork pods that rely on the dmesg MAC fallback.
+    local -a run_pkgs=(curl-minimal catatonit procps-ng findutils util-linux-core)
 
     case "$mode" in
         build)

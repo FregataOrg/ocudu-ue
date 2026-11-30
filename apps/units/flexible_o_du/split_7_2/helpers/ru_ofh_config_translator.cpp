@@ -7,6 +7,7 @@
 #include "apps/services/worker_manager/worker_manager_config.h"
 #include "ru_ofh_config.h"
 #include "ocudu/adt/format.h"
+#include "ocudu/ran/prach/prach_preamble_information.h"
 
 using namespace ocudu;
 
@@ -27,13 +28,26 @@ static bool parse_mac_address(const std::string& mac_str, span<uint8_t> mac)
 
 /// Converts reception window timing parameters from microseconds to number of symbols given the symbol duration.
 static ofh::rx_window_timing_parameters
-rx_timing_window_params_us_to_symbols(std::chrono::microseconds                Ta4_max,
-                                      std::chrono::microseconds                Ta4_min,
+rx_timing_window_params_us_to_symbols(const ru_ofh_unit_base_cell_config&      cell_cfg,
+                                      prach_format_type                        prach_format,
                                       std::chrono::duration<double, std::nano> symbol_duration)
 {
   ofh::rx_window_timing_parameters rx_window_timing_params;
-  rx_window_timing_params.sym_start = std::floor(Ta4_min / symbol_duration);
-  rx_window_timing_params.sym_end   = std::ceil(Ta4_max / symbol_duration);
+  rx_window_timing_params.sym_start = std::floor(cell_cfg.Ta4_min / symbol_duration);
+  rx_window_timing_params.sym_end   = std::ceil(cell_cfg.Ta4_max / symbol_duration);
+
+  std::chrono::duration<double, std::nano> prach_Ta4_min = cell_cfg.Ta4_min;
+  std::chrono::duration<double, std::nano> prach_Ta4_max = cell_cfg.Ta4_max;
+  if (cell_cfg.prach_Ta4_min.has_value() && cell_cfg.prach_Ta4_max.has_value()) {
+    prach_Ta4_min = *cell_cfg.prach_Ta4_min;
+    prach_Ta4_max = *cell_cfg.prach_Ta4_max;
+  } else if (is_long_preamble(prach_format)) {
+    // Extend the window by the PRACH sequence duration.
+    prach_Ta4_max +=
+        std::chrono::duration<double>(get_prach_preamble_long_info(prach_format).symbol_length().to_seconds());
+  }
+  rx_window_timing_params.sym_long_prach_start = std::floor(prach_Ta4_min / symbol_duration);
+  rx_window_timing_params.sym_long_prach_end   = std::ceil(prach_Ta4_max / symbol_duration);
 
   return rx_window_timing_params;
 }
@@ -111,7 +125,7 @@ static void generate_config(ru_ofh_configuration&                            out
                                                                                ofh_cell_cfg.cell.T1a_min_up,
                                                                                symbol_duration);
     sector_cfg.rx_window_timing_params =
-        rx_timing_window_params_us_to_symbols(ofh_cell_cfg.cell.Ta4_max, ofh_cell_cfg.cell.Ta4_min, symbol_duration);
+        rx_timing_window_params_us_to_symbols(ofh_cell_cfg.cell, cell.prach_format, symbol_duration);
     sector_cfg.is_prach_control_plane_enabled  = ofh_cell_cfg.cell.is_prach_control_plane_enabled;
     sector_cfg.ignore_prach_start_symbol       = ofh_cell_cfg.cell.ignore_prach_start_symbol;
     sector_cfg.ignore_ecpri_payload_size_field = ofh_cell_cfg.cell.ignore_ecpri_payload_size_field;

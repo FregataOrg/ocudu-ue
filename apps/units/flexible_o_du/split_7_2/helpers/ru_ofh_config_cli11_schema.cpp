@@ -111,6 +111,11 @@ static void configure_cli11_ru_ofh_base_cell_args(CLI::App& app, ru_ofh_unit_bas
   add_option(app, "--ta4_min", config.Ta4_min, "Ta4 minimum value for User-Plane")
       ->capture_default_str()
       ->range(0, 1960);
+  // Ta4 range extended by the longest long format PRACH sequence (format 2, 3200 us).
+  add_option(app, "--prach_ta4_max", config.prach_Ta4_max, "Ta4 maximum value for long format PRACH User-Plane")
+      ->range(0, 5160);
+  add_option(app, "--prach_ta4_min", config.prach_Ta4_min, "Ta4 minimum value for long format PRACH User-Plane")
+      ->range(0, 5160);
 
   if (config.T1a_min_cp_dl > config.T1a_max_cp_dl) {
     report_error("Invalid Open Fronthaul Radio Unit configuration detected. T1a maximum value must be greater than "

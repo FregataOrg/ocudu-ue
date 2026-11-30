@@ -99,6 +99,10 @@ struct ru_ofh_unit_base_cell_config {
   std::chrono::microseconds Ta4_max{500};
   /// Ta4 minimum parameter for uplink User-Plane in microseconds.
   std::chrono::microseconds Ta4_min{85};
+  /// Ta4 maximum parameter for long format PRACH User-Plane in microseconds.
+  std::optional<std::chrono::microseconds> prach_Ta4_max;
+  /// Ta4 minimum parameter for long format PRACH User-Plane in microseconds.
+  std::optional<std::chrono::microseconds> prach_Ta4_min;
   /// Enables the Control-Plane PRACH message signalling.
   bool is_prach_control_plane_enabled = true;
   /// Ignore the start symbol value received in the PRACH U-Plane packets.

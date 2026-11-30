@@ -101,9 +101,6 @@ void message_receiver_impl::process_new_frame(ether::unique_rx_buffer buffer)
     return;
   }
 
-  // Fill the reception window statistics.
-  window_checker.update_rx_window_statistics(*slot_point);
-
   // Peek the filter index and check that it is valid.
   std::optional<filter_index_type> filter_type = uplane_peeker::peek_filter_index(ofh_pdu);
   if (OCUDU_UNLIKELY(!filter_type)) {
@@ -111,6 +108,9 @@ void message_receiver_impl::process_new_frame(ether::unique_rx_buffer buffer)
                 sector_id);
     return;
   }
+
+  // Fill the reception window statistics.
+  window_checker.update_rx_window_statistics(*slot_point, *filter_type);
 
   trace_point decode_tp = ofh_tracer.now();
   if (is_a_prach_message(*filter_type)) {

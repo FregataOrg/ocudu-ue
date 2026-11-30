@@ -11,8 +11,13 @@ using namespace ofh;
 
 static constexpr unsigned OFH_MAX_NOF_SFN = 256U;
 
-rx_window_checker::rx_window_checker(bool is_enabled, const rx_window_timing_parameters& params) :
-  timing_parameters(params), is_disabled(!is_enabled), slot_raw_value(0)
+rx_window_checker::rx_window_checker(bool                               is_enabled,
+                                     const rx_window_timing_parameters& params,
+                                     bool                               ignore_prach_start_symbol_) :
+  timing_parameters(params),
+  is_disabled(!is_enabled),
+  ignore_prach_start_symbol(ignore_prach_start_symbol_),
+  slot_raw_value(0)
 {
 }
 
@@ -62,11 +67,20 @@ void rx_window_checker::on_new_symbol(const slot_symbol_point_context& symbol_po
   slot_raw_value.store(ota_symbol_point.to_uint(), std::memory_order_relaxed);
 }
 
-void rx_window_checker::update_rx_window_statistics(slot_symbol_point symbol_point)
+void rx_window_checker::update_rx_window_statistics(slot_symbol_point symbol_point, filter_index_type filter_index)
 {
   if (is_disabled) {
     return;
   }
+
+  if (ignore_prach_start_symbol && filter_index == filter_index_type::ul_prach_preamble_1p25khz) {
+    return;
+  }
+
+  bool is_long_prach = filter_index == filter_index_type::ul_prach_preamble_1p25khz ||
+                       filter_index == filter_index_type::ul_prach_preamble_5kHz;
+  int symb_start = is_long_prach ? timing_parameters.sym_long_prach_start : timing_parameters.sym_start;
+  int symb_end   = is_long_prach ? timing_parameters.sym_long_prach_end : timing_parameters.sym_end;
 
   // Store the ota symbol point to use the same value for the early and late points.
   slot_symbol_point ota_point(
@@ -78,14 +92,14 @@ void rx_window_checker::update_rx_window_statistics(slot_symbol_point symbol_poi
   statistics.update_rx_timing_stats(diff);
 
   // Late detected.
-  if (int symb_end = timing_parameters.sym_end; diff > symb_end) {
+  if (diff > symb_end) {
     statistics.increment_late_counter();
 
     return;
   }
 
   // Early detected.
-  if (int symb_start = timing_parameters.sym_start; diff < symb_start) {
+  if (diff < symb_start) {
     statistics.increment_early_counter();
 
     return;

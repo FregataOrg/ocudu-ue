@@ -106,7 +106,7 @@ void rlc_tx_am_entity::handle_sdu(byte_buffer sdu_buf, bool is_retx)
                     sdu.is_retx,
                     sdu_queue.get_state());
     metrics_high.metrics_add_sdus(1, sdu_length);
-    handle_changed_buffer_state();
+    update_mac_buffer_state(/* force_notify */ false);
   } else {
     logger.log_warning("Dropped SDU. sdu_len={} pdcp_sn={} is_retx={} {}",
                        sdu_length,
@@ -150,7 +150,7 @@ void rlc_tx_am_entity::discard_sdu(uint32_t pdcp_sn_start, uint32_t block_size)
   metrics_high.metrics_add_discard(nof_ok);
   metrics_high.metrics_add_discard_failure(nof_fail);
   if (nof_ok > 0) {
-    handle_changed_buffer_state();
+    update_mac_buffer_state(/* force_notify */ false);
   }
 }
 
@@ -890,7 +890,7 @@ void rlc_tx_am_entity::handle_status_pdu(rlc_am_status_pdu status) noexcept OCUD
 void rlc_tx_am_entity::on_status_report_changed(uint32_t status_pdu_len)
 {
   tx_bs.status_rep.num_bytes.store(status_pdu_len, std::memory_order_release);
-  handle_changed_buffer_state();
+  update_mac_buffer_state(/* force_notify */ false);
 }
 
 bool rlc_tx_am_entity::handle_nack(rlc_am_status_nack nack)
@@ -1026,23 +1026,8 @@ void rlc_tx_am_entity::check_sn_reached_max_retx(uint32_t sn)
   }
 }
 
-void rlc_tx_am_entity::handle_changed_buffer_state()
-{
-  if (not pending_buffer_state.test_and_set(std::memory_order_seq_cst)) {
-    logger.log_debug("Triggering buffer state update to lower layer");
-    // Redirect handling of status to pcell_executor
-    if (not pcell_executor.defer([this]() { update_mac_buffer_state(/* force_notify */ false); })) {
-      logger.log_warning("Failed to enqueue buffer state update");
-      pending_buffer_state.clear(std::memory_order_seq_cst);
-    }
-  } else {
-    logger.log_debug("Avoiding redundant buffer state update to lower layer");
-  }
-}
-
 void rlc_tx_am_entity::update_mac_buffer_state(bool force_notify) noexcept OCUDU_RTSAN_NONBLOCKING
 {
-  pending_buffer_state.clear(std::memory_order_seq_cst);
   rlc_buffer_state bs = get_buffer_state();
   if (force_notify || bs.pending_bytes <= MAX_DL_PDU_LENGTH || prev_buffer_state.pending_bytes <= MAX_DL_PDU_LENGTH ||
       suspend_bs_notif_barring || bs.hol_toa < prev_buffer_state.hol_toa) {

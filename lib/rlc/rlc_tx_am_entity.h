@@ -168,12 +168,6 @@ private:
   /// state (<= MAX_DL_PDU_LENGTH) until sending at least one notification towards lower layer.
   bool suspend_bs_notif_barring = true;
 
-  /// This atomic_flag indicates whether a buffer state update task has been queued but not yet run by pcell_executor.
-  /// It helps to avoid queuing of redundant notification tasks in case of frequent changes of the buffer status.
-  /// If the flag is set, no further notification needs to be scheduled, because the already queued task will pick the
-  /// latest buffer state upon execution.
-  std::atomic_flag pending_buffer_state = ATOMIC_FLAG_INIT;
-
   /// Flag that indicates whether the upper part of the RLC entity is stopped. Access from ue_executor.
   bool stopped_upper = false;
   /// Flag that indicates whether the upper part of the RLC entity is stopped. Access from pcell_executor.
@@ -381,22 +375,13 @@ private:
   /// \param sn The SN of the PDU to check
   void check_sn_reached_max_retx(uint32_t sn);
 
-  /// Called whenever the buffer state has been changed by upper layers (i.e new SDU or SDU discard) or the size of the
-  /// own status PDU has changed so that lower layers need to be informed about the new buffer state. This function
-  /// defers the actual notification \c handle_changed_buffer_state to pcell_executor. The notification is discarded if
-  /// another notification is already queued for execution. This function should not be called from \c pull_pdu, since
-  /// the lower layer accounts for the amount of extracted data itself.
+  /// Informs the lower layer of the current buffer state. This function may be called from any executor.
+  /// It is used for buffer update notifications by non-excessive internal RLC events (i.e. expired poll retransmit
+  /// timer or handled received status report), changes by upper layers (i.e new SDU or SDU discard) and whenever the
+  /// size of the own status PDU has changed. This function should not be called from \c pull_pdu, since the lower layer
+  /// accounts for the amount of extracted data itself.
   ///
   /// Safe execution from: Any executor
-  void handle_changed_buffer_state();
-
-  /// Immediately informs the lower layer of the current buffer state. This function must be called from pcell_executor.
-  /// It is used for buffer update notifications by non-excessive internal RLC events (i.e. expired poll retransmit
-  /// timer or handled received status report), and for defered handling of \c handle_changed_buffer_state. This
-  /// function should not be called from \c pull_pdu, since the lower layer accounts for the amount of extracted data
-  /// itself.
-  ///
-  /// Safe execution from: pcell_executor
   /// \param force_notify forces a notification of the lower layer regardless of the current/previous buffer state.
   void update_mac_buffer_state(bool force_notify) noexcept;
 

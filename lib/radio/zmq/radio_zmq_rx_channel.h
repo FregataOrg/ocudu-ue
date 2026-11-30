@@ -4,7 +4,9 @@
 
 #pragma once
 
+#include "radio_zmq_peer_start.h"
 #include "radio_zmq_rx_channel_fsm.h"
+#include "radio_zmq_socket_monitor.h"
 #include "ocudu/adt/blocking_queue.h"
 #include "ocudu/adt/complex.h"
 #include "ocudu/ocudulog/ocudulog.h"
@@ -28,10 +30,8 @@ class radio_zmq_rx_channel
   rt_stop_event_source stop_control;
   /// ZMQ socket.
   void* sock = nullptr;
-  /// Socket that receives the events of the ZMQ socket, which tell when its peer is lost.
-  void* monitor = nullptr;
-  /// Address of the monitor endpoint.
-  std::string monitor_address;
+  /// Tells when the peer of the ZMQ socket is lost.
+  radio_zmq_socket_monitor monitor;
   /// ZMQ socket type.
   int socket_type;
   /// Logger.
@@ -68,6 +68,8 @@ public:
     unsigned linger_timeout_ms;
     /// Buffer size.
     unsigned buffer_size;
+    /// Where the peer of the transmit channel of the same stream starts. Ignored if it is nullptr.
+    const radio_zmq_peer_start* tx_peer = nullptr;
   };
 
   radio_zmq_rx_channel(void*                      zmq_context,
@@ -79,7 +81,7 @@ public:
 
   bool is_successful() const { return state_fsm.is_running(); }
 
-  void start();
+  void start(uint64_t init_time = 0);
 
   void stop();
 
@@ -88,6 +90,14 @@ public:
 private:
   /// Parameters to reopen the socket.
   channel_description description;
+  /// Number of samples received, including the zeros pushed to align with the transmit channel.
+  uint64_t received_count = 0;
+  /// Number of peers of the transmit channel that the received samples are aligned with.
+  unsigned tx_peer_count = 0;
+  /// Sample up to which zeros are pushed to align with the latest peer of the transmit channel.
+  uint64_t tx_peer_start = 0;
+  /// Number of samples of the latest peer of the transmit channel that are dropped, as they precede the received ones.
+  uint64_t tx_peer_skip = 0;
 
   /// Creates the socket and its monitor, and connects the socket to the peer.
   bool open_socket();
@@ -95,8 +105,10 @@ private:
   /// Closes the monitor and the socket.
   void close_socket();
 
-  /// Reads the pending events of the socket and notifies them to the FSM.
-  void process_monitor();
+  /// Pushes zeros into the buffer up to the sample at which a new peer of the transmit channel starts.
+  ///
+  /// \return True if there are zeros left to push.
+  bool align_to_tx_peer();
 
   void send_request();
 

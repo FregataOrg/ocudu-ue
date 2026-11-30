@@ -274,38 +274,48 @@ void worker_manager::create_du_high_executors(const worker_manager_config::du_hi
   du_high_exec_mapper = create_du_high_executor_mapper(cfg);
 }
 
-/// Makes an estimation of the needed number of threads for the application.
-static unsigned get_default_nof_workers(const worker_manager_config& worker_cfg)
+/// Makes an estimation of the needed number of workers for the application's main thread pool.
+static unsigned get_nof_main_pool_workers(const worker_manager_config& worker_cfg)
 {
-  // Derive the maximum number of CPUs available for the main pool.
-  unsigned avail_cpus = worker_cfg.main_pool_affinity_cfg.mask.count();
-  if (avail_cpus == 0) {
-    avail_cpus = cpu_architecture_info::get().get_host_nof_available_cpus();
-  }
-  report_fatal_error_if_not(avail_cpus > 0, "Unable to derive the number of available CPUs");
+  // The number of workers is bounded by the CPUs the process can run on.
+  unsigned nof_available_cpus = cpu_architecture_info::get().get_host_nof_available_cpus();
+  report_fatal_error_if_not(nof_available_cpus > 0, "Unable to derive the number of available CPUs");
   // Allow some spare CPUs for, e.g. processing of packets by the kernel, RU timing, etc.
-  const unsigned spare_cpus = std::min(avail_cpus, 3U);
+  unsigned nof_spare_cpus = std::min(nof_available_cpus, 3U);
 
-  unsigned nof_workers = 0;
+  // Derive the minimum and maximum number of workers.
+  unsigned min_nof_workers = 1;
+  unsigned max_nof_workers = std::max(nof_available_cpus - nof_spare_cpus, min_nof_workers);
+
+  // Respect the configured number of main pool threads, unless it is outside the bounds.
   if (worker_cfg.nof_main_pool_threads.has_value()) {
-    nof_workers = worker_cfg.nof_main_pool_threads.value();
-  } else {
-    // Estimation of minimum number of workers needed for the application using the formula:
-    // nof_workers = nof_cells * (nof_dl_antennas + nof_ul_antennas + 1) + 2
-    if (worker_cfg.du_low_cfg.has_value()) {
-      for (unsigned i = 0, e = worker_cfg.du_low_cfg->cell_nof_dl_antennas.size(); i != e; ++i) {
-        nof_workers += worker_cfg.du_low_cfg->cell_nof_dl_antennas[i] + worker_cfg.du_low_cfg->cell_nof_ul_antennas[i];
-      }
+    unsigned nof_requested_workers = worker_cfg.nof_main_pool_threads.value();
+    if (nof_requested_workers <= max_nof_workers) {
+      return std::max(nof_requested_workers, min_nof_workers);
     }
-    if (worker_cfg.du_hi_cfg.has_value()) {
-      nof_workers += worker_cfg.du_hi_cfg->nof_cells * 1;
-    }
-    nof_workers += 2;
+    ocudulog::fetch_basic_logger("CONFIG").warning("Reducing the number of main pool threads from the configured {} to "
+                                                   "{}, as {} of the {} available CPUs are reserved for other tasks.",
+                                                   nof_requested_workers,
+                                                   max_nof_workers,
+                                                   nof_spare_cpus,
+                                                   nof_available_cpus);
+    return max_nof_workers;
   }
 
-  // The number of workers of the pool needs to be at least 1.
-  const unsigned min_pool_workers = 1;
-  return std::max(std::min(nof_workers, avail_cpus - spare_cpus), min_pool_workers);
+  // Estimation of the minimum number of workers needed for the application using the formula:
+  // nof_workers = nof_cells * (nof_dl_antennas + nof_ul_antennas + 1) + 2
+  unsigned nof_workers = 0;
+  if (worker_cfg.du_low_cfg.has_value()) {
+    for (unsigned i = 0, e = worker_cfg.du_low_cfg->cell_nof_dl_antennas.size(); i != e; ++i) {
+      nof_workers += worker_cfg.du_low_cfg->cell_nof_dl_antennas[i] + worker_cfg.du_low_cfg->cell_nof_ul_antennas[i];
+    }
+  }
+  if (worker_cfg.du_hi_cfg.has_value()) {
+    nof_workers += worker_cfg.du_hi_cfg->nof_cells * 1;
+  }
+  nof_workers += 2;
+
+  return std::max(std::min(nof_workers, max_nof_workers), min_nof_workers);
 }
 
 /// Helper to calculate an upper bound on the number of preallocated producers for the main worker pool.
@@ -340,7 +350,7 @@ void worker_manager::create_main_worker_pool(const worker_manager_config& worker
   using namespace execution_config_helper;
 
   // Configure main worker pool.
-  nof_workers_general_pool        = get_default_nof_workers(worker_cfg);
+  nof_workers_general_pool        = get_nof_main_pool_workers(worker_cfg);
   const auto     worker_pool_prio = os_thread_realtime_priority::max() - 2;
   const unsigned qsize            = worker_cfg.main_pool_task_queue_size;
   // Estimation of an upper bound on the number of implicit producers that are required.

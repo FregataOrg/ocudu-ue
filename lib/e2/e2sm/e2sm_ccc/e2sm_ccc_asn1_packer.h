@@ -10,6 +10,7 @@
 #include "ocudu/asn1/e2ap/e2ap.h"
 #include "ocudu/asn1/e2ap/e2ap_pdu_contents.h"
 #include "ocudu/e2/e2sm/e2sm.h"
+#include "ocudu/e2/e2sm/e2sm_ccc.h"
 #include "ocudu/ocudulog/ocudulog.h"
 
 namespace ocudu {
@@ -23,7 +24,8 @@ public:
   static const uint32_t    ran_func_id;
   static const uint32_t    revision;
 
-  e2sm_ccc_asn1_packer();
+  /// Creates the packer of a RAN function whose definition announces the cells of a provider, if any.
+  explicit e2sm_ccc_asn1_packer(e2sm_ccc_cfg_provider* cfg_provider_ = nullptr);
 
   /// Receive populated ASN1 struct that needs to be unpacked and forwarded.
   e2sm_action_definition   handle_packed_e2sm_action_definition(const byte_buffer& action_definition) override;
@@ -40,6 +42,7 @@ public:
 private:
   ocudulog::basic_logger&                   logger;
   std::map<uint32_t, e2sm_control_service*> control_services;
+  e2sm_ccc_cfg_provider*                    cfg_provider;
 };
 
 } // namespace ocudu

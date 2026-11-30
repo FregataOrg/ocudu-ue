@@ -12,6 +12,7 @@
 #include "ocudu/du/du_high/o_du_high_config.h"
 #include "ocudu/du/du_operation_controller.h"
 #include "ocudu/e2/e2.h"
+#include "ocudu/e2/e2sm/e2sm_ccc.h"
 #include "ocudu/fapi_adaptor/mac/mac_fapi_fastpath_adaptor.h"
 
 namespace ocudu {
@@ -57,6 +58,10 @@ public:
   /// Sets E2 components and takes ownership of both; keeps the E2 agent alive longer because the adapter depends on it.
   void set_e2_components(std::unique_ptr<e2_agent> agent, std::unique_ptr<du_f1_setup_complete_notifier> adapter);
 
+  /// Sets the E2SM-CCC configuration provider and takes ownership of it; keeps it alive longer than the DU high, which
+  /// notifies it until it stops.
+  void set_e2sm_ccc_cfg_provider(std::unique_ptr<e2sm_ccc_du_cfg_provider> provider);
+
   /// Returns the MAC result notifier of this O-RAN DU high.
   mac_result_notifier& get_mac_result_notifier() { return *du_high_result_notifier; }
 
@@ -69,6 +74,7 @@ private:
   o_du_high_metrics_notifier_proxy                         metrics_notifier_poxy;
   std::unique_ptr<fapi_adaptor::mac_fapi_fastpath_adaptor> fapi_fastpath_adaptor;
   std::unique_ptr<mac_result_notifier>                     du_high_result_notifier;
+  std::unique_ptr<e2sm_ccc_du_cfg_provider>                ccc_cfg_provider;
   std::unique_ptr<du_high>                                 du_hi;
   std::unique_ptr<e2_agent>                                e2agent;
   std::unique_ptr<du_f1_setup_complete_notifier>           f1_setup_e2_adapter;

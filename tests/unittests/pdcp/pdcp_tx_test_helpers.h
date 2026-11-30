@@ -111,6 +111,8 @@ public:
   void on_new_pdu(byte_buffer pdu, uint32_t pdcp_sn) override { forwarding_queue.push(std::move(pdu)); }
 
   void on_discard_pdu(uint32_t pdcp_sn) final { sdu_discard_queue.push(pdcp_sn); }
+
+  void on_forwarding_stopped() override {}
 };
 
 /// Fixture class for PDCP tests

@@ -87,7 +87,8 @@ protected:
     }
 
     // Limit UE to AMBR.
-    if (not config.ignore_ue_ambr && not config.ue_ambr_limiter->consume(pdu.buf.length())) {
+    if (not config.ignore_ue_ambr && pdu.hdr.message_type == GTPU_MSG_DATA_PDU &&
+        not config.ue_ambr_limiter->consume(pdu.buf.length())) {
       if (not config.warn_on_drop) {
         logger.log_info("Dropped GTP-U PDU. UE went over UE-AMBR");
       } else {
@@ -137,6 +138,21 @@ protected:
     }
 
     logger.log_debug(pdu.buf.begin(), pdu.buf.end(), "RX PDU. pdu_len={} rx_state=[{}]", pdu_len, rx_state);
+
+    // Handle End-Marker if received.
+    if (pdu.hdr.message_type == GTPU_MSG_END_MARKER) {
+      if (pdu_session_info.qos_flow_id == qos_flow_id_t::invalid) {
+        logger.log_warning("Ignoring GTP-U end marker. Cause: invalid QoS flow id", pdu_session_info.qos_flow_id);
+        return;
+      }
+
+      logger.log_info("Received GTP-U end marker. qos={}", pdu_session_info.qos_flow_id);
+      if (reordering_timer.is_running()) {
+        deliver_all_sdus(pdu_session_info.qos_flow_id);
+      }
+      lower_dn.on_end_marker_received(pdu_session_info.qos_flow_id);
+      return;
+    }
 
     if (!pdu.hdr.flags.seq_number || config.t_reordering.count() == 0) {
       // Forward this SDU straight away.
@@ -254,6 +270,26 @@ protected:
 
       // Update RX_DELIV
       st.rx_deliv = st.rx_deliv + 1;
+    }
+  }
+
+  void deliver_all_sdus(qos_flow_id_t qfi)
+  {
+    if (!rx_state.has_value()) {
+      logger.log_error("Invalid state to deliver all SDUs. rx_state=[{}]", rx_state);
+      return;
+    }
+    auto& st = *rx_state;
+
+    // Forward all SDUs of a QFI. Do not touch the state or the reordering timer.
+    for (uint32_t sn = st.rx_deliv; sn != st.rx_next; ++sn) {
+      if (rx_window.has_sn(st.rx_deliv)) {
+        gtpu_rx_sdu_info& sdu_info = rx_window[st.rx_deliv];
+        if (sdu_info.qos_flow_id == qfi) {
+          deliver_sdu(sdu_info);
+          rx_window.remove_sn(st.rx_deliv);
+        }
+      }
     }
   }
 

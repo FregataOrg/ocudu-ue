@@ -62,6 +62,9 @@ public:
 
   /// Forward DL PDCP SDU to GTP-U tunnel, along the sequence number.
   virtual void on_new_pdu(byte_buffer pdu, uint32_t pdcp_sn) = 0;
+
+  /// Notify the GTP-U that forwarding is stopped and the end-marker must be sent to the target.
+  virtual void on_forwarding_stopped() = 0;
 };
 
 /// This interface represents the notification entry point of the transmitting side of a PDCP entity.
@@ -140,6 +143,9 @@ public:
 
   /// Handle the incoming SDU.
   virtual void handle_sdu(byte_buffer sdu, std::optional<uint32_t> sn = std::nullopt) = 0;
+
+  /// Handle the reception of the end-marker on upper-layers and stop the forwarding.
+  virtual void handle_end_marker() = 0;
 };
 
 /// This interface represents the control SAP of the transmitting side of a PDCP entity.

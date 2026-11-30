@@ -183,7 +183,10 @@ void pdcch_slot_allocator::release_cce(cell_slot_resource_allocator& slot_alloc,
   const dci_context_information& ctx = *record.pdcch_ctx;
   const crb_index_list_span      pdcch_crbs =
       record.cs_cfg->candidate_crbs(record.pdcch_candidates[dci_iter_index], ctx.cces.aggr_lvl);
-  slot_alloc.dl_res_grid.clear(ctx.bwp_cfg->scs, {0, static_cast<uint8_t>(ctx.coreset_cfg->duration())}, pdcch_crbs);
+  // Clear the symbols allocate_cce() filled, i.e. the ones the DCI starts on.
+  const uint8_t cs_start = ctx.starting_symbol;
+  slot_alloc.dl_res_grid.clear(
+      ctx.bwp_cfg->scs, {cs_start, static_cast<uint8_t>(cs_start + ctx.coreset_cfg->duration())}, pdcch_crbs);
 }
 
 bool pdcch_slot_allocator::allocate_cce(cell_slot_resource_allocator& slot_alloc,

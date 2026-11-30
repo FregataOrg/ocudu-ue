@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
+#include "tests/test_doubles/scheduler/cell_config_builder_profiles.h"
 #include "tests/test_doubles/scheduler/scheduler_config_helper.h"
+#include "ocudu/ran/band_helper.h"
 #include "ocudu/scheduler/config/scheduler_cell_config_validator.h"
 #include "ocudu/scheduler/config/scheduler_expert_config_factory.h"
 #include "ocudu/scheduler/sched_consts.h"
@@ -144,4 +146,41 @@ TEST(scheduler_cell_config_validator_test, cg_type2_without_a_dci_f0_1_search_sp
   });
   ASSERT_FALSE(result.has_value());
   ASSERT_NE(result.error().find("DCI format 0_1"), std::string::npos) << result.error();
+}
+
+/// Validates a 30 kHz FDD cell with CORESET#0 index 0 (24 RBs, 2 symbols) and SearchSpace#0 index 5, a row with
+/// M = 1/2: SS/PBCH blocks 0 and 1 have their Type0-PDCCH occasions in the same slot, block 1's on symbols 2 and 3.
+static error_type<std::string> validate_sib1(uint8_t ssb_bitmap, unsigned sib1_payload_bytes)
+{
+  cell_config_builder_params params =
+      cell_config_builder_profiles::create(duplex_mode::FDD, frequency_range::FR1, bs_channel_bandwidth::MHz20);
+  params.scs_common             = subcarrier_spacing::kHz30;
+  params.dl_carrier.arfcn_f_ref = 176300;
+  params.dl_carrier.band        = band_helper::get_band_from_dl_arfcn(params.dl_carrier.arfcn_f_ref);
+  params.cs0_index              = coreset0_index{0};
+  params.ss0_index              = 5;
+  sched_cell_configuration_request_message msg =
+      sched_config_helper::make_default_sched_cell_configuration_request(params);
+  // SS/PBCH block positions, most-significant-bit first, L_max = 8.
+  msg.ran.ssb_cfg.ssb_beams           = ssb_beam_mapping(ssb_bitmap_t(ssb_bitmap, 8U));
+  msg.si_scheduling.sib1_payload_size = units::bytes{sib1_payload_bytes};
+  return config_validators::validate_sched_cell_configuration_request_message(
+      msg, config_helpers::make_default_scheduler_expert_config());
+}
+
+// A SIB1 that fits in a mapping type A allocation may need more PRBs than CORESET#0 has once only the shorter mapping
+// type B allocations fit after the Type0-PDCCH occasion. The scheduler would then fail to allocate it in every slot.
+TEST(scheduler_cell_config_validator_test, sib1_too_large_for_a_type_B_allocation_in_coreset0_is_invalid)
+{
+  constexpr unsigned sib1_payload_bytes = 150;
+  ASSERT_TRUE(validate_sib1(0b10000000, sib1_payload_bytes).has_value()) << "should fit at SS/PBCH block position 0";
+  ASSERT_FALSE(validate_sib1(0b01000000, sib1_payload_bytes).has_value());
+}
+
+// The SIB1 PDSCHs of two SS/PBCH blocks whose occasions share a slot are placed side by side within CORESET#0.
+TEST(scheduler_cell_config_validator_test, sib1_of_ssbs_sharing_a_slot_must_fit_in_coreset0_together)
+{
+  ASSERT_TRUE(validate_sib1(0b01000000, 100).has_value()) << "should fit for SS/PBCH block 1 alone";
+  ASSERT_FALSE(validate_sib1(0b11000000, 100).has_value());
+  ASSERT_TRUE(validate_sib1(0b11000000, 40).has_value());
 }

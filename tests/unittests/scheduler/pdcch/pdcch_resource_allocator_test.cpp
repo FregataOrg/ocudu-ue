@@ -376,6 +376,26 @@ TEST_F(pdcch_backtracking_test, moves_existing_grant_and_releases_old_position)
   EXPECT_EQ(snapshot(), expected);
 }
 
+TEST_F(pdcch_backtracking_test, moved_grant_releases_old_position_on_its_own_symbols)
+{
+  // Both PDCCHs start on symbol 2, as a SearchSpace#0 occasion can. The same CRBs are already taken on symbol 0.
+  const ofdm_symbol_range syms{2, 3};
+  request                 a(bwp, cs, {0, 2});
+  request                 b(bwp, cs, {0}, aggregation_level::n1);
+  a.ctx.starting_symbol = syms.start();
+  b.ctx.starting_symbol = syms.start();
+  res_grid[0].dl_res_grid.fill(bwp.scs, {0, 1}, cs.candidate_crbs(0, aggregation_level::n2));
+  auto expected = snapshot();
+  ASSERT_TRUE(allocate(a));
+  ASSERT_EQ(a.ctx.cces.ncce, 0U);
+  ASSERT_TRUE(allocate(b));
+  EXPECT_EQ(a.ctx.cces.ncce, 2U);
+  EXPECT_EQ(b.ctx.cces.ncce, 0U);
+  expected.fill(bwp.scs, syms, cs.candidate_crbs(2, aggregation_level::n2));
+  expected.fill(bwp.scs, syms, cs.candidate_crbs(0, aggregation_level::n1));
+  EXPECT_EQ(snapshot(), expected);
+}
+
 TEST_F(pdcch_backtracking_test, failed_repacking_restores_entire_grid_and_context)
 {
   request a(bwp, cs, {0, 2});
@@ -500,6 +520,9 @@ TEST(pdcch_resource_allocator_test, sib1_dci_starts_on_the_first_symbol_of_the_s
       sched_config_helper::make_default_sched_cell_configuration_request(params);
   // SS/PBCH blocks at positions 0 and 1 (most-significant-bit first), L_max = 8.
   msg.ran.ssb_cfg.ssb_beams = ssb_beam_mapping(ssb_bitmap_t(0b11000000U, 8U));
+  // Small enough for the SIB1 of both SS/PBCH blocks to fit in CORESET#0 side by side, as the cell config validator
+  // requires when their occasions share a slot.
+  msg.si_scheduling.sib1_payload_size = units::bytes{40};
 
   test_helpers::test_sched_config_manager cfg_mng{config_helpers::make_default_scheduler_expert_config()};
   const cell_configuration&               cfg = *cfg_mng.add_cell(msg);

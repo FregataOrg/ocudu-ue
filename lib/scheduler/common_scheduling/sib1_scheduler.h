@@ -33,12 +33,15 @@ public:
   void stop();
 
 private:
+  /// Outcome of a SIB1 allocation attempt.
+  enum class alloc_outcome { success, no_pdsch_space, no_pdcch };
+
   /// \brief Searches in PDSCH and PDCCH for space to allocate SIB1 and SIB1's DCI, respectively.
   ///
   /// \param[out,in] res_grid Resource grid with current allocations and scheduling results.
   /// \param[in] ssb_idx SSB candidate index which the SIB1 corresponds to.
   /// \param[in] time_resource PDSCH time domain resource.
-  bool allocate_sib1(cell_slot_resource_allocator& res_grid, unsigned ssb_idx, unsigned time_resource);
+  alloc_outcome allocate_sib1(cell_slot_resource_allocator& res_grid, unsigned ssb_idx, unsigned time_resource);
 
   /// \brief Fills the SIB1 slots, at which each SSB candidate's SIB1 is allocated.
   ///
@@ -79,6 +82,10 @@ private:
 
   /// Array of Type0-PDCCH CSS slots (1 per SSB candidate) used for SIB1 scheduling [TS 38.213, Section 13].
   std::array<slot_point, MAX_NOF_SSB_CANDIDATES> sib1_type0_pdcch_css_slots;
+
+  /// First symbol a SIB1 PDSCH may start on (1 per SSB candidate), i.e. after all the Type0-PDCCH monitoring occasions
+  /// of its slot.
+  std::array<unsigned, MAX_NOF_SSB_CANDIDATES> sib1_pdsch_min_start_symbol{};
 
   /// Pending new SIB1 PDU to be applied.
   unsigned     pending_version = 0;

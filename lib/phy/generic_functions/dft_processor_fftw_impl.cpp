@@ -57,9 +57,8 @@ static void dft_processor_fftw_import_wisdom(const char* full_path)
 /// \param[in] full_path Path of the wisdom file.
 static void dft_processor_fftw_export_wisdom(const char* full_path)
 {
-  // Permissions of a newly created file: read and write for the owner, read only for the group and others (0644). The
-  // process umask may remove some of them.
-  static constexpr mode_t open_create_permission_flags = S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH;
+  // Permissions of a newly created file, corresponds to 0666.
+  static constexpr mode_t open_create_permission_flags = S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IWOTH;
 
   // Open the wisdom file for reading and writing, or create it. Do not truncate it before taking the lock, as other
   // processes may be reading it. For this reason, do not use fopen() with mode "w".

@@ -87,4 +87,75 @@ void equalize_mmse_mxn_simd(simd_cf_t eq_symbols[NofLayers],
   }
 }
 
+/// \brief Computes the MMSE equalizer of a SIMD block of channels.
+///
+/// Each SIMD lane holds an independent channel matrix \f$H\f$. The equalizer is \f$W = (H^H H + \sigma^2 I)^{-1}
+/// H^H\f$, with each row scaled to unit gain.
+///
+/// \tparam     NofLayers     Number of transmit layers.
+/// \tparam     NofPorts      Number of receive ports.
+/// \param[out] equalizer     Equalizer matrix, indexed by layer and port.
+/// \param[out] noise_vars    Post-equalization noise variances, one per layer.
+/// \param[in]  h             Channel matrix, indexed by port and layer.
+/// \param[in]  noise_var_est Estimated noise variance.
+/// \remark The equalizer and noise variances of a layer are set to zero and infinity, respectively, if the channel
+/// is not normal or the layer gain is not positive.
+template <unsigned NofLayers, unsigned NofPorts>
+void compute_mmse_equalizer_mxn_simd(simd_cf_t equalizer[NofLayers][NofPorts],
+                                     simd_f_t  noise_vars[NofLayers],
+                                     simd_cf_t h[NofPorts][NofLayers],
+                                     float     noise_var_est)
+{
+  const simd_f_t  infinity       = ocudu_simd_f_set1(std::numeric_limits<float>::infinity());
+  const simd_cf_t complex_zero   = ocudu_simd_cf_set1(0);
+  const simd_f_t  real_zero      = ocudu_simd_f_set1(0);
+  const simd_f_t  real_one       = ocudu_simd_f_set1(1.0F);
+  const simd_f_t  noise_var_simd = ocudu_simd_f_set1(noise_var_est);
+
+  // Calculate Gram matrix, i.e., H^H H.
+  simd_cf_t h_gram[NofLayers][NofLayers];
+  squared_gram_matrix<NofPorts, NofLayers>(h_gram, h);
+
+  // Add noise in the diagonal, i.e., H^H H + noise_var I. The diagonal is real.
+  simd_sel_t isnormal_mask = ocudu_simd_sel_set_ones();
+  for (unsigned i_layer = 0; i_layer != NofLayers; ++i_layer) {
+    simd_f_t diagonal        = ocudu_simd_cf_re(h_gram[i_layer][i_layer]);
+    isnormal_mask            = ocudu_simd_sel_and(isnormal_mask, ocudu_simd_f_gt(diagonal, real_zero));
+    h_gram[i_layer][i_layer] = ocudu_simd_cf_make(diagonal + noise_var_simd);
+  }
+
+  // Invert the Gram matrix, which is Hermitian positive definite, i.e., (H^H H + noise_var I)^-1.
+  simd_cf_t h_gram_inv[NofLayers][NofLayers];
+  isnormal_mask = ocudu_simd_sel_and(isnormal_mask, hpd_matrix_inverse<NofLayers>(h_gram_inv, h_gram));
+
+  // Multiply by the channel hermitian, i.e., W = (H^H H + noise_var I)^-1 H^H.
+  for (unsigned i_layer = 0; i_layer != NofLayers; ++i_layer) {
+    for (unsigned i_port = 0; i_port != NofPorts; ++i_port) {
+      simd_cf_t acc = ocudu_simd_cf_set1(0);
+      for (unsigned k = 0; k != NofLayers; ++k) {
+        acc += ocudu_simd_cf_conjprod(h_gram_inv[i_layer][k], h[i_port][k]);
+      }
+      equalizer[i_layer][i_port] = acc;
+    }
+  }
+
+  // Scale the equalizer and compute the per-layer noise variances.
+  for (unsigned i_layer = 0; i_layer != NofLayers; ++i_layer) {
+    // The gain of the layer is diag(G^-1 H^H H) = diag(G^-1 (G - noise_var I)) = 1 - noise_var diag(G^-1), that is,
+    // SINR / (1 + SINR). It lies in (0, 1), but the subtraction can round to zero or below at very low SINR.
+    simd_f_t   gain       = real_one - noise_var_simd * ocudu_simd_cf_re(h_gram_inv[i_layer][i_layer]);
+    simd_sel_t layer_mask = ocudu_simd_sel_and(isnormal_mask, ocudu_simd_f_gt(gain, real_zero));
+    simd_f_t   gain_inv   = ocudu_simd_f_precise_rcp(gain);
+
+    // Rescale the equalizer for better LLR computation and discard invalid results.
+    for (unsigned i_port = 0; i_port != NofPorts; ++i_port) {
+      equalizer[i_layer][i_port] =
+          ocudu_simd_cf_select(complex_zero, equalizer[i_layer][i_port] * gain_inv, layer_mask);
+    }
+
+    // Calculate the noise for the layer, taking into account the LLR scaling, i.e., 1 / SINR.
+    noise_vars[i_layer] = ocudu_simd_f_select(infinity, gain_inv - real_one, layer_mask);
+  }
+}
+
 } // namespace ocudu

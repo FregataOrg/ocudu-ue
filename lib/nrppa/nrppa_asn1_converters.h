@@ -15,8 +15,8 @@
 #include "ocudu/ran/positioning/common.h"
 #include "ocudu/ran/positioning/measurement_information.h"
 #include "ocudu/ran/positioning/positioning_information_exchange.h"
+#include "ocudu/ran/positioning/srs_resource.h"
 #include "ocudu/ran/positioning/trp_information_exchange.h"
-#include "ocudu/ran/srs/srs_configuration.h"
 #include "ocudu/support/enum_utils.h"
 #include <variant>
 
@@ -1122,7 +1122,7 @@ inline spatial_relation_info_t::reference_signal asn1_to_ref_sig(const asn1::nrp
   } else if (asn1_ref_sig.type() == asn1::nrppa::ref_sig_c::types_opts::options::srs) {
     ref_sig = srs_res_id(asn1_ref_sig.srs());
   } else if (asn1_ref_sig.type() == asn1::nrppa::ref_sig_c::types_opts::options::positioning_srs) {
-    ref_sig = srs_config::srs_pos_res_id(asn1_ref_sig.positioning_srs());
+    ref_sig = srs_pos_res_id(asn1_ref_sig.positioning_srs());
   } else {
     const asn1::nrppa::dl_prs_s& asn1_dl_prs = asn1_ref_sig.dl_prs();
     dl_prs_t                     dl_prs;
@@ -1243,8 +1243,8 @@ inline srs_configuration_t asn1_to_srs_configuration(const asn1::nrppa::srs_conf
     // >> Fill SRS res list.
     for (const auto& asn1_srs_res : asn1_srs_carrier_list_item.active_ul_bwp.srs_cfg.srs_res_list) {
       srs_resource srs_res;
-      srs_res.id.ue_res_id = (srs_res_id)asn1_srs_res.srs_res_id;
-      srs_res.nof_ports    = (srs_resource::nof_srs_ports)asn1_srs_res.nrof_srs_ports.to_number();
+      srs_res.id        = (srs_res_id)asn1_srs_res.srs_res_id;
+      srs_res.nof_ports = (srs_nof_ports)asn1_srs_res.nrof_srs_ports.to_number();
       if (asn1_srs_res.tx_comb.type() == asn1::nrppa::tx_comb_c::types_opts::options::n2) {
         srs_res.tx_comb.size                 = tx_comb_size::n2;
         srs_res.tx_comb.tx_comb_offset       = asn1_srs_res.tx_comb.n2().comb_offset_n2;
@@ -1302,8 +1302,8 @@ inline srs_configuration_t asn1_to_srs_configuration(const asn1::nrppa::srs_conf
     }
     // >> Fill pos SRS res list.
     for (const auto& asn1_pos_srs_res : asn1_srs_carrier_list_item.active_ul_bwp.srs_cfg.pos_srs_res_list) {
-      srs_config::srs_pos_resource pos_srs_res;
-      pos_srs_res.id.ue_res_id = (srs_res_id)asn1_pos_srs_res.srs_pos_res_id;
+      srs_pos_resource pos_srs_res;
+      pos_srs_res.id = (srs_pos_res_id)asn1_pos_srs_res.srs_pos_res_id;
       if (asn1_pos_srs_res.tx_comb_pos.type() == asn1::nrppa::tx_comb_pos_c::types_opts::options::n2) {
         pos_srs_res.tx_comb.tx_comb_pos_offset       = asn1_pos_srs_res.tx_comb_pos.n2().comb_offset_n2;
         pos_srs_res.tx_comb.tx_comb_pos_cyclic_shift = asn1_pos_srs_res.tx_comb_pos.n2().cyclic_shift_n2;
@@ -1322,7 +1322,7 @@ inline srs_configuration_t asn1_to_srs_configuration(const asn1::nrppa::srs_conf
         continue;
       }
       pos_srs_res.res_mapping.start_pos = asn1_pos_srs_res.start_position;
-      pos_srs_res.res_mapping.nof_symb  = (srs_nof_symbols)asn1_pos_srs_res.nrof_symbols.to_number();
+      pos_srs_res.res_mapping.nof_symb  = asn1_pos_srs_res.nrof_symbols.to_number();
       pos_srs_res.freq_domain_shift     = asn1_pos_srs_res.freq_domain_shift;
       pos_srs_res.c_srs                 = asn1_pos_srs_res.c_srs;
       if (asn1_pos_srs_res.group_or_seq_hop ==
@@ -1363,7 +1363,7 @@ inline srs_configuration_t asn1_to_srs_configuration(const asn1::nrppa::srs_conf
       if (asn1_pos_srs_res.spatial_relation_pos_present) {
         if (asn1_pos_srs_res.spatial_relation_pos.type() ==
             asn1::nrppa::spatial_relation_pos_c::types_opts::options::ssb_pos) {
-          srs_config::srs_pos_resource::srs_spatial_relation_pos::ssb ssb;
+          srs_pos_resource::srs_spatial_relation_pos::ssb ssb;
           ssb.pci_nr = asn1_pos_srs_res.spatial_relation_pos.ssb_pos().pci_nr;
           if (asn1_pos_srs_res.spatial_relation_pos.ssb_pos().ssb_idx_present) {
             ssb.ssb_idx = asn1_pos_srs_res.spatial_relation_pos.ssb_pos().ssb_idx;
@@ -1372,7 +1372,7 @@ inline srs_configuration_t asn1_to_srs_configuration(const asn1::nrppa::srs_conf
           pos_srs_res.spatial_relation_info->reference_signal = ssb;
         } else if (asn1_pos_srs_res.spatial_relation_pos.type() ==
                    asn1::nrppa::spatial_relation_pos_c::types_opts::options::pr_si_nformation_pos) {
-          srs_config::srs_pos_resource::srs_spatial_relation_pos::prs prs;
+          srs_pos_resource::srs_spatial_relation_pos::prs prs;
           prs.id             = asn1_pos_srs_res.spatial_relation_pos.pr_si_nformation_pos().prs_id_pos;
           prs.prs_res_set_id = asn1_pos_srs_res.spatial_relation_pos.pr_si_nformation_pos().prs_res_set_id_pos;
           if (asn1_pos_srs_res.spatial_relation_pos.pr_si_nformation_pos().prs_res_id_pos_present) {
@@ -1391,21 +1391,21 @@ inline srs_configuration_t asn1_to_srs_configuration(const asn1::nrppa::srs_conf
 
     // >> Fill SRS res set list.
     for (const auto& asn1_srs_res_set : asn1_srs_carrier_list_item.active_ul_bwp.srs_cfg.srs_res_set_list) {
-      srs_config::srs_resource_set srs_res_set;
-      srs_res_set.id = (srs_config::srs_res_set_id)asn1_srs_res_set.srs_res_set_id1;
+      srs_resource_set_t srs_res_set;
+      srs_res_set.id = asn1_srs_res_set.srs_res_set_id1;
       for (const auto& asn1_res_id : asn1_srs_res_set.srs_res_id_list) {
         srs_res_set.srs_res_id_list.push_back((srs_res_id)asn1_res_id);
       }
       if (asn1_srs_res_set.res_set_type.type() == asn1::nrppa::res_set_type_c::types_opts::options::periodic) {
-        srs_res_set.res_type = srs_config::srs_resource_set::periodic_resource_type{};
+        srs_res_set.res_type = srs_resource_set_t::periodic_type{};
       } else if (asn1_srs_res_set.res_set_type.type() ==
                  asn1::nrppa::res_set_type_c::types_opts::options::semi_persistent) {
-        srs_res_set.res_type = srs_config::srs_resource_set::semi_persistent_resource_type{};
+        srs_res_set.res_type = srs_resource_set_t::semi_persistent_type{};
       } else if (asn1_srs_res_set.res_set_type.type() == asn1::nrppa::res_set_type_c::types_opts::options::aperiodic) {
-        srs_config::srs_resource_set::aperiodic_resource_type aperiodic;
-        aperiodic.aperiodic_srs_res_trigger = asn1_srs_res_set.res_set_type.aperiodic().srs_res_trigger;
-        aperiodic.slot_offset               = asn1_srs_res_set.res_set_type.aperiodic().slotoffset;
-        srs_res_set.res_type                = aperiodic;
+        srs_resource_set_t::aperiodic_type aperiodic;
+        aperiodic.srs_res_trigger = asn1_srs_res_set.res_set_type.aperiodic().srs_res_trigger;
+        aperiodic.slot_offset     = asn1_srs_res_set.res_set_type.aperiodic().slotoffset;
+        srs_res_set.res_type      = aperiodic;
       } else {
         // ResourceSetType is mandatory for the SRS resource set, so an unrecognized choice leaves its resource
         // type without a well-defined value, and the resource set is dropped.
@@ -1420,22 +1420,22 @@ inline srs_configuration_t asn1_to_srs_configuration(const asn1::nrppa::srs_conf
 
     // >> Fill pos SRS res set list.
     for (const auto& asn1_pos_srs_res_set : asn1_srs_carrier_list_item.active_ul_bwp.srs_cfg.pos_srs_res_set_list) {
-      srs_config::srs_resource_set pos_srs_res_set;
-      pos_srs_res_set.id = (srs_config::srs_res_set_id)asn1_pos_srs_res_set.possrs_res_set_id;
+      srs_resource_set_t pos_srs_res_set;
+      pos_srs_res_set.id = asn1_pos_srs_res_set.possrs_res_set_id;
       for (const auto& asn1_pos_srs_res_id : asn1_pos_srs_res_set.poss_rs_res_id_per_set_list) {
         pos_srs_res_set.srs_res_id_list.push_back((srs_res_id)asn1_pos_srs_res_id);
       }
       if (asn1_pos_srs_res_set.posres_set_type.type() ==
           asn1::nrppa::pos_res_set_type_c::types_opts::options::periodic) {
-        pos_srs_res_set.res_type = srs_config::srs_resource_set::periodic_resource_type{};
+        pos_srs_res_set.res_type = srs_resource_set_t::periodic_type{};
       } else if (asn1_pos_srs_res_set.posres_set_type.type() ==
                  asn1::nrppa::pos_res_set_type_c::types_opts::options::semi_persistent) {
-        pos_srs_res_set.res_type = srs_config::srs_resource_set::semi_persistent_resource_type{};
+        pos_srs_res_set.res_type = srs_resource_set_t::semi_persistent_type{};
       } else if (asn1_pos_srs_res_set.posres_set_type.type() ==
                  asn1::nrppa::pos_res_set_type_c::types_opts::options::aperiodic) {
-        srs_config::srs_resource_set::aperiodic_resource_type aperiodic;
-        aperiodic.aperiodic_srs_res_trigger = asn1_pos_srs_res_set.posres_set_type.aperiodic().srs_res_trigger;
-        pos_srs_res_set.res_type            = aperiodic;
+        srs_resource_set_t::aperiodic_type aperiodic;
+        aperiodic.srs_res_trigger = asn1_pos_srs_res_set.posres_set_type.aperiodic().srs_res_trigger;
+        pos_srs_res_set.res_type  = aperiodic;
       } else {
         // PosResourceSetType is mandatory for the positioning SRS resource set, so an unrecognized choice leaves
         // its resource type without a well-defined value, and the resource set is dropped.

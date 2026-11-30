@@ -147,7 +147,7 @@ void srs_scheduler_impl::handle_positioning_measurement_request(
 
     // Add SRS config to slot wheel.
     bool res_added = false;
-    for (const auto& srs_res : cell_req.srs_to_measure.srs_res_list) {
+    for (const auto& srs_res : cell_req.srs_to_measure) {
       if (not srs_res.periodicity_and_offset.has_value()) {
         // Only periodic SRSs are handled at the moment.
         continue;
@@ -155,7 +155,7 @@ void srs_scheduler_impl::handle_positioning_measurement_request(
       add_resource(cell_req.pos_rnti,
                    srs_res.periodicity_and_offset.value().period,
                    srs_res.periodicity_and_offset.value().offset,
-                   srs_res.id.ue_res_id);
+                   srs_res.id);
       res_added = true;
       logger.debug("rnti={}: neighbor cell UE's SRS for positioning added to SRS scheduler", cell_req.pos_rnti);
     }
@@ -184,11 +184,11 @@ void srs_scheduler_impl::handle_positioning_measurement_stop(rnti_t pos_rnti)
 
   if (not it->ue_index.has_value()) {
     // Case of positioning for a neighbor cell UE.
-    for (const auto& srs_res : it->srs_to_measure.srs_res_list) {
+    for (const auto& srs_res : it->srs_to_measure) {
       rem_resource(it->pos_rnti,
                    srs_res.periodicity_and_offset.value().period,
                    srs_res.periodicity_and_offset.value().offset,
-                   srs_res.id.ue_res_id);
+                   srs_res.id);
     }
   }
 
@@ -324,12 +324,12 @@ bool srs_scheduler_impl::allocate_srs_opportunity(cell_slot_resource_allocator& 
   } else {
     // SRS for UE of neighbor cell.
     ocudu_assert(pos_req != nullptr, "Positioning SRS requested for invalid C-RNTI");
-    const span<const srs_resource> srs_res_list = pos_req->srs_to_measure.srs_res_list;
+    const span<const srs_resource> srs_res_list = pos_req->srs_to_measure;
 
     // Retrieve the SRS resource ID from the positioning request.
     const srs_resource* pos_srs_res =
         std::find_if(srs_res_list.begin(), srs_res_list.end(), [&srs_opportunity](const srs_resource& s) {
-          return s.id.ue_res_id == srs_opportunity.srs_res_id;
+          return s.id == srs_opportunity.srs_res_id;
         });
     if (pos_srs_res == srs_res_list.end()) {
       logger.warning("cell={} c-rnti={}: SRS resource id={} cannot be allocated for slot={}. Cause: SRS resource not "

@@ -626,7 +626,7 @@ static inline asn1::f1ap::srs_configuration_s srs_configuration_to_asn1(const sr
     // >> Fill SRS res list.
     for (const auto& srs_res : srs_carrier_item.active_ul_bwp.srs_cfg.srs_res_list) {
       asn1::f1ap::srs_res_s asn1_srs_res;
-      asn1_srs_res.srs_res_id = srs_res.id.ue_res_id;
+      asn1_srs_res.srs_res_id = srs_res.id;
       asn1::number_to_enum(asn1_srs_res.nrof_srs_ports, (uint8_t)srs_res.nof_ports);
       // Fill TX comb.
       if (srs_res.tx_comb.size == tx_comb_size::n2) {
@@ -681,7 +681,7 @@ static inline asn1::f1ap::srs_configuration_s srs_configuration_to_asn1(const sr
     for (const auto& pos_srs_res_item : srs_carrier_item.active_ul_bwp.srs_cfg.pos_srs_res_list) {
       asn1::f1ap::pos_srs_res_item_s asn1_pos_srs_res_item;
       // Fill SRS pos res ID.
-      asn1_pos_srs_res_item.srs_pos_res_id = pos_srs_res_item.id.ue_res_id;
+      asn1_pos_srs_res_item.srs_pos_res_id = pos_srs_res_item.id;
       // Fill TX comb pos.
       if (pos_srs_res_item.tx_comb.size == tx_comb_pos_size::n2) {
         asn1::f1ap::tx_comb_pos_c::n2_s_ asn1_n2;
@@ -742,11 +742,11 @@ static inline asn1::f1ap::srs_configuration_s srs_configuration_to_asn1(const sr
       // Fill spatial relation pos.
       if (pos_srs_res_item.spatial_relation_info.has_value()) {
         asn1_pos_srs_res_item.spatial_relation_pos_present = true;
-        if (std::holds_alternative<srs_config::srs_pos_resource::srs_spatial_relation_pos::ssb>(
+        if (std::holds_alternative<srs_pos_resource::srs_spatial_relation_pos::ssb>(
                 pos_srs_res_item.spatial_relation_info->reference_signal)) {
-          asn1::f1ap::ssb_s                                           asn1_ssb;
-          srs_config::srs_pos_resource::srs_spatial_relation_pos::ssb ssb =
-              std::get<srs_config::srs_pos_resource::srs_spatial_relation_pos::ssb>(
+          asn1::f1ap::ssb_s                               asn1_ssb;
+          srs_pos_resource::srs_spatial_relation_pos::ssb ssb =
+              std::get<srs_pos_resource::srs_spatial_relation_pos::ssb>(
                   pos_srs_res_item.spatial_relation_info->reference_signal);
           asn1_ssb.pci_nr = ssb.pci_nr;
           if (ssb.ssb_idx.has_value()) {
@@ -755,9 +755,9 @@ static inline asn1::f1ap::srs_configuration_s srs_configuration_to_asn1(const sr
           }
           asn1_pos_srs_res_item.spatial_relation_pos.set_ssb_pos() = asn1_ssb;
         } else {
-          asn1::f1ap::pr_si_nformation_pos_s                          asn1_prs_info;
-          srs_config::srs_pos_resource::srs_spatial_relation_pos::prs prs =
-              std::get<srs_config::srs_pos_resource::srs_spatial_relation_pos::prs>(
+          asn1::f1ap::pr_si_nformation_pos_s              asn1_prs_info;
+          srs_pos_resource::srs_spatial_relation_pos::prs prs =
+              std::get<srs_pos_resource::srs_spatial_relation_pos::prs>(
                   pos_srs_res_item.spatial_relation_info->reference_signal);
 
           asn1_prs_info.prs_id_pos         = prs.id;
@@ -781,23 +781,22 @@ static inline asn1::f1ap::srs_configuration_s srs_configuration_to_asn1(const sr
         asn1_srs_res_set.srs_res_id_list.push_back(srs_res_id);
       }
       // Fill res set type.
-      if (std::holds_alternative<srs_config::srs_resource_set::periodic_resource_type>(srs_res_set.res_type)) {
+      if (std::holds_alternative<srs_resource_set_t::periodic_type>(srs_res_set.res_type)) {
         asn1::f1ap::res_set_type_periodic_s asn1_res_set_type_periodic;
         asn1_res_set_type_periodic.periodic_set =
             asn1::f1ap::res_set_type_periodic_s::periodic_set_opts::options::true_value;
         asn1_srs_res_set.res_set_type.set_periodic() = asn1_res_set_type_periodic;
-      } else if (std::holds_alternative<srs_config::srs_resource_set::semi_persistent_resource_type>(
-                     srs_res_set.res_type)) {
+      } else if (std::holds_alternative<srs_resource_set_t::semi_persistent_type>(srs_res_set.res_type)) {
         asn1::f1ap::res_set_type_semi_persistent_s asn1_res_set_type_semi_persistent;
         asn1_res_set_type_semi_persistent.semi_persistent_set =
             asn1::f1ap::res_set_type_semi_persistent_s::semi_persistent_set_opts::options::true_value;
         asn1_srs_res_set.res_set_type.set_semi_persistent() = asn1_res_set_type_semi_persistent;
       } else {
-        asn1::f1ap::res_set_type_aperiodic_s                  asn1_res_set_type_aperiodic;
-        srs_config::srs_resource_set::aperiodic_resource_type aperiodic =
-            std::get<srs_config::srs_resource_set::aperiodic_resource_type>(srs_res_set.res_type);
-        asn1_res_set_type_aperiodic.srs_res_trigger_list = aperiodic.aperiodic_srs_res_trigger;
-        asn1_res_set_type_aperiodic.slotoffset           = aperiodic.slot_offset.value();
+        asn1::f1ap::res_set_type_aperiodic_s asn1_res_set_type_aperiodic;
+        srs_resource_set_t::aperiodic_type   aperiodic =
+            std::get<srs_resource_set_t::aperiodic_type>(srs_res_set.res_type);
+        asn1_res_set_type_aperiodic.srs_res_trigger_list = aperiodic.srs_res_trigger;
+        asn1_res_set_type_aperiodic.slotoffset           = aperiodic.slot_offset;
         asn1_srs_res_set.res_set_type.set_aperiodic()    = asn1_res_set_type_aperiodic;
       }
 
@@ -813,13 +812,12 @@ static inline asn1::f1ap::srs_configuration_s srs_configuration_to_asn1(const sr
         asn1_pos_srs_res_set_item.poss_rs_res_id_list.push_back(pos_srs_res_id);
       }
       // Fill res set type.
-      if (std::holds_alternative<srs_config::srs_resource_set::periodic_resource_type>(pos_srs_res_set_item.res_type)) {
+      if (std::holds_alternative<srs_resource_set_t::periodic_type>(pos_srs_res_set_item.res_type)) {
         asn1::f1ap::pos_res_set_type_pr_s asn1_pos_res_set_type_periodic;
         asn1_pos_res_set_type_periodic.posperiodic_set =
             asn1::f1ap::pos_res_set_type_pr_s::posperiodic_set_opts::options::true_value;
         asn1_pos_srs_res_set_item.posres_set_type.set_periodic() = asn1_pos_res_set_type_periodic;
-      } else if (std::holds_alternative<srs_config::srs_resource_set::semi_persistent_resource_type>(
-                     pos_srs_res_set_item.res_type)) {
+      } else if (std::holds_alternative<srs_resource_set_t::semi_persistent_type>(pos_srs_res_set_item.res_type)) {
         asn1::f1ap::pos_res_set_type_sp_s asn1_res_set_type_semi_persistent;
         asn1_res_set_type_semi_persistent.possemi_persistent_set =
             asn1::f1ap::pos_res_set_type_sp_s::possemi_persistent_set_opts::options::true_value;
@@ -827,8 +825,7 @@ static inline asn1::f1ap::srs_configuration_s srs_configuration_to_asn1(const sr
       } else {
         asn1::f1ap::pos_res_set_type_ap_s asn1_res_set_type_aperiodic;
         asn1_res_set_type_aperiodic.srs_res_trigger_list =
-            std::get<srs_config::srs_resource_set::aperiodic_resource_type>(pos_srs_res_set_item.res_type)
-                .aperiodic_srs_res_trigger;
+            std::get<srs_resource_set_t::aperiodic_type>(pos_srs_res_set_item.res_type).srs_res_trigger;
         asn1_pos_srs_res_set_item.posres_set_type.set_aperiodic() = asn1_res_set_type_aperiodic;
       }
 

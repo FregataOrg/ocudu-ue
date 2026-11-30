@@ -15,6 +15,7 @@ services:
       args:
         OS: ${OS:-ubuntu}
         OS_VERSION: ${OS_VERSION:-24.04}
+        UHD_IMAGES_TYPES: ${UHD_IMAGES_TYPES:-b2xx_.*_default}
     networks: {}
     entrypoint: ["true"]
 

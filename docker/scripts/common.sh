@@ -81,10 +81,26 @@ _enable_centos_repos() {
     fi
 }
 
-# True on RHEL/UBI 10 base images (registry.redhat.io/ubi10, ubi10-minimal, etc.).
+# True on RHEL/UBI 10 base images (registry.redhat.io/ubi10, ubi10-minimal, ubi10-micro, etc.).
 is_ubi10() {
     [[ "${PLATFORM_ID:-}" == "platform:el10" ]] \
         || { [[ "${ID:-}" == "rhel" ]] && [[ "${VERSION_ID%%.*}" == "10" ]]; } # UBI 10 / RHEL 10 (ID=rhel)
+}
+
+# True on UBI micro (no package manager). Install RPMs on ubi-minimal/full and copy with
+# RUNTIME_INSTALL_MODE=copy; do not run install_* scripts on the micro root.
+is_ubi_micro() {
+    is_ubi10 || return 1
+    [[ ! -x /usr/bin/dnf && ! -x /usr/bin/microdnf && ! -x /usr/bin/rpm ]]
+}
+
+# Abort with guidance when an install script is invoked on ubi-micro.
+require_ubi_pkg_manager() {
+    if is_ubi_micro; then
+        echo >&2 "UBI micro has no package manager; build with OS=ubi10-minimal," \
+            "RUNTIME_OS=ubi10-micro, and RUNTIME_INSTALL_MODE=copy"
+        exit 1
+    fi
 }
 
 # Print all configured dnf/microdnf repository ids (one per line), including disabled.
@@ -106,7 +122,7 @@ _ubi10_rhel_crb_repo() {
     return 1
 }
 
-# Prefer entitled RHEL CRB; else a UBI CRB id (full ubi10 / dnf config-manager).
+# Prefer entitled RHEL CRB; else a UBI CRB id when present in the repo list.
 _ubi10_pick_crb_repo() {
     local arch
     arch=$(uname -m)
@@ -187,9 +203,57 @@ update_rpm_pkgs() {
     ${DNF} -y update
 }
 
+# Download UHD FPGA/firmware images via uhd_images_downloader -y and optional -t args.
+# On bulk failure, retries each matching default target so transient network errors can
+# succeed. A missing CDN object fails that target's retry and aborts the download.
+# uhd_images_downloader ANDs multiple -t flags, so callers pass one regex (use
+# alternation for several families). The last -t value also filters the fallback list.
+download_uhd_images() {
+    if ! command -v uhd_images_downloader >/dev/null 2>&1; then
+        echo >&2 "uhd_images_downloader not found on PATH"
+        return 1
+    fi
+
+    local type_pat=""
+    local -a args=("$@")
+    local i
+    for ((i = 0; i < ${#args[@]}; i++)); do
+        if [[ "${args[i]}" == "-t" && -n "${args[i + 1]:-}" ]]; then
+            type_pat="${args[i + 1]}"
+        fi
+    done
+
+    if uhd_images_downloader -y "$@"; then
+        return 0
+    fi
+
+    echo >&2 "uhd_images_downloader: bulk download failed; downloading each matching default target"
+    local target
+    local count=0
+    while IFS= read -r target; do
+        [[ -z "$target" ]] && continue
+        count=$((count + 1))
+        if ! uhd_images_downloader -y -t "^${target}\$" "$@"; then
+            echo >&2 "uhd_images_downloader: failed to download target ${target}"
+            return 1
+        fi
+    done < <(
+        uhd_images_downloader --list-targets 2>/dev/null | awk -v pat="${type_pat}" '
+            $1 ~ /(fpga|fw|windrv)_default/ && (pat == "" || $1 ~ pat) { print $1 }
+        '
+    )
+
+    if ((count == 0)); then
+        echo >&2 "uhd_images_downloader: no matching default targets listed after bulk failure"
+        return 1
+    fi
+}
+
 # Install packages via dnf (or microdnf on UBI minimal) on Fedora, CentOS Stream, and UBI10.
 # Optional leading --no-repos skips CentOS/UBI10 repo enablement (base repos only).
 install_rpm_pkgs() {
+    require_ubi_pkg_manager
+
     local enable_repos=1
     if [[ "${1:-}" == "--no-repos" ]]; then
         enable_repos=0
@@ -236,6 +300,115 @@ install_rpm_pkgs() {
     ${DNF} -y install "${versioned_pkgs[@]}"
     # shellcheck disable=SC2086
     ${DNF} clean all
+
+    # When assembling a package-manager-less runtime (ubi-micro / Hummingbird copy mode),
+    # record file paths for packages that were already present on the builder base too.
+    if [[ -f /var/lib/ocudu-runtime-files.txt ]]; then
+        append_rpm_packages_to_manifest /var/lib/ocudu-runtime-files.txt "$@"
+    fi
+}
+
+# Append file paths from RPMs that were not present in ${before_list} to ${manifest}.
+install_rpm_rootfs_manifest() {
+    local manifest="${1:?}"
+    local before_list="${2:?}"
+    local after_list
+    after_list="$(mktemp)"
+    trap 'rm -f "${after_list}"' RETURN
+
+    rpm -qa --qf '%{NAME}\n' | sort > "${after_list}"
+    while IFS= read -r pkg; do
+        [[ -n "${pkg}" ]] || continue
+        while IFS= read -r file; do
+            [[ -n "${file}" ]] || continue
+            printf '%s\n' "${file}" >> "${manifest}"
+        done < <(rpm -ql "${pkg}")
+    done < <(comm -13 "${before_list}" "${after_list}")
+}
+
+# Append file paths owned by named RPMs to ${manifest}.
+# Used when packages are already on the builder base and therefore absent from
+# install_rpm_rootfs_manifest()'s new-package diff (ubi-micro / Hummingbird copy).
+append_rpm_packages_to_manifest() {
+    local manifest="${1:?}"
+    shift
+    local pkg file
+
+    for pkg in "$@"; do
+        # Strip version pins from _pkg_ver output (name=version).
+        pkg="${pkg%%=*}"
+        if ! rpm -q "${pkg}" &>/dev/null; then
+            continue
+        fi
+        while IFS= read -r file; do
+            [[ -n "${file}" ]] || continue
+            printf '%s\n' "${file}" >> "${manifest}"
+        done < <(rpm -ql "${pkg}")
+    done
+}
+
+# Merge paths listed in ${src}/var/lib/ocudu-runtime-files.txt into the current root.
+# Used when the runtime base image has no package manager (ubi-micro, Hummingbird core-runtime).
+copy_rpm_rootfs_overlay() {
+    local src="${1:?}"
+    local manifest="${src}/var/lib/ocudu-runtime-files.txt"
+    local file
+
+    if [[ ! -f "${manifest}" ]]; then
+        echo >&2 "Missing runtime file manifest: ${manifest}"
+        exit 1
+    fi
+
+    while IFS= read -r file; do
+        [[ -n "${file}" ]] || continue
+        if [[ -d "${src}${file}" ]]; then
+            continue
+        fi
+        if [[ -e "${src}${file}" ]]; then
+            mkdir -p "$(dirname "${file}")"
+            cp -an "${src}${file}" "${file}"
+        fi
+    done < "${manifest}"
+
+    for file in /usr/bin/catatonit; do
+        if [[ -e "${src}${file}" ]]; then
+            mkdir -p "$(dirname "${file}")"
+            cp -an "${src}${file}" "${file}"
+        fi
+    done
+}
+
+# Download all default UHD FPGA/firmware images (same set as bare uhd_images_downloader).
+# Retries per target when the bulk pass aborts on a missing CDN object (e.g. some x4xx zips).
+download_uhd_images() {
+    if ! command -v uhd_images_downloader >/dev/null 2>&1; then
+        echo >&2 "uhd_images_downloader not found on PATH"
+        return 1
+    fi
+
+    if uhd_images_downloader -y "$@"; then
+        return 0
+    fi
+
+    echo >&2 "uhd_images_downloader: bulk download failed; downloading each default target"
+    local target
+    local count=0
+    while IFS= read -r target; do
+        [[ -z "$target" ]] && continue
+        count=$((count + 1))
+        if ! uhd_images_downloader -y -t "^${target}\$" "$@"; then
+            echo >&2 "uhd_images_downloader: failed to download target ${target}"
+            return 1
+        fi
+    done < <(
+        uhd_images_downloader --list-targets 2>/dev/null \
+            | awk '/(fpga|fw|windrv)_default/ { print $1 }'
+    )
+
+    if ((count == 0)); then
+        echo >&2 "uhd_images_downloader: no default targets listed after bulk failure"
+        return 1
+    fi
 }
 
 # Install pip packages. Optional leading "--flag" arguments are passed to pip3.

@@ -640,6 +640,7 @@ void rlc_rx_am_entity::refresh_status_report()
   if (logger.get_basic_logger().debug.enabled()) {
     logger.log_debug("Refreshed status_report. {}", status_report);
   }
+  last_status_pdu_len = status_report.get_packed_size();
   status_storage.commit();
 }
 
@@ -656,30 +657,12 @@ rlc_am_status_pdu& rlc_rx_am_entity::get_status_pdu()
   return status_report;
 }
 
-uint32_t rlc_rx_am_entity::get_status_pdu_length()
-{
-  const rlc_am_status_pdu& status_report = status_storage.read();
-  if (status_report.is_valid()) {
-    return status_report.get_packed_size();
-  }
-  return 0;
-}
-
-bool rlc_rx_am_entity::status_report_required()
-{
-  if (status_prohibit_timer_is_running.load(std::memory_order_relaxed)) {
-    return false;
-  }
-  const rlc_am_status_pdu& status_report = status_storage.read();
-  return status_report.is_valid() && status_report.id != status_report_id.load(std::memory_order_relaxed);
-}
-
 void rlc_rx_am_entity::notify_status_report_changed()
 {
   if (!status_prohibit_timer_is_running.load(std::memory_order_relaxed) &&
       status_request_id != status_report_id.load(std::memory_order_relaxed)) {
     logger.log_debug("Notifying TX that status report has changed.");
-    status_notifier->on_status_report_changed();
+    status_notifier->on_status_report_changed(last_status_pdu_len);
   }
 }
 

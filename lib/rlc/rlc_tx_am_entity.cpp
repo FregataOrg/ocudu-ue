@@ -93,6 +93,10 @@ void rlc_tx_am_entity::handle_sdu(byte_buffer sdu_buf, bool is_retx)
   }
 
   size_t sdu_length = sdu.buf.length();
+  if (sdu_queue.get_state().n_sdus == 0) {
+    // Only if SDU queue is empty the TOA is updated from the producer side.
+    tx_bs.sdu_queue.hol_toa.store(sdu.time_of_arrival, std::memory_order_relaxed);
+  }
   if (sdu_queue.write(sdu)) {
     logger.log_info(sdu.buf.begin(),
                     sdu.buf.end(),
@@ -102,7 +106,7 @@ void rlc_tx_am_entity::handle_sdu(byte_buffer sdu_buf, bool is_retx)
                     sdu.is_retx,
                     sdu_queue.get_state());
     metrics_high.metrics_add_sdus(1, sdu_length);
-    handle_changed_buffer_state();
+    update_mac_buffer_state(/* force_notify */ false);
   } else {
     logger.log_warning("Dropped SDU. sdu_len={} pdcp_sn={} is_retx={} {}",
                        sdu_length,
@@ -146,7 +150,7 @@ void rlc_tx_am_entity::discard_sdu(uint32_t pdcp_sn_start, uint32_t block_size)
   metrics_high.metrics_add_discard(nof_ok);
   metrics_high.metrics_add_discard_failure(nof_fail);
   if (nof_ok > 0) {
-    handle_changed_buffer_state();
+    update_mac_buffer_state(/* force_notify */ false);
   }
 }
 
@@ -166,15 +170,19 @@ size_t rlc_tx_am_entity::pull_pdu(span<uint8_t> rlc_pdu_buf) noexcept OCUDU_RTSA
   const size_t grant_len = rlc_pdu_buf.size();
   logger.log_debug("MAC opportunity. grant_len={} tx_window_size={}", grant_len, tx_window.size());
 
-  // TX STATUS if requested
-  if (status_provider->status_report_required()) {
+  // TX STATUS if pending
+  uint32_t status_rep_len = tx_bs.status_rep.num_bytes.exchange(0, std::memory_order_acq_rel);
+  if (status_rep_len != 0) {
     if (grant_len < rlc_am_nr_status_pdu_sizeof_header_ack_sn) {
       logger.log_debug("Cannot fit status PDU into small grant_len={}.", grant_len);
+      uint32_t expected = 0;
+      tx_bs.status_rep.num_bytes.compare_exchange_strong(
+          expected, status_rep_len, std::memory_order_release, std::memory_order_relaxed);
       return 0;
     }
     size_t pdu_len = 0;
     {
-      rlc_am_status_pdu& status_pdu       = status_provider->get_status_pdu(); // Restarts status prohibit timer.
+      rlc_am_status_pdu& status_pdu       = status_provider->get_status_pdu(); // Starts t-StatusProhibit timer.
       auto               on_function_exit = make_scope_exit([&]() { status_pdu.reset(); });
 
       if (!status_pdu.is_valid()) {
@@ -240,6 +248,7 @@ size_t rlc_tx_am_entity::pull_pdu(span<uint8_t> rlc_pdu_buf) noexcept OCUDU_RTSA
     }
     logger.log_error("SDU under segmentation does not exist in tx_window. sn={}", sn_under_segmentation);
     sn_under_segmentation = INVALID_RLC_SN;
+    tx_bs.sdu_segment.num_bytes.store(0, std::memory_order_release);
     // attempt to send next SDU
   }
 
@@ -289,6 +298,9 @@ size_t rlc_tx_am_entity::build_new_pdu(span<uint8_t> rlc_pdu_buf)
     // Remove the newly added SN from window.
     tx_window.remove_sn(st.tx_next);
     return 0;
+  }
+  if (const rlc_sdu* next_sdu = sdu_queue.front(); next_sdu != nullptr) {
+    tx_bs.sdu_queue.hol_toa.store(next_sdu->time_of_arrival, std::memory_order_relaxed);
   }
   logger.log_debug("Read SDU. sn={} pdcp_sn={} sdu_len={}", st.tx_next, sdu.pdcp_sn, sdu.buf.length());
 
@@ -386,6 +398,9 @@ size_t rlc_tx_am_entity::build_first_sdu_segment(span<uint8_t> rlc_pdu_buf, rlc_
   // This needs to be done before calculating the polling bit
   // To make sure we check correctly that the buffers are empty.
   sn_under_segmentation = st.tx_next;
+  tx_bs.sdu_segment.hol_toa.store(sdu_info.time_of_arrival, std::memory_order_relaxed);
+  tx_bs.sdu_segment.num_bytes.store(sdu_info.sdu.length() - segment_payload_len + head_max_size,
+                                    std::memory_order_release);
 
   // Prepare header
   rlc_am_pdu_header hdr = {};
@@ -444,6 +459,7 @@ size_t rlc_tx_am_entity::build_continued_sdu_segment(span<uint8_t> rlc_pdu_buf, 
         sdu_info.sdu.length(),
         grant_len);
     sn_under_segmentation = INVALID_RLC_SN;
+    tx_bs.sdu_segment.num_bytes.store(0, std::memory_order_release);
     return {};
   }
 
@@ -455,6 +471,7 @@ size_t rlc_tx_am_entity::build_continued_sdu_segment(span<uint8_t> rlc_pdu_buf, 
                      sn_under_segmentation,
                      grant_len);
     sn_under_segmentation = INVALID_RLC_SN;
+    tx_bs.sdu_segment.num_bytes.store(0, std::memory_order_release);
     return {};
   }
 
@@ -472,9 +489,6 @@ size_t rlc_tx_am_entity::build_continued_sdu_segment(span<uint8_t> rlc_pdu_buf, 
     segment_payload_len = grant_len - head_max_size;
   } else {
     si = rlc_si_field::last_segment;
-
-    // Release SN of SDU under segmentation
-    sn_under_segmentation = INVALID_RLC_SN;
   }
 
   // Prepare header
@@ -510,11 +524,18 @@ size_t rlc_tx_am_entity::build_continued_sdu_segment(span<uint8_t> rlc_pdu_buf, 
 
   // Update TX Next (when segmentation has finished)
   if (si == rlc_si_field::last_segment) {
+    // Release SN of SDU under segmentation
+    sn_under_segmentation = INVALID_RLC_SN;
+    tx_bs.sdu_segment.num_bytes.store(0, std::memory_order_release);
+
     auto latency = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() -
                                                                         sdu_info.time_of_arrival);
     metrics_low.metrics_add_sdu_latency_us(latency.count() / 1000);
     metrics_low.metrics_add_pulled_sdus(1);
     st.tx_next = (st.tx_next + 1) % mod;
+  } else {
+    tx_bs.sdu_segment.num_bytes.store(sdu_info.sdu.length() - sdu_info.next_so + head_max_size,
+                                      std::memory_order_release);
   }
 
   // Update metrics
@@ -618,6 +639,7 @@ size_t rlc_tx_am_entity::build_retx_pdu(span<uint8_t> rlc_pdu_buf)
     retx_remainder.length -= retx_payload_len;
     retx_queue.replace_front(retx_remainder);
   }
+  update_tx_bs_retx_queue();
 
   // Prepare header
   rlc_am_pdu_header hdr = {};
@@ -858,15 +880,17 @@ void rlc_tx_am_entity::handle_status_pdu(rlc_am_status_pdu status) noexcept OCUD
 
   l2_tracer << trace_event{"handle_status", status_tp};
 
+  update_tx_bs_retx_queue();
   update_mac_buffer_state(/* force_notify */ true);
 
   // Dispatch deferred destruction of recycled PDUs to the background executor.
   pdu_recycler.flush();
 }
 
-void rlc_tx_am_entity::on_status_report_changed()
+void rlc_tx_am_entity::on_status_report_changed(uint32_t status_pdu_len)
 {
-  handle_changed_buffer_state();
+  tx_bs.status_rep.num_bytes.store(status_pdu_len, std::memory_order_release);
+  update_mac_buffer_state(/* force_notify */ false);
 }
 
 bool rlc_tx_am_entity::handle_nack(rlc_am_status_nack nack)
@@ -1002,23 +1026,8 @@ void rlc_tx_am_entity::check_sn_reached_max_retx(uint32_t sn)
   }
 }
 
-void rlc_tx_am_entity::handle_changed_buffer_state()
-{
-  if (not pending_buffer_state.test_and_set(std::memory_order_seq_cst)) {
-    logger.log_debug("Triggering buffer state update to lower layer");
-    // Redirect handling of status to pcell_executor
-    if (not pcell_executor.defer([this]() { update_mac_buffer_state(/* force_notify */ false); })) {
-      logger.log_warning("Failed to enqueue buffer state update");
-      pending_buffer_state.clear(std::memory_order_seq_cst);
-    }
-  } else {
-    logger.log_debug("Avoiding redundant buffer state update to lower layer");
-  }
-}
-
 void rlc_tx_am_entity::update_mac_buffer_state(bool force_notify) noexcept OCUDU_RTSAN_NONBLOCKING
 {
-  pending_buffer_state.clear(std::memory_order_seq_cst);
   rlc_buffer_state bs = get_buffer_state();
   if (force_notify || bs.pending_bytes <= MAX_DL_PDU_LENGTH || prev_buffer_state.pending_bytes <= MAX_DL_PDU_LENGTH ||
       suspend_bs_notif_barring || bs.hol_toa < prev_buffer_state.hol_toa) {
@@ -1034,6 +1043,18 @@ void rlc_tx_am_entity::update_mac_buffer_state(bool force_notify) noexcept OCUDU
   prev_buffer_state = bs;
 }
 
+void rlc_tx_am_entity::update_tx_bs_retx_queue()
+{
+  rlc_retx_queue_state retx_state = retx_queue.state();
+  uint32_t             bytes      = retx_state.get_retx_bytes() + retx_state.get_n_retx_so_zero() * head_min_size +
+                   retx_state.get_n_retx_so_nonzero() * head_max_size;
+
+  if (!retx_queue.empty() && tx_window.has_sn(retx_queue.front().sn)) {
+    tx_bs.retx_queue.hol_toa.store(tx_window[retx_queue.front().sn].time_of_arrival, std::memory_order_relaxed);
+  }
+  tx_bs.retx_queue.num_bytes.store(bytes, std::memory_order_release);
+}
+
 // TS 38.322 v16.2.0 Sec 5.5
 rlc_buffer_state rlc_tx_am_entity::get_buffer_state()
 {
@@ -1042,43 +1063,24 @@ rlc_buffer_state rlc_tx_am_entity::get_buffer_state()
   // minimum bytes needed to tx all queued SDUs + each header
   rlc_sdu_queue_lockfree::state_t queue_state = sdu_queue.get_state();
   uint32_t                        queue_bytes = queue_state.n_bytes + queue_state.n_sdus * head_min_size;
+  if (queue_bytes > 0) {
+    bs.hol_toa = tx_bs.sdu_queue.hol_toa.load(std::memory_order_relaxed);
+  }
 
   // minimum bytes needed to tx SDU under segmentation + header (if applicable)
-  uint32_t segment_bytes = 0;
-  if (sn_under_segmentation != INVALID_RLC_SN) {
-    if (tx_window.has_sn(sn_under_segmentation)) {
-      rlc_tx_am_sdu_info& sdu_info = tx_window[sn_under_segmentation];
-      segment_bytes                = sdu_info.sdu.length() - sdu_info.next_so + head_max_size;
-      bs.hol_toa                   = sdu_info.time_of_arrival;
-    } else {
-      logger.log_info("Buffer state ignores SDU under segmentation. sn={} not in tx_window.", sn_under_segmentation);
-    }
-  } else {
-    const rlc_sdu* next_sdu = sdu_queue.front();
-    if (next_sdu != nullptr) {
-      bs.hol_toa = next_sdu->time_of_arrival;
-    }
+  uint32_t segment_bytes = tx_bs.sdu_segment.num_bytes.load(std::memory_order_acquire);
+  if (segment_bytes > 0) {
+    bs.hol_toa = tx_bs.sdu_segment.hol_toa.load(std::memory_order_relaxed);
   }
 
   // minimum bytes needed to tx all queued RETX + each header; RETX can also be segments
-  rlc_retx_queue_state retx_state = retx_queue.state();
-  uint32_t             retx_bytes = retx_state.get_retx_bytes() + retx_state.get_n_retx_so_zero() * head_min_size +
-                        retx_state.get_n_retx_so_nonzero() * head_max_size;
-
-  // Drop any retx SNs not present in tx_window
-  while (!retx_queue.empty() && !tx_window.has_sn(retx_queue.front().sn)) {
-    logger.log_info("Could not find sn={} in tx window, dropping RETX.", retx_queue.front().sn);
-    retx_queue.pop();
-  }
-  if (!retx_queue.empty()) {
-    bs.hol_toa = tx_window[retx_queue.front().sn].time_of_arrival;
+  uint32_t retx_bytes = tx_bs.retx_queue.num_bytes.load(std::memory_order_acquire);
+  if (retx_bytes > 0) {
+    bs.hol_toa = tx_bs.retx_queue.hol_toa.load(std::memory_order_relaxed);
   }
 
   // status report size
-  uint32_t status_bytes = 0;
-  if (status_provider->status_report_required()) {
-    status_bytes = status_provider->get_status_pdu_length();
-  }
+  uint32_t status_bytes = tx_bs.status_rep.num_bytes.load(std::memory_order_acquire);
 
   bs.pending_bytes = queue_bytes + segment_bytes + retx_bytes + status_bytes;
   if (bs.pending_bytes <= MAX_DL_PDU_LENGTH) {
@@ -1219,6 +1221,7 @@ void rlc_tx_am_entity::on_expired_poll_retransmit_timer() noexcept OCUDU_RTSAN_N
           retx_queue.size());
     }
 
+    update_tx_bs_retx_queue();
     update_mac_buffer_state(/* force_notify */ true);
   }
   /*

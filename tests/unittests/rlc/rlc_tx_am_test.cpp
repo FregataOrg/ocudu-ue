@@ -31,7 +31,6 @@ public:
   std::list<uint32_t> desired_buf_size_list;
   rlc_am_sn_size      sn_size;
   rlc_am_status_pdu   status;
-  bool                status_required = false;
   rlc_buffer_state    bsr             = {};
   uint32_t            bsr_count       = 0;
   uint32_t            max_retx_count  = 0;
@@ -82,8 +81,6 @@ public:
 
   // rlc_rx_am_status_provider interface
   rlc_am_status_pdu& get_status_pdu() override { return status; }
-  uint32_t           get_status_pdu_length() override { return status.get_packed_size(); }
-  bool               status_report_required() override { return status_required; }
 
   // rlc_metrics_notifier
   void report_metrics(const rlc_metrics& metrics) override {}
@@ -183,26 +180,34 @@ protected:
     for (uint32_t i = 0; i < n_pdus; i++) {
       sdu_bufs[i] = test_helpers::create_pdcp_pdu(config.pdcp_sn_len, /* is_srb = */ false, i, sdu_size, i);
 
+      bool prev_bsr_condition = tester->bsr.pending_bytes <= MAX_DL_PDU_LENGTH;
+
       // write SDU into upper end
       rlc->handle_sdu(sdu_bufs[i].deep_copy().value(), false); // keep local copy for later comparison
+
+      bool cur_bsr_condition = tester->bsr.pending_bytes <= MAX_DL_PDU_LENGTH;
+      if (prev_bsr_condition || cur_bsr_condition) {
+        n_bsr++;
+      }
     }
     auto t_end = std::chrono::steady_clock::now();
     pcell_worker.run_pending_tasks();
-    EXPECT_EQ(tester->bsr_count, ++n_bsr);
+    EXPECT_EQ(tester->bsr_count, n_bsr);
 
-    uint32_t header_size         = sn_size == rlc_am_sn_size::size12bits ? 2 : 3;
-    uint32_t data_pdu_size       = header_size + sdu_size;
-    uint32_t expect_buffer_state = n_pdus * data_pdu_size;
+    uint32_t header_size           = sn_size == rlc_am_sn_size::size12bits ? 2 : 3;
+    uint32_t data_pdu_size         = header_size + sdu_size;
+    uint32_t actual_buffer_state   = n_pdus * data_pdu_size;
+    uint32_t reported_buffer_state = tester->bsr.pending_bytes;
 
     // Read "n_pdus" PDUs from RLC
     for (uint32_t i = 0; i < n_pdus; i++) {
       rlc_buffer_state bs = rlc->get_buffer_state();
       EXPECT_EQ(bs.pending_bytes,
-                expect_buffer_state - i * data_pdu_size); // actual buffer state changes
+                actual_buffer_state - i * data_pdu_size); // actual buffer state changes
       EXPECT_TRUE(bs.hol_toa.has_value());
       EXPECT_GT(bs.hol_toa.value(), t_start);
       EXPECT_LT(bs.hol_toa.value(), t_end);
-      EXPECT_EQ(tester->bsr.pending_bytes, expect_buffer_state); // pull_pdu does not push BSR to lower layer
+      EXPECT_EQ(tester->bsr.pending_bytes, reported_buffer_state); // pull_pdu does not push BSR to lower layer
       EXPECT_TRUE(tester->bsr.hol_toa.has_value());
       EXPECT_GT(tester->bsr.hol_toa.value(), t_start);
       EXPECT_LT(tester->bsr.hol_toa.value(), t_end);
@@ -229,7 +234,7 @@ protected:
     rlc_buffer_state bs = rlc->get_buffer_state();
     EXPECT_EQ(bs.pending_bytes, 0);
     EXPECT_FALSE(bs.hol_toa.has_value());
-    EXPECT_EQ(tester->bsr.pending_bytes, expect_buffer_state); // pull_pdu does not push BSR to lower layer
+    EXPECT_EQ(tester->bsr.pending_bytes, reported_buffer_state); // pull_pdu does not push BSR to lower layer
     EXPECT_TRUE(tester->bsr.hol_toa.has_value());
     EXPECT_GT(tester->bsr.hol_toa.value(), t_start);
     EXPECT_LT(tester->bsr.hol_toa.value(), t_end);
@@ -268,10 +273,11 @@ protected:
 
       // write SDU into upper end
       rlc->handle_sdu(sdu_bufs[i].deep_copy().value(), false); // keep local copy for later comparison
+      n_bsr++;
     }
     auto t_end = std::chrono::steady_clock::now();
     pcell_worker.run_pending_tasks();
-    EXPECT_EQ(tester->bsr_count, ++n_bsr);
+    EXPECT_EQ(tester->bsr_count, n_bsr);
 
     uint32_t full_header_size    = sn_size == rlc_am_sn_size::size12bits ? 2 : 3;
     uint32_t data_pdu_size       = full_header_size + sdu_size;
@@ -549,9 +555,10 @@ TEST_P(rlc_tx_am_test, sdu_discard)
 
     // write SDU into upper end
     rlc->handle_sdu(sdu_bufs[i].deep_copy().value(), false); // keep local copy for later comparison
+    n_bsr++;
   }
   pcell_worker.run_pending_tasks();
-  EXPECT_EQ(tester->bsr_count, ++n_bsr);
+  EXPECT_EQ(tester->bsr_count, n_bsr);
 
   // reset
   tester->bsr_count = 0;
@@ -561,6 +568,7 @@ TEST_P(rlc_tx_am_test, sdu_discard)
   rlc->discard_sdu(0, 1);
   rlc->discard_sdu(4, 1); // out-of-order discard
   rlc->discard_sdu(3, 1);
+  n_bsr = 3;
 
   // Compute expected buffer state
   uint32_t header_size         = sn_size == rlc_am_sn_size::size12bits ? 2 : 3;
@@ -570,7 +578,7 @@ TEST_P(rlc_tx_am_test, sdu_discard)
 
   pcell_worker.run_pending_tasks();
   EXPECT_EQ(tester->bsr.pending_bytes, expect_mac_bsr);
-  EXPECT_EQ(tester->bsr_count, ++n_bsr);
+  EXPECT_EQ(tester->bsr_count, n_bsr);
   EXPECT_EQ(rlc->get_metrics().tx_high.num_discarded_sdus, 3);
   EXPECT_EQ(rlc->get_metrics().tx_high.num_discard_failures, 0);
 
@@ -635,12 +643,13 @@ TEST_P(rlc_tx_am_test, sdu_discard)
 
   // Discard remaining SDU
   rlc->discard_sdu(5, 1);
+  n_bsr++;
   expect_buffer_state = 0;
   expect_mac_bsr      = 0;
   pcell_worker.run_pending_tasks();
   EXPECT_EQ(rlc->get_buffer_state().pending_bytes, expect_buffer_state);
   EXPECT_EQ(tester->bsr.pending_bytes, expect_mac_bsr);
-  EXPECT_EQ(tester->bsr_count, ++n_bsr);
+  EXPECT_EQ(tester->bsr_count, n_bsr);
   EXPECT_EQ(rlc->get_metrics().tx_high.num_discarded_sdus, 4);
   EXPECT_EQ(rlc->get_metrics().tx_high.num_discard_failures, 3);
 }
@@ -662,9 +671,10 @@ TEST_P(rlc_tx_am_test, sdu_discard_with_pdcp_sn_wraparound)
 
     // write SDU into upper end
     rlc->handle_sdu(sdu_bufs[i].deep_copy().value(), false); // keep local copy for later comparison
+    n_bsr++;
   }
   pcell_worker.run_pending_tasks();
-  EXPECT_EQ(tester->bsr_count, ++n_bsr);
+  EXPECT_EQ(tester->bsr_count, n_bsr);
 
   // reset
   tester->bsr_count = 0;
@@ -674,6 +684,7 @@ TEST_P(rlc_tx_am_test, sdu_discard_with_pdcp_sn_wraparound)
   rlc->discard_sdu((pdcp_sn_start + 0) % pdcp_sn_mod, 1);
   rlc->discard_sdu((pdcp_sn_start + 4) % pdcp_sn_mod, 1); // post-wraparound discard
   rlc->discard_sdu((pdcp_sn_start + 3) % pdcp_sn_mod, 1); // out-of-order discard (pre-wraparound)
+  n_bsr = 3;
 
   // Compute expected buffer state
   uint32_t header_size         = sn_size == rlc_am_sn_size::size12bits ? 2 : 3;
@@ -683,7 +694,7 @@ TEST_P(rlc_tx_am_test, sdu_discard_with_pdcp_sn_wraparound)
 
   pcell_worker.run_pending_tasks();
   EXPECT_EQ(tester->bsr.pending_bytes, expect_mac_bsr);
-  EXPECT_EQ(tester->bsr_count, ++n_bsr);
+  EXPECT_EQ(tester->bsr_count, n_bsr);
   EXPECT_EQ(rlc->get_metrics().tx_high.num_discarded_sdus, 3);
   EXPECT_EQ(rlc->get_metrics().tx_high.num_discard_failures, 0);
 
@@ -748,12 +759,13 @@ TEST_P(rlc_tx_am_test, sdu_discard_with_pdcp_sn_wraparound)
 
   // Discard remaining SDU
   rlc->discard_sdu((pdcp_sn_start + 5) % pdcp_sn_mod, 1);
+  n_bsr++;
   expect_buffer_state = 0;
   expect_mac_bsr      = 0;
   pcell_worker.run_pending_tasks();
   EXPECT_EQ(rlc->get_buffer_state().pending_bytes, expect_buffer_state);
   EXPECT_EQ(tester->bsr.pending_bytes, expect_mac_bsr);
-  EXPECT_EQ(tester->bsr_count, ++n_bsr);
+  EXPECT_EQ(tester->bsr_count, n_bsr);
   EXPECT_EQ(rlc->get_metrics().tx_high.num_discarded_sdus, 4);
   EXPECT_EQ(rlc->get_metrics().tx_high.num_discard_failures, 3);
 }
@@ -1371,8 +1383,10 @@ TEST_P(rlc_tx_am_test, tx_huge_bursts_report_buffer_state_correctly)
   rlc_buffer_state bs1 = rlc->get_buffer_state();
   EXPECT_EQ(bs1.pending_bytes, 0);
   // Notified buffer state should reflect the filled RLC before pulling any PDUs
-  EXPECT_EQ(tester->bsr.pending_bytes, num_pdus * (sdu_size + header_min_size));
-  EXPECT_EQ(tester->bsr_count, 1);
+  uint32_t expected_bsr_count = (MAX_DL_PDU_LENGTH / sdu_size) + 1;
+  uint32_t expected_bsr       = expected_bsr_count * (sdu_size + header_min_size);
+  EXPECT_EQ(tester->bsr.pending_bytes, expected_bsr);
+  EXPECT_EQ(tester->bsr_count, expected_bsr_count);
 
   // Push again many SDUs into RLC1 above MAX_DL_PDU_LENGTH; expect one new buffer status report
   tx_full_pdus(num_pdus, sdu_size);
@@ -1381,8 +1395,9 @@ TEST_P(rlc_tx_am_test, tx_huge_bursts_report_buffer_state_correctly)
   bs1 = rlc->get_buffer_state();
   EXPECT_EQ(bs1.pending_bytes, 0);
   // Notified buffer state should reflect the re-filled RLC before pulling any PDUs
-  EXPECT_EQ(tester->bsr.pending_bytes, num_pdus * (sdu_size + header_min_size));
-  EXPECT_EQ(tester->bsr_count, 2);
+  expected_bsr_count = 2 * ((MAX_DL_PDU_LENGTH / sdu_size) + 1);
+  EXPECT_EQ(tester->bsr.pending_bytes, expected_bsr);
+  EXPECT_EQ(tester->bsr_count, expected_bsr_count);
 }
 
 TEST_P(rlc_tx_am_test, retx_many_pdus_and_notify_mac)
@@ -1446,7 +1461,7 @@ TEST_P(rlc_tx_am_test, retx_hol_toa_has_priority)
   EXPECT_GT(bs.hol_toa.value(), t_tx_start);
   EXPECT_LT(bs.hol_toa.value(), t_tx_end);
   EXPECT_EQ(tester->bsr.pending_bytes, pdu_size);
-  EXPECT_EQ(tester->bsr_count, 2);
+  EXPECT_EQ(tester->bsr_count, n_pdus + 1);
 
   uint32_t n_bsr = tester->bsr_count;
 
@@ -1838,9 +1853,8 @@ TEST_P(rlc_tx_am_test, buffer_state_considers_status_report)
   EXPECT_EQ(tester->highest_transmitted_pdcp_sn_list.size(), 0);
   EXPECT_EQ(tester->desired_buf_size_list.size(), 0);
 
-  // First set the status_required flag without triggering the on_status_report_changed() event
-  tester->status_required = true;
-  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size());
+  // The cached buffer state is zero until on_status_report_changed() is called
+  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, 0);
   EXPECT_EQ(tester->bsr.pending_bytes, 0); // unchanged
   EXPECT_EQ(tester->bsr_count, 0);         // unchanged
 
@@ -1848,21 +1862,25 @@ TEST_P(rlc_tx_am_test, buffer_state_considers_status_report)
   nack.has_nack_range     = true;
   nack.has_so             = true;
   tester->status.push_nack(nack);
-  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size());
-  EXPECT_EQ(tester->bsr.pending_bytes, 0); // unchanged
-  EXPECT_EQ(tester->bsr_count, 0);         // unchanged
+  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, 0); // still 0: no on_status_report_changed yet
+  EXPECT_EQ(tester->bsr.pending_bytes, 0);             // unchanged
+  EXPECT_EQ(tester->bsr_count, 0);                     // unchanged
 
-  // Now trigger on_status_report_changed() as well and check for the expected outcomes
-  rlc->on_status_report_changed();
+  // Trigger on_status_report_changed() with the current status PDU size
+  tester->status.ack_sn = 0; // make status valid for transmission
+  rlc->on_status_report_changed(tester->status.get_packed_size());
+  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size());
   pcell_worker.run_pending_tasks();
   EXPECT_EQ(tester->bsr.pending_bytes, tester->status.get_packed_size()); // expecting the size of the status report
   EXPECT_EQ(tester->bsr_count, 1);                                        // a bsr should be sent to lower layers
 
-  // Now unflag status_required (RX entity does so when a status report was picked); this shouldn't trigger anything
-  tester->status_required = false;
+  // After the status PDU is sent, the cached buffer state clears; no new BSR is triggered
+  uint32_t             expected_bsr = tester->status.get_packed_size(); // save before pull_pdu resets status
+  std::vector<uint8_t> pdu_buf(expected_bsr);
+  rlc->pull_pdu(pdu_buf);
   EXPECT_EQ(rlc->get_buffer_state().pending_bytes, 0);
-  EXPECT_EQ(tester->bsr.pending_bytes, tester->status.get_packed_size()); // unchanged
-  EXPECT_EQ(tester->bsr_count, 1);                                        // unchanged
+  EXPECT_EQ(tester->bsr.pending_bytes, expected_bsr); // unchanged
+  EXPECT_EQ(tester->bsr_count, 1);                    // unchanged
 }
 
 TEST_P(rlc_tx_am_test, status_report_priority)
@@ -1879,12 +1897,12 @@ TEST_P(rlc_tx_am_test, status_report_priority)
   EXPECT_EQ(tester->bsr.pending_bytes, pdu_size);
   EXPECT_EQ(tester->bsr_count, 1);
 
-  // Set status report required
-  tester->status_required = true;
-  rlc->on_status_report_changed();
+  // Notify of pending status report
+  uint32_t status_size = tester->status.get_packed_size();
+  rlc->on_status_report_changed(status_size);
   pcell_worker.run_pending_tasks();
-  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size() + pdu_size);
-  EXPECT_EQ(tester->bsr.pending_bytes, tester->status.get_packed_size() + pdu_size);
+  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, status_size + pdu_size);
+  EXPECT_EQ(tester->bsr.pending_bytes, status_size + pdu_size);
   EXPECT_EQ(tester->bsr_count, 2);
 
   tester->status.ack_sn   = 20;
@@ -1896,7 +1914,8 @@ TEST_P(rlc_tx_am_test, status_report_priority)
   tester->status.push_nack(nack);
   nack.nack_sn = 15;
   tester->status.push_nack(nack);
-  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size() + pdu_size);
+  // NACKs added without on_status_report_changed: buffer state uses cached size from last notification
+  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, status_size + pdu_size);
   EXPECT_EQ(tester->bsr_count, 2); // unchanged
 
   std::vector<uint8_t> pdu_buf;
@@ -1908,12 +1927,7 @@ TEST_P(rlc_tx_am_test, status_report_priority)
   pdu_len = rlc->pull_pdu(pdu_buf);
   EXPECT_EQ(pdu_len, packed_size);
 
-  // The tester does not unflag status_required automatically, hence rlc still assumes that status PDU is needed
-  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size() + pdu_size);
-  EXPECT_EQ(tester->bsr_count, 2); // unchanged
-
-  // Disable status PDU requirement and check there is only the SDU waiting for Tx; this shouldn't trigger anything
-  tester->status_required = false;
+  // After status PDU is sent, buffer state clears; no new BSR is triggered
   EXPECT_EQ(rlc->get_buffer_state().pending_bytes, pdu_size);
   EXPECT_EQ(tester->bsr_count, 2); // unchanged
 }
@@ -1922,9 +1936,8 @@ TEST_P(rlc_tx_am_test, status_report_trim)
 {
   EXPECT_EQ(rlc->get_buffer_state().pending_bytes, 0);
 
-  // Set status report required
-  tester->status_required = true;
-  rlc->on_status_report_changed();
+  // Notify of pending status report
+  rlc->on_status_report_changed(tester->status.get_packed_size());
   pcell_worker.run_pending_tasks();
   EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size());
   EXPECT_EQ(tester->bsr.pending_bytes, tester->status.get_packed_size());
@@ -1945,7 +1958,7 @@ TEST_P(rlc_tx_am_test, status_report_trim)
   // Append further NACKs that will be trimmed
   nack.nack_sn = 15;
   tester->status.push_nack(nack);
-  rlc->on_status_report_changed();
+  rlc->on_status_report_changed(tester->status.get_packed_size());
   pcell_worker.run_pending_tasks();
   EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size());
   EXPECT_EQ(tester->bsr.pending_bytes, tester->status.get_packed_size());
@@ -1958,20 +1971,21 @@ TEST_P(rlc_tx_am_test, status_report_trim)
   pdu_buf.resize(rlc_am_nr_status_pdu_sizeof_header_ack_sn - 1);
   pdu_len = rlc->pull_pdu(pdu_buf);
   EXPECT_EQ(pdu_len, 0);
+  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, tester->status.get_packed_size());
 
   // Read trimmed status PDU (short by 1 byte, i.e. last NACK will be trimmed)
   pdu_buf.resize(tester->status.get_packed_size() - 1);
   pdu_len = rlc->pull_pdu(pdu_buf);
   EXPECT_EQ(pdu_len, trimmed_size);
+  EXPECT_EQ(rlc->get_buffer_state().pending_bytes, 0);
 
-  // The status report shall be marked as invalid and further retransmissions shall be rejected.
+  // The status is consumed (tx_bs.status_rep cleared), so no retransmission attempt is made.
   pdu_buf.resize(tester->status.get_packed_size());
   pdu_len = rlc->pull_pdu(pdu_buf);
   EXPECT_EQ(pdu_len, 0);
 
-  // Error shall be logged.
   EXPECT_EQ(test_spy.get_warning_counter(), 0);
-  EXPECT_EQ(test_spy.get_error_counter(), 1);
+  EXPECT_EQ(test_spy.get_error_counter(), 0);
 }
 
 // Expired poll retransmit timer should trigger a ReTx if no fresh SDUs or ReTx are available.
@@ -2336,9 +2350,10 @@ TEST_P(rlc_tx_am_test_no_window_segments, tx_pdu)
 
     // Write SDU into upper end.
     rlc->handle_sdu(std::move(sdu_bufs[i]), false);
+    n_bsr++;
   }
   pcell_worker.run_pending_tasks();
-  EXPECT_EQ(tester->bsr_count, ++n_bsr);
+  EXPECT_EQ(tester->bsr_count, n_bsr);
 
   uint32_t header_size         = sn_size == rlc_am_sn_size::size12bits ? 2 : 3;
   uint32_t data_pdu_size       = header_size + sdu_size;

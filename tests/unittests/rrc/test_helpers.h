@@ -40,10 +40,13 @@ public:
   bool on_ul_nas_transport_message(const cu_cp_ul_nas_transport& msg) override
   {
     logger.info("Received UL NAS Transport message");
+    ++nof_ul_nas_transport_msgs;
     return true;
   }
 
   bool initial_ue_msg_received = false;
+  /// Number of UL NAS Transport messages the RRC UE forwarded.
+  unsigned nof_ul_nas_transport_msgs = 0;
 
 private:
   bool                    ue_context_release_outcome = false;
@@ -213,7 +216,11 @@ public:
     return next_meas_cfg;
   }
 
-  void on_measurement_report(const rrc_meas_results& meas_results) override {}
+  void on_measurement_report(const rrc_meas_results& meas_results) override
+  {
+    logger.info("Measurement report received");
+    ++nof_measurement_reports;
+  }
 
   /// If set, on_measurement_config_request() returns this value; allows tests to inject a real config.
   std::optional<rrc_meas_cfg> next_meas_cfg;
@@ -232,6 +239,8 @@ public:
   unsigned nof_ue_location_updates = 0;
   /// Number of location measurement starts and stops the RRC UE notified.
   unsigned nof_location_meas_indications = 0;
+  /// Number of measurement reports the RRC UE forwarded.
+  unsigned nof_measurement_reports = 0;
 
 private:
   rrc_ue_reestablishment_context_response reest_context = {};

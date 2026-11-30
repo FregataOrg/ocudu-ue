@@ -5,6 +5,7 @@
 
 #include "cell_meas_manager_helpers.h"
 #include "ocudu/adt/format.h"
+#include <algorithm>
 #include <unordered_set>
 
 using namespace ocudu;
@@ -314,11 +315,39 @@ std::vector<ssb_frequency_t> ocudu::ocucp::generate_measurement_object_list(nr_c
   return ssb_freqs;
 }
 
+std::vector<nr_cell_identity>
+ocudu::ocucp::get_cho_candidate_ncis(nr_cell_identity                                    serving_nci,
+                                     span<const pci_t>                                   candidate_pcis,
+                                     const std::map<nr_cell_identity, cell_meas_config>& cells,
+                                     ocudulog::basic_logger&                             logger)
+{
+  auto serving_it = cells.find(serving_nci);
+  ocudu_assert(serving_it != cells.end(), "No cell config for nci={:#x}", serving_nci);
+
+  std::vector<nr_cell_identity> candidate_ncis;
+  std::unordered_set<pci_t>     candidate_pcis_set(candidate_pcis.begin(), candidate_pcis.end());
+  for (const auto& ncell : serving_it->second.ncells) {
+    auto ncell_it = cells.find(ncell.nci);
+    if (ncell_it == cells.end()) {
+      logger.warning("No cell config for nci={:#x}, skipping", ncell.nci);
+      continue;
+    }
+
+    const serving_cell_meas_config& ncell_cfg = ncell_it->second.serving_cell_cfg;
+    if (!is_complete(ncell_cfg) || !ncell_cfg.pci ||
+        (!candidate_pcis_set.empty() && !candidate_pcis_set.count(*ncell_cfg.pci))) {
+      continue;
+    }
+    candidate_ncis.push_back(ncell.nci);
+  }
+
+  return candidate_ncis;
+}
+
 std::vector<ssb_frequency_t>
 ocudu::ocucp::generate_cho_measurement_object_list(nr_cell_identity                                    serving_nci,
-                                                   span<const pci_t>                                   candidate_pcis,
-                                                   const std::map<nr_cell_identity, cell_meas_config>& cells,
-                                                   ocudulog::basic_logger&                             logger)
+                                                   span<const nr_cell_identity>                        candidate_ncis,
+                                                   const std::map<nr_cell_identity, cell_meas_config>& cells)
 {
   auto serving_it = cells.find(serving_nci);
   ocudu_assert(serving_it != cells.end(), "No cell config for nci={:#x}", serving_nci);
@@ -332,22 +361,8 @@ ocudu::ocucp::generate_cho_measurement_object_list(nr_cell_identity             
     freqs.push_back(serving_cell.serving_cell_cfg.ssb_arfcn->value());
   }
 
-  std::unordered_set<pci_t> candidate_pcis_set(candidate_pcis.begin(), candidate_pcis.end());
-  for (const auto& ncell : serving_cell.ncells) {
-    auto ncell_it = cells.find(ncell.nci);
-    if (ncell_it == cells.end()) {
-      logger.warning("No cell config for nci={:#x}, skipping", ncell.nci);
-      continue;
-    }
-
-    const serving_cell_meas_config& ncell_cfg = ncell_it->second.serving_cell_cfg;
-
-    if (!is_complete(ncell_cfg) || !ncell_cfg.pci ||
-        (!candidate_pcis_set.empty() && !candidate_pcis_set.count(*ncell_cfg.pci))) {
-      continue;
-    }
-
-    if (ssb_frequency_t ssb_freq = ncell_cfg.ssb_arfcn->value();
+  for (const nr_cell_identity nci : candidate_ncis) {
+    if (ssb_frequency_t ssb_freq = cells.at(nci).serving_cell_cfg.ssb_arfcn->value();
         std::find(freqs.begin(), freqs.end(), ssb_freq) == freqs.end()) {
       freqs.push_back(ssb_freq);
     }
@@ -543,6 +558,15 @@ bool ocudu::ocucp::generate_cho_meas_ids(rrc_meas_cfg&                          
                                          const std::map<nr_cell_identity, cell_meas_config>& cells)
 {
   for (const auto& meas_obj : meas_cfg.meas_obj_to_add_mod_list) {
+    // Skip MOs without CHO candidates.
+    const bool has_candidate = std::any_of(
+        ue_meas_context.nci_to_meas_obj_id.begin(),
+        ue_meas_context.nci_to_meas_obj_id.end(),
+        [&meas_obj](const auto& nci_and_meas_obj) { return nci_and_meas_obj.second == meas_obj.meas_obj_id; });
+    if (!has_candidate) {
+      continue;
+    }
+
     for (const auto& report_cfg_id : cond_trigger_ids) {
       meas_id_t meas_id = ue_meas_context.allocate_meas_id();
       if (meas_id == meas_id_t::invalid) {

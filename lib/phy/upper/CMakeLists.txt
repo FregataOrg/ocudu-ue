@@ -12,12 +12,26 @@ add_subdirectory(metrics)
 add_subdirectory(sequence_generators)
 add_subdirectory(signal_processors)
 
-add_library(ocudu_downlink_processor
+set(DOWNLINK_PROCESSOR_SOURCES
         downlink_processor_multi_executor_impl.cpp
-        downlink_processor_pool_impl.cpp)
+        downlink_processor_pool_impl.cpp
+        pdsch_grid_output_strategy.cpp)
+# PDSCH writes a device resident grid only when the build has CUDA support.
+if (ENABLE_CUDA)
+    list(APPEND DOWNLINK_PROCESSOR_SOURCES
+            pdsch_device_grid_writer_cuda_impl.cpp
+            pdsch_grid_output_strategy_cuda.cpp)
+else (ENABLE_CUDA)
+    list(APPEND DOWNLINK_PROCESSOR_SOURCES pdsch_grid_output_strategy_cuda_unavailable.cpp)
+endif (ENABLE_CUDA)
+
+add_library(ocudu_downlink_processor ${DOWNLINK_PROCESSOR_SOURCES})
 target_link_libraries(ocudu_downlink_processor
         ocudu_instrumentation
         ocudu_channel_processors)
+if (ENABLE_CUDA)
+    target_link_libraries(ocudu_downlink_processor ocudu_cuda_adt CUDA::cudart)
+endif (ENABLE_CUDA)
 
 add_library(ocudu_uplink_processor
         uplink_processor_impl.cpp

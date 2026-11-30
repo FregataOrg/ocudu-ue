@@ -4,6 +4,9 @@
 
 #pragma once
 
+#include "ocudu/adt/expected.h"
+#include <string>
+
 namespace ocudu {
 namespace cuda {
 
@@ -45,6 +48,28 @@ cuda_device_properties get_cuda_device_properties(int device_id);
 /// \return True when the runtime reports at least one device, false when it reports none or the
 /// query itself fails.
 bool is_cuda_device_available();
+
+/// Identity of the CUDA device the upper PHY would run on.
+struct cuda_device_description {
+  /// Index the CUDA runtime gives the device.
+  int device_id = 0;
+  /// Name the CUDA runtime reports for the device.
+  std::string name;
+  /// Major number of the compute capability of the device.
+  int compute_capability_major = 0;
+  /// Minor number of the compute capability of the device.
+  int compute_capability_minor = 0;
+};
+
+/// \brief Describes the CUDA device the upper PHY would run on, or says what prevents it.
+///
+/// A build without CUDA support defines this function as well, where it reports that the build has
+/// none. A caller can therefore tell the user what stops the acceleration in either build, instead
+/// of leaving a configuration that asks for a device to fail somewhere further on.
+///
+/// \return A description of the device, or a phrase naming what prevents CUDA from being used,
+/// written to read after "but".
+expected<cuda_device_description, std::string> get_cuda_device();
 
 } // namespace cuda
 } // namespace ocudu

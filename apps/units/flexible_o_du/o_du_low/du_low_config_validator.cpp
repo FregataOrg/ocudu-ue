@@ -6,6 +6,7 @@
 #include "du_low_config_validator.h"
 #include "ocudu/adt/format.h"
 #include "ocudu/adt/interval.h"
+#include "ocudu/cuda/support/cuda_device.h"
 #include "ocudu/phy/upper/channel_processors/prach/prach_detector_phy_validator.h"
 #include <thread>
 
@@ -89,6 +90,27 @@ static bool validate_expert_phy_unit_config(const du_low_unit_expert_upper_phy_c
   return valid;
 }
 
+static bool validate_cuda_unit_config(const du_low_unit_cuda_config& config)
+{
+  if ((config.prach_acceleration_mode != "auto") && (config.prach_acceleration_mode != "enabled") &&
+      (config.prach_acceleration_mode != "disabled")) {
+    fmt::print("Invalid PRACH acceleration mode. Valid modes are: auto, enabled and disabled.\n");
+    return false;
+  }
+
+  // A mode that insists on the GPU is refused here rather than further on, so the user reads what
+  // stops the acceleration: the build, the runtime, or the absence of a device.
+  if (config.prach_acceleration_mode == "enabled") {
+    expected<cuda::cuda_device_description, std::string> cuda_device = cuda::get_cuda_device();
+    if (!cuda_device.has_value()) {
+      fmt::print("PRACH detection acceleration is set to enabled, but {}.\n", cuda_device.error());
+      return false;
+    }
+  }
+
+  return true;
+}
+
 static bool validate_log_options(const du_low_unit_logger_config& config, const du_low_prach_validation_config& cell)
 {
   if (!config.phy_rx_symbol_printer.filename.empty() && config.phy_rx_symbol_printer.port.has_value() &&
@@ -118,6 +140,10 @@ bool ocudu::validate_du_low_config(const du_low_unit_config&                  co
   }
 
   if (!validate_phy_prach_configuration(prach_cells_config)) {
+    return false;
+  }
+
+  if (!validate_cuda_unit_config(config.cuda_cfg)) {
     return false;
   }
 

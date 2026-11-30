@@ -5926,8 +5926,7 @@ cuda_result ldpc_decoder::impl::decoder_decode_batch(ldpc_decoder::impl* handle,
         );
   }
 
-  if (cuda_result status = check_cuda_error(static_cast<int>(cudaPeekAtLastError()), "LDPC decoding");
-      !status.has_value()) {
+  if (cuda_result status = check_last_cuda_error("LDPC decoding"); !status.has_value()) {
     return status;
   }
 
@@ -6123,7 +6122,7 @@ cuda_result ldpc_decoder::impl::decoder_decode_batch_half(ldpc_decoder::impl* ha
           cudaError_t err =
               cudaFuncSetAttribute(kernel_ptr, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)shmem_size);
           if (err != cudaSuccess) {
-            cudaGetLastError();
+            (void)cudaGetLastError();
             return false;
           }
           return true;
@@ -6242,7 +6241,7 @@ cuda_result ldpc_decoder::impl::decoder_decode_batch_half(ldpc_decoder::impl* ha
         if (err == cudaSuccess) {
           return true;
         }
-        cudaGetLastError();
+        (void)cudaGetLastError();
       }
       return false;
     };
@@ -6585,13 +6584,15 @@ cuda_result ldpc_decoder::impl::decoder_decode_batch_half(ldpc_decoder::impl* ha
 
   } // end FP16 dispatch scope
 
-  if (cuda_result status = check_cuda_error(static_cast<int>(cudaPeekAtLastError()), "LDPC decoding");
-      !status.has_value()) {
+  // Record the workspace completion event before the error is read. The kernels of this call are
+  // already queued on the stream, and reading the error clears it, so the next call that takes this
+  // workspace index runs instead of failing at its own check. That call waits on this event, which
+  // is what keeps it off the workspace until the kernels queued here are done.
+  cudaEventRecord(dec->workspace_complete[ws_buf_idx], stream);
+
+  if (cuda_result status = check_last_cuda_error("LDPC decoding"); !status.has_value()) {
     return status;
   }
-
-  // Record workspace completion event for triple-buffering synchronization.
-  cudaEventRecord(dec->workspace_complete[ws_buf_idx], stream);
 
   // Handle iteration stats based on mode
   if (dec->deferred_stats_enabled) {
@@ -6765,7 +6766,7 @@ ldpc_decoder::impl::decoder_decode_batch_half_from_rate_matched(ldpc_decoder::im
     cudaError_t attr_err =
         cudaFuncSetAttribute(kernel_ptr, cudaFuncAttributeMaxDynamicSharedMemorySize, (int)shmem_bytes);
     if (attr_err != cudaSuccess) {
-      cudaGetLastError();
+      (void)cudaGetLastError();
       return make_unexpected(std::string("The LDPC decoder reported a CUDA failure"));
     }
   }
@@ -6823,12 +6824,14 @@ ldpc_decoder::impl::decoder_decode_batch_half_from_rate_matched(ldpc_decoder::im
   }
 #undef LAUNCH_DIRECT
 
+  // Record the workspace completion event before the error is read, for the reason given in
+  // decoder_decode_batch_half().
+  cudaEventRecord(dec->workspace_complete[ws_buf_idx], stream);
+
   cudaError_t launch_err = cudaGetLastError();
   if (launch_err != cudaSuccess) {
     return make_unexpected(std::string("The LDPC decoder reported a CUDA failure"));
   }
-
-  cudaEventRecord(dec->workspace_complete[ws_buf_idx], stream);
 
   // Postpone the iteration-statistics copy to the host so the caller can
   // enqueue TB desegmentation/CRC immediately after the decode kernel. On GB10 a D2H

@@ -56,15 +56,11 @@ void du_ue_ran_resource_updater_impl::clear_cs_rnti()
 
 ///////////////////////////
 
-// Helper that removes the SRS and CG configurations from the default serving cell configuration. The SRS resource
-// manager allocates the SRS configuration, and the CG resource manager allocates the CG configuration once the UE has
-// DRBs.
+// Helper that removes the SRS and CG resources from the default UE cell configuration. The SRS resource manager
+// allocates the SRS resource, and the CG resource manager allocates the CG resource once the UE has DRBs.
 static void reset_ue_cell_cfg(ue_cell_config& ue_cell_cfg)
 {
-  ocudu_assert(ue_cell_cfg.serv_cell_cfg.ul_config.has_value(),
-               "UL configuration in Serving cell config not configured");
-
-  ue_cell_cfg.serv_cell_cfg.ul_config->init_ul_bwp.srs_cfg.reset();
+  ue_cell_cfg.rrm.srs.reset();
   ue_cell_cfg.rrm.cg.reset();
 }
 
@@ -115,7 +111,7 @@ du_ran_resource_manager_impl::du_ran_resource_manager_impl(span<const du_cell_co
     const du_cell_index_t cell_idx = to_du_cell_index(cell_idx_uint);
     cell_rrm_cfgs.push_back(make_cell_rrm_config(cell.ran));
     pucch_res_mng.add_cell(cell_idx, cell.ran, cell_rrm_cfgs.back());
-    srs_res_mng->add_cell(cell_idx, cell.ran);
+    srs_res_mng->add_cell(cell_idx, cell.ran, cell_rrm_cfgs.back().srs);
     csi_res_mng.add_cell(cell_idx, cell.ran);
     if (cell.ran.init_bwp.cg_cfg.has_value()) {
       cg_res_mng->add_cell(cell_idx, cell.ran);
@@ -127,7 +123,8 @@ du_ran_resource_manager_impl::du_ran_resource_manager_impl(span<const du_cell_co
 
     const bool is_periodic_csi_report =
         cell.ran.init_bwp.csi.has_value() and cell.ran.init_bwp.csi->csi_report_slot_offset.has_value();
-    const bool is_periodic_srs = cell.ran.init_bwp.srs_cfg.srs_type_enabled == srs_type::periodic;
+    const bool is_periodic_srs =
+        cell.ran.init_bwp.srs_cfg.has_value() and cell.ran.init_bwp.srs_cfg->srs_type_enabled == srs_type::periodic;
 
     auto& config_logger = ocudulog::fetch_basic_logger("CONFIG");
     config_logger.info(
@@ -227,7 +224,7 @@ unsigned du_ran_resource_manager_impl::compute_max_nof_established_ue_ctxts(du_c
   if (cell.ran.init_bwp.csi.has_value() and cell.ran.init_bwp.csi->csi_report_slot_offset.has_value()) {
     max_nof_ues = std::min(max_nof_ues, pucch_res_mng.get_nof_free_csi_configs(cell_index));
   }
-  if (cell.ran.init_bwp.srs_cfg.srs_type_enabled == srs_type::periodic) {
+  if (cell.ran.init_bwp.srs_cfg.has_value() and cell.ran.init_bwp.srs_cfg->srs_type_enabled == srs_type::periodic) {
     max_nof_ues = std::min(max_nof_ues, srs_res_mng->get_nof_srs_free_res_offsets(cell_index));
   }
 

@@ -4,6 +4,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "ocudu/scheduler/rrm/pucch_resource_manager.h"
+#include "srs_resource_manager_helpers.h"
 #include "ocudu/adt/format.h"
 #include "ocudu/ran/csi_report/csi_report_on_pucch_helpers.h"
 #include "ocudu/ran/csi_rs/csi_meas_config.h"
@@ -19,7 +20,6 @@
 #include "ocudu/scheduler/config/serving_cell_config.h"
 #include "ocudu/scheduler/config/serving_cell_config_builder.h"
 #include "ocudu/scheduler/config/ue_bwp_config.h"
-#include "ocudu/scheduler/rrm/du_srs_resource.h"
 #include <algorithm>
 #include <limits>
 #include <numeric>
@@ -34,7 +34,7 @@ get_periodic_pucch_slot_offsets(const ran_cell_config& cell_cfg, unsigned period
 {
   const cyclic_prefix   cp      = cell_cfg.ul_cfg_common.init_ul_bwp.generic_params.cp;
   std::vector<unsigned> offsets = get_ul_slot_offsets(cell_cfg.tdd_cfg, period_slots, pucch_syms, cp);
-  if (not cell_cfg.tdd_cfg.has_value() or cell_cfg.init_bwp.srs_cfg.srs_type_enabled == srs_type::disabled) {
+  if (not cell_cfg.tdd_cfg.has_value() or not cell_cfg.init_bwp.srs_cfg.has_value()) {
     return offsets;
   }
 
@@ -43,8 +43,8 @@ get_periodic_pucch_slot_offsets(const ran_cell_config& cell_cfg, unsigned period
   const tdd_ul_dl_config_common& tdd_cfg      = *cell_cfg.tdd_cfg;
   const auto                     overlaps_srs = [&](unsigned offset) {
     return is_tdd_partial_ul_slot(tdd_cfg, offset) and
-           pucch_syms.overlaps(get_srs_symbols_in_partial_ul_slot(get_active_tdd_ul_symbols(tdd_cfg, offset, cp),
-                                                                  cell_cfg.init_bwp.srs_cfg.nof_symbols));
+           pucch_syms.overlaps(srs_res_mng_details::get_srs_symbols_in_partial_ul_slot(
+               get_active_tdd_ul_symbols(tdd_cfg, offset, cp), cell_cfg.init_bwp.srs_cfg->nof_symbols));
   };
   offsets.erase(std::remove_if(offsets.begin(), offsets.end(), overlaps_srs), offsets.end());
   return offsets;

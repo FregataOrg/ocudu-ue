@@ -38,10 +38,13 @@ public:
   void handle_positioning_measurement_stop(rnti_t pos_rnti) override;
 
 private:
+  /// The UE has one SRS resource, with the resource ID 0.
+  static constexpr srs_res_id UE_SRS_RES_ID = static_cast<srs_res_id>(0);
+
   /// Information on currently configured SRS resources and corresponding UEs to be scheduled periodically.
   struct periodic_srs_info {
-    rnti_t                 rnti       = rnti_t::INVALID_RNTI;
-    srs_config::srs_res_id srs_res_id = srs_config::srs_res_id::MAX_NOF_SRS_RES;
+    rnti_t            rnti       = rnti_t::INVALID_RNTI;
+    ocudu::srs_res_id srs_res_id = ocudu::srs_res_id::MAX_NOF_SRS_RES;
   };
 
   // Info related with a UE context update.
@@ -64,8 +67,8 @@ private:
 
   void add_ue_to_grid(const ue_cell_configuration& ue_cfg, bool is_reconf);
 
-  void add_resource(rnti_t crnti, srs_periodicity period, unsigned offset, srs_config::srs_res_id res_id);
-  void rem_resource(rnti_t crnti, srs_periodicity period, unsigned offset, srs_config::srs_res_id res_id);
+  void add_resource(rnti_t crnti, srs_periodicity period, unsigned offset, srs_res_id res_id);
+  void rem_resource(rnti_t crnti, srs_periodicity period, unsigned offset, srs_res_id res_id);
 
   // Cell configuration.
   const cell_configuration& cell_cfg;

@@ -267,9 +267,9 @@ TEST(cg_usable_slot_offsets_regression_test, fdd_cell_only_drops_the_prach_offse
 // Enables SRS on the cell and rebuilds its common PUSCH TDRA list around it, the way the DU config translator does.
 void enable_srs(ran_cell_config& cell_cfg, unsigned max_nof_symbols, srs_nof_symbols nof_symbols)
 {
-  cell_cfg.init_bwp.srs_cfg.srs_type_enabled = srs_type::periodic;
-  cell_cfg.init_bwp.srs_cfg.max_nof_symbols  = max_nof_symbols;
-  cell_cfg.init_bwp.srs_cfg.nof_symbols      = nof_symbols;
+  cell_cfg.init_bwp.srs_cfg.emplace().srs_type_enabled = srs_type::periodic;
+  cell_cfg.init_bwp.srs_cfg->max_nof_symbols           = max_nof_symbols;
+  cell_cfg.init_bwp.srs_cfg->nof_symbols               = nof_symbols;
   cell_cfg.ul_cfg_common.init_ul_bwp.pusch_cfg_common->pusch_td_alloc_list =
       time_domain_resource_helper::generate_dedicated_pusch_td_res_list(
           cell_cfg.tdd_cfg,
@@ -285,7 +285,7 @@ TEST(find_cg_pusch_td_res_idx_test, without_srs_the_first_resource_is_selected)
   OCUDU_TEST_REQUIREMENTS("MVP-FUNC-BW-16-3");
 
   const ran_cell_config cell_cfg = make_cg_cell_cfg(std::nullopt, cg_periodicity::sl40);
-  ASSERT_EQ(cell_cfg.init_bwp.srs_cfg.srs_type_enabled, srs_type::disabled);
+  ASSERT_FALSE(cell_cfg.init_bwp.srs_cfg.has_value());
 
   EXPECT_EQ(config_helpers::find_cg_pusch_td_res_idx(cell_cfg), 0U);
 }
@@ -326,7 +326,7 @@ TEST(find_cg_pusch_td_res_idx_test, every_fdd_srs_configuration_leaves_a_resourc
       // lower than the largest multiple of a resource length that fits in the budget.
       const unsigned first_srs_symbol  = NOF_OFDM_SYM_PER_SLOT_NORMAL_CP - (max_nof_symbols / res_syms) * res_syms;
       unsigned       lowest_srs_symbol = NOF_OFDM_SYM_PER_SLOT_NORMAL_CP;
-      for (const du_srs_resource& srs_res : generate_cell_srs_list(cell_cfg)) {
+      for (const cell_srs_resource& srs_res : generate_cell_srs_list(cell_cfg)) {
         lowest_srs_symbol = std::min<unsigned>(lowest_srs_symbol, srs_res.symbols.start());
       }
       ASSERT_EQ(lowest_srs_symbol, first_srs_symbol)

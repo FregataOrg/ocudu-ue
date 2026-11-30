@@ -12,3 +12,5 @@ target_link_libraries(crc_kernel_test
         GTest::gtest_main)
 add_cuda_test(crc_kernel_test crc_kernel_test)
 add_subdirectory(ldpc)
+add_subdirectory(polar)
+add_subdirectory(short)

@@ -3,14 +3,18 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
 #include "ofh_uplane_prach_symbol_data_flow_writer.h"
+#include "ocudu/ofh/ofh_eaxc_formatters.h"
 #include "ocudu/ofh/serdes/ofh_uplane_message_decoder_properties.h"
 
 using namespace ocudu;
 using namespace ofh;
 
-bool uplane_prach_symbol_data_flow_writer::write_to_prach_buffer(unsigned                              eaxc,
+bool uplane_prach_symbol_data_flow_writer::write_to_prach_buffer(eaxc_id_t                             eaxc,
+                                                                 eaxc_index_t                          eaxc_index,
                                                                  const uplane_message_decoder_results& results)
 {
+  ocudu_assert(eaxc_index.value() < nof_prach_eaxcs, "Invalid eAxC index '{}'", eaxc_index);
+
   slot_point slot = results.params.slot;
 
   prach_context prach_context = prach_context_repo->get(slot);
@@ -19,16 +23,14 @@ bool uplane_prach_symbol_data_flow_writer::write_to_prach_buffer(unsigned       
                 "and eAxC '{}'",
                 sector_id,
                 slot,
-                eaxc);
+                eaxc.value());
     return false;
   }
 
-  // Find resource grid port with eAxC.
-  unsigned port = std::distance(prach_eaxc.begin(), std::find(prach_eaxc.begin(), prach_eaxc.end(), eaxc));
-  if (OCUDU_UNLIKELY(port >= prach_context.get_max_nof_ports())) {
+  if (OCUDU_UNLIKELY(eaxc_index.value() >= prach_context.get_max_nof_ports())) {
     logger.info("Sector#{}: skipping eAxC value '{}' as the stored PRACH buffer only supports up to '{}' ports",
                 sector_id,
-                eaxc,
+                eaxc.value(),
                 prach_context.get_max_nof_ports());
 
     // This port is not needed for the PRACH, the message is not counted as an error for PRACH. A possible use case is
@@ -91,9 +93,10 @@ bool uplane_prach_symbol_data_flow_writer::write_to_prach_buffer(unsigned       
     span<const cbf16_t> prach_in_data = span<const cbf16_t>(section.iq_samples).subspan(iq_start_re, iq_size_re);
 
     // Copy the data in the buffer.
-    if (OCUDU_UNLIKELY(!prach_context_repo->write_iq(slot, port, results.params.symbol_id, start_re, prach_in_data))) {
+    if (OCUDU_UNLIKELY(!prach_context_repo->write_iq(
+            slot, eaxc_index.value(), results.params.symbol_id, start_re, prach_in_data))) {
       logger.info("Sector#{}: dropped received Open Fronthaul User-Plane PRACH packet for slot '{}', symbol '{}' and "
-                  "eAxC '{}' as it does not fit in the stored PRACH context",
+                  "eAxC '{}'",
                   sector_id,
                   slot,
                   results.params.symbol_id,
@@ -106,7 +109,7 @@ bool uplane_prach_symbol_data_flow_writer::write_to_prach_buffer(unsigned       
                    sector_id,
                    slot,
                    results.params.symbol_id,
-                   port);
+                   eaxc_index);
     }
   }
 

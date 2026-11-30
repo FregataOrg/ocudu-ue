@@ -5,14 +5,18 @@
 #include "ofh_uplane_rx_symbol_data_flow_writer.h"
 #include "ocudu/adt/format.h"
 #include "ocudu/instrumentation/traces/ofh_traces.h"
+#include "ocudu/ofh/ofh_eaxc_formatters.h"
 #include "ocudu/ofh/serdes/ofh_uplane_message_decoder_properties.h"
 
 using namespace ocudu;
 using namespace ofh;
 
-bool uplane_rx_symbol_data_flow_writer::write_to_resource_grid(unsigned                              eaxc,
+bool uplane_rx_symbol_data_flow_writer::write_to_resource_grid(eaxc_id_t                             eaxc,
+                                                               eaxc_index_t                          eaxc_index,
                                                                const uplane_message_decoder_results& results)
 {
+  ocudu_assert(eaxc_index.value() < nof_ul_eaxcs, "Invalid eAxC index '{}'", eaxc_index);
+
   trace_point access_repo_tp = ofh_tracer.now();
 
   slot_point     slot       = results.params.slot;
@@ -25,15 +29,11 @@ bool uplane_rx_symbol_data_flow_writer::write_to_resource_grid(unsigned         
         sector_id,
         results.params.slot,
         results.params.symbol_id,
-        eaxc);
+        eaxc.value());
 
     return false;
   }
   ofh_tracer << trace_event("ofh_receiver_access_repo", access_repo_tp);
-
-  // Find resource grid port with eAxC.
-  unsigned rg_port = std::distance(ul_eaxc.begin(), std::find(ul_eaxc.begin(), ul_eaxc.end(), eaxc));
-  ocudu_assert(rg_port < ul_eaxc.size(), "Invalid resource grid port value '{}'", rg_port);
 
   // The DU cell bandwidth may be narrower than the operating bandwidth of the RU.
   unsigned du_nof_prbs = ul_context.get_grid_nof_prbs();
@@ -59,7 +59,7 @@ bool uplane_rx_symbol_data_flow_writer::write_to_resource_grid(unsigned         
 
     ul_context_repo->write_grid(
         slot,
-        rg_port,
+        eaxc_index.value(),
         symbol,
         section.start_prb * NOF_SUBCARRIERS_PER_RB,
         span<const cbf16_t>(section.iq_samples).first(nof_prbs_to_write * NOF_SUBCARRIERS_PER_RB));
@@ -74,7 +74,7 @@ bool uplane_rx_symbol_data_flow_writer::write_to_resource_grid(unsigned         
                    section.start_prb + nof_prbs_to_write,
                    slot,
                    symbol,
-                   rg_port);
+                   eaxc_index);
     }
   }
 

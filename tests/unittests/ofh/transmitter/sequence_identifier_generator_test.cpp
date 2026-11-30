@@ -11,49 +11,39 @@ using namespace ofh;
 
 TEST(sequence_identifier_generator, generate_consecutive_sequence_number_for_one_exac)
 {
-  unsigned eaxc = 0;
+  static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> eaxc_list = {eaxc_id_t{0}};
 
   sequence_identifier_generator gen;
 
-  unsigned seq_id = gen.generate(eaxc);
-  ASSERT_EQ(++seq_id, gen.generate(eaxc));
+  unsigned seq_id = gen.generate(eaxc_index_t{0});
+  ASSERT_EQ(++seq_id, gen.generate(eaxc_index_t{0}));
 }
 
 TEST(sequence_identifier_generator, generate_consecutive_sequence_number_for_different_exac)
 {
-  static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> eaxc = {0, 1, 2, 3};
+  static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> eaxc = {eaxc_id_t{0}, eaxc_id_t{1}, eaxc_id_t{2}, eaxc_id_t{3}};
 
   sequence_identifier_generator gen;
 
   static_vector<unsigned, MAX_NOF_SUPPORTED_EAXC> seq_id = {0, 0, 0, 0};
   for (unsigned i = 0; i != MAX_NOF_SUPPORTED_EAXC; ++i) {
-    for (unsigned eaxc_pos = 0, eaxc_end = eaxc.size(); eaxc_pos != eaxc_end; ++eaxc_pos) {
+    for (unsigned eaxc_index = 0, eaxc_end = eaxc.size(); eaxc_index != eaxc_end; ++eaxc_index) {
       if (i == 0) {
-        seq_id[eaxc_pos] = gen.generate(eaxc[eaxc_pos]);
+        seq_id[eaxc_index] = gen.generate(eaxc_index_t{static_cast<uint8_t>(eaxc_index)});
         continue;
       }
 
-      ASSERT_EQ(++seq_id[eaxc_pos], gen.generate(eaxc[eaxc_pos]));
+      ASSERT_EQ(++seq_id[eaxc_index], gen.generate(eaxc_index_t{static_cast<uint8_t>(eaxc_index)}));
     }
   }
 }
 
 TEST(sequence_identifier_generator, sequence_id_values_fit_in_one_byte)
 {
-  unsigned eaxc = 0;
+  static_vector<eaxc_id_t, MAX_NOF_SUPPORTED_EAXC> eaxc_list = {eaxc_id_t{0}};
 
   sequence_identifier_generator gen(255);
 
-  ASSERT_EQ(gen.generate(eaxc), 255);
-  ASSERT_EQ(gen.generate(eaxc), 0);
+  ASSERT_EQ(gen.generate(eaxc_index_t{0}), 255);
+  ASSERT_EQ(gen.generate(eaxc_index_t{0}), 0);
 }
-
-#ifdef ASSERTS_ENABLED
-TEST(sequence_identifier_generator, death_when_eaxc_value_is_not_supported)
-{
-  unsigned eaxc = MAX_SUPPORTED_EAXC_ID_VALUE;
-
-  sequence_identifier_generator gen;
-  ASSERT_DEATH(gen.generate(eaxc), "");
-}
-#endif

@@ -73,6 +73,20 @@ uplink_request_handler_impl::uplink_request_handler_impl(const uplink_request_ha
   ocudu_assert(notifier_symbol_repo, "Invalid notified uplink grid symbol repository");
   ocudu_assert(data_flow, "Invalid data flow");
   ocudu_assert(frame_pool, "Invalid frame pool");
+
+  // The uplink data and PRACH Control-Plane messages share one sequence identifier generator keyed by the index in
+  // the combined uplink/PRACH eAxC list. An eAxC that is present in both lists keeps the uplink list index, so a
+  // shared identifier maps to a single generator counter.
+  unsigned nof_prach_only_eaxcs = 0;
+  for (const auto& eaxc : prach_eaxc) {
+    const auto ul_eaxc_index = position_of_eaxc_in_list(ul_eaxc, eaxc);
+    if (ul_eaxc_index.has_value()) {
+      prach_eaxc_combined_index.push_back(*ul_eaxc_index);
+      continue;
+    }
+    prach_eaxc_combined_index.push_back(eaxc_index_t{static_cast<uint8_t>(ul_eaxc.size() + nof_prach_only_eaxcs)});
+    ++nof_prach_only_eaxcs;
+  }
 }
 
 /// \brief Determine PRACH start symbol index.
@@ -241,8 +255,10 @@ void uplink_request_handler_impl::handle_prach_occasion(const prach_buffer_conte
   // Determine Open Fronthaul filter index.
   cp_prach_context.filter_type = get_prach_cplane_filter_index(context, preamble_info);
 
-  for (auto eaxc : prach_eaxc) {
-    cp_prach_context.eaxc = eaxc;
+  for (unsigned eaxc_index = 0, end = prach_eaxc.size(); eaxc_index != end; ++eaxc_index) {
+    cp_prach_context.eaxc                = prach_eaxc[eaxc_index];
+    cp_prach_context.eaxc_index          = eaxc_index_t{static_cast<uint8_t>(eaxc_index)};
+    cp_prach_context.ul_prach_eaxc_index = prach_eaxc_combined_index[eaxc_index];
     data_flow->enqueue_section_type_3_prach_message(cp_prach_context);
   }
 }
@@ -281,8 +297,9 @@ void uplink_request_handler_impl::handle_new_uplink_slot(const resource_grid_con
   // Add entry to the notified symbol repository.
   notifier_symbol_repo->add(context.slot, df_context.symbol_range.start(), cp);
 
-  for (auto eaxc : ul_eaxc) {
-    df_context.eaxc = eaxc;
+  for (unsigned eaxc_index = 0, end = ul_eaxc.size(); eaxc_index != end; ++eaxc_index) {
+    df_context.eaxc       = ul_eaxc[eaxc_index];
+    df_context.eaxc_index = eaxc_index_t{static_cast<uint8_t>(eaxc_index)};
     data_flow->enqueue_section_type_1_message(df_context);
   }
 }

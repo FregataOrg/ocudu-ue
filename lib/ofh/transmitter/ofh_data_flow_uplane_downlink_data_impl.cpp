@@ -7,11 +7,14 @@
 #include "ocudu/adt/format.h"
 #include "ocudu/ocuduvec/conversion.h"
 #include "ocudu/ofh/ethernet/ethernet_frame_pool.h"
+#include "ocudu/ofh/ofh_eaxc.h"
+#include "ocudu/ofh/ofh_eaxc_formatters.h"
 #include "ocudu/ofh/timing/slot_symbol_point.h"
 #include "ocudu/phy/support/resource_grid_context.h"
 #include "ocudu/phy/support/resource_grid_reader.h"
 #include "ocudu/phy/support/shared_resource_grid.h"
 #include "ocudu/ran/resource_block.h"
+#include <algorithm>
 #include <thread>
 
 using namespace ocudu;
@@ -39,11 +42,11 @@ static uplane_message_params generate_dl_ofh_user_parameters(slot_point         
 }
 
 /// Generates and returns the eCPRI IQ data parameters.
-static ecpri::iq_data_parameters generate_ecpri_data_parameters(uint16_t seq_id, uint16_t eaxc)
+static ecpri::iq_data_parameters generate_ecpri_data_parameters(uint16_t seq_id, eaxc_id_t eaxc)
 {
   ecpri::iq_data_parameters params;
   // Only supporting 1 Port, 1 band and 1 CC.
-  params.pc_id  = eaxc;
+  params.pc_id  = static_cast<uint16_t>(eaxc.value());
   params.seq_id = 0;
 
   // Set seq_id.
@@ -68,7 +71,7 @@ data_flow_uplane_downlink_data_impl::data_flow_uplane_downlink_data_impl(
   eth_builder(std::move(dependencies.eth_builder)),
   ecpri_builder(std::move(dependencies.ecpri_builder)),
   up_builder(std::move(dependencies.up_builder)),
-  formatted_trace_names(config.dl_eaxc)
+  formatted_trace_names(config.nof_dl_eaxcs)
 {
   ocudu_assert(eth_builder, "Invalid Ethernet VLAN packet builder");
   ocudu_assert(ecpri_builder, "Invalid eCPRI packet builder");
@@ -84,7 +87,7 @@ void data_flow_uplane_downlink_data_impl::enqueue_section_type_1_message(
   trace_point tp = ofh_tracer.now();
   enqueue_section_type_1_message_symbol_burst(context, grid);
 
-  ofh_tracer << trace_event(formatted_trace_names[context.eaxc].c_str(), tp);
+  ofh_tracer << trace_event(formatted_trace_names[context.eaxc_index.value()].c_str(), tp);
 }
 
 void data_flow_uplane_downlink_data_impl::enqueue_section_type_1_message_symbol_burst(
@@ -163,6 +166,7 @@ void data_flow_uplane_downlink_data_impl::enqueue_section_type_1_message_symbol_
           iq_data.subspan(fragment_start_prb * NOF_SUBCARRIERS_PER_RB, fragment_nof_prbs * NOF_SUBCARRIERS_PER_RB),
           up_params,
           context.eaxc,
+          context.eaxc_index,
           data);
       scoped_buffer->set_size(used_size);
     } while (!is_last_fragment);
@@ -171,8 +175,9 @@ void data_flow_uplane_downlink_data_impl::enqueue_section_type_1_message_symbol_
 
 unsigned data_flow_uplane_downlink_data_impl::enqueue_section_type_1_message_symbol(span<const cbf16_t> iq_symbol_data,
                                                                                     const uplane_message_params& params,
-                                                                                    unsigned                     eaxc,
-                                                                                    span<uint8_t>                buffer)
+                                                                                    eaxc_id_t                    eaxc,
+                                                                                    eaxc_index_t  eaxc_index,
+                                                                                    span<uint8_t> buffer)
 {
   // Build the Open Fronthaul data message. Only one port supported.
   units::bytes  ether_header_size = eth_builder->get_header_size();
@@ -184,7 +189,7 @@ unsigned data_flow_uplane_downlink_data_impl::enqueue_section_type_1_message_sym
   // Add eCPRI header. Create a subspan with the payload that skips the Ethernet header.
   span<uint8_t> ecpri_buffer =
       span<uint8_t>(buffer).subspan(ether_header_size.value(), ecpri_hdr_size.value() + bytes_written);
-  ecpri_builder->build_data_packet(ecpri_buffer, generate_ecpri_data_parameters(up_seq_gen.generate(eaxc), eaxc));
+  ecpri_builder->build_data_packet(ecpri_buffer, generate_ecpri_data_parameters(up_seq_gen.generate(eaxc_index), eaxc));
 
   // Update the number of bytes written.
   bytes_written += ecpri_hdr_size.value();

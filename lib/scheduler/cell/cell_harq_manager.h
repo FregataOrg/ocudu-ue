@@ -181,6 +181,8 @@ struct ul_harq_process_impl : public base_harq_process {
     std::optional<sch_mcs_index>  olla_mcs;
     /// Whether the HARQ process was allocated for a Configured Grant PUSCH. Fixed across HARQ retxs.
     bool is_cg = false;
+    /// Whether the grant is for the first PUSCH of a RACH-less handover.
+    bool is_rach_less_ho = false;
   };
 
   /// Parameters used for the last Tx of this HARQ process.
@@ -388,6 +390,8 @@ struct ul_harq_alloc_context {
   std::optional<ran_slice_id_t> slice_id;
   /// Number of Rel-16 PUSCH repetitions of the grant (1 = single transmission).
   uint8_t nof_repetitions = 1;
+  /// Whether the grant is for the first PUSCH of a RACH-less handover, issued before the UE is known to be in the cell.
+  bool is_rach_less_ho = false;
 };
 
 /// \brief Interface used to fetch and update the status of a DL HARQ process.
@@ -496,6 +500,9 @@ public:
   const grant_params& get_grant_params() const { return impl->prev_tx_params; }
 
   bool is_cg() const { return impl->prev_tx_params.is_cg; }
+
+  /// Checks whether the grant is for the first PUSCH of a RACH-less handover.
+  bool is_rach_less_ho() const { return impl->prev_tx_params.is_rach_less_ho; }
 };
 
 namespace harq_utils {

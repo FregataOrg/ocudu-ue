@@ -59,6 +59,12 @@ ue_fallback_scheduler::ue_fallback_scheduler(const scheduler_ue_expert_config& e
   ongoing_ues_ack_retxs.reserve(cell_cfg.max_nof_ue_contexts);
   dl_candidates.reserve(cell_cfg.max_nof_ue_contexts);
   ul_candidates.reserve(cell_cfg.max_nof_ue_contexts);
+  rach_less_ho_ues.resize(MAX_NOF_DU_UES);
+  last_rach_less_ho_grant_slots.resize(MAX_NOF_DU_UES);
+  for (const pusch_time_domain_resource_allocation& pusch_td :
+       cell_cfg.params.ul_cfg_common.init_ul_bwp.pusch_cfg_common->pusch_td_alloc_list) {
+    max_common_k2 = std::max(max_common_k2, static_cast<unsigned>(pusch_td.k2));
+  }
 
   // NOTE 1: We use a std::vector instead of a std::array because we can later on initialize the vector with the minimum
   // value of k1, passed through the expert config.
@@ -132,6 +138,7 @@ void ue_fallback_scheduler::stop()
   ongoing_ues_ack_retxs.clear();
   slots_with_no_pdxch_space = {};
   ues_with_ul_harqs.reset();
+  rach_less_ho_ues.reset();
 }
 
 void ue_fallback_scheduler::handle_conres_indication(du_ue_index_t ue_index)
@@ -151,6 +158,43 @@ void ue_fallback_scheduler::handle_conres_indication(du_ue_index_t ue_index)
 
   // Mark the start of the conRes timer.
   u.drx_controller().on_con_res_start();
+}
+
+void ue_fallback_scheduler::handle_rach_less_ho_indication(du_ue_index_t ue_index)
+{
+  if (not ues.contains(ue_index)) {
+    logger.error("ue={}: RACH-less handover discarded. Cause: UE is not found in the scheduler", ue_index);
+    return;
+  }
+  rach_less_ho_ues.set(ue_index);
+  last_rach_less_ho_grant_slots[ue_index] = slot_point{};
+}
+
+/// RACH-less handover parameters of a UE in the \c pending_rach_less state. A reconfiguration received during the
+/// handover may drop them, in which case the UE keeps getting grants with the default parameters.
+static rach_less_ho_config get_rach_less_ho_config(const ue& u)
+{
+  return u.ue_cfg_dedicated()->rach_less_ho().value_or(rach_less_ho_config{});
+}
+
+bool ue_fallback_scheduler::is_rach_less_ho_grant_due(const ue& u, slot_point pdcch_slot) const
+{
+  const slot_point last_grant_slot = last_rach_less_ho_grant_slots[u.ue_index];
+  if (not last_grant_slot.valid()) {
+    return true;
+  }
+
+  // Each grant holds a UL HARQ process from its PDCCH until the CRC of its PUSCH, which with a large Koffset spans
+  // hundreds of slots. The grants are spread over that time on half the HARQ processes, so that the UE is never left
+  // without a grant for a round trip, and the other half remains for its uplink once it has accessed the cell.
+  const ue_cell& ue_pcell = u.get_pcell();
+  const unsigned harq_hold_slots =
+      cell_cfg.ul_delay(max_common_k2 + ue_pcell.ntn_koffset()) + RACH_LESS_HO_CRC_DELAY_SLOTS;
+  const unsigned nof_grant_harqs = std::max(ue_pcell.harqs.nof_ul_harqs() / 2U, 1U);
+  const unsigned min_grant_period_slots =
+      get_rach_less_ho_config(u).min_grant_period.count() * pdcch_slot.nof_slots_per_subframe();
+  const unsigned grant_period_slots = std::max(min_grant_period_slots, divide_ceil(harq_hold_slots, nof_grant_harqs));
+  return pdcch_slot - last_grant_slot >= static_cast<int>(grant_period_slots);
 }
 
 bool ue_fallback_scheduler::schedule_dl_retx(cell_resource_allocator& res_alloc)
@@ -178,6 +222,11 @@ void ue_fallback_scheduler::schedule_ul_new_tx_and_retx(cell_resource_allocator&
     ul_ues.resize(ues_with_ul_harqs.size());
   }
   ues_with_ul_harqs.for_each(0, ues_with_ul_harqs.size(), [&ul_ues](size_t ue_idx) { ul_ues.set(ue_idx); });
+  // UEs in RACH-less handover cannot report their pending data, so they are served without it.
+  if (ul_ues.size() < rach_less_ho_ues.size()) {
+    ul_ues.resize(rach_less_ho_ues.size());
+  }
+  ul_ues |= rach_less_ho_ues;
 
   // Serve the UEs in order of arrival of their pending data.
   ul_candidates.clear();
@@ -1065,17 +1114,25 @@ ue_fallback_scheduler::ul_srb_sched_outcome ue_fallback_scheduler::schedule_ul_u
                      "ue={}: Only UEs in fallback with this cell as PCell are scheduled by its fallback scheduler",
                      u.ue_index);
 
-  std::optional<ul_harq_process_handle> h_ul_retx     = u.get_pcell().harqs.find_pending_ul_retx();
-  const bool                            is_retx       = h_ul_retx.has_value();
-  const unsigned                        pending_bytes = u.pending_ul_newtx_bytes().value();
-  if (not is_retx and pending_bytes == 0) {
-    // Early exit. UE has no pending bytes to Tx or reTx.
-    return ul_srb_sched_outcome::next_ue;
-  }
-
   // The caller ensures the slot is UL enabled.
   cell_slot_resource_allocator& pdcch_alloc = res_alloc[0];
   slot_point                    pdcch_slot  = pdcch_alloc.slot;
+
+  std::optional<ul_harq_process_handle> h_ul_retx = u.get_pcell().harqs.find_pending_ul_retx();
+  const bool                            is_retx   = h_ul_retx.has_value();
+  // A UE in RACH-less handover has no SR or BSR to report its first uplink data, and the scheduler cannot tell when the
+  // UE starts monitoring the cell. So the UE gets periodic grants until its first PUSCH is decoded.
+  const bool is_rach_less_ho_grant =
+      not is_retx and u.get_pcell().get_pcell_state().conres_st == ue_conres_state::pending_rach_less;
+  if (is_rach_less_ho_grant and not is_rach_less_ho_grant_due(u, pdcch_slot)) {
+    return ul_srb_sched_outcome::next_ue;
+  }
+  const unsigned newtx_bytes =
+      is_rach_less_ho_grant ? get_rach_less_ho_config(u).grant_size : u.pending_ul_newtx_bytes().value();
+  if (not is_retx and newtx_bytes == 0) {
+    // Early exit. UE has no pending bytes to Tx or reTx.
+    return ul_srb_sched_outcome::next_ue;
+  }
 
   if (pdcch_alloc.result_builder().dl().ul_pdcchs().full()) {
     // Early exit. No space for new PDCCH grants in the scheduler output.
@@ -1182,7 +1239,8 @@ ue_fallback_scheduler::ul_srb_sched_outcome ue_fallback_scheduler::schedule_ul_u
         }
       }
     }
-    ul_srb_sched_outcome outcome = schedule_ul_srb(u, res_alloc, pusch_td_res_idx, pusch_td, h_ul_retx, remove_pucch);
+    ul_srb_sched_outcome outcome =
+        schedule_ul_srb(u, res_alloc, pusch_td_res_idx, pusch_td, h_ul_retx, remove_pucch, newtx_bytes);
     if (outcome != ul_srb_sched_outcome::next_slot) {
       return outcome;
     }
@@ -1196,7 +1254,8 @@ ue_fallback_scheduler::schedule_ul_srb(ue&                                      
                                        unsigned                                     pusch_time_res,
                                        const pusch_time_domain_resource_allocation& pusch_td,
                                        std::optional<ul_harq_process_handle>        h_ul_retx,
-                                       bool                                         remove_pucch)
+                                       bool                                         remove_pucch,
+                                       unsigned                                     newtx_bytes)
 {
   ue_cell&                      ue_pcell    = u.get_pcell();
   cell_slot_resource_allocator& pdcch_alloc = res_alloc[0];
@@ -1249,14 +1308,17 @@ ue_fallback_scheduler::schedule_ul_srb(ue&                                      
       return ul_srb_sched_outcome::next_slot;
     }
   } else {
-    pusch_mcs_table     fallback_mcs_table = pusch_mcs_table::qam64;
-    sch_mcs_index       mcs                = ue_pcell.get_ul_mcs(fallback_mcs_table, pusch_cfg.use_transform_precoder);
+    pusch_mcs_table fallback_mcs_table = pusch_mcs_table::qam64;
+    // The first PUSCH of a RACH-less handover is the first uplink of the UE in the cell, as Msg3 is for a random
+    // access.
+    const bool    is_rach_less_ho_grant = ue_pcell.get_pcell_state().conres_st == ue_conres_state::pending_rach_less;
+    sch_mcs_index mcs                   = is_rach_less_ho_grant
+                                              ? cell_cfg.expert_cfg.ra.msg3_mcs_index
+                                              : ue_pcell.get_ul_mcs(fallback_mcs_table, pusch_cfg.use_transform_precoder);
     sch_mcs_description ul_mcs_cfg =
         pusch_mcs_get_config(fallback_mcs_table, mcs, cell_cfg.use_msg3_transform_precoder(), false);
 
-    unsigned pending_bytes = u.pending_ul_newtx_bytes().value();
-
-    sch_prbs_tbs prbs_tbs = get_nof_prbs(prbs_calculator_sch_config{pending_bytes,
+    sch_prbs_tbs prbs_tbs = get_nof_prbs(prbs_calculator_sch_config{newtx_bytes,
                                                                     pusch_td.symbols.length(),
                                                                     calculate_nof_dmrs_per_rb(pusch_cfg.dmrs),
                                                                     pusch_cfg.nof_oh_prb,
@@ -1383,15 +1445,23 @@ void ue_fallback_scheduler::fill_ul_srb_grant(ue&                               
                                               units::bytes                          tbs_bytes,
                                               bool                                  is_retx)
 {
+  // The first PUSCH of a RACH-less handover is not retransmitted: a grant the UE missed is followed by the next
+  // periodic one.
+  const bool is_rach_less_ho_grant =
+      not is_retx and u.get_pcell().get_pcell_state().conres_st == ue_conres_state::pending_rach_less;
   if (is_retx) {
     // It is a retx.
     bool result = h_ul->new_retx(pdcch_slot + cell_cfg.ul_delay(k2 + u.get_pcell().ntn_koffset()));
     ocudu_sanity_check(result, "Failed to setup HARQ retx");
   } else {
     // It is a new tx.
-    h_ul = u.get_pcell().harqs.alloc_ul_harq(
-        pdcch_slot, pdcch_slot + cell_cfg.ul_delay(k2 + u.get_pcell().ntn_koffset()), expert_cfg.max_nof_ul_harq_retxs);
+    h_ul = u.get_pcell().harqs.alloc_ul_harq(pdcch_slot,
+                                             pdcch_slot + cell_cfg.ul_delay(k2 + u.get_pcell().ntn_koffset()),
+                                             is_rach_less_ho_grant ? 0 : expert_cfg.max_nof_ul_harq_retxs);
     ocudu_assert(h_ul.has_value(), "Failed to allocate UL HARQ");
+    if (is_rach_less_ho_grant) {
+      last_rach_less_ho_grant_slots[u.ue_index] = pdcch_slot;
+    }
   }
 
   uint8_t                  rv                  = u.get_pcell().get_pusch_rv(h_ul->nof_retxs());
@@ -1427,7 +1497,8 @@ void ue_fallback_scheduler::fill_ul_srb_grant(ue&                               
                           not is_retx);
 
   // Save set PDCCH and PUSCH PDU parameters in HARQ process.
-  h_ul->save_grant_params(ul_harq_alloc_context{pdcch.dci.type()}, msg.pusch_cfg);
+  h_ul->save_grant_params(
+      ul_harq_alloc_context{.dci_cfg_type = pdcch.dci.type(), .is_rach_less_ho = is_rach_less_ho_grant}, msg.pusch_cfg);
 
   // Notify UL TB scheduling.
   u.logical_channels().handle_ul_grant(msg.pusch_cfg.tb_size_bytes);
@@ -1589,6 +1660,20 @@ void ue_fallback_scheduler::slot_indication(slot_point sl)
     }
   });
 
+  // Stop granting the first PUSCH to the UEs that completed or left their RACH-less handover.
+  const bounded_bitset<MAX_NOF_DU_UES> tracked_rach_less_ho_ues = rach_less_ho_ues;
+  tracked_rach_less_ho_ues.for_each(0, tracked_rach_less_ho_ues.size(), [this](size_t ue_idx) {
+    const du_ue_index_t ue_index = to_du_ue_index(ue_idx);
+    if (not ues.contains(ue_index)) {
+      rach_less_ho_ues.reset(ue_idx);
+      return;
+    }
+    const ue_cell& ue_pcell = ues[ue_index].get_pcell();
+    if (not ue_pcell.is_active() or ue_pcell.get_pcell_state().conres_st != ue_conres_state::pending_rach_less) {
+      rach_less_ho_ues.reset(ue_idx);
+    }
+  });
+
   // Only remove the {UE, HARQ-process} elements that have been retransmitted and positively acked. The rest of the
   // elements are potential candidates for retransmissions.
   for (auto it_ue_harq = ongoing_ues_ack_retxs.begin(); it_ue_harq != ongoing_ues_ack_retxs.end();) {
@@ -1627,4 +1712,5 @@ void ue_fallback_scheduler::rem_fallback_ue(du_ue_index_t ue_index)
   if (ue_index < ues_with_ul_harqs.size()) {
     ues_with_ul_harqs.reset(ue_index);
   }
+  rach_less_ho_ues.reset(ue_index);
 }

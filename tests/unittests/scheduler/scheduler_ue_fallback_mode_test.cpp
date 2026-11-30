@@ -1448,3 +1448,279 @@ TEST_P(two_step_ra_fallback_scheduler_test, ue_with_pending_traffic_not_schedule
 }
 
 INSTANTIATE_TEST_SUITE_P(srb0_srb1_gating_test, two_step_ra_fallback_scheduler_test, ::testing::Values(true, false));
+
+/// A UE handed over into the cell without random access, as per TS 38.321, Section 5.33. The UE is created as a
+/// handover target, and the reconfiguration that carries the handover command enables RACH-less handover.
+class rach_less_ho_scheduler_test : public scheduler_test_simulator, public ::testing::TestWithParam<bool>
+{
+protected:
+  /// Slots between two unprompted grants with the default configuration, see \c ue_fallback_scheduler.
+  unsigned default_grant_period_slots() const
+  {
+    return rach_less_ho_config{}.min_grant_period.count() * last_result_slot().nof_slots_per_subframe();
+  }
+
+  rach_less_ho_scheduler_test()
+  {
+    cell_config_builder_params bparams;
+    auto                       cell_req = sched_config_helper::make_default_sched_cell_configuration_request(bparams);
+    add_cell(cell_req);
+
+    auto ue_req = sched_config_helper::create_default_sched_ue_creation_request(
+        cell_cfg().params, std::array<lcid_t, 3>{lcid_t::LCID_SRB1, lcid_t::LCID_SRB2, lcid_t::LCID_MIN_DRB});
+    ue_req.crnti              = rnti;
+    ue_req.ue_index           = ue_index;
+    ue_req.starts_in_fallback = true;
+    // The test parameter selects whether the UE was created for a contention-free or a contention-based handover.
+    ue_req.cfra_enabled    = GetParam();
+    ue_req.ul_ccch_slot_rx = std::nullopt;
+    // add_ue() would send the C-RNTI CE of a contention-based handover right away, so the UE is created directly.
+    notif.last_ue_index_cfg.reset();
+    sched->handle_ue_creation_request(ue_req);
+    report_fatal_error_if_not(run_slot_until([this]() { return notif.last_ue_index_cfg == ue_index; }, 100),
+                              "UE creation was not notified");
+    ue_cfg = ue_req.cfg;
+  }
+
+  /// Applies the UE configuration of the handover command.
+  void start_handover(std::optional<rach_less_ho_config> rach_less_ho)
+  {
+    sched_ue_reconfiguration_message reconf;
+    reconf.ue_index         = ue_index;
+    reconf.crnti            = rnti;
+    reconf.cfg              = ue_cfg;
+    reconf.cfg.rach_less_ho = rach_less_ho;
+    sched->handle_ue_reconfiguration_request(reconf);
+  }
+
+  /// Returns the UL PDCCH of the UE in the last slot, if any.
+  const pdcch_ul_information* ul_pdcch() const { return find_ue_ul_pdcch(rnti); }
+
+  /// Runs slots until a PUSCH of the UE is scheduled, and returns it.
+  std::optional<ul_sched_info> run_until_pusch()
+  {
+    if (not run_slot_until([this]() { return find_ue_pusch(rnti, *last_sched_result()) != nullptr; })) {
+      return std::nullopt;
+    }
+    return *find_ue_pusch(rnti, *last_sched_result());
+  }
+
+  /// Reports the CRC of the PUSCH of the UE in the last slot.
+  void send_crc(const ul_sched_info& pusch, bool success)
+  {
+    ul_crc_indication crc_ind;
+    crc_ind.cell_index = to_du_cell_index(0);
+    crc_ind.sl_rx      = last_result_slot();
+    auto& pdu          = crc_ind.crcs.emplace_back();
+    pdu.rnti           = rnti;
+    pdu.ue_index       = ue_index;
+    pdu.harq_id        = pusch.pusch_cfg.harq_id;
+    pdu.tb_crc_success = success;
+    sched->handle_crc_indication(crc_ind);
+  }
+
+  /// Counts the UL PDCCHs of the UE over the given number of slots.
+  unsigned count_ul_pdcchs(unsigned nof_slots)
+  {
+    unsigned count = 0;
+    for (unsigned i = 0; i != nof_slots; ++i) {
+      run_slot();
+      if (ul_pdcch() != nullptr) {
+        ++count;
+      }
+    }
+    return count;
+  }
+
+  const du_ue_index_t     ue_index = to_du_ue_index(0);
+  const rnti_t            rnti     = to_rnti(0x4601);
+  sched_ue_config_request ue_cfg;
+};
+
+TEST_P(rach_less_ho_scheduler_test, first_pusch_is_granted_without_prach_sr_or_bsr)
+{
+  start_handover(rach_less_ho_config{});
+
+  // Several periodic grants, each a C-RNTI DCI 0_0 in the common search space of the cell, for a new transmission.
+  const search_space_id ra_ss_id = cell_cfg().params.dl_cfg_common.init_dl_bwp.pdcch_common.ra_search_space_id;
+  slot_point            last_grant_slot;
+  unsigned              nof_grants = 0;
+  for (unsigned i = 0; i != 200 and nof_grants != 4; ++i) {
+    run_slot();
+    const pdcch_ul_information* pdcch = ul_pdcch();
+    if (pdcch == nullptr) {
+      continue;
+    }
+    ASSERT_EQ(pdcch->dci.type(), dci_ul_rnti_config_type::c_rnti_f0_0);
+    ASSERT_EQ(pdcch->ctx.context.ss_id, ra_ss_id);
+    if (last_grant_slot.valid()) {
+      ASSERT_GE(last_result_slot() - last_grant_slot, static_cast<int>(default_grant_period_slots()));
+    }
+    last_grant_slot = last_result_slot();
+    ++nof_grants;
+  }
+  ASSERT_EQ(nof_grants, 4) << "The UE was not granted its first PUSCH periodically";
+}
+
+TEST_P(rach_less_ho_scheduler_test, grants_follow_the_configured_period_and_size)
+{
+  const rach_less_ho_config rach_less_cfg{.min_grant_period = std::chrono::milliseconds{12}, .grant_size = 100};
+  start_handover(rach_less_cfg);
+
+  const unsigned min_period_slots =
+      rach_less_cfg.min_grant_period.count() * last_result_slot().nof_slots_per_subframe();
+  slot_point last_grant_slot;
+  unsigned   nof_grants = 0;
+  unsigned   nof_puschs = 0;
+  for (unsigned i = 0; i != 300 and nof_grants != 4; ++i) {
+    run_slot();
+    if (const ul_sched_info* pusch = find_ue_pusch(rnti, *last_sched_result()); pusch != nullptr) {
+      ASSERT_GE(pusch->pusch_cfg.tb_size_bytes.value(), rach_less_cfg.grant_size)
+          << "A first-PUSCH grant is smaller than the configured size";
+      ++nof_puschs;
+    }
+    if (ul_pdcch() == nullptr) {
+      continue;
+    }
+    if (last_grant_slot.valid()) {
+      ASSERT_GE(last_result_slot() - last_grant_slot, static_cast<int>(min_period_slots))
+          << "Two first-PUSCH grants are closer than the configured period";
+    }
+    last_grant_slot = last_result_slot();
+    ++nof_grants;
+  }
+  ASSERT_EQ(nof_grants, 4) << "The UE was not granted its first PUSCH periodically";
+  ASSERT_GT(nof_puschs, 0U);
+}
+
+TEST_P(rach_less_ho_scheduler_test, no_grant_is_issued_for_a_handover_with_random_access)
+{
+  start_handover(std::nullopt);
+
+  // Without SR, BSR or random access, a fallback UE gets no UL grant.
+  ASSERT_EQ(count_ul_pdcchs(100), 0);
+}
+
+TEST_P(rach_less_ho_scheduler_test, unprompted_grants_stop_once_the_first_pusch_is_decoded)
+{
+  start_handover(rach_less_ho_config{});
+
+  std::optional<ul_sched_info> pusch = run_until_pusch();
+  ASSERT_TRUE(pusch.has_value()) << "The UE was not granted its first PUSCH";
+  ASSERT_TRUE(pusch->pusch_cfg.new_data);
+  send_crc(*pusch, true);
+
+  // The grants already issued may still reach their PUSCH, but no PDCCH is sent for a new one.
+  ASSERT_EQ(count_ul_pdcchs(100), 0) << "The UE kept getting unprompted grants after its first PUSCH";
+
+  // The UE accessed the cell, so the SRB1 reply that completes the handover at the UE is scheduled (TS 38.321,
+  // Section 5.33).
+  push_dl_buffer_state(dl_buffer_state_indication_message{ue_index, LCID_SRB1, 100});
+  ASSERT_TRUE(run_slot_until([this]() { return find_ue_dl_pdcch(rnti) != nullptr; }))
+      << "No DL assignment followed the first PUSCH";
+}
+
+TEST_P(rach_less_ho_scheduler_test, missed_grants_are_not_retransmitted)
+{
+  start_handover(rach_less_ho_config{});
+
+  // The UE misses the first grants: the CRCs fail. A missed grant says nothing about the channel, so every grant keeps
+  // the Msg3 MCS.
+  for (unsigned i = 0; i != 6; ++i) {
+    std::optional<ul_sched_info> pusch = run_until_pusch();
+    ASSERT_TRUE(pusch.has_value()) << "The UE stopped getting grants after a failed CRC";
+    ASSERT_TRUE(pusch->pusch_cfg.new_data) << "A missed first-PUSCH grant was retransmitted";
+    ASSERT_EQ(pusch->pusch_cfg.mcs_index, cell_cfg().expert_cfg.ra.msg3_mcs_index)
+        << "The link adaptation changed the MCS of a first-PUSCH grant";
+    send_crc(*pusch, false);
+  }
+
+  // And keeps getting grants.
+  ASSERT_GT(count_ul_pdcchs(50), 0);
+}
+
+TEST_P(rach_less_ho_scheduler_test, unprompted_grants_stop_when_the_ue_sends_a_c_rnti_ce)
+{
+  start_handover(rach_less_ho_config{});
+  ASSERT_TRUE(run_until_pusch().has_value());
+
+  // The UE accessed the cell through a random access instead of its first grant.
+  sched->handle_crnti_ce_received(ue_index);
+
+  ASSERT_EQ(count_ul_pdcchs(100), 0) << "The UE kept getting unprompted grants after its C-RNTI CE";
+}
+
+TEST_P(rach_less_ho_scheduler_test, unprompted_grants_stop_when_the_ue_is_removed)
+{
+  start_handover(rach_less_ho_config{});
+  ASSERT_TRUE(run_until_pusch().has_value());
+
+  // The CU gives up on the handover, for instance at T304 expiry.
+  rem_ue(ue_index);
+
+  ASSERT_EQ(count_ul_pdcchs(100), 0) << "A removed UE kept getting grants";
+}
+
+INSTANTIATE_TEST_SUITE_P(rach_less_ho_scheduler, rach_less_ho_scheduler_test, ::testing::Values(false, true));
+
+/// RACH-less handover into a GEO cell, where each grant holds a UL HARQ process for hundreds of slots.
+class rach_less_ho_geo_scheduler_test : public scheduler_test_simulator, public ::testing::Test
+{
+protected:
+  rach_less_ho_geo_scheduler_test() :
+    scheduler_test_simulator(scheduler_test_sim_config{.ntn_cs_koffset = std::chrono::milliseconds{koffset_ms}})
+  {
+    auto cell_req = sched_config_helper::make_default_sched_cell_configuration_request(
+        cell_config_builder_profiles::create(duplex_mode::FDD));
+    cell_req.ran.ntn_params.emplace();
+    cell_req.ran.ntn_params->ntn_cfg.cell_specific_koffset = std::chrono::milliseconds{koffset_ms};
+    add_cell(cell_req);
+
+    // A handover target UE, created directly so that no C-RNTI CE is sent.
+    auto ue_req = sched_config_helper::create_default_sched_ue_creation_request(
+        cell_cfg().params, std::array<lcid_t, 3>{lcid_t::LCID_SRB1, lcid_t::LCID_SRB2, lcid_t::LCID_MIN_DRB});
+    ue_req.crnti              = rnti;
+    ue_req.ue_index           = ue_index;
+    ue_req.starts_in_fallback = true;
+    ue_req.ul_ccch_slot_rx    = std::nullopt;
+    notif.last_ue_index_cfg.reset();
+    sched->handle_ue_creation_request(ue_req);
+    report_fatal_error_if_not(run_slot_until([this]() { return notif.last_ue_index_cfg == ue_index; }, 100),
+                              "UE creation was not notified");
+
+    sched_ue_reconfiguration_message reconf;
+    reconf.ue_index         = ue_index;
+    reconf.crnti            = rnti;
+    reconf.cfg              = ue_req.cfg;
+    reconf.cfg.rach_less_ho = rach_less_ho_config{};
+    sched->handle_ue_reconfiguration_request(reconf);
+  }
+
+  /// Koffset of a GEO cell.
+  static constexpr unsigned koffset_ms = 240;
+  const du_ue_index_t       ue_index   = to_du_ue_index(0);
+  const rnti_t              rnti       = to_rnti(0x4601);
+};
+
+TEST_F(rach_less_ho_geo_scheduler_test, grants_never_pause_for_a_round_trip)
+{
+  // The UE has not reached the cell, so no CRC arrives and the HARQ processes stay busy.
+  slot_point last_grant_slot;
+  int        max_gap_slots = 0;
+  unsigned   nof_grants    = 0;
+  for (unsigned i = 0; i != 3 * koffset_ms; ++i) {
+    run_slot();
+    if (find_ue_ul_pdcch(rnti) == nullptr) {
+      continue;
+    }
+    if (last_grant_slot.valid()) {
+      max_gap_slots = std::max(max_gap_slots, last_result_slot() - last_grant_slot);
+    }
+    last_grant_slot = last_result_slot();
+    ++nof_grants;
+  }
+
+  ASSERT_GT(nof_grants, 10U);
+  ASSERT_LT(max_gap_slots, static_cast<int>(koffset_ms / 4))
+      << "The grants paused for a large part of a round trip, as the HARQ processes ran out";
+}

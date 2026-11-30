@@ -516,6 +516,11 @@ void cell_event_manager::handle_ue_crc(slot_point sl_rx, const ul_crc_pdu_indica
     return;
   }
 
+  // The first decoded PUSCH of a RACH-less handover is the access of the UE to the cell (TS 38.321, Section 5.33).
+  if (crc.tb_crc_success and ue_cc->get_pcell_state().conres_st == ue_conres_state::pending_rach_less) {
+    ue_ev_handler.handle_rach_less_ho_first_pusch(crc.ue_index);
+  }
+
   // Notify the CG scheduler that a CG PUSCH of this UE was decoded. A CRC OK proves the UE holds the grant, as only
   // this UE transmits on its CG resource; a CRC KO does not, as it may not come from a transmission of the UE. A CRC
   // for a dynamic grant says nothing about the activation DCI. Type 1 CG has no activation, so its CRCs are not

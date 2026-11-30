@@ -14,7 +14,7 @@
 #include "tests/unittests/scheduler/test_utils/scheduler_test_suite.h"
 #include "ocudu/ran/srs/srs_bandwidth_configuration.h"
 #include "ocudu/scheduler/config/scheduler_expert_config_factory.h"
-#include "ocudu/scheduler/rrm/srs_config_builder.h"
+#include "ocudu/scheduler/rrm/srs_resource_builder.h"
 #include "ocudu/scheduler/sched_consts.h"
 #include <algorithm>
 #include <gtest/gtest.h>
@@ -99,10 +99,19 @@ create_sched_ue_creation_request_for_srs_cfg(const sched_ue_creation_request_mes
   return ue_req;
 }
 
+using srs_resource_list = static_vector<srs_resource, srs_res_id::MAX_NOF_SRS_RES>;
+
+static srs_resource_list make_srs_res_list(const cell_srs_rrm_config& cell, const ue_srs_rrm_config& ue)
+{
+  srs_resource_list res_list;
+  res_list.push_back(make_ue_srs_resource(cell, ue));
+  return res_list;
+}
+
 static positioning_measurement_request::cell_info make_positioning_cell_request(rnti_t                       pos_rnti,
                                                                                 std::optional<du_ue_index_t> ue_index,
                                                                                 du_cell_index_t              cell_index,
-                                                                                const srs_config& srs_to_measure)
+                                                                                const srs_resource_list& srs_to_measure)
 {
   positioning_measurement_request::cell_info cell{};
   cell.pos_rnti       = pos_rnti;
@@ -203,11 +212,10 @@ public:
     srs_sched.add_ue(ues[ue_req.ue_index].get_pcell().cfg());
   }
 
-  /// Builds the SRS-Config of a UE of the test.
-  srs_config get_ue_srs_cfg(unsigned ue_idx) const
+  /// Builds the SRS resources of a UE of the test.
+  srs_resource_list get_ue_srs_res_list(unsigned ue_idx) const
   {
-    const ue_rrm_config& rrm = ue_rrm_cfgs[ue_idx];
-    return make_ue_srs_config(cell_srs, rrm.srs);
+    return make_srs_res_list(*cell_srs, *ue_rrm_cfgs[ue_idx].srs);
   }
 
   void slot_indication(slot_point slot_tx)
@@ -485,9 +493,9 @@ TEST_F(srs_positioning_scheduler_test, when_connected_ue_positioning_is_requeste
   ASSERT_FALSE(is_positioning_being_requested());
 
   // Positioning requested.
-  const srs_config ue_srs_cfg = get_ue_srs_cfg(0);
+  const srs_resource_list ue_srs_res = get_ue_srs_res_list(0);
   this->srs_sched.handle_positioning_measurement_request(
-      make_positioning_cell_request(rnti, to_du_ue_index(0), to_du_cell_index(0), ue_srs_cfg));
+      make_positioning_cell_request(rnti, to_du_ue_index(0), to_du_cell_index(0), ue_srs_res));
   ASSERT_TRUE(is_positioning_being_requested());
 
   // Positioning stops being requested.
@@ -502,10 +510,10 @@ TEST_F(srs_positioning_scheduler_test, when_neighbor_cell_ue_positioning_is_requ
   // Initiate Positioning measurement.
   sched_ue_creation_request_message dummy_ue_req = create_sched_ue_creation_request_for_srs_cfg(
       cfg_mng.get_default_ue_config_request(), srs_period, cell_cfg.params.tdd_cfg);
-  const ue_rrm_config& dummy_rrm  = dummy_ue_req.cfg.cells.value().front().ded->rrm;
-  const srs_config     ue_srs_cfg = make_ue_srs_config(cell_srs, dummy_rrm.srs);
+  const ue_rrm_config&    dummy_rrm  = dummy_ue_req.cfg.cells.value().front().ded->rrm;
+  const srs_resource_list ue_srs_res = make_srs_res_list(*cell_srs, *dummy_rrm.srs);
   this->srs_sched.handle_positioning_measurement_request(
-      make_positioning_cell_request(pos_rnti, std::nullopt, to_du_cell_index(0), ue_srs_cfg));
+      make_positioning_cell_request(pos_rnti, std::nullopt, to_du_cell_index(0), ue_srs_res));
 
   // Positioning is being requested.
   const auto* pdu = this->next_srs_info(pos_rnti);
@@ -538,8 +546,8 @@ TEST_F(srs_positioning_scheduler_test,
   constexpr rnti_t rnti_b = to_rnti(0x4602);
   add_ue(srs_period, to_du_ue_index(0), rnti_a);
   add_ue(srs_period, to_du_ue_index(1), rnti_b);
-  const srs_config srs_cfg_a = get_ue_srs_cfg(0);
-  const srs_config srs_cfg_b = get_ue_srs_cfg(1);
+  const srs_resource_list srs_res_a = get_ue_srs_res_list(0);
+  const srs_resource_list srs_res_b = get_ue_srs_res_list(1);
 
   // Runs the scheduler and returns the positioning flags seen on the SRS PDUs of each UE.
   auto run_slots = [this](unsigned nof_slots) {
@@ -562,7 +570,7 @@ TEST_F(srs_positioning_scheduler_test,
 
   // Measuring UE A does not flag the SRS of UE B.
   srs_sched.handle_positioning_measurement_request(
-      make_positioning_cell_request(rnti_a, to_du_ue_index(0), to_du_cell_index(0), srs_cfg_a));
+      make_positioning_cell_request(rnti_a, to_du_ue_index(0), to_du_cell_index(0), srs_res_a));
   auto [flags_a, flags_b] = run_slots(nof_slots);
   ASSERT_FALSE(flags_a.empty());
   ASSERT_FALSE(flags_b.empty());
@@ -571,7 +579,7 @@ TEST_F(srs_positioning_scheduler_test,
 
   // Starting UE B and stopping UE A does not clear the flag of the SRS already scheduled for UE B.
   srs_sched.handle_positioning_measurement_request(
-      make_positioning_cell_request(rnti_b, to_du_ue_index(1), to_du_cell_index(0), srs_cfg_b));
+      make_positioning_cell_request(rnti_b, to_du_ue_index(1), to_du_cell_index(0), srs_res_b));
   srs_sched.handle_positioning_measurement_stop(rnti_a);
   std::tie(flags_a, flags_b) = run_slots(nof_slots);
   ASSERT_FALSE(flags_b.empty());

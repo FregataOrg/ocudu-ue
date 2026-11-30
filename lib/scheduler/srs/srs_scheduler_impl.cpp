@@ -147,7 +147,7 @@ void srs_scheduler_impl::handle_positioning_measurement_request(
 
     // Add SRS config to slot wheel.
     bool res_added = false;
-    for (const auto& srs_res : cell_req.srs_to_measure.srs_res_list) {
+    for (const auto& srs_res : cell_req.srs_to_measure) {
       if (not srs_res.periodicity_and_offset.has_value()) {
         // Only periodic SRSs are handled at the moment.
         continue;
@@ -184,7 +184,7 @@ void srs_scheduler_impl::handle_positioning_measurement_stop(rnti_t pos_rnti)
 
   if (not it->ue_index.has_value()) {
     // Case of positioning for a neighbor cell UE.
-    for (const auto& srs_res : it->srs_to_measure.srs_res_list) {
+    for (const auto& srs_res : it->srs_to_measure) {
       rem_resource(it->pos_rnti,
                    srs_res.periodicity_and_offset.value().period,
                    srs_res.periodicity_and_offset.value().offset,
@@ -324,7 +324,7 @@ bool srs_scheduler_impl::allocate_srs_opportunity(cell_slot_resource_allocator& 
   } else {
     // SRS for UE of neighbor cell.
     ocudu_assert(pos_req != nullptr, "Positioning SRS requested for invalid C-RNTI");
-    const span<const srs_resource> srs_res_list = pos_req->srs_to_measure.srs_res_list;
+    const span<const srs_resource> srs_res_list = pos_req->srs_to_measure;
 
     // Retrieve the SRS resource ID from the positioning request.
     const srs_resource* pos_srs_res =

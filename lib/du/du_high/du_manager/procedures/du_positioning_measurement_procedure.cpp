@@ -6,8 +6,8 @@
 #include "du_positioning_measurement_procedure.h"
 #include "du_positioning_aoa.h"
 #include "du_positioning_meas_timeout.h"
+#include "du_positioning_srs_config.h"
 #include "ocudu/adt/format.h"
-#include "ocudu/scheduler/rrm/srs_config_builder.h"
 #include <algorithm>
 
 using namespace ocudu;
@@ -137,7 +137,8 @@ bool positioning_measurement_procedure::prepare_mac_request()
   // The measurement completes on an SRS occasion, so the time the MAC waits follows the SRS period. The gNB-CU
   // expects the result within the Response Time, as per TS 38.473 section 8.13.2.2, so that time caps the wait and
   // leaves a margin for the answer.
-  mac_req.timeout = get_positioning_meas_timeout(req.srs_carriers[0].srs_cfg, req.srs_carriers[0].ul_bwp_cfg.scs);
+  mac_req.timeout =
+      get_positioning_meas_timeout(req.srs_carriers[0].srs_cfg.srs_res_list, req.srs_carriers[0].ul_bwp_cfg.scs);
   if (req.response_time.has_value()) {
     mac_req.timeout = std::min(mac_req.timeout, get_response_time_deadline(req.response_time.value()));
   }
@@ -225,23 +226,12 @@ bool positioning_measurement_procedure::is_zenith_aoa_reported(du_cell_index_t c
   return cell_index < du_cells.nof_cells() and du_cells.get_cell_cfg(cell_index).trp_report_zenith_aoa;
 }
 
-bool srs_config_matches(const srs_config& ue_cfg, const srs_config& pos_cfg)
+/// Checks whether the SRS configuration of a measurement request is the one of a UE. The request does not carry the
+/// parameters of the resource sets other than their number.
+static bool srs_config_matches(const srs_config_t& ue_cfg, const srs_config_t& req_cfg)
 {
-  if (ue_cfg.srs_res_list.size() != pos_cfg.srs_res_list.size() or
-      ue_cfg.srs_res_set_list.size() != pos_cfg.srs_res_set_list.size()) {
-    return false;
-  }
-
-  for (unsigned i = 0, e = ue_cfg.srs_res_list.size(); i != e; ++i) {
-    const auto& srs_ue = ue_cfg.srs_res_list[i];
-    const auto& pos_ue = pos_cfg.srs_res_list[i];
-
-    if (pos_ue != srs_ue) {
-      return false;
-    }
-  }
-
-  return true;
+  return ue_cfg.srs_res_list == req_cfg.srs_res_list and
+         ue_cfg.srs_res_set_list.size() == req_cfg.srs_res_set_list.size();
 }
 
 mac_positioning_measurement_request::cell_info
@@ -250,7 +240,7 @@ positioning_measurement_procedure::prepare_mac_cell_positioning_request(du_cell_
 {
   mac_positioning_measurement_request::cell_info ret;
   ret.cell_index  = cell_index;
-  ret.srs_to_meas = carrier.srs_cfg;
+  ret.srs_to_meas = carrier.srs_cfg.srs_res_list;
 
   // Matches SRS resources that need to be measured to existing UEs' resources.
   const std::optional<cell_srs_rrm_config> cell_srs = make_cell_srs_rrm_config(du_cells.get_cell_cfg(cell_index).ran);
@@ -260,9 +250,7 @@ positioning_measurement_procedure::prepare_mac_cell_positioning_request(du_cell_
       if (c.serv_cell_cfg.cell_index != cell_index) {
         continue;
       }
-      const srs_config ue_srs_cfg = make_ue_srs_config(cell_srs, c.rrm.srs);
-
-      if (srs_config_matches(ue_srs_cfg, carrier.srs_cfg)) {
+      if (srs_config_matches(make_ue_srs_config_t(cell_srs, c.rrm.srs), carrier.srs_cfg)) {
         // Found a UE with matching SRSConfig
         ret.ue_index = u.ue_index;
         ret.rnti     = u.rnti;

@@ -101,8 +101,6 @@ void e1ap_cu_cp_impl::handle_cu_up_e1_setup_response(const cu_up_e1_setup_respon
 
     // Set values handled by E1.
     setup_fail->transaction_id = current_transaction_id;
-    setup_fail->cause.set_radio_network();
-    setup_fail->cause.radio_network() = asn1::e1ap::cause_radio_network_opts::options::no_radio_res_available;
 
     // Send response.
     pdu_notifier.on_new_message(e1ap_msg);
@@ -246,7 +244,13 @@ void e1ap_cu_cp_impl::handle_initiating_message(const asn1::e1ap::init_msg_s& ms
     case init_types::gnb_cu_up_e1_setup_request: {
       current_transaction_id     = msg.value.gnb_cu_up_e1_setup_request()->transaction_id;
       cu_up_e1_setup_request req = {};
-      fill_e1ap_cu_up_e1_setup_request(req, msg.value.gnb_cu_up_e1_setup_request());
+      if (auto result = fill_e1ap_cu_up_e1_setup_request(req, msg.value.gnb_cu_up_e1_setup_request());
+          not result.has_value()) {
+        logger.warning("Rejecting GNB-CU-UP-E1SetupRequest. Cause: {}", result.error());
+        handle_cu_up_e1_setup_response(
+            cu_up_e1_setup_response{.success = false, .cause = cause_protocol_t::semantic_error});
+        break;
+      }
       cu_up_processor_notifier.on_cu_up_e1_setup_request_received(req);
     } break;
     case init_types::bearer_context_release_request: {

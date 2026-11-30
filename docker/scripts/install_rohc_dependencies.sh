@@ -117,7 +117,7 @@ install_rohc_dependencies_redhat() {
 
     local -a build_pkgs=(
         curl-minimal ca-certificates gcc gcc-c++ make which xz gzip
-        autoconf automake libtool libpcap-devel libcmocka-devel
+        autoconf automake libtool libpcap-devel libcmocka-devel gawk
     )
     build_pkgs+=(tar diffutils)
     local -a run_pkgs=()

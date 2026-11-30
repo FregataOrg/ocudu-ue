@@ -147,7 +147,10 @@ install_docker_dependencies_redhat() {
     # tar/gzip are not in ubi-minimal; required by build_uhd.sh / build_dpdk.sh / build_rohc.sh.
     local -a build_pkgs=(git ca-certificates make gcc gcc-c++ pkgconf-pkg-config which)
     build_pkgs+=(tar gzip)
-    local -a run_pkgs=(curl-minimal catatonit procps-ng findutils)
+    # util-linux-core provides dmesg. grep/sed are on ubi-minimal but absent from ubi-micro;
+    # list them so RUNTIME_INSTALL_MODE=copy records their files in the runtime manifest.
+    # Deployed gNB entrypoints require both on PATH.
+    local -a run_pkgs=(curl-minimal catatonit procps-ng findutils util-linux-core grep sed)
 
     case "$mode" in
         build)

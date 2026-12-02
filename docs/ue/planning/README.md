@@ -30,7 +30,7 @@ others.
 | `data/test_audit_raw_report.json`     | test_audit_raw_report.json                        | Raw test-asset audit of OCUDU `ea1f0feb`                                    |
 
 Most documents are in Japanese. The specification documents themselves are not in this repository; see the specification
-baseline (issue #16).
+baseline (issue #16) and [specs.md](../specs.md).
 
 ## Changes made when importing
 

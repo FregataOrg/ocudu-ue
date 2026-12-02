@@ -50,8 +50,11 @@ env:
   APT_PACKAGES: >-
     cmake ninja-build ccache gcc g++ clang pkg-config
     libfftw3-dev libmbedtls-dev libsctp-dev libyaml-cpp-dev libgtest-dev libzmq3-dev
+  # Hosted runners differ in CPU. With the default -march=native, objects restored from a ccache filled on another
+  # runner can use instructions this runner lacks (SIGILL). Pin the ISA as upstream CI does; keep both values in sync.
+  MARCH: x86-64-v3
   CMAKE_COMMON: >-
-    -G Ninja
+    -G Ninja -DMARCH=x86-64-v3
     -DENABLE_UHD=OFF -DENABLE_SIDEKIQ=OFF -DENABLE_DIFI=OFF -DENABLE_DPDK=OFF
     -DENABLE_MKL=OFF -DENABLE_ARMPL=OFF -DENABLE_FFTZ=OFF -DENABLE_CUDA=OFF
     -DENABLE_PLUGINS=OFF -DENABLE_BACKWARD=OFF
@@ -92,8 +95,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ccache
-          key: ccache-reuse-${{ matrix.name }}-${{ github.sha }}
-          restore-keys: ccache-reuse-${{ matrix.name }}-
+          key: ccache-reuse-${{ matrix.name }}-${{ env.MARCH }}-${{ github.sha }}
+          restore-keys: ccache-reuse-${{ matrix.name }}-${{ env.MARCH }}-
 
       - name: Configure
         env:
@@ -144,8 +147,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ccache
-          key: ccache-phy-${{ github.sha }}
-          restore-keys: ccache-phy-
+          key: ccache-phy-${{ env.MARCH }}-${{ github.sha }}
+          restore-keys: ccache-phy-${{ env.MARCH }}-
       - name: Configure
         run: cmake -S . -B build $CMAKE_COMMON -DCMAKE_BUILD_TYPE=Release
       - name: Build PHY tests
@@ -181,8 +184,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ccache
-          key: ccache-full-${{ github.sha }}
-          restore-keys: ccache-full-
+          key: ccache-full-${{ env.MARCH }}-${{ github.sha }}
+          restore-keys: ccache-full-${{ env.MARCH }}-
       - name: Configure
         run: cmake -S . -B build $CMAKE_COMMON -DCMAKE_BUILD_TYPE=Release
       - name: Build everything

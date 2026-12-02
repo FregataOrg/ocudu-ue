@@ -1,0 +1,7 @@
+// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors
+// SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+//
+// The documents in this directory are verbatim imports, so linting is off here; check README.md with the root configuration.
+{
+  "config": { "default": false, "MD007": false, "MD013": false }
+}

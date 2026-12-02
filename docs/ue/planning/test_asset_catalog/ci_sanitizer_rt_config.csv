@@ -1,0 +1,11 @@
+OCUDU UE テスト資産カタログ - CI / Sanitizer / RT Config
+
+検証項目,OCUDU実設定（CMakeオプション・ファイルパス）,UE開発での採用方針・実行頻度
+ASan (AddressSanitizer),"-DENABLE_ASAN=ON (CMakeLists.txt:58, 231-238: -fsanitize=address -fno-omit-frame-pointer -Wl,--disable-new-dtags)",ローカル開発・全PRで必須実行（Ubuntu 24.04は sysctl vm.mmap_rnd_bits=28 設定）
+UBSan (UndefinedBehaviorSanitizer),"-DENABLE_UBSAN=ON (CMakeLists.txt:59, 253-259: -fsanitize=undefined -fno-sanitize=vptr -fno-sanitize-recover=undefined + cmake/ubsan_ignorelist.txt)",ASan と併用しローカル毎コミット・全PRで必須実行
+TSan (ThreadSanitizer),"-DENABLE_TSAN=ON (CMakeLists.txt:57, 146, 248-251: -fsanitize=thread、ASanとは排他) + CTest LABELS ""tsan""",リアルタイム/非リアルタイムExecutor境界の競合検知としてPR・夜間で実行
+RT安全性（動的確保・ロック禁止検知）,"-DENABLE_RTSAN=ON (CMakeLists.txt:61, 272-282: Clang -fsanitize=realtime)",UE MAC/PHY ホットパスへ [[clang::nonblocking]] を付与し、PR 必須ゲートで malloc/new/mutex 混入を自動ブロック
+Fuzzing (libFuzzer / AFL++),"-DENABLE_FUZZTESTS=ON (CMakeLists.txt:84, 243-246: -fsanitize=fuzzer-no-link) + tests/fuzz/ (rrc_ue_fuzzer.cpp, mac_ul_processor_fuzzer.cpp, run_fuzzers.sh)",5G NAS・RRC DL・MAC DL パーサ用 fuzzer を初日導入。PR で各30秒、夜間で長時間実行
+コードカバレッジ,"-DENABLE_GCOV=ON (CMakeLists.txt:62, 305-308: -fprofile-arcs -ftest-coverage)",PR マージ後および夜間 CI で L2/L3/NAS カバレッジ（目標80%以上）を計測
+CTest 高速サブセット・差分実行,"set_directory_properties(PROPERTIES LABELS ""..."") + .gitlab/ci/builders/changed_tests.py",ue_pdcp/ue_rlc/ue_mac/ue_rrc/ue_nas 等のラベル付与により変更レイヤのみ3秒以内でローカル再実行
+LLVM ThinLTO 結合ビルド検証,-flto=thin -fuse-ld=lld -fvisibility=hidden -fwhole-program-vtables + 具象バックエンドへの final 付与,Phase 2b 以降、リリース構成の PR・夜間で Devirtualization と 0.5ms スロット制約を検証

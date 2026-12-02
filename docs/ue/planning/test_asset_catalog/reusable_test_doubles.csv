@@ -1,0 +1,20 @@
+OCUDU UE テスト資産カタログ - Reusable Test Doubles
+
+パス,クラス・ヘッダ名,機能概要,対象レイヤ,UE実装での流用可否,適用フェーズ
+include/ocudu/support/executors/manual_task_worker.h,manual_task_worker,スリープ不要の同期タスク実行ワーカー（run_pending_tasks()）,共通基盤,そのまま流用,Phase 0〜3
+include/ocudu/support/timers.h,"timer_manager, unique_timer, timer_factory",仮想時刻 tick() 駆動の決定論的タイマー基盤,共通基盤,そのまま流用,Phase 0〜3
+include/ocudu/support/file_vector.h,file_vector<T>,"型付きフラットバイナリ（cf_t, LLR等）の読み書きローダ",PHY,そのまま流用,Phase 2a〜2b
+tests/test_doubles/security/security_test_keys.h,security_test_keys,NEA0-3 / NIA0-3 用の標準テスト鍵セット,認証 / PDCP,そのまま流用,Phase 0〜1
+tests/test_doubles/pdcp/pdcp_pdu_generator.h,pdcp_pdu_generator,PDCP データ・制御 PDU 生成ヘルパ（順序逆転・異常PDU生成）,RLC-PDCP-SDAP,そのまま流用,Phase 0〜1
+"tests/test_doubles/rrc/rrc_test_messages.h, rrc_packed_test_messages.h","rrc_test_messages, rrc_test_message_validators",rrc_nr_asn1 準拠の RRC テストメッセージ群と検証ヘルパ,RRC,そのまま流用,Phase 0〜1
+"tests/test_doubles/utils/test_rng.h, task_executor_test_doubles.h, compare_sequences.h","test_rng, task_executor_test_doubles",再現可能シード乱数、Executorダブル、シーケンス比較,共通基盤,そのまま流用,Phase 0〜3
+"tests/test_doubles/mac/dummy_mac_result_notifier.h, dummy_phy_cell_operation_controller.h","dummy_mac_result_notifier, dummy_phy_cell_operation_controller",gNB DU-high インプロセス起動用のダミー Notifier / Controller,MAC / PHY,そのまま流用,Phase 1
+tests/unittests/phy/lower/processors/downlink/downlink_processor_test_doubles.h,pdxch_processor_request_handler_spy,shared_resource_grid と resource_grid_context のキャプチャ Spy,PHY (Split 7.2x),参考に新設,Phase 2a
+lib/fapi_adaptor/phy_dummy/,phy_dummy_fapi_p7_sector_adaptor,realtime/free_running時計とmax_processing_delay_slots実装済みL1ダミー,PHY / MAC (Split 6),参考に新設,Phase 1
+"UERANSIM: test/support/ue_nas_harness.hpp, fake_clock.hpp","UeNasHarness, FakeClock（※AGPL-3.0のためコードコピー禁止）",テストスレッド単一駆動＋仮想時刻advanceによる5G NAS単体ハーネス,NAS / 認証,参考に新設,Phase 1
+"tests/test_doubles/e1ap/, f1ap/, ngap/, xnap/, nrppa/",e1ap/f1ap/ngap/xnap test messages,gNB 内部・コア網間（CU/DU/AMF）プロトコル用ダブル,gNB専用,不要,対象外
+
+【流用可否別集計】,,既存資産を無改変・最小改変で再利用可能,サマリ: そのまま流用,8,66.7%
+,,設計思想を参考にUE側で新規ハーネス実装,サマリ: 参考に新設,3,25.0%
+,,gNB/CU専用プロトコルのためUEでは対象外,サマリ: 不要,1,8.3%
+,,全テスト資産評価対象数,サマリ: 合計,12,100.0%

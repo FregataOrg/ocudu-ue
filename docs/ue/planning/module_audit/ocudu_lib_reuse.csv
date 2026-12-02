@@ -1,0 +1,16 @@
+ライブラリ名,CMakeターゲット名,主な依存先,gNB上位への逆流依存有無,gNB固定前提（要改修ポイントと該当ファイル）,UE流用判定,備考
+lib/support,"ocudu_support, ocudu_support_math, ocudu_yaml_util","ocudulog, ocuduvec, NUMA, yaml-cpp",なし (0件),なし（完全汎用基盤）,無改造流用,"task_executor, timer_manager, byte_buffer, slot_point 等をそのまま利用"
+lib/pcap,ocudu_pcap,なし,なし (0件),なし,無改造流用,MAC/RLC/PDCPのWireshark解析用PCAP出力をそのまま流用
+lib/radio,"ocudu_radio, ocudu_radio_zmq, ocudu_radio_uhd, ocudu_radio_realtime_loopback","ocudulog, ocudu_support, ocuduvec, ZMQ/UHD",なし (0件),なし,無改造流用,Phase 2でocudu_radio_zmq、Phase 3でocudu_radio_uhdを使用
+lib/asn1,"rrc_nr_asn1, asn1_utils","ocudulog, ocudu_support",なし (0件),なし（lib/asn1/rrc_nr/CMakeLists.txtで独立定義）,無改造流用,f1ap/e1ap/ngap/xnap/e2apから完全分離してrrc_nr_asn1のみ単体リンク可能
+lib/security,ocudu_security,"mbedTLS/OpenSSL (SEC_LIBRARIES), IPSec-MB",なし (0件),なし（include/ocudu/security/ciphering.hでsecurity_directionを引数指定可能）,無改造流用,NEA0-3/NIA0-3のAS暗号・完全性保護に直結。5G-AKA/Milenageは別途実装
+lib/pdcp,ocudu_pdcp,"ocudu_rohc, ocudu_security, ocudu_instrumentation, ocudu_support",なし (0件),軽微（include/ocudu/pdcp/pdcp_config.hにpdcp_security_direction定義済。tx/rx.cppでそのまま参照。ue_indexはuint32_tログ用）,無改造流用,TX=uplink / RX=downlink のパラメータ指定のみでUE方向へ反転可能
+lib/rlc,ocudu_rlc,"ocudu_instrumentation, ocudu_support, ocudu_pcap",なし (0件),軽微（include/ocudu/rlc/rlc_factory.hがgnb_du_id_tとdu_ue_index_tを要求）,軽微改修,AM/UM/TMのtx_window/rx_windowは対称実装。UE側では固定ダミーIDを渡す薄いファクトリラッパーで対応
+lib/sdap,ocudu_sdap,なし,なし (0件),あり（lib/sdap/sdap_entity_tx_impl.h / rx_impl.hがパススルー実装かつログがDL/UL固定）,部分流用,MVP（1 DRB・SDAPヘッダなし）ではそのまま利用可。マルチQFI対応時はTS 37.324準拠UL/DLヘッダ処理を新規実装
+lib/phy,"ocudu_dft, ocudu_channel_coding (ocudu_ldpc, ocudu_polar, ocudu_crc_calculator, ocudu_short_block), ocudu_channel_modulation, ocudu_phy_support, ocudu_lower_phy_modulation 等 (計52ターゲット)","ocuduvec, ocudu_ran, ocudu_support, log_likelihood_ratio",なし (0件),あり（upper/channel_processorsの受信側はgNB UL向け、送信側はgNB DL向け）,部分流用,DFT/LDPC/Polar/CRC/変復調/OFDM/リソースグリッドを流用。UE初期同期・CFO補正・PDCCHブラインド復号は新規実装
+lib/fapi (include/ocudu/fapi),ヘッダオンリー (73ファイル),"ocudu_ran, ocudu_support",なし (0件),あり（SCF222仕様自体がgNB MAC-PHY間IF）,部分流用,Phase 1の仮想L1アダプタ境界定義としてp5/p7ゲートウェイ・ノティファイアを利用
+lib/fapi_adaptor,"ocudu_mac_fapi_fastpath_adaptor, phy_dummy系 等 (計15ターゲット)","ocudu_ran, ocudu_support, ocudulog, ocuduvec","あり (12件: lib/fapi_adaptor/mac/p7/ -> ocudu/scheduler/result/*, config/bwp_configuration.h)",あり（mac/p7がgNBスケジューラ結果型に依存）,部分流用,UE側はmac/p7をリンクしない。lib/fapi_adaptor/phy_dummy/の構造を参考にvirtual_l1_fapi_adaptorを新規実装
+【流用判定サマリ】無改造流用,,,,無改造流用,6,6 件 (54.5%)
+【流用判定サマリ】軽微改修,,,,軽微改修,1,1 件 (9.1%)
+【流用判定サマリ】部分流用,,,,部分流用,4,4 件 (36.4%)
+【合計モジュール数】,,,,合計,11,11 件 (100.0%)

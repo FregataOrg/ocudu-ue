@@ -1,0 +1,63 @@
+# SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+
+# Daily report of upstream OCUDU changes (GitHub mirror of ocudu/ocudu, branch dev) that are not yet merged here.
+# The report is appended to the tracking issue labelled `upstream-watch` and lists the open issues whose referenced
+# paths changed. No code is merged automatically.
+
+name: Upstream watch
+
+on:
+  schedule:
+    # 03:07 JST every day.
+    - cron: "7 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-watch
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_URL: https://github.com/ocudu/ocudu
+  UPSTREAM_BRANCH: dev
+  HISTORY_DAYS: "240"
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Fetch local and upstream history
+        run: |
+          since=$(date -u -d "-${HISTORY_DAYS} days" +%Y-%m-%d)
+          git remote add upstream "$UPSTREAM_URL"
+          git fetch --quiet --shallow-since="$since" origin main:refs/remotes/origin/main
+          git fetch --quiet --shallow-since="$since" upstream "$UPSTREAM_BRANCH:refs/remotes/upstream/$UPSTREAM_BRANCH"
+
+      - name: Build report and post to the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/upstream-watch/upstream_watch.py \
+            --local-ref origin/main --upstream-ref "upstream/$UPSTREAM_BRANCH" \
+            --upstream-web "$UPSTREAM_URL" --post
+          cat upstream_report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-report
+          path: |
+            upstream_report.md
+            upstream_report.json
+          if-no-files-found: ignore

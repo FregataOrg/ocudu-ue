@@ -1,0 +1,200 @@
+# SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+
+# Quality checks for the OCUDU libraries that the UE reuses.
+# - Pull requests and pushes to main: reused-library tests (gcc release, clang ASan+UBSan).
+# - Daily cron and manual dispatch: additionally PHY tests and the full OCUDU build and test suite.
+
+name: UE quality check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # 03:17 JST every day.
+    - cron: "17 18 * * *"
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Also run the PHY and full-build jobs"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Test directories of the libraries the UE reuses. Each entry is built with the Ninja "<dir>/all" target.
+  REUSE_TEST_DIRS: >-
+    tests/unittests/adt
+    tests/unittests/support
+    tests/unittests/ocudulog
+    tests/unittests/ocuduvec
+    tests/unittests/ran
+    tests/unittests/security
+    tests/unittests/pdcp
+    tests/unittests/rlc
+    tests/unittests/sdap
+    tests/unittests/rohc
+    tests/unittests/pcap
+    tests/unittests/asn1
+    tests/unittests/rrc
+    tests/unittests/mac
+    tests/unittests/fapi
+    tests/unittests/fapi_adaptor
+    tests/unittests/radio
+  APT_PACKAGES: >-
+    cmake ninja-build ccache gcc g++ clang pkg-config
+    libfftw3-dev libmbedtls-dev libsctp-dev libyaml-cpp-dev libgtest-dev libzmq3-dev
+  CMAKE_COMMON: >-
+    -G Ninja
+    -DENABLE_UHD=OFF -DENABLE_SIDEKIQ=OFF -DENABLE_DIFI=OFF -DENABLE_DPDK=OFF
+    -DENABLE_MKL=OFF -DENABLE_ARMPL=OFF -DENABLE_FFTZ=OFF -DENABLE_CUDA=OFF
+    -DENABLE_PLUGINS=OFF -DENABLE_BACKWARD=OFF
+    -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 2G
+
+jobs:
+  reuse:
+    name: Reused libraries (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gcc-release
+            cc: gcc
+            cxx: g++
+            cmake_extra: -DCMAKE_BUILD_TYPE=Release
+          - name: clang-asan-ubsan
+            cc: clang
+            cxx: clang++
+            cmake_extra: -DCMAKE_BUILD_TYPE=Debug -DENABLE_ASAN=ON -DENABLE_UBSAN=ON
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $APT_PACKAGES
+
+      - name: Allow ASan on Ubuntu 24.04
+        if: contains(matrix.name, 'asan')
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-reuse-${{ matrix.name }}-${{ github.sha }}
+          restore-keys: ccache-reuse-${{ matrix.name }}-
+
+      - name: Configure
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: cmake -S . -B build $CMAKE_COMMON ${{ matrix.cmake_extra }}
+
+      - name: Build reused-library tests
+        run: |
+          targets=""
+          for d in $REUSE_TEST_DIRS; do targets="$targets $d/all"; done
+          ninja -C build $targets
+          ccache --show-stats | tail -n 5
+
+      - name: Run reused-library tests
+        run: |
+          status=0
+          mkdir -p junit
+          for d in $REUSE_TEST_DIRS; do
+            echo "::group::$d"
+            name=$(echo "$d" | tr '/' '_')
+            ctest --test-dir "build/$d" --output-on-failure -j"$(nproc)" \
+                  --output-junit "$GITHUB_WORKSPACE/junit/$name.xml" || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-reuse-${{ matrix.name }}
+          path: junit/
+          if-no-files-found: ignore
+
+  phy:
+    name: PHY tests (gcc-release)
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $APT_PACKAGES
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-phy-${{ github.sha }}
+          restore-keys: ccache-phy-
+      - name: Configure
+        run: cmake -S . -B build $CMAKE_COMMON -DCMAKE_BUILD_TYPE=Release
+      - name: Build PHY tests
+        run: ninja -C build tests/unittests/phy/all tests/integrationtests/phy/all
+      - name: Run PHY tests
+        run: |
+          status=0
+          for d in tests/unittests/phy tests/integrationtests/phy; do
+            ctest --test-dir "build/$d" --output-on-failure -j"$(nproc)" \
+                  --output-junit "$GITHUB_WORKSPACE/junit-$(echo $d | tr '/' '_').xml" || status=1
+          done
+          exit $status
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-phy
+          path: junit-*.xml
+          if-no-files-found: ignore
+
+  full:
+    name: Full OCUDU build and tests (gcc-release)
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $APT_PACKAGES
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-full-${{ github.sha }}
+          restore-keys: ccache-full-
+      - name: Configure
+        run: cmake -S . -B build $CMAKE_COMMON -DCMAKE_BUILD_TYPE=Release
+      - name: Build everything
+        run: ninja -C build
+      - name: Run all tests
+        run: ctest --test-dir build --output-on-failure -j"$(nproc)" --schedule-random --output-junit "$GITHUB_WORKSPACE/junit-full.xml"
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-full
+          path: junit-full.xml
+          if-no-files-found: ignore

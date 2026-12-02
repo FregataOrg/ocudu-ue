@@ -1,3 +1,9 @@
+<!-- markdownlint-disable-file -->
+
+> **Historical planning input, imported verbatim on 2026-12-02.** This is not a specification of the work: the GitHub
+> issues define scope and acceptance criteria, the ADRs in `docs/ue/adr/` define layout and rules, and both win where
+> this text disagrees. Known differences are listed in [README.md](README.md).
+
 # OCUDUベース UE テストハーネス C++ 設計スケルトン (`ue_test_harness_skeleton`)
 
 本ファイルは、[OCUDU](https://gitlab.com/ocudu/ocudu)（commit `ea1f0febff32`, BSD-3-Clause-Open-MPI）の実在ヘッダ・クラス名に厳密に準拠した、以下の2種類の Google Test フィクスチャ骨格です。

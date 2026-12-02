@@ -1,3 +1,9 @@
+<!-- markdownlint-disable-file -->
+
+> **Historical planning input, imported verbatim on 2026-12-02.** This is not a specification of the work: the GitHub
+> issues define scope and acceptance criteria, the ADRs in `docs/ue/adr/` define layout and rules, and both win where
+> this text disagrees. Known differences are listed in [README.md](README.md).
+
 # **OCUDUベース OSS 5G SA UE 実装計画書（コードベース監査・MVPロードマップ）**
 
 作成日: 2026年11月30日

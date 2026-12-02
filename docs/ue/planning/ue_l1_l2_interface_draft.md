@@ -1,3 +1,9 @@
+<!-- markdownlint-disable-file -->
+
+> **Historical planning input, imported verbatim on 2026-12-02.** This is not a specification of the work: the GitHub
+> issues define scope and acceptance criteria, the ADRs in `docs/ue/adr/` define layout and rules, and both win where
+> this text disagrees. Known differences are listed in [README.md](README.md).
+
 # UE専用 L1-L2 境界インターフェース設計ドラフト (`ue_l1_l2_interface`)
 
 本ドキュメントは、[OCUDU](https://gitlab.com/ocudu/ocudu)（commit `ea1f0febff32`, BSD-3-Clause-Open-MPI）の実際の基本型・命名規約に準拠した、OSS 5G SA UE 向けの **UE専用 L1-L2 境界 C++ インターフェース設計ドラフト** です。 Phase 1（FAPI フック型仮想 L1 アダプタ）と Phase 2（実 UE PHY / ZeroMQ・USRP 接続）の双方で **同一の L1-L2 境界インターフェース** を差し替え可能とすることを目的とします。

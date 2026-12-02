@@ -4,7 +4,8 @@
 
 # Quality checks for the OCUDU libraries that the UE reuses.
 # - Pull requests and pushes to main: reused-library tests (gcc release, clang ASan+UBSan).
-# - Daily cron and manual dispatch: additionally PHY tests and the full OCUDU build and test suite.
+# - Manual dispatch (input `full`): additionally PHY tests and the full OCUDU build and test suite.
+#   Scheduling is left to external automation, which can trigger this workflow through workflow_dispatch.
 
 name: UE quality check
 
@@ -12,9 +13,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    # 03:17 JST every day.
-    - cron: "17 18 * * *"
   workflow_dispatch:
     inputs:
       full:
@@ -133,7 +131,7 @@ jobs:
 
   phy:
     name: PHY tests (gcc-release)
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full)
+    if: github.event_name == 'workflow_dispatch' && inputs.full
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:
@@ -170,7 +168,7 @@ jobs:
 
   full:
     name: Full OCUDU build and tests (gcc-release)
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full)
+    if: github.event_name == 'workflow_dispatch' && inputs.full
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:

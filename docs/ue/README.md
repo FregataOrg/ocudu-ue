@@ -8,9 +8,10 @@ developer implements it in one pull request, which is reviewed and merged with a
 
 ## Architecture decision records
 
-| ADR                                | Title                                       |
-| ---------------------------------- | ------------------------------------------- |
-| [0001](adr/0001-ocudu-baseline.md) | OCUDU baseline and upstream synchronisation |
+| ADR                                | Title                                                |
+| ---------------------------------- | ---------------------------------------------------- |
+| [0001](adr/0001-ocudu-baseline.md) | OCUDU baseline and upstream synchronisation          |
+| [0002](adr/0002-repo-layout.md)    | Repository layout, namespaces and naming for UE code |
 
 ## Roadmap
 

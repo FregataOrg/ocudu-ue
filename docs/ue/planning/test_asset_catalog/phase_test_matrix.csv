@@ -1,0 +1,19 @@
+OCUDU UE テスト資産カタログ - Phase Test Matrix
+
+Phase,テスト階層,対象コンポーネント,検証する正常系・異常系（TS 38.523-1・GSMA TS.34等との対応ID含む）,目標実行時間,完了条件（DoD）
+Phase 0,Unit / Pairwise-InProcess,ocudu_pdcp + ocudu_rlc + ocudu_security + rrc_nr_asn1,正常系: UE(TX=UL/RX=DL)⇄gNB(TX=DL/RX=UL) NEA2/NIA2 双方向暗号復号 / 異常系: PDUドロップによる RLC AM 再送・改ざん MAC-I 検出（3G-03 TS 38.523-1 7章）,3秒以内,ASan+UBSan有効下で反転ループバック全テスト100%通過
+Phase 1,Unit (決定論的スロット駆動),UE MAC / UE RRC / 5G NAS / 5G-AKA,"正常系: MIB/SIB1→4-step RACH→RRCSetup→5G-AKA→PDU Session / 異常系: RAR欠落・Msg4衝突・T300/T310満了・NAS Reject #7/#27 バックオフ（3G-03 TS 38.523-1 8-10章, GS-02 TS.34）",5秒以内,sleepゼロで全状態遷移・異常系テスト通過＋RTSan違反0件
+Phase 1,Fuzz,5G NAS / RRC DL / MAC DL パーサ,異常系: 不正長TLV・境界外ASN.1・破損MACサブヘッダのランダム入力耐性（クラッシュ・OOB・リーク検出）,PR 30秒 / 夜間1時間,ASan+UBSan+libFuzzer でクラッシュ・メモリリーク0件
+Phase 1,Virtual-L1 E2E (Split 6),OCUDU gNB DU-high ⇄ virtual_l1_fapi_adaptor ⇄ UE全スタック ⇄ Open5GS,正常系: E2E ICMP Ping 100連続 / 異常系: 仮想L1 BLER 10%注入下での HARQ＋RLC AM 再送維持（3G-01 TS 38.508-1 4.5-4.7節）,30秒以内,Ping 0%ロス＋BLER注入下疎通維持＋Wireshark PCAP検証OK
+Phase 2a,PHY Vector / Split 7.2x 直結,UE Upper PHY（PBCH / PDCCH / PDSCH / PUSCH / PUCCH）,正常系: OCUDU gNB PHY 出力ダンプ（file_vector<cf_t>）＋Python/Sionna AWGN/TDL 波形復調 / 異常系: 低SNR BLER曲線（3G-06 TS 38.521-4 Clause 5）,15秒以内（ベクタ）/ 60秒以内（E2E）,Split 7.2x 直結 E2E Ping 疎通＋TS 38.521-4 基準SNRでBLER適合
+Phase 2b,Unit / PHY Vector (Lower PHY),UE Lower PHY（PSS/SSS同期・CFO/SFO補正・FFT/IFFT・PRACH）,正常系: 既知CFO/SFO付与波形でのPCI検出・MIB復号 / 異常系: 低SNR・大CFOオフセットでの同期捕捉耐性（3G-05 TS 38.521-1）,15秒以内,CFO/SFO 補正後の MIB 24bit 復号成功率100%＋RTSan違反0件
+Phase 2b,Split 8 ZeroMQ E2E,OCUDU gNB ⇄ ocudu_radio_zmq ⇄ 実UE PHY＋全スタック ⇄ Open5GS,正常系: 初期同期〜4-step RACH〜ICMP Ping / iperf3 / 性能: LLVM ThinLTO ビルドでの 30kHz SCS (0.5ms) リアルタイム処理,3〜5分,ZMQ E2E 安定疎通＋ThinLTO ビルドでスロットデッドライン違反0件
+Phase 3,実RF (USRP) / 適合性試験,ocudu_radio_uhd・TA追従・RRM測定・TS 38.509 Mode A/B・AT/MBIM,正常系: 有線減衰器OTA接続・SS-RSRP/RSRQ報告（3G-07 TS 38.533 Clause 6）・Mode A/B折返し（3G-02 TS 38.509） / 異常系: RLF復旧・GSMA TS.11 Annex M（GS-01）,10〜15分（夜間/手動）,USRP安定接続＋RRM精度・テストモード・異常系適合性シナリオ通過
+Phase 3,Thread / Long-Run Stress,UE全スタック（RT + 非RT Executor 並列稼働）,異常系: TSan によるデータ競合検知、長時間トラフィック負荷でのメモリリーク・デッドロック検査,15〜30分（夜間）,TSan 警告0件・メモリ増加率0%（定常稼働）
+
+サマリ: Phase 0,1,反転ループバック（Unit / Pairwise）,NEA2/NIA2 暗号復号 & RLC AM 再送検証,3秒以内,1件 (11.1%)
+サマリ: Phase 1,3,決定論的単体・Fuzzing・仮想L1 E2E,状態遷移・異常系・パーサFuzz・Split 6 E2E,5〜30秒,3件 (33.3%)
+サマリ: Phase 2a,1,Upper PHY ベクタ復調・Split 7.2x 直結,Sionna/ダンプ波形復調 & TS 38.521-4 適合,15〜60秒,1件 (11.1%)
+サマリ: Phase 2b,2,Lower PHY 同期復号・Split 8 ZMQ E2E,PSS/SSS同期・CFO補正 & 0.5msスロット制約検証,15秒〜5分,2件 (22.2%)
+サマリ: Phase 3,2,実RF USRP適合性・長時間並列ストレステスト,有線減衰器OTA・TS.11/Mode A/B & TSan検査,10〜30分,2件 (22.2%)
+サマリ: 合計,9,全フェーズ網羅 DoD 達成基準,全9項目（単体から実機・並列ストレスまで）,―,9件 (100.0%)

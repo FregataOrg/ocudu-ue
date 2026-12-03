@@ -1,0 +1,1245 @@
+{
+  "repos": {
+    "ocudu_commit": "ea1f0febff328fde4ddf3b288328ce7f8409ec04",
+    "ueransim_commit": "4f45e18f80b0684f7d6e29f1fea0f579e9243d68"
+  },
+  "section_2_1_unittests": {
+    "layer_stats": {
+      "rlc": {
+        "cpp_count": 11,
+        "h_count": 1,
+        "files_with_TEST": 0,
+        "files_with_TEST_F": 8,
+        "files_with_TEST_P": 4,
+        "files_with_custom_main": 11,
+        "sample_files": [
+          "tests/unittests/rlc/rlc_tx_metrics_test.h",
+          "tests/unittests/rlc/rlc_am_pdu_test.cpp",
+          "tests/unittests/rlc/rlc_bearer_metrics_collector_test.cpp",
+          "tests/unittests/rlc/rlc_retx_queue_test.cpp",
+          "tests/unittests/rlc/rlc_rx_am_test.cpp",
+          "tests/unittests/rlc/rlc_rx_tm_test.cpp",
+          "tests/unittests/rlc/rlc_sdu_queue_lockfree_test.cpp"
+        ]
+      },
+      "pdcp": {
+        "cpp_count": 15,
+        "h_count": 14,
+        "files_with_TEST": 0,
+        "files_with_TEST_F": 2,
+        "files_with_TEST_P": 14,
+        "files_with_custom_main": 15,
+        "sample_files": [
+          "tests/unittests/pdcp/pdcp_rohc_test_helpers.h",
+          "tests/unittests/pdcp/pdcp_rx_metrics_test.h",
+          "tests/unittests/pdcp/pdcp_rx_reestablish_test.h",
+          "tests/unittests/pdcp/pdcp_rx_status_report_test.h",
+          "tests/unittests/pdcp/pdcp_gen_helper.cpp",
+          "tests/unittests/pdcp/pdcp_rx_metrics_test.cpp",
+          "tests/unittests/pdcp/pdcp_rx_reestablish_test.cpp",
+          "tests/unittests/pdcp/pdcp_rx_status_report_test.cpp",
+          "tests/unittests/pdcp/pdcp_rx_stop_test.cpp",
+          "tests/unittests/pdcp/pdcp_rx_suspend_test.cpp"
+        ]
+      },
+      "sdap": {
+        "cpp_count": 3,
+        "h_count": 1,
+        "files_with_TEST": 0,
+        "files_with_TEST_F": 3,
+        "files_with_TEST_P": 0,
+        "files_with_custom_main": 3,
+        "sample_files": [
+          "tests/unittests/sdap/sdap_test.h",
+          "tests/unittests/sdap/sdap_rx_test.cpp",
+          "tests/unittests/sdap/sdap_test.cpp",
+          "tests/unittests/sdap/sdap_tx_test.cpp"
+        ]
+      },
+      "security": {
+        "cpp_count": 4,
+        "h_count": 8,
+        "files_with_TEST": 1,
+        "files_with_TEST_F": 0,
+        "files_with_TEST_P": 2,
+        "files_with_custom_main": 4,
+        "sample_files": [
+          "tests/unittests/security/nea1_test_set.h",
+          "tests/unittests/security/nea2_test_set.h",
+          "tests/unittests/security/nea3_test_set.h",
+          "tests/unittests/security/nea_test_set.h",
+          "tests/unittests/security/ciphering_engine_test.cpp",
+          "tests/unittests/security/integrity_engine_test.cpp",
+          "tests/unittests/security/k_gnb_star_gen_helper.cpp",
+          "tests/unittests/security/security_test.cpp"
+        ]
+      },
+      "asn1": {
+        "cpp_count": 9,
+        "h_count": 1,
+        "files_with_TEST": 2,
+        "files_with_TEST_F": 7,
+        "files_with_TEST_P": 0,
+        "files_with_custom_main": 1,
+        "sample_files": [
+          "tests/unittests/asn1/asn1_test_utils.h",
+          "tests/unittests/asn1/asn1_cause_conversion_test.cpp",
+          "tests/unittests/asn1/asn1_e1ap_test.cpp",
+          "tests/unittests/asn1/asn1_e2ap_test.cpp",
+          "tests/unittests/asn1/asn1_e2sm_test.cpp",
+          "tests/unittests/asn1/asn1_f1ap_test.cpp",
+          "tests/unittests/asn1/asn1_ngap_test.cpp"
+        ]
+      },
+      "mac": {
+        "cpp_count": 25,
+        "h_count": 3,
+        "files_with_TEST": 6,
+        "files_with_TEST_F": 16,
+        "files_with_TEST_P": 4,
+        "files_with_custom_main": 0,
+        "sample_files": [
+          "tests/unittests/mac/mac_ctrl_test_dummies.h",
+          "tests/unittests/mac/mac_test_helpers.h",
+          "tests/unittests/mac/si_test_helpers.h",
+          "tests/unittests/mac/cell_dl_harq_buffer_pool_test.cpp",
+          "tests/unittests/mac/cg_dtx_detector_test.cpp",
+          "tests/unittests/mac/dl_sch_pdu_assembler_test.cpp",
+          "tests/unittests/mac/mac_cell_pcap_writer_test.cpp",
+          "tests/unittests/mac/mac_cell_processor_test.cpp",
+          "tests/unittests/mac/mac_config_helpers_test.cpp"
+        ]
+      },
+      "phy": {
+        "cpp_count": 60,
+        "h_count": 60,
+        "files_with_TEST": 22,
+        "files_with_TEST_F": 7,
+        "files_with_TEST_P": 36,
+        "files_with_custom_main": 2,
+        "sample_files": [
+          "tests/unittests/phy/generic_functions/dft_processor_test_doubles.h",
+          "tests/unittests/phy/lower/lower_phy_test_doubles.h",
+          "tests/unittests/phy/lower/modulation/ofdm_demodulator_test_doubles.h",
+          "tests/unittests/phy/lower/modulation/ofdm_modulator_test_doubles.h",
+          "tests/unittests/phy/generic_functions/dft_processor_hwy_test.cpp",
+          "tests/unittests/phy/generic_functions/dft_processor_test.cpp",
+          "tests/unittests/phy/generic_functions/precoding/channel_precoder_test.cpp",
+          "tests/unittests/phy/lower/lower_phy_test.cpp",
+          "tests/unittests/phy/lower/modulation/ofdm_demodulator_pool_unittest.cpp",
+          "tests/unittests/phy/lower/modulation/ofdm_demodulator_unittest.cpp"
+        ]
+      },
+      "fapi": {
+        "cpp_count": 22,
+        "h_count": 0,
+        "files_with_TEST": 22,
+        "files_with_TEST_F": 0,
+        "files_with_TEST_P": 0,
+        "files_with_custom_main": 0,
+        "sample_files": [
+          "tests/unittests/fapi/common/builders/error_indication_test.cpp",
+          "tests/unittests/fapi/fapi_power_unit_test.cpp",
+          "tests/unittests/fapi/p7/builders/crc_indication_test.cpp",
+          "tests/unittests/fapi/p7/builders/dl_csi_pdu_test.cpp",
+          "tests/unittests/fapi/p7/builders/dl_pdcch_pdu_test.cpp",
+          "tests/unittests/fapi/p7/builders/dl_pdsch_pdu_test.cpp"
+        ]
+      },
+      "rrc": {
+        "cpp_count": 17,
+        "h_count": 3,
+        "files_with_TEST": 4,
+        "files_with_TEST_F": 12,
+        "files_with_TEST_P": 1,
+        "files_with_custom_main": 0,
+        "sample_files": [
+          "tests/unittests/rrc/rrc_ue_test_helpers.h",
+          "tests/unittests/rrc/rrc_ue_test_messages.h",
+          "tests/unittests/rrc/test_helpers.h",
+          "tests/unittests/rrc/rrc_asn1_helpers_test.cpp",
+          "tests/unittests/rrc/rrc_cond_trigger_asn1_test.cpp",
+          "tests/unittests/rrc/rrc_du_metrics_aggregator_test.cpp",
+          "tests/unittests/rrc/rrc_du_ref_time_r16_test.cpp",
+          "tests/unittests/rrc/rrc_du_ssb_arfcn_test.cpp",
+          "tests/unittests/rrc/rrc_ntn_meas_asn1_test.cpp"
+        ]
+      },
+      "cu_cp": {
+        "cpp_count": 54,
+        "h_count": 14,
+        "files_with_TEST": 7,
+        "files_with_TEST_F": 38,
+        "files_with_TEST_P": 1,
+        "files_with_custom_main": 0,
+        "sample_files": [
+          "tests/unittests/cu_cp/cell_meas_manager/cell_meas_manager_test_helpers.h",
+          "tests/unittests/cu_cp/cu_cp_test_environment.h",
+          "tests/unittests/cu_cp/cu_cp_test_messages.h",
+          "tests/unittests/cu_cp/cu_up_processor/cu_up_processor_test_helpers.h",
+          "tests/unittests/cu_cp/amf_selector_test.cpp",
+          "tests/unittests/cu_cp/cell_meas_manager/cell_meas_manager_test.cpp",
+          "tests/unittests/cu_cp/cell_meas_manager/cell_meas_manager_test_helpers.cpp",
+          "tests/unittests/cu_cp/cu_cp_amf_pooling_test.cpp",
+          "tests/unittests/cu_cp/cu_cp_cell_command_handler_test.cpp",
+          "tests/unittests/cu_cp/cu_cp_config_test.cpp"
+        ]
+      },
+      "cu_up": {
+        "cpp_count": 5,
+        "h_count": 3,
+        "files_with_TEST": 0,
+        "files_with_TEST_F": 5,
+        "files_with_TEST_P": 0,
+        "files_with_custom_main": 3,
+        "sample_files": [
+          "tests/unittests/cu_up/cu_up_test_helpers.h",
+          "tests/unittests/cu_up/ngu_session_manager_test.h",
+          "tests/unittests/cu_up/pdu_session_manager_test.h",
+          "tests/unittests/cu_up/cu_up_test.cpp",
+          "tests/unittests/cu_up/ngu_session_manager_test.cpp",
+          "tests/unittests/cu_up/pdu_session_manager_test.cpp",
+          "tests/unittests/cu_up/procedures/cu_up_bearer_context_modification_routine_test.cpp",
+          "tests/unittests/cu_up/ue_manager_test.cpp"
+        ]
+      },
+      "du_high": {
+        "cpp_count": 2,
+        "h_count": 0,
+        "files_with_TEST": 1,
+        "files_with_TEST_F": 2,
+        "files_with_TEST_P": 0,
+        "files_with_custom_main": 0,
+        "sample_files": [
+          "tests/unittests/du_high/du_high_clock_controller_test.cpp",
+          "tests/unittests/du_high/f1ap_ref_time_provider_adapter_test.cpp"
+        ]
+      }
+    },
+    "ctest_labels_top": {
+      "tsan": 24,
+      "phy": 18,
+      "sctp": 4,
+      "fapi_adaptor": 4,
+      "support": 4,
+      "fapi": 3,
+      "cu_cp;apps": 2,
+      "cu_cp": 2,
+      "LABELS;du_processor": 2,
+      "gtpu": 2,
+      "pdcp": 2,
+      "adt": 1,
+      "ntn;apps": 1,
+      "apps": 1,
+      "du_high;apps": 1,
+      "split_6;apps": 1,
+      "ofh;apps": 1,
+      "cu_up;apps": 1,
+      "asn1": 1,
+      "cu_up": 1,
+      "du_high": 1,
+      "du_manager;du_high": 1,
+      "e1ap": 1,
+      "e2ap": 1,
+      "f1ap": 1,
+      "f1ap;f1ap_du": 1,
+      "gateways": 1,
+      "mac": 1,
+      "nru": 1,
+      "ntn": 1,
+      "ofh": 1,
+      "compression": 1,
+      "ecpri": 1,
+      "ethernet": 1,
+      "receiver": 1,
+      "serdes": 1,
+      "transmitter": 1,
+      "pcap": 1,
+      "psup": 1,
+      "ran": 1
+    },
+    "fixture_excerpts": {
+      "tests/unittests/rlc/rlc_tx_metrics_test.h": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#pragma once\n\n#include \"ocudu/ocudulog/logger.h\"\n#include \"ocudu/ocudulog/ocudulog.h\"\n#include <gtest/gtest.h>\n\nnamespace ocudu {\n\n/// Fixture class for RLC formating tests\nclass rlc_tx_metrics_test : public ::testing::Test\n{\nprotected:\n  void SetUp() override\n  {\n    // init test's logger\n    ocudulog::init();\n    logger.set_level(ocudulog::basic_levels::debug);\n\n    // init RLC logger\n    ocudulog::fetch_basic_logger(\"RLC\", false).set_level(ocudulog::basic_levels::debug);\n    ocudulog::fetch_basic_logger(\"RLC\", false).set_hex_dump_max_size(100);\n  }\n\n  void TearDown() override\n  {\n    // flush logger after each test\n    ocudulog::flush();\n  }\n\n  ocudulog::basic_logger& logger = ocudulog::fetch_basic_logger(\"TEST\", false);\n};\n\n} // namespace ocudu",
+      "tests/unittests/rlc/rlc_am_pdu_test.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#include \"lib/rlc/rlc_am_pdu.h\"\n#include \"ocudu/adt/byte_buffer.h\"\n#include <gtest/gtest.h>\n\nusing namespace ocudu;\n\nclass rlc_am_pdu_test : public ::testing::Test\n{\nprotected:\n  void SetUp() override\n  {\n    // init test's logger\n    ocudulog::init();\n    logger.set_level(ocudulog::basic_levels::debug);\n\n    // init RLC logger\n    ocudulog::fetch_basic_logger(\"RLC\", false).set_level(ocudulog::basic_levels::debug);\n    ocudulog::fetch_basic_logger(\"RLC\", false).set_hex_dump_max_size(-1);\n  }\n\n  void TearDown() override\n  {\n    // flush logger after each test\n    ocudulog::flush();\n  }\n\n  ocudulog::basic_logger& logger = ocudulog::fetch_basic_logger(\"TEST\", false);\n};\n\nclass rlc_am_pdu_test_p : public ::testing::Test, public ::testing::WithParamInterface<rlc_am_sn_size>\n{\nprotected:\n  void SetUp() override\n  {\n    // init test's logger\n    ocudulog::init();\n    logger.set_level(ocudulog::basic_levels::debug);\n\n    // init RLC logger\n    ocudulog::fetch_basic_logger(\"RLC\", false).set_level(ocudulog::basic_levels::debug);\n    ocudulog::fetch_basic_logger(\"RLC\", false).set_hex_dump_max_size(-1);\n  }\n\n  void TearDown() override\n  {\n    // flush logger after each test\n    ocudulog::flush();\n  }\n\n  ocudulog::basic_logger& logger  = ocudulog::fetch_basic_logger(\"TEST\", false);\n  rlc_am_sn_size          sn_size = GetParam();\n};\n\ntemplate <std::size_t N>\nstatic byte_buffer make_pdu_and_log(const std::array<uint8_t, N>& tv)\n{\n  byte_buffer pdu;\n  EXPECT_TRUE(pdu.append(tv));\n  // write_pdu_to_pcap(4, tv.data(), tv.size()); TODO\n  return pdu;\n}\n\nstatic size_t copy_pdu_and_log(span<uint8_t> out_pdu, const span<uint8_t> in_pdu)\n{\n  EXPECT_LE(in_pdu.size(), out_pdu.size());\n  std::copy(in_pdu.begin(), in_pdu.end(), out_pdu.begin());\n  return in_pdu.size();\n}\n\n///////////////////////////////////////////\n// Data PDU tests\n///////////////////////////////////////////\n\n// RLC AM PDU 12bit with complete SDU\nTEST_F(rlc_am_pdu_test, pack_unpack_12bit_full_sdu)\n{\n  logger.info(\"AM PDU with 12 Bit SN and SI=full\");\n\n  const int                                     header_len  = 2;\n  const int                                     payload_len = 4;\n  std::array<uint8_t, header_len + payload_len> tv_pdu      = {0x80, 0x00, 0x11, 0x22, 0x33, 0x44};\n  std::array<uint8_t, payload_len>              tv_sdu      = {};\n  std::copy(tv_pdu.begin() + header_len, tv_pdu.end(), tv_sdu.begin());\n  rlc_am_pdu_header hdr = {};\n  {\n    // Unpack\n    byte_buffer buf = make_pdu_and_log(tv_pdu);\n    ASSERT_TRUE(rlc_am_read_data_pdu_header(buf, rlc_am_sn_size::size12bits, &hdr));\n    ASSERT_EQ(hdr.si, rlc_si_field::full_sdu);\n  }",
+      "tests/unittests/pdcp/pdcp_rohc_test_helpers.h": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#pragma once\n\n#include \"ocudu/ran/rohc/rohc_config.h\"\n#include \"ocudu/rohc/rohc_compressor.h\"\n#include \"ocudu/rohc/rohc_decompressor.h\"\n#include \"ocudu/rohc/rohc_factory.h\"\n\nnamespace ocudu::rohc {\n\nclass dummy_rohc_compressor : public rohc_compressor\n{\npublic:\n  dummy_rohc_compressor()  = default;\n  ~dummy_rohc_compressor() = default;\n\n  byte_buffer compress(byte_buffer packet) override { return packet; }\n  bool        handle_feedback(byte_buffer feedback) override { return true; }\n};\n\nclass dummy_rohc_decompressor : public rohc_decompressor\n{\npublic:\n  dummy_rohc_decompressor()  = default;\n  ~dummy_rohc_decompressor() = default;\n\n  rohc_decromp_result decompress(byte_buffer packet) override\n  {\n    rohc_decromp_result result = {};\n    result.decomp_packet       = std::move(packet);\n    // no feedback;\n    return result;\n  }\n};\n\nclass dummy_rohc_factory : public rohc_factory\n{\nprivate:\n  mutable unsigned                   nof_compressors   = 0;\n  mutable unsigned                   nof_decompressors = 0;\n  mutable std::optional<rohc_config> last_compressor_config;\n  mutable std::optional<rohc_config> last_decompressor_config;\n\npublic:\n  dummy_rohc_factory()  = default;\n  ~dummy_rohc_factory() = default;\n\n  std::unique_ptr<rohc_compressor> create_rohc_compressor(const rohc_config& cfg) const override\n  {\n    nof_compressors++;\n    last_compressor_config = cfg;\n    return std::make_unique<dummy_rohc_compressor>();\n  }\n\n  std::unique_ptr<rohc_decompressor> create_rohc_decompressor(const rohc_config& cfg) const override\n  {\n    nof_decompressors++;\n    last_decompressor_config = cfg;\n    return std::make_unique<dummy_rohc_decompressor>();\n  }\n\n  unsigned                          get_nof_compressors() { return nof_compressors; }\n  unsigned                          get_nof_decompressors() { return nof_decompressors; }\n  const std::optional<rohc_config>& get_last_compressor_config() { return last_compressor_config; }\n  const std::optional<rohc_config>& get_last_decompressor_config() { return last_decompressor_config; }\n};\n\n} // namespace ocudu::rohc",
+      "tests/unittests/pdcp/pdcp_rx_metrics_test.h": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#pragma once\n\n#include \"pdcp_rx_test_helpers.h\"\n#include <gtest/gtest.h>\n\nnamespace ocudu {\n\n/// Fixture class for PDCP tests\n/// It requires TEST_P() and INSTANTIATE_TEST_SUITE_P() to create/spawn tests for each supported SN size\nclass pdcp_rx_metrics_test : public pdcp_rx_test_helper_default_crypto,\n                             public ::testing::Test,\n                             public ::testing::WithParamInterface<std::tuple<pdcp_sn_size, unsigned, rohc_test_params>>\n{\nprotected:\n  void SetUp() override\n  {\n    // init test's logger\n    ocudulog::init();\n    logger.set_level(ocudulog::basic_levels::debug);\n\n    // init RLC logger\n    ocudulog::fetch_basic_logger(\"PDCP\", false).set_level(ocudulog::basic_levels::debug);\n    ocudulog::fetch_basic_logger(\"PDCP\", false).set_hex_dump_max_size(100);\n  }\n\n  void TearDown() override\n  {\n    // flush logger after each test\n    ocudulog::flush();\n  }\n};\n\nclass pdcp_rx_metrics_container_test : public pdcp_rx_test_helper_default_crypto, public ::testing::Test\n{\nprotected:\n  void SetUp() override\n  {\n    // init test's logger\n    ocudulog::init();\n    logger.set_level(ocudulog::basic_levels::debug);\n  }\n\n  void TearDown() override\n  {\n    // flush logger after each test\n    ocudulog::flush();\n  }\n};\n\n} // namespace ocudu",
+      "tests/unittests/mac/mac_ctrl_test_dummies.h": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#pragma once\n\n#include \"lib/mac/mac_config_interfaces.h\"\n#include \"lib/mac/mac_ctrl/mac_scheduler_configurator.h\"\n#include \"mac_test_helpers.h\"\n#include \"ocudu/mac/mac_cell_result.h\"\n#include \"ocudu/mac/mac_executor_mapper.h\"\n#include \"ocudu/pcap/dlt_pcap.h\"\n#include \"ocudu/scheduler/scheduler_metrics.h\"\n#include \"ocudu/support/async/async_no_op_task.h\"\n#include \"ocudu/support/async/manual_event.h\"\n#include \"ocudu/support/executors/task_executor.h\"\n\nnamespace ocudu {\n\nclass mac_ctrl_dummy_configurer final : public mac_ctrl_configurator\n{\npublic:\n  rnti_t add_ue(du_ue_index_t ue_index, du_cell_index_t pcell_index, rnti_t rnti) override { return rnti; }\n  void   remove_ue(du_ue_index_t ue_index) override {}\n};\n\n/// Dummy class to emulate MAC UL procedures to add/remove/configure UEs\nclass mac_ul_dummy_configurer final : public mac_ul_configurator\n{\npublic:\n  bool                                                                             expected_result   = true;\n  bool                                                                             ul_ccch_forwarded = false;\n  manual_event_flag                                                                ue_created_ev;\n  std::optional<mac_ue_create_request>                                             last_ue_create_request;\n  std::optional<mac_ue_delete_request>                                             last_ue_delete_request;\n  std::optional<std::pair<du_ue_index_t, std::vector<mac_logical_channel_config>>> last_ue_bearers_added;\n  std::optional<std::pair<du_ue_index_t, std::vector<lcid_t>>>                     last_ue_bearers_rem;\n\n  async_task<bool> add_ue(const mac_ue_create_request& msg) override;\n  async_task<bool> addmod_bearers(du_ue_index_t                                  ue_index,\n                                  const std::vector<mac_logical_channel_config>& ul_logical_channels) override;\n  async_task<bool> remove_bearers(du_ue_index_t ue_index, span<const lcid_t> lcids_to_rem) override;\n  async_task<void> remove_ue(const mac_ue_delete_request& msg) override;\n  bool             flush_ul_ccch_msg(du_ue_index_t    ue_index,\n                                     du_cell_index_t  cell_index,\n                                     slot_point       slot_rx,\n                                     byte_buffer      ul_ccch_msg,\n                                     msg3_mac_ce_list mac_ces) override\n  {\n    if (not ul_ccch_msg.empty()) {\n      ul_ccch_forwarded = true;\n    }\n    return true;\n  }\n  void handle_ue_config_applied(du_ue_index_t ue_index) override {}\n};\n\nclass mac_cell_dummy_controller final : public mac_dl_cell_controller\n{\npublic:\n  unsigned                                    nof_starts = 0;\n  std::optional<si_version_type>              last_si_version;\n  std::optional<si_version_type>              last_pws_si_version;\n  std::unique_ptr<pws_broadcast_end_notifier> pws_end_notifier;\n\n  async_task<void> start() override;\n  async_task<void> stop() override { return start(); }\n  void             start_broadcast(std::shared_ptr<si_message_extension_handler> ext_handler,\n                                   const si_update_command&                      cmd,\n                                   std::unique_ptr<pws_broadcast_end_notifier>   pws_end_notifier_) override\n  {\n    pws_end_notifier = std::move(pws_end_notifier_);\n    handle_si_update(cmd);\n  }\n  void handle_si_update(const si_update_command& cmd) override\n  {\n    if (not cmd.active_pws_si_messages.empty()) {\n      last_pws_si_version = cmd.version;\n      return;\n    }\n    last_si_version = cmd.version;\n  }\n  async_task<void> reconfigure(const mac_dl_cell_reconfig_request& request) override { return start(); }\n};\n\nclass mac_dl_dummy_configurer final : public mac_dl_configurator\n{\npublic:\n  bool                                                                             expected_result = true;\n  manual_event_flag                                                                ue_created_ev;\n  std::optional<mac_ue_create_request>                                             last_ue_create_request;\n  std::optional<mac_ue_delete_request>                                             last_ue_delete_request;\n  std::optional<std::pair<du_ue_index_t, std::vector<mac_logical_channel_config>>> last_ue_bearers_added;\n  std::optional<std::pair<du_ue_index_t, std::vector<lcid_t>>>                     last_ue_bearers_rem;",
+      "tests/unittests/mac/mac_test_helpers.h": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#pragma once\n\n#include \"lib/mac/mac_dl/mac_scheduler_cell_info_handler.h\"\n#include \"tests/test_doubles/mac/dummy_phy_cell_operation_controller.h\"\n#include \"tests/test_doubles/utils/test_rng.h\"\n#include \"ocudu/adt/slotted_array.h\"\n#include \"ocudu/mac/cell_configuration.h\"\n#include \"ocudu/mac/config/mac_cell_group_config_factory.h\"\n#include \"ocudu/mac/mac_cell_result.h\"\n#include \"ocudu/mac/mac_clock_controller.h\"\n#include \"ocudu/mac/mac_subframe_time_mapper.h\"\n#include \"ocudu/mac/mac_ue_configurator.h\"\n#include \"ocudu/ran/rrm.h\"\n#include \"ocudu/scheduler/config/cell_config_builder_params.h\"\n#include \"ocudu/scheduler/config/ran_cell_config_helper.h\"\n#include \"ocudu/scheduler/config/serving_cell_config_factory.h\"\n#include \"ocudu/scheduler/mac_scheduler.h\"\n#include \"ocudu/scheduler/result/sched_result_grid.h\"\n#include \"ocudu/support/timers.h\"\n\nnamespace ocudu::test_helpers {\n\n/// Generates default MAC Cell Configuration to be used in unit tests.\ninline mac_cell_creation_request\nmake_default_mac_cell_config(const cell_config_builder_params& params        = {},\n                             phy_cell_operation_controller& phy_cell_op_ctrl = default_dummy_phy_cell_op_controller())\n{\n  mac_cell_creation_request req{.phy_cell_op_controller = phy_cell_op_ctrl};\n\n  config_helpers::cell_config_builder_params_extended params_ext{params};\n\n  req.pci        = params.pci;\n  req.cell_index = to_du_cell_index(0);\n  req.scs_common = params.scs_common;\n  req.dl_carrier = config_helpers::make_default_dl_carrier_configuration(params);\n  req.ul_carrier = config_helpers::make_default_ul_carrier_configuration(params);\n  req.ssb_cfg    = config_helpers::make_default_ssb_config(params);\n  req.cs0_index  = params_ext.cs0_index.value();\n  req.ss0_index  = params_ext.ss0_index;\n  req.sched_req  = {}; // Note: MAC should not touch this field.\n\n  byte_buffer dummy_sib1;\n  for (unsigned i = 0; i != 100; ++i) {\n    report_fatal_error_if_not(dummy_sib1.append(i), \"Failed to append to create dummy SIB1\");\n  }\n  req.sys_info.sib1 = std::move(dummy_sib1);\n  return req;\n}\n\nclass dummy_ue_rlf_notifier : public mac_ue_radio_link_notifier\n{\npublic:\n  bool                         rlf_detected      = false;\n  bool                         crnti_ce_detected = false;\n  std::optional<mac_rlf_cause> last_cause;\n\n  void on_rlf_detected(mac_rlf_cause cause) override\n  {\n    rlf_detected = true;\n    last_cause   = cause;\n  }\n\n  void on_crnti_ce_received() override { crnti_ce_detected = true; }\n};\n\ninline mac_ue_create_request make_default_ue_creation_request(const cell_config_builder_params& params = {})\n{\n  mac_ue_create_request msg{};\n\n  msg.ue_index   = to_du_ue_index(0);\n  msg.crnti      = to_rnti(0x4601);\n  msg.cell_index = to_du_cell_index(0);\n\n  msg.rlf_notifier = nullptr;\n\n  msg.mac_cell_group_cfg = config_helpers::make_initial_mac_cell_group_config();\n\n  physical_cell_group_config& pcg_cfg = msg.phy_cell_group_cfg;\n  pcg_cfg.pdsch_harq_codebook         = pdsch_harq_ack_codebook::dynamic;\n\n  msg.sched_cfg.cells.emplace();\n  msg.sched_cfg.cells->push_back(make_sched_ue_cell_config(\n      config_helpers::make_default_ue_cell_config(config_helpers::make_default_ran_cell_config(params))));\n\n  return msg;\n}\n\nclass dummy_mac_scheduler : public mac_scheduler\n{\npublic:"
+    }
+  },
+  "section_2_2_deterministic_exec": {
+    "executor_headers": {
+      "include/ocudu/support/executors/blocking_task_worker.h": {
+        "classes": [
+          "blocking_task_worker"
+        ],
+        "excerpt": ""
+      },
+      "include/ocudu/support/executors/execute_until_success.h": {
+        "classes": [],
+        "excerpt": ""
+      },
+      "include/ocudu/support/executors/execution_context_description.h": {
+        "classes": [],
+        "excerpt": ""
+      },
+      "include/ocudu/support/executors/executor_decoration_factory.h": {
+        "classes": [
+          "execution_decoration_config",
+          "sync_option",
+          "throttle_option",
+          "trace_option",
+          "metrics_option"
+        ],
+        "excerpt": ""
+      },
+      "include/ocudu/support/executors/executor_throttler.h": {
+        "classes": [
+          "executor_throttler"
+        ],
+        "excerpt": ""
+      },
+      "include/ocudu/support/executors/executor_tracer.h": {
+        "classes": [
+          "executor_tracer"
+        ],
+        "excerpt": ""
+      },
+      "include/ocudu/support/executors/inline_task_executor.h": {
+        "classes": [
+          "inline_task_executor"
+        ],
+        "excerpt": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n\n#pragma once\n\n#include \"ocudu/support/executors/task_executor.h\"\n\nnamespace ocudu {\n\nclass inline_task_executor final : public task_executor\n{\npublic:\n  [[nodiscard]] bool execute(unique_task task) override\n  {\n    task();\n    return true;\n  }\n\n  [[nodiscard]] bool defer(unique_task task) override\n  {\n    task();\n    return true;\n  }\n};\n\n} // namespace ocudu"
+      },
+      "include/ocudu/support/executors/manual_task_worker.h": {
+        "classes": [
+          "manual_task_worker"
+        ],
+        "excerpt": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n\n#pragma once\n\n#include \"ocudu/adt/blocking_queue.h\"\n#include \"ocudu/support/executors/task_executor.h\"\n#include <atomic>\n\nnamespace ocudu {\n\n/// \\brief Task worker that implements the executor interface and requires manual calls to run pending deferred tasks.\n/// Useful for unit testing.\nclass manual_task_worker : public task_executor\n{\npublic:\n  manual_task_worker(size_t q_size, bool blocking_mode_ = true, bool explicit_mode_ = false) :\n    t_id(std::this_thread::get_id()),\n    pending_tasks(q_size),\n    blocking_mode(blocking_mode_),\n    explicit_mode(explicit_mode_)\n  {\n  }\n\n  std::thread::id get_thread_id() const { return t_id; }\n\n  [[nodiscard]] bool execute(unique_task task) override\n  {\n    if (std::this_thread::get_id() == t_id and not explicit_mode) {\n      task();\n      return true;\n    }\n    return defer(std::move(task));\n  }\n\n  [[nodiscard]] bool defer(unique_task task) override\n  {\n    // Blocking the owning thread on a full queue would deadlock, as it is the only one draining it.\n    if (blocking_mode and std::this_thread::get_id() != t_id) {\n      return pending_tasks.push_blocking(std::move(task)).has_value();\n    }\n    return pending_tasks.try_push(std::move(task)).has_value();\n  }\n\n  size_t max_pending_tasks() const { return pending_tasks.max_size(); }\n\n  bool has_pending_tasks() const { return not pending_tasks.empty(); }\n\n  bool is_stopped() const { return pending_tasks.is_stopped(); }\n\n  void stop()\n  {\n    if (not is_stopped()) {\n      pending_tasks.stop();\n    }\n  }\n\n  void request_stop()\n  {\n    // Stopping right away would drop the tasks a full queue already accepted, so stop once they ran.\n    if (not defer([this]() { stop(); })) {\n      stop_requested.store(true, std::memory_order_relaxed);\n    }\n  }\n\n  /// Run all pending tasks until queue is emptied.\n  bool run_pending_tasks()\n  {\n    assert_thread_id();\n    bool ret = false, success = false;\n    do {\n      unique_task t;\n      success = pending_tasks.try_pop(t);\n      if (success) {\n        t();\n        ret = true;\n      }\n    } while (success);\n    stop_if_drained();\n    return ret;\n  }\n\n  /// Run next pending task if it is enqueued.\n  bool try_run_next()"
+      },
+      "include/ocudu/support/executors/priority_task_worker.h": {
+        "classes": [
+          "priority_task_worker",
+          "priority_task_worker_executor"
+        ],
+        "excerpt": ""
+      },
+      "include/ocudu/support/executors/run_loop.h": {
+        "classes": [
+          "run_loop"
+        ],
+        "excerpt": ""
+      },
+      "include/ocudu/support/executors/sequential_metrics_executor.h": {
+        "classes": [
+          "sequential_metrics_executor",
+          "non_persistent_data"
+        ],
+        "excerpt": ""
+      },
+      "include/ocudu/support/executors/strand_executor.h": {
+        "classes": [
+          "priority_strand_queue",
+          "strand_queue",
+          "basic_strand_lock",
+          "force_dispatch_strand_lock",
+          "task_strand_impl",
+          "task_strand_executor",
+          "task_strand",
+          "priority_task_strand_executor",
+          "priority_task_strand"
+        ],
+        "excerpt": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n\n#pragma once\n\n#include \"ocudu/adt/detail/concurrent_queue_params.h\"\n#include \"ocudu/adt/detail/intrusive_ptr.h\"\n#include \"ocudu/ocudulog/ocudulog.h\"\n#include \"ocudu/support/executors/detail/priority_task_queue.h\"\n#include \"ocudu/support/executors/detail/task_executor_utils.h\"\n#include \"ocudu/support/executors/task_executor.h\"\n#include \"ocudu/support/executors/thread_utils.h\"\n#include <thread>\n\nnamespace ocudu {\n\nnamespace detail {\n\n// Specialization for strand with multiple queues of different priorities.\nstruct priority_strand_queue {\n  explicit priority_strand_queue(span<const concurrent_queue_params> strand_queue_params) :\n    queue(strand_queue_params, std::chrono::microseconds{1}), consumer(queue.create_consumer())\n  {\n  }\n\n  bool try_push(enqueue_priority prio, unique_task task) { return queue.try_push(prio, std::move(task)); }\n\n  /// Called to pop tasks from the strand queue.\n  /// \\remark Technically, the pop should never fail, as the strand queue is always non-empty when this function is\n  /// called. However, some MPMC queue implementations may have spurious failures, so we need to retry.\n  bool pop(unique_task& task)\n  {\n    static constexpr std::chrono::microseconds time_to_wait{1000};\n    return consumer.pop_blocking(task, time_to_wait);\n  }\n\n  priority_task_queue queue;\n  // Note: We use the consumer interface because we can leverage the fact that the dequeues are sequential.\n  priority_task_queue::consumer_type consumer;\n};\n\n// Specialization for strand with single queue.\ntemplate <concurrent_queue_policy QueuePolicy>\nstruct strand_queue {\n  using queue_type = concurrent_queue<unique_task, QueuePolicy, concurrent_queue_wait_policy::non_blocking>;\n\n  explicit strand_queue(unsigned strand_queue_size) : queue(strand_queue_size) {}\n\n  bool try_push(unique_task task) { return queue.try_push(std::move(task)); }\n\n  bool pop(unique_task& task)\n  {\n    // Note: Some MPMC implementations have spurious failures, so we need to retry.\n    static constexpr std::chrono::microseconds time_to_wait{1000};\n    return detail::queue_helper::pop_blocking_generic(consumer, task, policy, time_to_wait);\n  }\n\n  queue_type                              queue;\n  detail::queue_helper::sleep_wait_policy policy{std::chrono::microseconds{1}};\n  // Note: We use the consumer interface because we can leverage the fact that the dequeues are sequential.\n  typename queue_type::consumer_type consumer{queue.create_consumer()};\n};\n\n} // namespace detail\n\n/// \\brief Strand lock type that ensures that, at any given time, there is at most one \"run_enqueued_tasks\" task\n/// dispatched by the strand to the wrapped executor. This way we enforce sequentiality of processing of enqueued tasks.\n/// This strand lock type has the lowest complexity of the supported ones, as it avoids dispatching \"run_enqueued_tasks\"\n/// tasks to the wrapped executor that just get discarded afterwards. However, it has a drawback - if the caller thread,\n/// pushing a task to the strand, gets preempted between calling \\c on_new_task and dispatching the task to the wrapped\n/// executor, any other threads pushing new tasks to strand won't trigger a \"run_enqueued_tasks\" dispatch, and the\n/// strand will remain inactive. This is similar to priority inversion with mutexes and makes the strand not fully\n/// lock-free.\nclass basic_strand_lock\n{\npublic:\n  /// Called on every new task pushed to the strand.\n  [[nodiscard]] bool on_new_task(enqueue_priority /* unused */)\n  {\n    return job_count.fetch_add(1U, std::memory_order_acq_rel) == 0U;\n  }\n\n  /// Called to retrieve the number of pending tasks.\n  [[nodiscard]] uint32_t get_queue_size() const { return job_count.load(std::memory_order_acquire); }"
+      },
+      "include/ocudu/support/executors/sync_task_executor.h": {
+        "classes": [
+          "sync_task_executor"
+        ],
+        "excerpt": ""
+      },
+      "include/ocudu/support/executors/task_execution_manager.h": {
+        "classes": [
+          "task_queue",
+          "single_worker",
+          "worker_pool",
+          "priority_multiqueue_worker",
+          "task_execution_context",
+          "task_execution_manager"
+        ],
+        "excerpt": ""
+      },
+      "include/ocudu/support/executors/task_executor.h": {
+        "classes": [
+          "task_executor"
+        ],
+        "excerpt": ""
+      },
+      "include/ocudu/support/executors/task_fork_limiter.h": {
+        "classes": [
+          "task_fork_limiter_executor",
+          "task_fork_limiter"
+        ],
+        "excerpt": ""
+      },
+      "include/ocudu/support/executors/task_redispatcher.h": {
+        "classes": [
+          "task_redispatcher"
+        ],
+        "excerpt": ""
+      },
+      "include/ocudu/support/executors/task_worker.h": {
+        "classes": [
+          "general_task_worker",
+          "general_task_worker_executor"
+        ],
+        "excerpt": ""
+      },
+      "include/ocudu/support/executors/task_worker_pool.h": {
+        "classes": [
+          "base_worker_pool",
+          "base_priority_task_queue",
+          "priority_task_worker_pool",
+          "task_worker_pool",
+          "task_worker_pool_executor",
+          "priority_task_worker_pool_executor"
+        ],
+        "excerpt": ""
+      },
+      "include/ocudu/support/executors/thread_utils.h": {
+        "classes": [],
+        "excerpt": ""
+      },
+      "include/ocudu/support/executors/unique_thread.h": {
+        "classes": [
+          "os_thread_realtime_priority_tag",
+          "os_thread_realtime_priority",
+          "os_sched_affinity_bitmask",
+          "unique_thread",
+          "observer"
+        ],
+        "excerpt": ""
+      }
+    },
+    "timers": {
+      "path": "include/ocudu/support/timers.h",
+      "classes": [
+        "frontend_state",
+        "timer_manager",
+        "unique_timer",
+        "timer_factory"
+      ],
+      "excerpt": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n\n#pragma once\n\n#include \"ocudu/adt/unique_function.h\"\n#include \"ocudu/support/executors/task_executor.h\"\n#include <chrono>\n#include <memory>\n\nnamespace ocudu {\n\n/// Type used to represent a unique timer identifier.\nenum class timer_id_t : unsigned { invalid = std::numeric_limits<unsigned>::max() };\n\n/// Unit used to represent a time duration in terms of timer_manager ticks.\nusing timer_duration = std::chrono::milliseconds;\n\n/// Type used to represent a particular time tick of the timers.\nusing tick_point_t = unsigned;\n\nnamespace timer_detail {\n\n/// Possible states for a timer.\nenum class state_t { stopped, running, expired };\n\n/// Constant used to represent invalid timer durations.\nconstexpr timer_duration INVALID_DURATION = timer_duration::max();\n\n/// Data relative to a timer state that is accessed from the front-end side (the unique_timer) getters.\nstruct frontend_state {\n  /// Timer identifier. This identifier should remain constant throughout the timer lifetime.\n  const timer_id_t id;\n  /// The current state of timer (e.g. running/expired/notify_stop) from the perspective of the timer front-end.\n  state_t state = state_t::stopped;\n  /// Duration of each timer run.\n  timer_duration duration = INVALID_DURATION;\n\n  explicit frontend_state(timer_id_t id_) : id(id_) {}\n};\n\n} // namespace timer_detail\n\nclass unique_timer;\n\n/// \\brief This class implements the service associated with the management of the timers of the application, including\n/// the allocation, destruction, starting/halting and timeout triggering of the registered timers. The user\n/// can check and control the state of an individual timer via the respective \\c unique_timer handle object.\n///\n/// The \\c timer_manager and \\c unique_timer classes follow a publisher/subscriber model. The \\c timer_manager,\n/// the publisher, receives periodic ticks from a clock source (e.g. RF front-end or system clock) that advance its\n/// internal clock. It also contains an internal list of subscribed \\c unique_timers. Once enough time has passed and\n/// a running timer time-outs, the respective timer gets notified via a callback. The user can control the timer\n/// starting time, duration until timeout and timeout callback function definition via the \\c unique_timer interface.\n///\n/// The implementation assumes that the \"tick()\" method is always called from the same thread and that a unique_timer\n/// object is not accessed concurrently by different threads. However, separate unique_timers can be safely used from\n/// separate threads. A unique_timer object and the timer_manager communicate with one another via thread-safe queues.\nclass timer_manager\n{\npublic:\n  /// Constructs a timer manager.\n  /// \\param pre_reserve_capacity Number of timers to pre-reserve and speed up timer construction.\n  explicit timer_manager(size_t pre_reserve_capacity = 64);\n\n  ~timer_manager();\n\n  /// Advances one tick and triggers any running timer that just expired.\n  void tick();\n\n  /// Creates a new instance of a unique timer.\n  unique_timer create_unique_timer(task_executor& exec);\n\n  /// \\brief Dispatches a task to the given executor once \\c delay ticks elapse.\n  /// \\remark If the dispatch fails, it is retried in the following ticks.\n  void defer_after(timer_duration delay, task_executor& exec, unique_task task);\n\n  /// Returns the number of timers handled by this instance.\n  size_t nof_timers() const;\n\n  /// Returns the number of running timers handled by this instance.\n  size_t nof_running_timers() const;\n\n  /// Gets the current tick count.\n  tick_point_t now() const;\n\nprivate:\n  class manager_impl;\n\n  /// Impl class for timer manager.\n  std::unique_ptr<manager_impl> impl;\n};\n\n/// \\brief This class represents a timer which invokes a user-provided callback upon timer expiration.\n/// This class API is not thread-safe.\nclass unique_timer\n{\n  using state_t = timer_detail::state_t;\n\npublic:\n  unique_timer()                               = default;\n  unique_timer(const unique_timer&)            = delete;\n  unique_timer& operator=(const unique_timer&) = delete;\n\n  unique_timer(unique_timer&& other) noexcept : handle(other.handle) { other.handle = nullptr; }\n  unique_timer& operator=(unique_timer&& other) noexcept;\n  ~unique_timer();\n\n  /// Destroy current unique_timer context, cancelling any pending event."
+    },
+    "deterministic_usage_examples": [
+      {
+        "file": "tests/unittests/pdcp/pdcp_rx_test_helpers.h",
+        "snippets": [
+          "L14: #include \"ocudu/support/executors/manual_task_worker.h\"",
+          "L110: pdcp_rx_test_helper(uint32_t nof_crypto_threads_, task_executor& crypto_exec_, manual_task_worker& ul_worker) :",
+          "L215: timers.tick();",
+          "L216: worker.run_pending_tasks();",
+          "L229: timer_manager                       timers;",
+          "L235: manual_task_worker& worker;",
+          "L254: manual_task_worker ul_worker{64};",
+          "L279: void               wait_pending_crypto() { crypto_worker.run_pending_tasks(); }"
+        ]
+      },
+      {
+        "file": "tests/unittests/rlc/rlc_rx_am_test.cpp",
+        "snippets": [
+          "L11: #include \"ocudu/support/executors/manual_task_worker.h\"",
+          "L428: timers.tick();",
+          "L429: ue_worker.run_pending_tasks();",
+          "L435: timers.tick();",
+          "L436: ue_worker.run_pending_tasks();",
+          "L447: timer_manager                                 timers;",
+          "L448: manual_task_worker                            ue_worker{128};",
+          "L727: ue_worker.run_pending_tasks();"
+        ]
+      },
+      {
+        "file": "tests/unittests/rlc/rlc_tx_am_test.cpp",
+        "snippets": [
+          "L11: #include \"ocudu/support/executors/manual_task_worker.h\"",
+          "L190: pcell_worker.run_pending_tasks();",
+          "L273: pcell_worker.run_pending_tasks();",
+          "L371: timers.tick();",
+          "L372: pcell_worker.run_pending_tasks();",
+          "L382: timer_manager           timers;",
+          "L383: manual_task_worker      ue_worker{128};",
+          "L384: manual_task_worker      pcell_worker{128};"
+        ]
+      },
+      {
+        "file": "tests/unittests/rlc/rlc_tx_tm_test.cpp",
+        "snippets": [
+          "L10: #include \"ocudu/support/executors/manual_task_worker.h\"",
+          "L104: timer_manager                         timers;",
+          "L105: manual_task_worker                    pcell_worker{128};",
+          "L106: manual_task_worker                    ue_worker{128};",
+          "L137: pcell_worker.run_pending_tasks();",
+          "L152: ue_worker.run_pending_tasks();",
+          "L157: pcell_worker.run_pending_tasks();",
+          "L170: ue_worker.run_pending_tasks();"
+        ]
+      },
+      {
+        "file": "tests/unittests/rlc/rlc_um_test.cpp",
+        "snippets": [
+          "L13: #include \"ocudu/support/executors/manual_task_worker.h\"",
+          "L217: ue_worker.run_pending_tasks();",
+          "L274: timers.tick();",
+          "L275: ue_worker.run_pending_tasks();",
+          "L286: timer_manager           timers;",
+          "L287: manual_task_worker      ue_worker{128};",
+          "L288: manual_task_worker      pcell_worker{128};",
+          "L404: pcell_worker.run_pending_tasks();"
+        ]
+      },
+      {
+        "file": "tests/unittests/mac/mac_cell_processor_test.cpp",
+        "snippets": [
+          "L13: #include \"ocudu/support/executors/manual_task_worker.h\"",
+          "L48: manual_task_worker                           task_worker{128};",
+          "L50: timer_manager                                timers;",
+          "L105: task_worker.run_pending_tasks();",
+          "L138: this->task_worker.run_pending_tasks();",
+          "L170: task_worker.run_pending_tasks();",
+          "L213: task_worker.run_pending_tasks();",
+          "L226: task_worker.run_pending_tasks();"
+        ]
+      },
+      {
+        "file": "tests/unittests/mac/mac_metrics_test.cpp",
+        "snippets": [
+          "L12: #include \"ocudu/support/executors/manual_task_worker.h\"",
+          "L103: timer_manager                            timers{2};",
+          "L104: manual_task_worker                       task_worker{16};",
+          "L134: task_worker.run_pending_tasks();"
+        ]
+      },
+      {
+        "file": "tests/unittests/mac/mac_positioning_handler_test.cpp",
+        "snippets": [
+          "L15: #include \"ocudu/support/executors/manual_task_worker.h\"",
+          "L139: manual_task_worker                  worker{128};",
+          "L140: timer_manager                       timers;",
+          "L176: timers.tick();",
+          "L177: worker.run_pending_tasks();",
+          "L231: worker.run_pending_tasks();",
+          "L238: worker.run_pending_tasks();",
+          "L263: worker.run_pending_tasks();"
+        ]
+      },
+      {
+        "file": "tests/unittests/mac/mac_rlf_detector_test.cpp",
+        "snippets": [
+          "L9: #include \"ocudu/support/executors/manual_task_worker.h\"",
+          "L26: manual_task_worker                  worker{64};",
+          "L47: worker.run_pending_tasks();",
+          "L56: worker.run_pending_tasks();",
+          "L71: worker.run_pending_tasks();",
+          "L85: worker.run_pending_tasks();",
+          "L92: worker.run_pending_tasks();",
+          "L101: worker.run_pending_tasks();"
+        ]
+      },
+      {
+        "file": "tests/unittests/mac/si_test_helpers.h",
+        "snippets": [
+          "L16: #include \"ocudu/support/executors/manual_task_worker.h\"",
+          "L251: task_worker.run_pending_tasks();",
+          "L258: timers.tick();",
+          "L259: task_worker.run_pending_tasks();",
+          "L263: manual_task_worker          task_worker{128};",
+          "L264: timer_manager               timers;"
+        ]
+      },
+      {
+        "file": "tests/unittests/rrc/rrc_ue_test_helpers.h",
+        "snippets": [
+          "L20: #include \"ocudu/support/executors/manual_task_worker.h\"",
+          "L336: ctrl_worker.run_pending_tasks();",
+          "L491: timer_manager               timers;",
+          "L492: manual_task_worker          ctrl_worker{64};"
+        ]
+      }
+    ]
+  },
+  "section_2_3_test_doubles": {
+    "du": {
+      "header_count": 1,
+      "cpp_count": 1,
+      "headers": [
+        {
+          "file": "tests/test_doubles/du/test_du_high_worker_manager.h",
+          "classes": [
+            "du_high_worker_manager",
+            "du_high_worker_config"
+          ]
+        }
+      ]
+    },
+    "du_high": {
+      "header_count": 1,
+      "cpp_count": 1,
+      "headers": [
+        {
+          "file": "tests/test_doubles/du_high/rrm_policy_remote_command_helpers.h",
+          "classes": []
+        }
+      ]
+    },
+    "e1ap": {
+      "header_count": 3,
+      "cpp_count": 3,
+      "headers": [
+        {
+          "file": "tests/test_doubles/e1ap/e1ap_cu_cp_test_messages.h",
+          "classes": [
+            "drb_test_params"
+          ]
+        },
+        {
+          "file": "tests/test_doubles/e1ap/e1ap_cu_up_test_messages.h",
+          "classes": []
+        },
+        {
+          "file": "tests/test_doubles/e1ap/e1ap_test_message_validators.h",
+          "classes": []
+        }
+      ]
+    },
+    "f1ap": {
+      "header_count": 3,
+      "cpp_count": 2,
+      "headers": [
+        {
+          "file": "tests/test_doubles/f1ap/f1ap_test_message_validators.h",
+          "classes": []
+        },
+        {
+          "file": "tests/test_doubles/f1ap/f1ap_test_messages.h",
+          "classes": [
+            "served_cell_item_info",
+            "meas_timing_config"
+          ]
+        },
+        {
+          "file": "tests/test_doubles/f1ap/f1c_test_local_gateway.h",
+          "classes": [
+            "test_f1ap_message_notifier",
+            "f1c_test_local_gateway",
+            "du_connection_test_context",
+            "f1u_test_local_gateway"
+          ]
+        }
+      ]
+    },
+    "f1u": {
+      "header_count": 1,
+      "cpp_count": 0,
+      "headers": [
+        {
+          "file": "tests/test_doubles/f1u/dummy_f1u_du_gateway.h",
+          "classes": [
+            "dummy_f1u_du_gateway_bearer_rx_notifier",
+            "f1u_gw_dummy_bearer",
+            "cu_up_simulator",
+            "bearer_context_t"
+          ]
+        }
+      ]
+    },
+    "mac": {
+      "header_count": 4,
+      "cpp_count": 2,
+      "headers": [
+        {
+          "file": "tests/test_doubles/mac/dummy_mac_metrics_notifier.h",
+          "classes": [
+            "dummy_mac_metrics_notifier"
+          ]
+        },
+        {
+          "file": "tests/test_doubles/mac/dummy_mac_result_notifier.h",
+          "classes": [
+            "phy_cell_test_dummy",
+            "phy_test_dummy"
+          ]
+        },
+        {
+          "file": "tests/test_doubles/mac/dummy_phy_cell_operation_controller.h",
+          "classes": [
+            "dummy_phy_cell_operation_controller",
+            "phy_cell_operation_controller_spy"
+          ]
+        },
+        {
+          "file": "tests/test_doubles/mac/mac_test_messages.h",
+          "classes": [
+            "srs_positioning_aoa"
+          ]
+        }
+      ]
+    },
+    "ngap": {
+      "header_count": 1,
+      "cpp_count": 1,
+      "headers": [
+        {
+          "file": "tests/test_doubles/ngap/ngap_test_message_validators.h",
+          "classes": []
+        }
+      ]
+    },
+    "nrppa": {
+      "header_count": 2,
+      "cpp_count": 2,
+      "headers": [
+        {
+          "file": "tests/test_doubles/nrppa/nrppa_test_message_validators.h",
+          "classes": []
+        },
+        {
+          "file": "tests/test_doubles/nrppa/nrppa_test_messages.h",
+          "classes": []
+        }
+      ]
+    },
+    "pdcp": {
+      "header_count": 1,
+      "cpp_count": 1,
+      "headers": [
+        {
+          "file": "tests/test_doubles/pdcp/pdcp_pdu_generator.h",
+          "classes": []
+        }
+      ]
+    },
+    "rrc": {
+      "header_count": 4,
+      "cpp_count": 3,
+      "headers": [
+        {
+          "file": "tests/test_doubles/rrc/redcap_ue_capability_fixture.h",
+          "classes": []
+        },
+        {
+          "file": "tests/test_doubles/rrc/rrc_packed_test_messages.h",
+          "classes": []
+        },
+        {
+          "file": "tests/test_doubles/rrc/rrc_test_message_validators.h",
+          "classes": []
+        },
+        {
+          "file": "tests/test_doubles/rrc/rrc_test_messages.h",
+          "classes": []
+        }
+      ]
+    },
+    "scheduler": {
+      "header_count": 7,
+      "cpp_count": 3,
+      "headers": [
+        {
+          "file": "tests/test_doubles/scheduler/cell_config_builder_profiles.h",
+          "classes": []
+        },
+        {
+          "file": "tests/test_doubles/scheduler/dummy_scheduler_ue_metric_notifier.h",
+          "classes": [
+            "dummy_scheduler_ue_metrics_notifier",
+            "dummy_scheduler_cell_metrics_notifier"
+          ]
+        },
+        {
+          "file": "tests/test_doubles/scheduler/sched_result_copy.h",
+          "classes": [
+            "dl_broadcast_allocation_copy",
+            "dl_sched_result_copy",
+            "ul_sched_result_copy",
+            "sched_result_copy"
+          ]
+        },
+        {
+          "file": "tests/test_doubles/scheduler/scheduler_config_helper.h",
+          "classes": []
+        },
+        {
+          "file": "tests/test_doubles/scheduler/scheduler_result_finder.h",
+          "classes": []
+        },
+        {
+          "file": "tests/test_doubles/scheduler/scheduler_test_message_validators.h",
+          "classes": []
+        },
+        {
+          "file": "tests/test_doubles/scheduler/trace/test_messages.h",
+          "classes": []
+        }
+      ]
+    },
+    "security": {
+      "header_count": 1,
+      "cpp_count": 1,
+      "headers": [
+        {
+          "file": "tests/test_doubles/security/security_test_keys.h",
+          "classes": []
+        }
+      ]
+    },
+    "utils": {
+      "header_count": 4,
+      "cpp_count": 2,
+      "headers": [
+        {
+          "file": "tests/test_doubles/utils/compare_sequences.h",
+          "classes": []
+        },
+        {
+          "file": "tests/test_doubles/utils/task_executor_test_doubles.h",
+          "classes": [
+            "manual_task_worker_always_enqueue_tasks",
+            "manual_task_executor_unordered"
+          ]
+        },
+        {
+          "file": "tests/test_doubles/utils/test_rng.h",
+          "classes": []
+        },
+        {
+          "file": "tests/test_doubles/utils/test_rng_seed.h",
+          "classes": []
+        }
+      ]
+    },
+    "xnap": {
+      "header_count": 1,
+      "cpp_count": 1,
+      "headers": [
+        {
+          "file": "tests/test_doubles/xnap/xnap_test_message_validators.h",
+          "classes": []
+        }
+      ]
+    }
+  },
+  "section_2_4_integrationtests": {
+    "subdirs": {
+      "du_high": [
+        "tests/integrationtests/du_high/CMakeLists.txt",
+        "tests/integrationtests/du_high/du_high_connectivity_test.cpp",
+        "tests/integrationtests/du_high/du_high_many_cells_test.cpp",
+        "tests/integrationtests/du_high/du_high_many_ues_test.cpp",
+        "tests/integrationtests/du_high/du_high_positioning_test.cpp",
+        "tests/integrationtests/du_high/du_high_test.cpp",
+        "tests/integrationtests/du_high/mac_test_mode_adapter_test.cpp",
+        "tests/integrationtests/du_high/paging_test.cpp",
+        "tests/integrationtests/du_high/pdsch_mimo_layers_test.cpp",
+        "tests/integrationtests/du_high/test_utils/du_high_env_simulator.cpp",
+        "tests/integrationtests/du_high/test_utils/du_high_env_simulator.h",
+        "tests/integrationtests/du_high/test_utils/du_high_sim_dependencies.cpp",
+        "tests/integrationtests/du_high/test_utils/du_high_sim_dependencies.h",
+        "tests/integrationtests/du_high/test_utils/du_high_ue_simulator.cpp",
+        "tests/integrationtests/du_high/test_utils/du_high_ue_simulator.h",
+        "tests/integrationtests/du_high/test_utils/du_high_worker_manager.cpp",
+        "tests/integrationtests/du_high/test_utils/du_high_worker_manager.h",
+        "tests/integrationtests/du_high/test_utils/typeii_csi_report_packer.cpp",
+        "tests/integrationtests/du_high/test_utils/typeii_csi_report_packer.h",
+        "tests/integrationtests/du_high/test_utils/typeii_ue_capabilities.cpp",
+        "tests/integrationtests/du_high/test_utils/typeii_ue_capabilities.h",
+        "tests/integrationtests/du_high/typeii_csi_test.cpp"
+      ],
+      "du_high_cu": [
+        "tests/integrationtests/du_high_cu/CMakeLists.txt",
+        "tests/integrationtests/du_high_cu/cu_du_test.cpp",
+        "tests/integrationtests/du_high_cu/cu_multi_du_test.cpp",
+        "tests/integrationtests/du_high_cu/du_high_cu_test_simulator.cpp",
+        "tests/integrationtests/du_high_cu/du_high_cu_test_simulator.h"
+      ],
+      "e2ap": [
+        "tests/integrationtests/e2ap/CMakeLists.txt",
+        "tests/integrationtests/e2ap/e2ap_integration_test.cpp"
+      ],
+      "ofh": [
+        "tests/integrationtests/ofh/CMakeLists.txt",
+        "tests/integrationtests/ofh/ofh_integration_test.cpp",
+        "tests/integrationtests/ofh/ofh_integration_test_config.cpp",
+        "tests/integrationtests/ofh/ofh_integration_test_config.h",
+        "tests/integrationtests/ofh/ofh_integration_test_helpers.h",
+        "tests/integrationtests/ofh/ofh_integration_test_helpers_cat_b.cpp",
+        "tests/integrationtests/ofh/ofh_integration_test_helpers_cat_b.h",
+        "tests/integrationtests/ofh/ofh_integration_test_non_rt_ru_factory.cpp",
+        "tests/integrationtests/ofh/ofh_integration_test_non_rt_ru_factory.h"
+      ],
+      "phy": [
+        "tests/integrationtests/phy/CMakeLists.txt",
+        "tests/integrationtests/phy/upper/CMakeLists.txt",
+        "tests/integrationtests/phy/upper/channel_processors/CMakeLists.txt",
+        "tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test.cpp",
+        "tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_channel_emulator.cpp",
+        "tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_channel_emulator.h",
+        "tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_factories.cpp",
+        "tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_factories.h",
+        "tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_parse.cpp",
+        "tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_parse.h",
+        "tests/integrationtests/phy/upper/channel_processors/pxsch_chain_test.cpp"
+      ],
+      "rlc": [
+        "tests/integrationtests/rlc/CMakeLists.txt",
+        "tests/integrationtests/rlc/rlc_stress_test.cpp",
+        "tests/integrationtests/rlc/rlc_stress_test.h",
+        "tests/integrationtests/rlc/rlc_stress_test_args.h",
+        "tests/integrationtests/rlc/rlc_stress_test_f1.h",
+        "tests/integrationtests/rlc/rlc_stress_test_mac.cpp",
+        "tests/integrationtests/rlc/rlc_stress_test_mac.h",
+        "tests/integrationtests/rlc/rlc_stress_test_rrc.h",
+        "tests/integrationtests/rlc/rlc_stress_test_traffic.cpp",
+        "tests/integrationtests/rlc/rlc_stress_test_traffic.h"
+      ]
+    },
+    "key_excerpts": {
+      "tests/integrationtests/du_high/test_utils/du_high_env_simulator.h": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#pragma once\n\n#include \"du_high_sim_dependencies.h\"\n#include \"du_high_ue_simulator.h\"\n#include \"du_high_worker_manager.h\"\n#include \"lib/gtpu/gtpu_teid_pool_impl.h\"\n#include \"tests/test_doubles/f1u/dummy_f1u_du_gateway.h\"\n#include \"tests/test_doubles/mac/dummy_mac_result_notifier.h\"\n#include \"tests/test_doubles/mac/dummy_phy_cell_operation_controller.h\"\n#include \"tests/test_doubles/mac/mac_test_messages.h\"\n#include \"ocudu/adt/unique_function.h\"\n#include \"ocudu/du/du_high/du_high.h\"\n#include \"ocudu/du/du_high/du_high_configuration.h\"\n#include \"ocudu/f1ap/f1ap_ue_id_types.h\"\n#include \"ocudu/mac/mac_cell_control_information_handler.h\"\n#include \"ocudu/ran/slot_point_extended.h\"\n#include \"ocudu/ran/srs/srs_properties.h\"\n#include \"ocudu/scheduler/config/cell_config_builder_params.h\"\n#include \"ocudu/support/async/eager_async_task.h\"\n#include \"ocudu/support/async/event_signal.h\"\n#include <list>\n\nnamespace ocudu {\n\nclass io_broker;\nclass mac_clock_controller;\n\nnamespace odu {\n\n/// Parameters to set the DU-high environment simulator.\nstruct du_high_env_sim_params {\n  unsigned                                     nof_cells  = 1;\n  bool                                         auto_start = true;\n  std::optional<cell_config_builder_params>    builder_params;\n  std::optional<pucch_resource_builder_params> pucch_cfg;\n  std::optional<scheduler_ue_expert_config>    sched_ue_expert_cfg;\n  std::optional<unsigned>                      prach_frequency_start;\n  std::optional<srs_periodicity>               srs_period;\n  bool                                         active_cells_on_start = true;\n  /// Whether a failed F1-C TNL connection is retried instead of closing the application.\n  bool retry_f1c_connection = false;\n};\n\ndu_high_configuration create_du_high_configuration(const du_high_env_sim_params& params = {});\n\nclass du_high_env_simulator\n{\npublic:\n  du_high_env_simulator(du_high_env_sim_params params = du_high_env_sim_params{});\n  explicit du_high_env_simulator(const du_high_configuration& du_hi_cfg,\n                                 bool                         auto_start            = true,\n                                 bool                         active_cells_on_start = true);\n  virtual ~du_high_env_simulator();\n\n  bool add_ue(rnti_t rnti, du_cell_index_t cell_index = to_du_cell_index(0));\n\n  /// Run the RRC setup procedure for the given RNTI from the moment the CU-CP sends an RRC Setup (via DL RRC Message\n  /// Transfer) until the CU receives the RRC Setup Complete (via UL RRC Message Transfer).\n  bool run_rrc_setup(rnti_t rnti);\n\n  /// Run the RRC reject procedure for a given RNTI.\n  bool run_rrc_reject(rnti_t rnti);\n\n  /// Run the RRC Reestablishment procedure for the given RNTI from the moment the CU-CP sends an RRC Reestablishment\n  /// (via DL RRC Message Transfer) until the CU receives the RRC Reestablishment Complete (via UL RRC Message\n  /// Transfer).\n  enum class reestablishment_stage { reest_complete, reconf_complete };\n  [[nodiscard]] bool run_rrc_reestablishment(rnti_t                rnti,\n                                             rnti_t                old_rnti,\n                                             reestablishment_stage stop_at = reestablishment_stage::reconf_complete);\n\n  bool run_ue_context_setup(rnti_t rnti);\n\n  /// \\brief Run the UE Context Modification procedure that reports the UE capabilities to the DU.\n  ///\n  /// The CU-CP runs the UE capability enquiry after the UE Context Setup, so the capabilities of a UE that attaches\n  /// reach the DU in this procedure.\n  ///\n  /// \\param[in] rnti            Identifier of the UE.\n  /// \\param[in] ue_capabilities Capabilities that the CU reports for the UE.\n  bool run_ue_context_modification(rnti_t rnti, const byte_buffer& ue_capabilities);\n\n  bool run_ue_context_release(rnti_t rnti, srb_id_t srb_id = srb_id_t::srb1);\n\n  void run_slot();\n\n  bool run_until(unique_function<bool()> condition, std::optional<unsigned> max_slot_count = std::nullopt);\n\n  virtual void handle_slot_results(du_cell_index_t cell_index);\n",
+      "tests/integrationtests/du_high/test_utils/du_high_sim_dependencies.h": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#pragma once\n\n#include \"ocudu/du/du_high/du_metrics_notifier.h\"\n#include \"ocudu/f1ap/gateways/f1c_connection_client.h\"\n#include \"ocudu/support/executors/task_executor.h\"\n#include <atomic>\n#include <map>\n#include <mutex>\n\nnamespace ocudu {\nnamespace odu {\n\n/// Dummy F1C connection client that emulates the CU-CP side.\nclass dummy_f1c_test_client : public f1c_connection_client\n{\npublic:\n  using message_number        = uint64_t;\n  bool cell_start_on_f1_setup = true;\n\n  /// List of (message number, F1AP message) sent by the DU to the CU.\n  std::map<message_number, f1ap_message> f1ap_ul_msgs;\n\n  /// Number of F1 Setup Requests still to be answered with an F1 Setup Failure.\n  std::atomic<unsigned> nof_f1_setups_to_reject{0};\n\n  dummy_f1c_test_client(task_executor& test_exec_, bool cell_start_on_f1_setup_ = true);\n\n  std::unique_ptr<f1ap_message_notifier>\n  handle_du_connection_request(std::unique_ptr<f1ap_message_notifier> du_rx_pdu_notifier) override;\n\n  /// Number tagged to the next message sent by the DU to the CU.\n  message_number next_ul_message_number() const { return next_msg_number; }\n\n  /// Whether the DU signalled to the connection client its disconnection.\n  bool du_released_connection() const;\n\n  /// \\brief Sets the state of the F1 channel (up or down).\n  /// If the channel is set down, any on-going connection is lost, and no new connection attempts are accepted.\n  void set_f1_channel_state(bool up);\n\nprivate:\n  task_executor& test_exec;\n  /// Number to be assigned to the next F1AP message sent by the DU to the CU.\n  message_number next_msg_number = 0;\n  /// Protects the state below, which the test thread and the DU threads access.\n  mutable std::mutex mutex;\n  /// Callable to trigger F1 connection losses.\n  unique_function<void()> on_connection_loss;\n  /// Current F1 channel state.\n  bool f1c_is_up = true;\n  /// Whether the DU has released the connection handler (e.g. due to connection loss).\n  bool du_released_client = false;\n};\n\n/// Dummy DU metrics consumer class that stores the last received report.\nclass dummy_du_metrics_notifier : public du_metrics_notifier\n{\npublic:\n  std::optional<du_metrics_report> last_report;\n\n  dummy_du_metrics_notifier(task_executor& exec_) : exec(exec_) {}\n\n  void on_new_metric_report(const du_metrics_report& report) override\n  {\n    bool result = exec.defer([this, report]() { last_report = report; });\n    report_fatal_error_if_not(result, \"Failed to defer metric report to test thread\");\n  }\n\nprivate:\n  task_executor& exec;\n};\n\n} // namespace odu\n} // namespace ocudu",
+      "tests/integrationtests/du_high/du_high_connectivity_test.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#include \"tests/integrationtests/du_high/test_utils/du_high_env_simulator.h\"\n#include \"tests/ocudu_test_requirements.h\"\n#include \"tests/test_doubles/f1ap/f1ap_test_message_validators.h\"\n#include \"tests/test_doubles/mac/mac_test_messages.h\"\n#include \"ocudu/asn1/f1ap/common.h\"\n#include \"ocudu/f1ap/f1ap_message.h\"\n#include <gtest/gtest.h>\n#include <thread>\n\nusing namespace ocudu;\nusing namespace odu;\nusing namespace asn1::f1ap;\n\nclass du_high_connectivity_test_base : public du_high_env_simulator\n{\nprotected:\n  explicit du_high_connectivity_test_base(bool retry_f1c_connection = false) :\n    du_high_env_simulator(\n        du_high_env_sim_params{.nof_cells = 1, .auto_start = false, .retry_f1c_connection = retry_f1c_connection})\n  {\n    OCUDU_TEST_REQUIREMENTS(\"MVP-ARCH-INTF-6\");\n  }\n\n  void run_f1_setup()\n  {\n    // Start DU and try to connect to CU.\n    this->du_hi->start();\n\n    // Ensure the result is saved in the notifier.\n    run_until([this]() { return not cu_notifier.f1ap_ul_msgs.empty(); });\n\n    // Clearing the F1AP messages sent during setup for further tests.\n    cu_notifier.f1ap_ul_msgs.clear();\n  }\n\n  /// Runs slots until the cell resumes scheduling and the DU manager has marked it as active.\n  bool run_until_cell_is_active(du_cell_index_t cell_index = to_du_cell_index(0))\n  {\n    if (not run_until([this, cell_index]() { return phy.cells[cell_index].last_dl_res.has_value(); })) {\n      return false;\n    }\n    // The DU manager only flags the cell as active one hop after the MAC cell start completes.\n    workers.flush_pending_control_tasks();\n    return true;\n  }\n\n  /// \\brief Processes pending test thread tasks until \\c cond is met or the timeout elapses.\n  ///\n  /// Unlike \\c run_until, it does not dispatch slot indications, so it can be used while the DU has no cell\n  /// configured, i.e. while it is still trying to set the F1 interface up.\n  bool poll_until(const std::function<bool()>& cond, std::chrono::milliseconds timeout = std::chrono::seconds{5})\n  {\n    static constexpr std::chrono::milliseconds poll_period{10};\n    for (std::chrono::milliseconds elapsed{0}; elapsed < timeout; elapsed += poll_period) {\n      workers.test_worker.run_pending_tasks();\n      if (cond()) {\n        return true;\n      }\n      std::this_thread::sleep_for(poll_period);\n    }\n    workers.test_worker.run_pending_tasks();\n    return cond();\n  }\n};\n\nclass du_high_connectivity_test : public du_high_connectivity_test_base, public testing::Test\n{};\n\n/// Test suite of a DU that retries the F1-C TNL connection instead of closing the application when it fails.\nclass du_high_f1c_retry_test : public du_high_connectivity_test_base, public testing::Test\n{\nprotected:\n  du_high_f1c_retry_test() : du_high_connectivity_test_base(true) {}\n};\n\nTEST_F(du_high_connectivity_test, when_du_does_not_start_then_no_f1_setup_is_sent)\n{\n  // DU-high is not started, so no F1 setup should be sent.\n  ASSERT_TRUE(this->cu_notifier.f1ap_ul_msgs.empty());\n}\n\nTEST_F(du_high_connectivity_test, when_du_starts_it_then_initiates_f1_setup)\n{\n  // Start DU and try to connect to CU.\n  this->du_hi->start();\n\n  // Ensure the F1 Setup Request is saved in the CU notifier.\n  ASSERT_TRUE(run_until([this]() { return not cu_notifier.f1ap_ul_msgs.empty(); }));\n\n  // Starting the DU-high initiates the F1 Setup procedure.",
+      "tests/integrationtests/du_high/du_high_many_cells_test.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#include \"test_utils/du_high_env_simulator.h\"\n#include \"tests/test_doubles/f1ap/f1ap_test_message_validators.h\"\n#include \"tests/test_doubles/f1ap/f1ap_test_messages.h\"\n#include \"tests/test_doubles/mac/mac_test_messages.h\"\n#include \"tests/test_doubles/pdcp/pdcp_pdu_generator.h\"\n#include \"tests/test_doubles/scheduler/scheduler_result_finder.h\"\n#include \"tests/test_doubles/utils/test_rng.h\"\n#include \"ocudu/asn1/f1ap/common.h\"\n#include \"ocudu/asn1/f1ap/f1ap_pdu_contents.h\"\n#include \"ocudu/f1ap/f1ap_message.h\"\n#include <gtest/gtest.h>\n\nusing namespace ocudu;\nusing namespace odu;\n\nnamespace {\n\nstruct test_params {\n  unsigned nof_cells = 1;\n};\n\n/// Formatter for test params.\nvoid PrintTo(const test_params& value, ::std::ostream* os)\n{\n  *os << fmt::format(\"nof_cells={}\", value.nof_cells);\n}\n\n} // namespace\n\nclass du_high_many_cells_tester : public du_high_env_simulator, public testing::TestWithParam<test_params>\n{\npublic:\n  du_high_many_cells_tester() : du_high_env_simulator(du_high_env_sim_params{GetParam().nof_cells}) {}\n\n  bool run_until_csi(du_cell_index_t cell_idx, rnti_t rnti)\n  {\n    return run_until([this, cell_idx, rnti]() {\n      if (phy.cells[cell_idx].last_ul_res.has_value()) {\n        return find_ue_uci_with_csi(rnti, phy.cells[cell_idx].last_ul_res->ul_res) != nullptr;\n      }\n      return false;\n    });\n  }\n};\n\nTEST_P(du_high_many_cells_tester, when_du_high_initiated_then_f1_setup_is_sent_with_correct_number_of_cells)\n{\n  // Starting the DU-high initiates the F1 Setup procedure and sets the number of serving cells correctly.\n  ASSERT_EQ(this->cu_notifier.f1ap_ul_msgs.size(), 1);\n  ASSERT_EQ(this->cu_notifier.f1ap_ul_msgs.rbegin()->second.pdu.type().value,\n            asn1::f1ap::f1ap_pdu_c::types_opts::init_msg);\n  ASSERT_EQ(this->cu_notifier.f1ap_ul_msgs.rbegin()->second.pdu.init_msg().proc_code, ASN1_F1AP_ID_F1_SETUP);\n  asn1::f1ap::f1_setup_request_s& f1_setup =\n      this->cu_notifier.f1ap_ul_msgs.rbegin()->second.pdu.init_msg().value.f1_setup_request();\n\n  // Ensure all cells are set.\n  ASSERT_EQ(f1_setup->gnb_du_served_cells_list.size(), GetParam().nof_cells);\n  std::set<pci_t>    unique_pcis;\n  std::set<unsigned> unique_cgis;\n  for (unsigned i = 0; i != f1_setup->gnb_du_served_cells_list.size(); ++i) {\n    auto& serv_cell = f1_setup->gnb_du_served_cells_list[i]->gnb_du_served_cells_item();\n    ASSERT_TRUE(unique_pcis.insert(serv_cell.served_cell_info.nr_pci).second);\n    ASSERT_TRUE(unique_cgis.insert(serv_cell.served_cell_info.nr_cgi.nr_cell_id.to_number()).second)\n        << fmt::format(\"CGI={:#x} repeated\", serv_cell.served_cell_info.nr_cgi.nr_cell_id.to_number());\n  }\n}\n\nTEST_P(du_high_many_cells_tester,\n       when_ccch_msg_received_in_a_cell_then_init_ul_rrc_message_with_matching_cgi_is_sent_to_cu)\n{\n  // Add one UE per cell\n  for (unsigned i = 0; i != GetParam().nof_cells; ++i) {\n    // Reset previous F1 message.\n    cu_notifier.f1ap_ul_msgs.clear();\n\n    // Inject UL-CCCH with RRC Setup.\n    rnti_t rnti = to_rnti(0x4601 + i);\n    du_hi->get_pdu_handler().handle_rx_data_indication(\n        test_helpers::create_ccch_message(next_slot.without_hyper_sfn(), rnti, to_du_cell_index(i)));\n\n    // Wait for F1AP message to be propagated to the CU-CP.\n    this->run_until([this]() { return not cu_notifier.f1ap_ul_msgs.empty(); });\n\n    // Ensure the F1AP Initial UL RRC message is correct.\n    ASSERT_EQ(cu_notifier.f1ap_ul_msgs.size(), 1);\n    ASSERT_TRUE(test_helpers::is_init_ul_rrc_msg_transfer_valid(\n        cu_notifier.f1ap_ul_msgs.rbegin()->second, rnti, du_high_cfg.ran.cells[i].nr_cgi));\n  }\n}\n"
+    }
+  },
+  "section_2_5_phy_testvectors": {
+    "loader_files": [
+      "tests/utils/gdb/pretty_printers/pretty_printer_slotted_vector_test.cpp",
+      "tests/utils/gdb/pretty_printers/pretty_printer_static_vector_test.cpp"
+    ],
+    "cmake_testvector_modules": {
+      "cmake/modules/FindBackward.cmake": "REMOVED (third-party file: Copyright 2013 Google Inc., MIT license; see cmake/modules/FindBackward.cmake in the tree)",
+      "cmake/modules/FindMKL.cmake": "# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n# SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n# SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n\n\n# - Try to find mkl - the Intel Math Kernel Library\n# Once done this will define\n#  MKL_FOUND - System has mkl\n#  MKL_INCLUDE_DIRS - The mkl include directories\n#  MKL_LIBRARIES - The libraries needed to use mkl\n#  MKL_DEFINITIONS - Compiler switches required for using mkl\n\nif(NOT \"$ENV{MKL_DIR}\" STREQUAL \"\")\n  set(_MKL_INCLUDE_HINTS      \"$ENV{MKL_DIR}/include\")\n  set(_MKL_FFTW_INCLUDE_HINTS \"$ENV{MKL_DIR}/include/fftw\")\n  set(_MKL_LIB_HINTS          \"$ENV{MKL_DIR}/lib/intel64\")\nendif()\n\nfind_path(MKL_INCLUDE_DIR\n            NAMES mkl.h\n            HINTS ${_MKL_INCLUDE_HINTS}\n                  /opt/intel/oneapi/mkl/latest/include\n                  /opt/intel/mkl/include\n                  /usr/include/mkl\n            PATHS)\n\nfind_path(MKL_FFTW_INCLUDE_DIR\n            NAMES fftw3.h\n            HINTS ${_MKL_FFTW_INCLUDE_HINTS}\n                  /opt/intel/oneapi/mkl/latest/include/fftw\n                  /opt/intel/mkl/include/fftw\n                  /usr/include/mkl/fftw\n            PATHS)\n\nfind_library(MKL_LIBRARIES\n            NAMES mkl_rt\n            HINTS ${_MKL_LIB_HINTS}\n                  /opt/intel/oneapi/mkl/latest/lib/intel64\n                  /opt/intel/mkl/lib/intel64\n            PATHS)\n\nfind_library(MKL_CORE\n            NAMES libmkl_core.a\n            HINTS ${_MKL_LIB_HINTS}\n                  /opt/intel/oneapi/mkl/latest/lib/intel64/\n                  /opt/intel/mkl/lib/intel64\n            PATHS)\n\nfind_library(MKL_ILP\n            NAMES libmkl_intel_ilp64.a\n            HINTS ${_MKL_LIB_HINTS}\n                  /opt/intel/oneapi/mkl/latest/lib/intel64/\n                  /opt/intel/mkl/lib/intel64\n            PATHS)\n\nfind_library(MKL_SEQ\n            NAMES libmkl_sequential.a\n            HINTS ${_MKL_LIB_HINTS}\n                  /opt/intel/oneapi/mkl/latest/lib/intel64/\n                  /opt/intel/mkl/lib/intel64\n            PATHS)\n\nunset(_MKL_INCLUDE_HINTS)\nunset(_MKL_FFTW_INCLUDE_HINTS)\nunset(_MKL_LIB_HINTS)\n\nset(MKL_STATIC_LIBRARIES -Wl,--start-group ${MKL_CORE} ${MKL_ILP} ${MKL_SEQ} -Wl,--end-group -lpthread -lm -ldl)\nset(MKL_INCLUDE_DIRS ${MKL_INCLUDE_DIR} ${MKL_FFTW_INCLUDE_DIR})\n\ninclude(FindPackageHandleStandardArgs)\n# Handle the QUIETLY and REQUIRED arguments and set MKL_FOUND to TRUE\n# if all listed variables are TRUE\nfind_package_handle_standard_args(MKL  DEFAULT_MSG\n                                  MKL_LIBRARIES MKL_CORE MKL_ILP MKL_SEQ MKL_INCLUDE_DIRS)\n\nif(MKL_FOUND)\n  MESSAGE(STATUS \"Found MKL_INCLUDE_DIRS: ${MKL_INCLUDE_DIRS}\" )\n  MESSAGE(STATUS \"Found MKL_LIBRARIES: ${MKL_LIBRARIES}\" )\n  MESSAGE(STATUS \"Found MKL_STATIC_LIBRARIES: ${MKL_STATIC_LIBRARIES}\" )\nendif(MKL_FOUND)",
+      "cmake/modules/FindYAMLCPP.cmake": "# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n# SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n# SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n\n\n# - Try to find yaml-cpp - a YAML parser for C++\n# Once done this will define\n#  YAML_CPP_FOUND - System has yaml-cpp\n#  YAML_CPP_VERSION - Version of the yaml-cpp library\n#  Headers and libraries can be accessed with alias ocudu::yaml-cpp\n\nunset(YAML_CPP_FOUND)\n\n# First try to locate yaml-cpp using the CMake config mode\nfind_package(yaml-cpp CONFIG QUIET)\n\nif (yaml-cpp_FOUND)\n    set(YAML_CPP_FOUND TRUE)\n    set(YAML_CPP_VERSION ${yaml-cpp_VERSION})\n    if(TARGET yaml-cpp::yaml-cpp)\n        add_library(ocudu::yaml-cpp ALIAS yaml-cpp::yaml-cpp)\n    elseif(TARGET yaml-cpp)\n        add_library(ocudu::yaml-cpp ALIAS yaml-cpp)\n    endif()\nelse (yaml-cpp_FOUND)\n    set(YAML_CPP_FOUND FALSE)\nendif (yaml-cpp_FOUND)\n\nif (YAML_CPP_FOUND)\n    message(STATUS \"Found yaml-cpp, version \" ${YAML_CPP_VERSION})\nendif (YAML_CPP_FOUND)",
+      "cmake/modules/gtest_requirements.cmake": "# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n# SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n# SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n\n\n# Collection of the requirement tags that the tests record.\n#\n# A test declares what it covers by calling OCUDU_TEST_REQUIREMENTS(\"<id>\", ...) in its body, which\n# makes gtest write the identifiers into the XML report of the test process. Nothing here reads the\n# test sources: the tags travel with the running test, so renaming, moving or parameterising a test\n# cannot desynchronise them.\n#\n# With OCUDU_TEST_REQUIREMENT_REPORTS=ON every test runs through a launcher that hands it a private\n# XML report, which the CI then folds into the ctest JUnit output:\n#\n#   OCUDU_GTEST_XML_DIR=$PWD/gtest_xml ctest --output-junit xunit.xml ...\n#   add_junit_properties.py xunit.xml --gtest-xml-dir gtest_xml --strict\n\noption(OCUDU_TEST_REQUIREMENT_REPORTS \"Give each test process its own gtest XML report\" OFF)\n\nif (OCUDU_TEST_REQUIREMENT_REPORTS)\n    if (CMAKE_VERSION VERSION_LESS 3.29)\n        message(FATAL_ERROR \"OCUDU_TEST_REQUIREMENT_REPORTS needs CMake 3.29 for CMAKE_TEST_LAUNCHER.\")\n    endif ()\n\n    # A launcher is the only way to give each test process a distinct report: the tests of a target\n    # created by gtest_discover_tests share one set of properties, so a per-test ENVIRONMENT is not\n    # available. It applies to every test, including the ones that are not gtest binaries, which is\n    # why the launcher stays a no-op unless OCUDU_GTEST_XML_DIR is set when ctest runs.\n    set(CMAKE_TEST_LAUNCHER \"${PROJECT_SOURCE_DIR}/cmake/scripts/gtest_xml_launcher.sh\")\nendif ()"
+    },
+    "excerpts": {
+      "tests/unittests/phy/generic_functions/CMakeLists.txt": "# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n# SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n# SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n# Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n\nset_directory_properties(PROPERTIES LABELS \"phy\")\n\nadd_subdirectory(precoding)\n\nadd_executable(dft_processor_test dft_processor_test.cpp)\ntarget_include_directories(dft_processor_test PRIVATE ${CMAKE_SOURCE_DIR}/tests/test_doubles/utils)\ntarget_link_libraries(dft_processor_test ocudulog ocudu_dft GTest::gtest GTest::gtest_main)\nadd_test(dft_processor_test dft_processor_test)\n\nif ((ENABLE_MKL AND MKL_FOUND) OR (ENABLE_ARMPL AND ARMPL_FOUND) OR (ENABLE_FFTW AND FFTW3F_FOUND))\n    target_compile_definitions(dft_processor_test PRIVATE HAVE_FFTW)\nendif ((ENABLE_MKL AND MKL_FOUND) OR (ENABLE_ARMPL AND ARMPL_FOUND) OR (ENABLE_FFTW AND FFTW3F_FOUND))\n\nif (ENABLE_FFTZ AND FFTZ_FOUND)\n    target_compile_definitions(dft_processor_test PRIVATE HAVE_FFTZ)\nendif (ENABLE_FFTZ AND FFTZ_FOUND)\n\nif (ENABLE_HWY AND HWY_FOUND)\n    target_compile_definitions(dft_processor_test PRIVATE HAVE_HWY)\n\n    add_executable(dft_processor_hwy_test dft_processor_hwy_test.cpp)\n    target_include_directories(dft_processor_hwy_test SYSTEM PRIVATE ${HWY_INCLUDE_DIRS})\n    target_include_directories(dft_processor_hwy_test PRIVATE ${CMAKE_SOURCE_DIR}/lib/phy/generic_functions/dft_hwy)\n    target_compile_definitions(dft_processor_hwy_test PRIVATE ${HWY_DEFINITIONS})\n    target_link_libraries(dft_processor_hwy_test ocudulog ocudu_dft ${HWY_LIBRARIES} GTest::gtest GTest::gtest_main)\n    add_test(dft_processor_hwy_test dft_processor_hwy_test)\nendif (ENABLE_HWY AND HWY_FOUND)",
+      "tests/unittests/phy/generic_functions/precoding/CMakeLists.txt": "# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n# SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n# SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n# Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n\nset_directory_properties(PROPERTIES LABELS \"phy\")\n\nadd_executable(channel_precoder_test channel_precoder_test.cpp)\ntarget_include_directories(channel_precoder_test PRIVATE ${CMAKE_SOURCE_DIR}/tests/test_doubles/utils)\n\ntarget_link_libraries(\n        channel_precoder_test\n        ocudu_channel_precoder\n        ocudu_ran\n        ocudulog\n        ocuduvec\n        GTest::gtest\n        GTest::gtest_main)\n\nadd_test(channel_precoder_test channel_precoder_test)",
+      "tests/unittests/phy/lower/CMakeLists.txt": "# SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n# SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n# SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n# Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n\nset_directory_properties(PROPERTIES LABELS \"phy\")\n\nadd_subdirectory(modulation)\nadd_subdirectory(processors)\n\nadd_executable(lower_phy_test lower_phy_test.cpp)\ntarget_include_directories(lower_phy_test PRIVATE ${CMAKE_SOURCE_DIR}/tests/test_doubles/utils)\ntarget_link_libraries(lower_phy_test ocudu_lower_phy ocudulog GTest::gtest GTest::gtest_main)\nadd_test(lower_phy_test lower_phy_test)",
+      "tests/unittests/phy/upper/channel_processors/pdsch/pdsch_codeword_interleaver_test.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#include \"compare_sequences.h\"\n#include \"pdsch_codeword_interleaver.h\"\n#include <gtest/gtest.h>\n#include <random>\n\nusing namespace ocudu;\n\nnamespace {\n\nstd::mt19937 rgen(4321);\n\n/// Symbol buffer that serves the symbols in chunks of random size, as a block processor serves codeblocks.\nclass chunked_symbol_buffer : public resource_grid_mapper::symbol_buffer\n{\npublic:\n  chunked_symbol_buffer(span<const ci8_t> symbols_, unsigned granularity) : symbols(symbols_)\n  {\n    std::uniform_int_distribution<unsigned> dist(1, 64);\n    for (unsigned remaining = symbols.size(); remaining != 0;) {\n      unsigned chunk = std::min(remaining, dist(rgen) * granularity);\n      chunks.push_back(chunk);\n      remaining -= chunk;\n    }\n  }\n\n  unsigned get_max_block_size() const override { return chunks.empty() ? 0 : chunks.front(); }\n\n  bool empty() const override { return chunks.empty(); }\n\n  span<const ci8_t> pop_symbols(unsigned block_size) override\n  {\n    EXPECT_LE(block_size, chunks.front());\n    span<const ci8_t> result = symbols.first(block_size);\n    symbols                  = symbols.last(symbols.size() - block_size);\n    chunks.front() -= block_size;\n    if (chunks.front() == 0) {\n      chunks.erase(chunks.begin());\n    }\n    return result;\n  }\n\nprivate:\n  span<const ci8_t>     symbols;\n  std::vector<unsigned> chunks;\n};\n\nstd::vector<ci8_t> make_symbols(unsigned nof_symbols, int8_t tag)\n{\n  std::vector<ci8_t> symbols(nof_symbols);\n  for (unsigned i = 0; i != nof_symbols; ++i) {\n    symbols[i] = ci8_t(tag, static_cast<int8_t>(i % 127));\n  }\n  return symbols;\n}\n\nusing interleaver_params = std::tuple<unsigned, unsigned>;\n\nclass PdschCodewordInterleaverFixture : public ::testing::TestWithParam<interleaver_params>\n{};\n\n} // namespace\n\nTEST_P(PdschCodewordInterleaverFixture, Interleave)\n{\n  auto [nof_layers_cw0, nof_layers_cw1] = GetParam();\n  unsigned nof_layers                   = nof_layers_cw0 + nof_layers_cw1;\n  unsigned nof_re                       = 5000;\n\n  std::vector<ci8_t> symbols_cw0 = make_symbols(nof_re * nof_layers_cw0, 0);\n  std::vector<ci8_t> symbols_cw1 = make_symbols(nof_re * nof_layers_cw1, 1);\n\n  chunked_symbol_buffer      buffer_cw0(symbols_cw0, nof_layers_cw0);\n  chunked_symbol_buffer      buffer_cw1(symbols_cw1, nof_layers_cw1);\n  pdsch_codeword_interleaver interleaver(buffer_cw0, nof_layers_cw0, buffer_cw1, nof_layers_cw1);\n\n  // Pop random blocks, as the resource grid mapper does with reserved resource elements.\n  std::vector<ci8_t> output;\n  while (!interleaver.empty()) {\n    unsigned max_block_size = interleaver.get_max_block_size();\n    ASSERT_GT(max_block_size, 0);\n    ASSERT_EQ(max_block_size % nof_layers, 0);\n    ASSERT_LE(max_block_size, pdsch_codeword_interleaver::max_block_size);\n\n    std::uniform_int_distribution<unsigned> dist(1, max_block_size / nof_layers);\n    span<const ci8_t>                       block = interleaver.pop_symbols(dist(rgen) * nof_layers);\n    output.insert(output.end(), block.begin(), block.end());\n  }\n  ASSERT_TRUE(buffer_cw0.empty());\n  ASSERT_TRUE(buffer_cw1.empty());\n  ASSERT_EQ(output.size(), nof_re * nof_layers);",
+      "tests/unittests/phy/upper/channel_processors/pdcch/pdcch_processor_unittest.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#include \"dmrs_pdcch_processor_test_doubles.h\"\n#include \"pdcch_encoder_test_doubles.h\"\n#include \"pdcch_modulator_test_doubles.h\"\n#include \"resource_grid_test_doubles.h\"\n#include \"ocudu/adt/format.h\"\n#include \"ocudu/phy/support/precoding_formatters.h\"\n#include \"ocudu/phy/support/resource_grid_mapper.h\"\n#include \"ocudu/phy/upper/channel_processors/pdcch/pdcch_processor.h\"\n#include \"ocudu/ran/precoding/precoding_codebooks.h\"\n#include <gtest/gtest.h>\n#include <random>\n\nstatic std::mt19937 rgen(0);\n\nnamespace ocudu {\nstruct pdcch_processor_config_t {\n  std::unique_ptr<pdcch_encoder>        encoder;\n  std::unique_ptr<pdcch_modulator>      modulator;\n  std::unique_ptr<dmrs_pdcch_processor> dmrs;\n};\nstd::unique_ptr<pdcch_processor> create_pdcch_processor(pdcch_processor_config_t& config);\n\nclass pdcch_processor_impl\n{\npublic:\n  static crb_bitmap compute_rb_mask(const pdcch_processor::coreset_description& coreset,\n                                    const pdcch_processor::dci_description&     dci);\n};\n\n} // namespace ocudu\n\nusing namespace ocudu;\n\nTEST(pdcch_processor_unittest, process)\n{\n  // Random distributions.\n  std::uniform_int_distribution<unsigned> dist_numerology(0, 4);\n  std::uniform_int_distribution<unsigned> dist_sfn(0, 1023);\n  std::uniform_int_distribution<unsigned> dist_subframe(0, 9);\n  std::uniform_int_distribution<unsigned> dist_slot(0, 15);\n  std::uniform_int_distribution<unsigned> dist_n_id(0, 65535);\n  std::uniform_real_distribution<float>   dist_power_offset(-6, +6);\n  std::uniform_int_distribution<unsigned> dist_payload_sz(15, 127);\n  std::uniform_int_distribution<uint8_t>  dist_payload(0, 1);\n  std::uniform_int_distribution<unsigned> dist_port_idx(0, 15);\n\n  // Create dummies and spies.\n  resource_grid_dummy                          grid;\n  std::shared_ptr<pdcch_encoder_factory_spy>   encoder_factory_spy   = std::make_shared<pdcch_encoder_factory_spy>();\n  std::shared_ptr<pdcch_modulator_factory_spy> modulator_factory_spy = std::make_shared<pdcch_modulator_factory_spy>();\n  std::shared_ptr<dmrs_pdcch_processor_factory_spy> dmrs_factory_spy =\n      std::make_shared<dmrs_pdcch_processor_factory_spy>();\n\n  std::shared_ptr<pdcch_processor_factory> pdcch_factory =\n      create_pdcch_processor_factory_sw(encoder_factory_spy, modulator_factory_spy, dmrs_factory_spy);\n  ASSERT_TRUE(pdcch_factory);\n\n  std::unique_ptr<pdcch_processor> pdcch = pdcch_factory->create();\n\n  pdcch_encoder_spy*        encoder   = encoder_factory_spy->get_entries().front();\n  pdcch_modulator_spy*      modulator = modulator_factory_spy->get_entries().front();\n  dmrs_pdcch_processor_spy* dmrs      = dmrs_factory_spy->get_entries().front();\n\n  for (unsigned bwp_size_rb : {52, 104}) {\n    for (unsigned bwp_start_rb : {0, 1}) {\n      for (unsigned start_symbol_index : {0, 1}) {\n        for (unsigned duration : {1, 2, 3}) {\n          for (cyclic_prefix cp : {cyclic_prefix::NORMAL, cyclic_prefix::EXTENDED}) {\n            for (unsigned aggregation_level_index : {0, 1, 2, 3, 4}) {\n              for (auto cce_to_reg_mapping : {pdcch_processor::cce_to_reg_mapping_type::CORESET0,\n                                              pdcch_processor::cce_to_reg_mapping_type::NON_INTERLEAVED,\n                                              pdcch_processor::cce_to_reg_mapping_type::INTERLEAVED}) {\n                aggregation_level dci_aggregation_level = aggregation_index_to_level(aggregation_level_index);\n\n                unsigned nof_cces = to_nof_cces(dci_aggregation_level);\n                // Skip if it cannot fit a candidate.\n                if (duration * (bwp_size_rb / 6) < nof_cces) {\n                  continue;\n                }\n\n                unsigned numerology  = dist_numerology(rgen);\n                bool     is_coreset0 = (cce_to_reg_mapping == pdcch_processor::cce_to_reg_mapping_type::CORESET0);\n                unsigned E = nof_cces * pdcch_constants::NOF_REG_PER_CCE * pdcch_constants::NOF_RE_PDCCH_PER_RB * 2;\n\n                bounded_bitset<pdcch_constants::MAX_NOF_FREQ_RESOURCES, true> frequency_resources(\n                    pdcch_constants::MAX_NOF_FREQ_RESOURCES);\n                frequency_resources.fill(0, (12 * (bwp_size_rb / 12)) / pdcch_constants::NOF_RB_PER_FREQ_RESOURCE);\n\n                pdcch_processor::pdu_t pdu = {};\n                pdu.slot = {numerology, dist_sfn(rgen), dist_subframe(rgen), dist_slot(rgen) % (1 << numerology)};",
+      "tests/unittests/phy/upper/channel_processors/ssb/ssb_processor_unittest.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#include \"../../../support/resource_grid_test_doubles.h\"\n#include \"../../signal_processors/ssb/dmrs_pbch_processor_doubles.h\"\n#include \"../../signal_processors/ssb/pss_processor_doubles.h\"\n#include \"../../signal_processors/ssb/sss_processor_doubles.h\"\n#include \"pbch_encoder_doubles.h\"\n#include \"pbch_modulator_doubles.h\"\n#include \"ocudu/adt/format.h\"\n#include \"ocudu/adt/to_array.h\"\n#include \"ocudu/ocuduvec/compare.h\"\n#include \"ocudu/phy/antenna_ports.h\"\n#include \"ocudu/phy/phys_cell_id.h\"\n#include \"ocudu/phy/upper/channel_processors/ssb/ssb_processor.h\"\n#include \"ocudu/ran/cyclic_prefix.h\"\n#include \"ocudu/ran/ssb/ssb_mapping.h\"\n#include <gtest/gtest.h>\n#include <random>\n\nusing namespace ocudu;\n\nnamespace {\n\nstruct test_parameters {\n  ssb_pattern_case    pattern_case;\n  unsigned            L_max;\n  ssb_pss_to_sss_epre beta_pss;\n  subcarrier_spacing  scs;\n\n  test_parameters(ssb_pattern_case pc, unsigned l, ssb_pss_to_sss_epre b, subcarrier_spacing scs_) :\n    pattern_case(pc), L_max(l), beta_pss(b), scs(scs_)\n  {\n  }\n};\n\nstd::ostream& operator<<(std::ostream& os, const test_parameters& tp)\n{\n  return os << fmt::format(\"SSB pattern case = {}, L_max = {}, beta_pss = {}, SCS = {}\",\n                           to_string(tp.pattern_case),\n                           tp.L_max,\n                           ssb_pss_to_sss_epre_to_dB(tp.beta_pss),\n                           to_string(tp.scs));\n}\n\nclass SsbProcessorFixture : public testing::TestWithParam<test_parameters>\n{\nprotected:\n  void SetUp() override\n  {\n    // Extract parameters.\n    const test_parameters& params = GetParam();\n    pattern_case                  = params.pattern_case;\n    L_max                         = params.L_max;\n    beta_pss                      = params.beta_pss;\n    common_scs                    = params.scs;\n\n    std::shared_ptr<pbch_encoder_factory_spy> encoder_factory_spy = std::make_shared<pbch_encoder_factory_spy>();\n    ASSERT_TRUE(encoder_factory_spy) << \"Failed to create PBCH encoder factory.\";\n\n    std::shared_ptr<pbch_modulator_factory_spy> modulator_factory_spy = std::make_shared<pbch_modulator_factory_spy>();\n    ASSERT_TRUE(modulator_factory_spy) << \"Failed to create PBCH modulator factory.\";\n\n    std::shared_ptr<dmrs_pbch_processor_factory_spy> dmrs_factory_spy =\n        std::make_shared<dmrs_pbch_processor_factory_spy>();\n    ASSERT_TRUE(dmrs_factory_spy) << \"Failed to create DMRS PBCH processor factory.\";\n\n    std::shared_ptr<pss_processor_factory_spy> pss_factory_spy = std::make_shared<pss_processor_factory_spy>();\n    ASSERT_TRUE(pss_factory_spy) << \"Failed to create PSS processor factory.\";\n\n    std::shared_ptr<sss_processor_factory_spy> sss_factory_spy = std::make_shared<sss_processor_factory_spy>();\n    ASSERT_TRUE(sss_factory_spy) << \"Failed to create SSS processor factory.\";\n\n    ssb_processor_factory_sw_configuration ssb_factory_config;\n    ssb_factory_config.encoder_factory                      = encoder_factory_spy;\n    ssb_factory_config.modulator_factory                    = modulator_factory_spy;\n    ssb_factory_config.dmrs_factory                         = dmrs_factory_spy;\n    ssb_factory_config.pss_factory                          = pss_factory_spy;\n    ssb_factory_config.sss_factory                          = sss_factory_spy;\n    std::shared_ptr<ssb_processor_factory> ssb_proc_factory = create_ssb_processor_factory_sw(ssb_factory_config);\n    ASSERT_TRUE(ssb_proc_factory) << \"Failed to create SSB processor factory.\";\n\n    pbch = ssb_proc_factory->create();\n    ASSERT_TRUE(pbch) << \"Failed to create SSB processor.\";\n\n    pbch_validator = ssb_proc_factory->create_validator();\n    ASSERT_TRUE(pbch_validator) << \"Failed to create SSB PDU validator.\";\n\n    encoder = encoder_factory_spy->get_entries().front();\n    ASSERT_TRUE(encoder) << \"Failed to create PBCH encoder.\";\n\n    modulator = modulator_factory_spy->get_entries().front();\n    ASSERT_TRUE(modulator) << \"Failed to create PBCH modulator.\";",
+      "tests/unittests/phy/upper/channel_processors/pusch/pusch_processor_unittest.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#include \"../../../support/resource_grid_test_doubles.h\"\n#include \"../../rx_buffer_test_doubles.h\"\n#include \"../../signal_processors/pusch/dmrs_pusch_estimator_test_doubles.h\"\n#include \"../uci/uci_decoder_test_doubles.h\"\n#include \"compare_sequences.h\"\n#include \"pusch_decoder_test_doubles.h\"\n#include \"pusch_demodulator_test_doubles.h\"\n#include \"pusch_processor_result_test_doubles.h\"\n#include \"ulsch_demultiplex_test_doubles.h\"\n#include \"ocudu/adt/format.h\"\n#include \"ocudu/ocudulog/ocudulog.h\"\n#include \"ocudu/phy/upper/channel_processors/pusch/factories.h\"\n#include \"ocudu/ran/pusch/ulsch_info.h\"\n#include \"ocudu/ran/resource_block.h\"\n#include \"ocudu/ran/sch/sch_dmrs_power.h\"\n#include \"fmt/ostream.h\"\n#include <gtest/gtest.h>\n#include <random>\n\nusing namespace ocudu;\n\nnamespace ocudu {\nstd::ostream& operator<<(std::ostream& os, subcarrier_spacing value)\n{\n  fmt::print(os, \"{}\", to_string(value));\n  return os;\n}\n\nstd::ostream& operator<<(std::ostream& os, span<const log_likelihood_ratio> data)\n{\n  fmt::print(os, \"{}\", data);\n  return os;\n}\n\nstd::ostream& operator<<(std::ostream& os, modulation_scheme value)\n{\n  fmt::print(os, \"{}\", to_string(value));\n  return os;\n}\n\nstd::ostream& operator<<(std::ostream& os, cyclic_prefix value)\n{\n  fmt::print(os, \"{}\", value.to_string());\n  return os;\n}\n\nstd::ostream& operator<<(std::ostream& os, uci_status value)\n{\n  fmt::print(os, \"{}\", to_string(value));\n  return os;\n}\n\n} // namespace ocudu\n\nnamespace {\n\nusing PuschProcessorParams =\n    std::tuple<subcarrier_spacing, cyclic_prefix, modulation_scheme, bool, unsigned, unsigned, unsigned>;\n\nclass PuschProcessorFixture : public ::testing::TestWithParam<PuschProcessorParams>\n{\nprotected:\n  static void SetUpTestSuite()\n  {\n    // Skip setup if processor has already been created.\n    if (pusch_proc) {\n      return;\n    }\n\n    std::string filename(log_filename);\n\n    // Set up logging.\n    ocudulog::sink* log_sink =\n        (filename == \"stdout\") ? ocudulog::create_stdout_sink() : ocudulog::create_file_sink(filename);\n\n    if (log_sink == nullptr) {\n      report_error(\"Could not create application main log sink.\\n\");\n    }\n\n    // Create spy factories.\n    std::shared_ptr<dmrs_pusch_estimator_factory_spy> estimator_factory_spy =\n        std::make_shared<dmrs_pusch_estimator_factory_spy>();\n    std::shared_ptr<pusch_demodulator_factory_spy> demodulator_factory_spy =\n        std::make_shared<pusch_demodulator_factory_spy>();\n    std::shared_ptr<ulsch_demultiplex_factory_spy> demux_factory_spy =\n        std::make_shared<ulsch_demultiplex_factory_spy>();\n    std::shared_ptr<pusch_decoder_factory_spy> decoder_factory_spy = std::make_shared<pusch_decoder_factory_spy>();\n    std::shared_ptr<uci_decoder_factory_spy>   uci_dec_factory_spy = std::make_shared<uci_decoder_factory_spy>();\n\n    // Create PUSCH processor factory."
+    }
+  },
+  "section_2_6_ci_sanitizers_rt_fuzz": {
+    "cmake_sanitizer_rt_fuzz_options": {
+      "CMakeLists.txt": [
+        "L57: option(ENABLE_TSAN            \"Enable clang thread sanitizer\"                OFF)",
+        "L58: option(ENABLE_ASAN            \"Enable clang address sanitizer\"               OFF)",
+        "L59: option(ENABLE_UBSAN           \"Enable clang undefined behaviour sanitizer\"   OFF)",
+        "L60: option(ENABLE_UBSAN_MIN       \"Enable clang sanitizer minimal runtime\"       OFF)",
+        "L61: option(ENABLE_RTSAN           \"Enable clang real-time sanitizer\"             OFF)",
+        "L62: option(ENABLE_GCOV            \"Enable code coverage\"                         OFF)",
+        "L84: option(ENABLE_FUZZTESTS       \"Build AFL++/libFuzzer fuzz test harnesses\"    OFF)",
+        "L146: if (ENABLE_ASAN AND ENABLE_TSAN)",
+        "L147: message(FATAL_ERROR \"ASAN and TSAN cannot be enabled at the same time.\")",
+        "L231: if (ENABLE_ASAN)",
+        "L232: set(CMAKE_CXX_FLAGS \"${CMAKE_CXX_FLAGS} -fsanitize=address -fno-omit-frame-pointer\")",
+        "L238: endif (ENABLE_ASAN)",
+        "L243: if (ENABLE_FUZZTESTS AND NOT DEFINED ENV{LIB_FUZZING_ENGINE} AND NOT CMAKE_CXX_COMPILER MATCHES \"afl-\")",
+        "L244: set(CMAKE_C_FLAGS \"${CMAKE_C_FLAGS} -fsanitize=fuzzer-no-link\")",
+        "L245: set(CMAKE_CXX_FLAGS \"${CMAKE_CXX_FLAGS} -fsanitize=fuzzer-no-link\")",
+        "L248: if (ENABLE_TSAN)",
+        "L249: set(CMAKE_CXX_FLAGS \"${CMAKE_CXX_FLAGS} -fsanitize=thread\")",
+        "L250: add_definitions(-DENABLE_TSAN)",
+        "L251: endif (ENABLE_TSAN)",
+        "L253: if (ENABLE_UBSAN)",
+        "L254: set(CMAKE_CXX_FLAGS \"${CMAKE_CXX_FLAGS} -fsanitize=undefined -fno-sanitize=vptr -fno-sanitize-recover=undefined\")",
+        "L256: set(CMAKE_CXX_FLAGS \"${CMAKE_CXX_FLAGS} -fsanitize-ignorelist=${CMAKE_SOURCE_DIR}/cmake/ubsan_ignorelist.txt\")",
+        "L258: add_definitions(-DENABLE_UBSAN)",
+        "L261: if (ENABLE_UBSAN_MIN)",
+        "L262: if (NOT ENABLE_UBSAN)",
+        "L263: message(FATAL_ERROR \"Trying to use minimal runtime without UBSAN enabled.\")",
+        "L266: message(FATAL_ERROR \"Must use Clang for enabling sanitizer minimal runtime.\")",
+        "L268: set(CMAKE_CXX_FLAGS \"${CMAKE_CXX_FLAGS} -fsanitize-minimal-runtime\")",
+        "L269: add_definitions(-DENABLE_UBSAN_MIN)",
+        "L272: if (ENABLE_RTSAN)",
+        "L274: set(CMAKE_REQUIRED_LINK_OPTIONS \"-fsanitize=realtime\")",
+        "L275: check_cxx_compiler_flag(\"-fsanitize=realtime\" HAVE_RTSAN)",
+        "L277: if (HAVE_RTSAN)",
+        "L278: set(CMAKE_C_FLAGS \"${CMAKE_C_FLAGS} -fsanitize=realtime\")",
+        "L279: set(CMAKE_CXX_FLAGS \"${CMAKE_CXX_FLAGS} -fsanitize=realtime\")",
+        "L280: set(CMAKE_EXE_LINKER_FLAGS \"${CMAKE_EXE_LINKER_FLAGS} -fsanitize=realtime\")",
+        "L305: if (ENABLE_GCOV)",
+        "L306: set(CMAKE_C_FLAGS \"${CMAKE_C_FLAGS} -fprofile-arcs -ftest-coverage\")",
+        "L307: set(CMAKE_CXX_FLAGS \"${CMAKE_CXX_FLAGS} -fprofile-arcs -ftest-coverage\")",
+        "L308: endif (ENABLE_GCOV)",
+        "L813: if (ENABLE_FUZZTESTS)",
+        "L814: add_subdirectory(tests/fuzz)",
+        "L815: endif (ENABLE_FUZZTESTS)"
+      ]
+    },
+    "rt_safety_files": [
+      "tests/unittests/apps/units/flexible_du/du_high/du_high_pdsch_res_alloc_config_test.cpp",
+      "tests/unittests/du_manager/du_pdsch_res_alloc_resource_manager_test.cpp",
+      "tests/unittests/gtpu/gtpu_test_allocator.cpp",
+      "tests/unittests/radio/realtime_loopback/radio_realtime_loopback_test.cpp",
+      "tests/unittests/radio/realtime_loopback/radio_realtime_loopback_validator_test.cpp",
+      "tests/unittests/ran/resource_allocation/resource_allocation_frequency_test.cpp",
+      "tests/unittests/scheduler/pdcch/pdcch_resource_allocator_test.cpp",
+      "tests/unittests/scheduler/srs_scheduling/srs_allocator_test.cpp",
+      "tests/unittests/scheduler/support/pdsch/pdsch_default_time_allocation_test.cpp",
+      "tests/unittests/scheduler/support/pusch/pusch_default_time_allocation_test.cpp",
+      "tests/unittests/scheduler/trace/roundtrip/dl_paging_allocation.h",
+      "tests/unittests/scheduler/uci_and_pucch/pucch_alloc_base_tester.h",
+      "tests/unittests/scheduler/uci_and_pucch/pucch_alloc_common_harq_test.cpp",
+      "tests/unittests/scheduler/uci_and_pucch/pucch_alloc_ded_resources_test.cpp",
+      "tests/unittests/scheduler/uci_and_pucch/pucch_alloc_format_0_test.cpp",
+      "tests/unittests/scheduler/uci_and_pucch/pucch_alloc_harq_sr_csi_test.cpp",
+      "tests/unittests/scheduler/uci_and_pucch/pucch_alloc_repetition_test.cpp",
+      "tests/unittests/scheduler/uci_and_pucch/uci_allocator_test.cpp",
+      "tests/unittests/scheduler/ue_scheduling/ue_grid_allocator_test.cpp",
+      "include/ocudu/support/memory_pool/heap_memory_resource.h",
+      "include/ocudu/support/memory_pool/linear_memory_allocator.h",
+      "include/ocudu/support/memory_pool/ring_memory_allocator.h"
+    ],
+    "malloc_override_files": [],
+    "rt_excerpts": {
+      "tests/unittests/apps/units/flexible_du/du_high/du_high_pdsch_res_alloc_config_test.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#include \"apps/units/flexible_o_du/o_du_high/du_high/du_high_config_cli11_schema.h\"\n#include \"apps/units/flexible_o_du/o_du_high/du_high/du_high_config_translators.h\"\n#include \"ocudu/support/config_parsers.h\"\n#include <gtest/gtest.h>\n#include <sstream>\n\nusing namespace ocudu;\n\nnamespace {\n\n/// Parses a YAML configuration through the CLI11 schema, as the application does, and auto-derives its parameters.\ndu_high_unit_config parse_config(const std::string& yaml)\n{\n  CLI::App app{\"du_high_pdsch_res_alloc_config_test\"};\n  app.config_formatter(create_yaml_config_parser());\n  app.allow_config_extras(CLI::config_extras_mode::error);\n\n  du_high_parsed_config parsed_cfg;\n  configure_cli11_with_du_high_config_schema(app, parsed_cfg);\n\n  std::istringstream input(yaml);\n  app.parse_from_stream(input);\n  autoderive_du_high_parameters_after_parsing(parsed_cfg.config);\n\n  return parsed_cfg.config;\n}\n\n/// Builds the YAML configuration of a cell with the given PDSCH resource allocation and RBG size values.\nstd::string make_pdsch_config(const std::string& res_alloc, const std::string& rbg_size_value)\n{\n  return R\"(\ncell_cfg:\n  dl_arfcn: 632628\n  band: 78\n  channel_bandwidth_MHz: 20\n  common_scs: 30\n  pci: 1\n  pdsch:\n    resource_allocation: )\" +\n         res_alloc + R\"(\n    rbg_size: )\" +\n         rbg_size_value + \"\\n\";\n}\n\n} // namespace\n\nTEST(du_high_pdsch_res_alloc_config_test, when_options_are_not_set_then_type1_and_config1_are_used)\n{\n  const du_high_unit_config cfg = parse_config(R\"(\ncell_cfg:\n  dl_arfcn: 632628\n  band: 78\n  channel_bandwidth_MHz: 20\n  common_scs: 30\n  pci: 1\n)\");\n\n  const du_high_unit_pdsch_config& pdsch = cfg.cells_cfg.front().cell.pdsch_cfg;\n  ASSERT_EQ(pdsch.res_alloc, resource_allocation::resource_allocation_type_1);\n  ASSERT_EQ(pdsch.rbg_sz, rbg_size::config1);\n}\n\nTEST(du_high_pdsch_res_alloc_config_test, when_values_differ_in_case_then_they_are_accepted)\n{\n  du_high_unit_config cfg = parse_config(make_pdsch_config(\"Type0\", \"Config2\"));\n  ASSERT_EQ(cfg.cells_cfg.front().cell.pdsch_cfg.res_alloc, resource_allocation::resource_allocation_type_0);\n  ASSERT_EQ(cfg.cells_cfg.front().cell.pdsch_cfg.rbg_sz, rbg_size::config2);\n\n  cfg = parse_config(make_pdsch_config(\"DYNAMIC_SWITCH\", \"config1\"));\n  ASSERT_EQ(cfg.cells_cfg.front().cell.pdsch_cfg.res_alloc, resource_allocation::dynamic_switch);\n  ASSERT_EQ(cfg.cells_cfg.front().cell.pdsch_cfg.rbg_sz, rbg_size::config1);\n}\n\nTEST(du_high_pdsch_res_alloc_config_test, when_values_are_unknown_then_parsing_fails)\n{",
+      "tests/unittests/du_manager/du_pdsch_res_alloc_resource_manager_test.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#include \"lib/du/du_high/du_manager/ran_resource_management/du_pdsch_resource_manager.h\"\n#include \"tests/test_doubles/scheduler/cell_config_builder_profiles.h\"\n#include \"ocudu/du/du_cell_config_helpers.h\"\n#include \"ocudu/scheduler/config/serving_cell_config_factory.h\"\n#include \"ocudu/scheduler/rrm/cell_rrm_config.h\"\n#include <gtest/gtest.h>\n\nusing namespace ocudu;\nusing namespace odu;\n\nclass du_pdsch_res_alloc_resource_manager_test : public ::testing::TestWithParam<resource_allocation>\n{\nprotected:\n  static du_cell_config make_cell_config(const cell_config_builder_params& params)\n  {\n    du_cell_config cell               = config_helpers::make_default_du_cell_config(params);\n    cell.ran.init_bwp.pdsch.res_alloc = GetParam();\n    cell.ran.init_bwp.pdsch.rbg_sz    = rbg_size::config2;\n    return cell;\n  }\n\n  cell_group_config make_ue() const\n  {\n    cell_group_config cfg;\n    cfg.cells.emplace(SERVING_PCELL_IDX, config_helpers::make_default_ue_cell_config(cell_cfg_list.front().ran));\n    return cfg;\n  }\n\n  static ue_capability_summary make_caps(bool dyn_switch_supported)\n  {\n    ue_capability_summary caps;\n    caps.pdsch_dyn_switch_ra_type0_1_supported = dyn_switch_supported;\n    return caps;\n  }\n\n  static const ue_pdsch_rrm_config& get_pdsch_rrm(const cell_group_config& ue)\n  {\n    return ue.cells.at(SERVING_PCELL_IDX).rrm.pdsch;\n  }\n\n  cell_config_builder_params  params{cell_config_builder_profiles::create(duplex_mode::TDD)};\n  std::vector<du_cell_config> cell_cfg_list{make_cell_config(params)};\n  du_test_mode_config         test_cfg{};\n  du_pdsch_resource_manager   pdsch_mng{cell_cfg_list, test_cfg};\n};\n\nTEST_P(du_pdsch_res_alloc_resource_manager_test, when_ue_capabilities_are_unknown_then_type1_is_used)\n{\n  cell_group_config ue = make_ue();\n  pdsch_mng.alloc_resources(ue);\n\n  ASSERT_EQ(get_pdsch_rrm(ue).res_alloc, resource_allocation::resource_allocation_type_1);\n}\n\nTEST_P(du_pdsch_res_alloc_resource_manager_test, when_ue_supports_dynamic_switch_then_configured_type_is_used)\n{\n  cell_group_config ue = make_ue();\n  pdsch_mng.alloc_resources(ue);\n  pdsch_mng.update_resources(ue, make_caps(true));\n\n  ASSERT_EQ(get_pdsch_rrm(ue).res_alloc, GetParam());\n  ASSERT_EQ(make_cell_rrm_config(cell_cfg_list.front().ran).pdsch.rbg_sz, rbg_size::config2);\n}\n\nTEST_P(du_pdsch_res_alloc_resource_manager_test, when_ue_does_not_support_dynamic_switch_then_it_is_not_used)\n{\n  cell_group_config ue = make_ue();\n  pdsch_mng.alloc_resources(ue);\n  pdsch_mng.update_resources(ue, make_caps(false));\n\n  // Resource allocation type 0 is mandatory for UEs, while the dynamic switch is a UE capability.\n  const resource_allocation expected =\n      GetParam() == resource_allocation::dynamic_switch ? resource_allocation::resource_allocation_type_1 : GetParam();\n  ASSERT_EQ(get_pdsch_rrm(ue).res_alloc, expected);\n}",
+      "tests/unittests/gtpu/gtpu_test_allocator.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#include \"lib/gtpu/gtpu_teid_pool_impl.h\"\n#include <gtest/gtest.h>\n\nusing namespace ocudu;\n\nconstexpr uint16_t       MAX_TEIDS = 16;\nconstexpr timer_duration teid_release_linger_time{2};\n\n/// GTPU pool test\nTEST(gtpu_pool_test, normal_request_succeeds)\n{\n  timer_manager       timers;\n  gtpu_teid_pool_impl pool(MAX_TEIDS, teid_release_linger_time, timers);\n\n  for (unsigned n = GTPU_TEID_MIN.value(); n < 3 + GTPU_TEID_MIN.value(); ++n) {\n    expected<gtpu_teid_t> teid = pool.request_teid();\n    ASSERT_EQ(true, teid.has_value());\n    ASSERT_EQ(teid.value(), gtpu_teid_t{n});\n  }\n}\n\nTEST(gtpu_pool_test, full_pool_request_fails)\n{\n  timer_manager       timers;\n  gtpu_teid_pool_impl pool(MAX_TEIDS, teid_release_linger_time, timers);\n\n  for (unsigned n = GTPU_TEID_MIN.value(); n < MAX_TEIDS + GTPU_TEID_MIN.value(); ++n) {\n    expected<gtpu_teid_t> teid = pool.request_teid();\n    ASSERT_EQ(true, teid.has_value());\n    ASSERT_EQ(teid.value(), gtpu_teid_t{n});\n  }\n  expected<gtpu_teid_t> teid = pool.request_teid();\n  ASSERT_EQ(false, teid.has_value());\n}\n\nTEST(gtpu_pool_test, request_after_all_release_succeeds)\n{\n  timer_manager       timers;\n  gtpu_teid_pool_impl pool(MAX_TEIDS, teid_release_linger_time, timers);\n\n  for (unsigned n = GTPU_TEID_MIN.value(); n < MAX_TEIDS + GTPU_TEID_MIN.value(); ++n) {\n    expected<gtpu_teid_t> teid = pool.request_teid();\n    ASSERT_EQ(true, teid.has_value());\n    ASSERT_EQ(teid.value(), gtpu_teid_t{n});\n    ASSERT_EQ(true, pool.release_teid(teid.value()));\n  }\n  expected<gtpu_teid_t> teid = pool.request_teid();\n  ASSERT_EQ(true, teid.has_value());\n}\n\nTEST(gtpu_pool_test, request_after_few_free_succeeds)\n{\n  timer_manager       timers;\n  gtpu_teid_pool_impl pool(MAX_TEIDS, teid_release_linger_time, timers);\n\n  for (unsigned n = GTPU_TEID_MIN.value(); n < MAX_TEIDS + GTPU_TEID_MIN.value(); ++n) {\n    expected<gtpu_teid_t> teid = pool.request_teid();\n    ASSERT_EQ(true, teid.has_value());\n    ASSERT_EQ(teid.value(), gtpu_teid_t{n});\n  }\n\n  // free the TEID 6 and 8\n  {\n    ASSERT_EQ(true, pool.release_teid(gtpu_teid_t{6}));\n    ASSERT_EQ(true, pool.release_teid(gtpu_teid_t{8}));\n  }\n  {\n    expected<gtpu_teid_t> teid = pool.request_teid();\n    ASSERT_EQ(true, teid.has_value());\n    ASSERT_EQ(teid.value(), gtpu_teid_t{6});\n  }\n  {\n    expected<gtpu_teid_t> teid = pool.request_teid();\n    ASSERT_EQ(true, teid.has_value());\n    ASSERT_EQ(teid.value(), gtpu_teid_t{8});",
+      "tests/unittests/radio/realtime_loopback/radio_realtime_loopback_test.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n\n#include \"radio_factory_realtime_loopback_impl.h\"\n#include \"ocudu/adt/format.h\"\n#include \"ocudu/gateways/baseband/baseband_gateway_receiver.h\"\n#include \"ocudu/gateways/baseband/baseband_gateway_transmitter.h\"\n#include \"ocudu/gateways/baseband/buffer/baseband_gateway_buffer_dynamic.h\"\n#include \"ocudu/ocuduvec/zero.h\"\n#include \"ocudu/radio/capabilities/radio_rx_frequency_control.h\"\n#include \"ocudu/radio/capabilities/radio_rx_gain_control.h\"\n#include \"ocudu/radio/capabilities/radio_tx_frequency_control.h\"\n#include \"ocudu/radio/capabilities/radio_tx_gain_control.h\"\n#include \"ocudu/support/executors/task_worker.h\"\n#include \"ocudu/support/math/complex_normal_random.h\"\n#include <gtest/gtest.h>\n#include <random>\n\nusing namespace ocudu;\n\n// Parameters:\n// - Number of channels;\n// - Transmit block size;\n// - Receive block size;\nusing radio_realtime_loopback_test_parameters = std::tuple<unsigned, unsigned, unsigned>;\n\n/// Indicates the test logging level.\nstatic const ocudulog::basic_levels log_level = ocudulog::basic_levels::warning;\n\n/// Creates a valid radio configuration with the given number of streams and channels per stream.\nstatic radio_configuration::radio make_radio_config(unsigned nof_streams, unsigned nof_channels)\n{\n  radio_configuration::channel channel_config;\n  channel_config.freq.center_frequency_Hz = 3.5e9;\n  channel_config.gain_dB                  = 60.0;\n\n  radio_configuration::stream stream_config;\n  stream_config.channels.assign(nof_channels, channel_config);\n\n  radio_configuration::radio radio_config;\n  radio_config.tx_streams.assign(nof_streams, stream_config);\n  radio_config.rx_streams.assign(nof_streams, stream_config);\n  radio_config.log_level        = log_level;\n  radio_config.sampling_rate_Hz = 192e3;\n  radio_config.tx_mode          = radio_configuration::transmission_mode::continuous;\n  radio_config.clock.clock      = radio_configuration::clock_sources::source::DEFAULT;\n  radio_config.clock.sync       = radio_configuration::clock_sources::source::DEFAULT;\n  radio_config.power_ramping_us = 0.0f;\n  radio_config.otw_format       = radio_configuration::over_the_wire_format::DEFAULT;\n  return radio_config;\n}\n\nclass RealtimeLoopbackRadioFixture : public ::testing::TestWithParam<radio_realtime_loopback_test_parameters>\n{\nprotected:\n  static constexpr float ASSERT_MAX_ERROR_COMPLEX = 1.414213562f;\n\n  class radio_notifier_spy : public radio_event_notifier\n  {\n  public:\n    void on_radio_rt_event(const event_description& description) override {}\n  };\n\n  /// Indicates the number of channels per stream.\n  unsigned nof_channels;\n  /// Provides the number of samples per transmission.\n  unsigned tx_block_size;\n  /// Provides the number of samples per reception.\n  unsigned rx_block_size;\n  /// Number of samples to transmit ahead of the receive timestamp.\n  unsigned tx_advance_samples = 1000U;\n  /// Total number of samples to transmit and receive.\n  unsigned nof_samples = 10000U;\n\n  static std::unique_ptr<radio_factory_realtime_loopback_impl> factory;\n  static std::unique_ptr<task_worker>                          async_task_worker;\n  std::vector<std::mt19937>                                    tx_rgen;\n  std::vector<std::mt19937>                                    rx_rgen;\n  complex_normal_distribution<cf_t>                            tx_dist;",
+      "tests/unittests/radio/realtime_loopback/radio_realtime_loopback_validator_test.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n\n#include \"ocudu/radio/radio_factory.h\"\n#include \"ocudu/support/executors/task_worker.h\"\n#include \"fmt/ostream.h\"\n#include \"gtest/gtest.h\"\n\nusing namespace ocudu;\n\nnamespace fmt {\n\ntemplate <>\nstruct formatter<ocudu::radio_configuration::clock_sources::source> {\n  template <typename ParseContext>\n  auto parse(ParseContext& ctx)\n  {\n    return ctx.begin();\n  }\n\n  template <typename FormatContext>\n  auto format(const ocudu::radio_configuration::clock_sources::source& source, FormatContext& ctx) const\n  {\n    switch (source) {\n      case ocudu::radio_configuration::clock_sources::source::DEFAULT:\n        return fmt::format_to(ctx.out(), \"default\");\n      case ocudu::radio_configuration::clock_sources::source::INTERNAL:\n        return fmt::format_to(ctx.out(), \"internal\");\n      case ocudu::radio_configuration::clock_sources::source::EXTERNAL:\n        return fmt::format_to(ctx.out(), \"external\");\n      case ocudu::radio_configuration::clock_sources::source::GPSDO:\n      default:\n        return fmt::format_to(ctx.out(), \"gpsdo\");\n    }\n  }\n};\n\ntemplate <>\nstruct formatter<ocudu::radio_configuration::radio> {\n  template <typename ParseContext>\n  auto parse(ParseContext& ctx)\n  {\n    return ctx.begin();\n  }\n\n  template <typename FormatContext>\n  auto format(const ocudu::radio_configuration::radio& config, FormatContext& ctx) const\n  {\n    return fmt::format_to(ctx.out(), \"clock_src={} sync_src={}\", config.clock.clock, config.clock.sync);\n  }\n};\n} // namespace fmt\n\nnamespace {\n\nconst radio_configuration::clock_sources base_clock_sources = {radio_configuration::clock_sources::source::DEFAULT,\n                                                               radio_configuration::clock_sources::source::DEFAULT};\n\nconst radio_configuration::lo_frequency base_lo_frequency = {3.5e9, 0.0};\n\nconst radio_configuration::channel base_tx_channel = {base_lo_frequency, 0.0, \"\"};\n\nconst radio_configuration::channel base_rx_channel = {base_lo_frequency, 0.0, \"\"};\n\nconst radio_configuration::stream base_tx_stream = {{base_tx_channel}, \"\"};\n\nconst radio_configuration::stream base_rx_stream = {{base_rx_channel}, \"\"};\n\nconst radio_configuration::radio radio_base_config = {base_clock_sources,\n                                                      {base_tx_stream},\n                                                      {base_rx_stream},\n                                                      100e6,\n                                                      radio_configuration::over_the_wire_format::DEFAULT,\n                                                      radio_configuration::transmission_mode::continuous,\n                                                      0.0F,\n                                                      \"\",\n                                                      ocudulog::basic_levels::none};\n\nstruct test_case_t {",
+      "tests/unittests/ran/resource_allocation/resource_allocation_frequency_test.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#include \"tests/ocudu_test_requirements.h\"\n#include \"ocudu/ran/resource_allocation/resource_allocation_frequency.h\"\n#include <gtest/gtest.h>\n\nusing namespace ocudu;\n\nTEST(resource_allocation_frequency_test, ra_frequency_type1)\n{\n  OCUDU_TEST_REQUIREMENTS(\"DU-GEN-5\");\n\n  for (unsigned N_bwp_size : {24, 48, 96}) {\n    for (unsigned start = 0; start != N_bwp_size - 1; ++start) {\n      for (unsigned length = 1, length_end = N_bwp_size - start + 1; length != length_end; ++length) {\n        ra_frequency_type1_configuration config;\n        config.N_bwp_size = N_bwp_size;\n        config.start_vrb  = start;\n        config.length_vrb = length;\n\n        unsigned riv = ra_frequency_type1_get_riv(config);\n\n        unsigned expected;\n        if ((length - 1) <= (N_bwp_size / 2)) {\n          expected = N_bwp_size * (length - 1) + start;\n        } else {\n          expected = N_bwp_size * (N_bwp_size - length + 1) + (N_bwp_size - 1 - start);\n        }\n\n        ASSERT_EQ(riv, expected);\n      }\n    }\n  }\n}\n\nTEST(resource_allocation_frequency_test, ra_frequency_type1_special)\n{\n  OCUDU_TEST_REQUIREMENTS(\"DU-GEN-5\");\n\n  for (unsigned N_bwp_initial : {24, 48, 96}) {\n    for (unsigned N_bwp_active : {25, 52, 104, 272}) {\n      // Determine K.\n      unsigned K = 8;\n      while (K > 1) {\n        if (K <= N_bwp_active / N_bwp_initial) {\n          break;\n        }\n        K /= 2;\n      }\n\n      for (unsigned start = 0; start < (N_bwp_initial - 1) * K; start += K) {\n        for (unsigned length = K; length < N_bwp_initial * K - start; length += K) {\n          ra_frequency_type1_special_configuration config;\n          config.N_bwp_initial = N_bwp_initial;\n          config.N_bwp_active  = N_bwp_active;\n          config.start_vrb     = start;\n          config.length_vrb    = length;\n\n          unsigned riv = ra_frequency_type1_special_get_riv(config);\n\n          unsigned start_prime  = start / K;\n          unsigned length_prime = length / K;\n\n          unsigned expected;\n          if ((length_prime - 1) <= (N_bwp_initial / 2)) {\n            expected = N_bwp_initial * (length_prime - 1) + start_prime;\n          } else {\n            expected = N_bwp_initial * (N_bwp_initial - length_prime + 1) + (N_bwp_initial - 1 - start_prime);\n          }\n\n          ASSERT_EQ(riv, expected);\n        }\n      }\n    }\n  }\n}"
+    },
+    "fuzz_files": [
+      "tests/fuzz",
+      "tests/fuzz/cu_cp/cu_cp_fuzz_env.h",
+      "tests/fuzz/e1ap/e1ap_pdu_decoder_fuzzer.cpp",
+      "tests/fuzz/f1ap/f1ap_pdu_decoder_fuzzer.cpp",
+      "tests/fuzz/gtpu/gtpu_pdu_fuzzer.cpp",
+      "tests/fuzz/mac/mac_ul_processor_fuzzer.cpp",
+      "tests/fuzz/ngap/ngap_cu_cp_fuzzer.cpp",
+      "tests/fuzz/ngap/ngap_pdu_decoder_fuzzer.cpp",
+      "tests/fuzz/ofh/ofh_receiver_fuzzer.cpp",
+      "tests/fuzz/rrc/rrc_cu_cp_fuzzer.cpp",
+      "tests/fuzz/rrc/rrc_ue_fuzzer.cpp",
+      "tests/fuzz/run_fuzzers.sh"
+    ],
+    "fuzz_excerpts": {
+      "tests/fuzz/cu_cp/cu_cp_fuzz_env.h": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n/// \\file\n/// Shared CU-CP fuzzing environment.\n///\n/// Builds a real CU-CP with stub AMF, CU-UP and DU peers attached, and brings UEs up on it, so that\n/// a harness only has to describe what it injects and where. The stubs hold no per-UE state: the\n/// identifiers and PDCP state belong to the UE object, which is created and released per input so\n/// that a crash reproduces from its input file alone.\n///\n/// See tests/fuzz/README.md for build instructions and run commands.\n\n#pragma once\n\n#include \"tests/test_doubles/e1ap/e1ap_cu_cp_test_messages.h\"\n#include \"tests/test_doubles/f1ap/f1ap_test_message_validators.h\"\n#include \"tests/test_doubles/f1ap/f1ap_test_messages.h\"\n#include \"tests/test_doubles/rrc/rrc_test_messages.h\"\n#include \"tests/test_doubles/security/security_test_keys.h\"\n#include \"tests/unittests/ngap/ngap_test_messages.h\"\n#include \"ocudu/adt/byte_buffer.h\"\n#include \"ocudu/adt/mutexed_mpmc_queue.h\"\n#include \"ocudu/asn1/asn1_dispatch.h\"\n#include \"ocudu/asn1/f1ap/f1ap_pdu_contents_ue.h\"\n#include \"ocudu/asn1/ngap/common.h\"\n#include \"ocudu/asn1/ngap/ngap.h\"\n#include \"ocudu/asn1/ngap/ngap_ies.h\"\n#include \"ocudu/asn1/ngap/ngap_pdu_contents.h\"\n#include \"ocudu/asn1/rrc_nr/dl_dcch_msg.h\"\n#include \"ocudu/cu_cp/cu_cp.h\"\n#include \"ocudu/cu_cp/cu_cp_configuration_helpers.h\"\n#include \"ocudu/cu_cp/cu_cp_factory.h\"\n#include \"ocudu/e1ap/common/e1ap_message.h\"\n#include \"ocudu/e1ap/cu_cp/cu_cp_e1_handler.h\"\n#include \"ocudu/f1ap/cu_cp/cu_cp_f1c_handler.h\"\n#include \"ocudu/f1ap/f1ap_message.h\"\n#include \"ocudu/ngap/gateways/n2_connection_client.h\"\n#include \"ocudu/ngap/ngap_message.h\"\n#include \"ocudu/ocudulog/ocudulog.h\"\n#include \"ocudu/pcap/dlt_pcap.h\"\n#include \"ocudu/pdcp/pdcp_config.h\"\n#include \"ocudu/pdcp/pdcp_factory.h\"\n#include \"ocudu/pdcp/pdcp_rx.h\"\n#include \"ocudu/pdcp/pdcp_tx.h\"\n#include \"ocudu/ran/plmn_identity.h\"\n#include \"ocudu/security/security.h\"\n#include \"ocudu/support/async/async_no_op_task.h\"\n#include \"ocudu/support/executors/inline_task_executor.h\"\n#include \"ocudu/support/executors/task_worker.h\"\n#include \"ocudu/support/timers.h\"\n#include \"ocudu/xnap/gateways/xnc_connection_gateway.h\"\n#include <algorithm>\n#include <cstdint>\n#include <memory>\n#include <set>\n#include <string_view>\n\nnamespace ocudu::ocucp::fuzz {\n\n/// UE state reached before a harness injects its payload.\nenum class ue_state : uint8_t {\n  /// UE created by an Initial UL RRC Message Transfer, awaiting RRCSetupComplete.\n  awaiting_setup_complete = 0,\n  /// RRCSetupComplete handled. SRB1 is up, AS security is not active.\n  connected = 1,\n  /// AS security activated on SRB1, UE capabilities transferred and SRB2 created.\n  secured = 2,",
+      "tests/fuzz/e1ap/e1ap_pdu_decoder_fuzzer.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#include \"lib/e1ap/common/e1ap_asn1_packer.h\"\n#include <cstddef>\n#include <cstdint>\n\nusing namespace ocudu;\n\nnamespace {\n\nclass gateway_sink final : public sctp_network_gateway_data_handler\n{\npublic:\n  void handle_pdu(const byte_buffer&) override {}\n};\n\nclass message_sink final : public e1ap_message_handler\n{\npublic:\n  void handle_message(const e1ap_message&) override {}\n};\n\n} // namespace\n\nextern \"C\" int LLVMFuzzerInitialize(int*, char***)\n{\n  ocudulog::fetch_basic_logger(\"E1AP-ASN1-PCK\").set_level(ocudulog::basic_levels::none);\n  ocudulog::fetch_basic_logger(\"ASN1\").set_level(ocudulog::basic_levels::none);\n  return 0;\n}\n\nextern \"C\" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)\n{\n  if (size > 64U * 1024U) {\n    return 0;\n  }\n\n  byte_buffer      input{byte_buffer::fallback_allocation_tag{}, span<const uint8_t>(data, size)};\n  gateway_sink     gateway;\n  message_sink     messages;\n  e1ap_asn1_packer packer{gateway, messages};\n  packer.handle_packed_pdu(input);\n  return 0;\n}",
+      "tests/fuzz/f1ap/f1ap_pdu_decoder_fuzzer.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#include \"lib/f1ap/f1ap_asn1_packer.h\"\n#include <cstddef>\n#include <cstdint>\n\nusing namespace ocudu;\n\nnamespace {\n\nclass gateway_sink final : public sctp_network_gateway_data_handler\n{\npublic:\n  void handle_pdu(const byte_buffer&) override {}\n};\n\nclass message_sink final : public f1ap_message_handler\n{\npublic:\n  void handle_message(const f1ap_message&) override {}\n};\n\n} // namespace\n\nextern \"C\" int LLVMFuzzerInitialize(int*, char***)\n{\n  ocudulog::fetch_basic_logger(\"F1AP-ASN1-PCK\").set_level(ocudulog::basic_levels::none);\n  ocudulog::fetch_basic_logger(\"ASN1\").set_level(ocudulog::basic_levels::none);\n  return 0;\n}\n\nextern \"C\" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)\n{\n  if (size > 64U * 1024U) {\n    return 0;\n  }\n\n  byte_buffer      input{byte_buffer::fallback_allocation_tag{}, span<const uint8_t>(data, size)};\n  gateway_sink     gateway;\n  message_sink     messages;\n  f1ap_asn1_packer packer{gateway, messages};\n  packer.handle_packed_pdu(input);\n  return 0;\n}",
+      "tests/fuzz/gtpu/gtpu_pdu_fuzzer.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n#include \"lib/gtpu/gtpu_pdu.h\"\n#include \"ocudu/ocudulog/ocudulog.h\"\n#include <cstddef>\n#include <cstdint>\n#include <utility>\n\nusing namespace ocudu;\n\nextern \"C\" int LLVMFuzzerInitialize(int*, char***)\n{\n  ocudulog::fetch_basic_logger(\"GTPU\").set_level(ocudulog::basic_levels::none);\n  return 0;\n}\n\nextern \"C\" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)\n{\n  if (size > 65535U + GTPU_BASE_HEADER_LEN) {\n    return 0;\n  }\n\n  byte_buffer        raw_pdu{byte_buffer::fallback_allocation_tag{}, span<const uint8_t>(data, size)};\n  gtpu_dissected_pdu dissected;\n  gtpu_tunnel_logger logger{\"GTPU\", {gtpu_logical_interface::invalid, {}, gtpu_teid_t{1}, \"RX\"}};\n\n  if (gtpu_dissect_pdu(dissected, std::move(raw_pdu), logger)) {\n    (void)gtpu_extract_msg(std::move(dissected));\n  }\n\n  return 0;\n}",
+      "tests/fuzz/mac/mac_ul_processor_fuzzer.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n/// \\file\n/// AFL++/libFuzzer harness for the MAC uplink receive path.\n///\n/// The harness drives a mac_ul_processor the way the PHY does, with one Rx data indication per input:\n///\n///   fuzz input -> mac_ul_processor -> pdu_rx_handler -> UL-SCH PDU decode -> MAC CE decode / SDU demux\n///\n/// Unpacking the UL-SCH PDU does not read the MAC CE payloads; pdu_rx_handler decodes them while dispatching each\n/// subPDU, and when formatting the PDU for the log. The harness therefore goes through pdu_rx_handler rather than the\n/// decoders alone, so that the decoders run on exactly the paths and inputs that the DU uses.\n///\n/// The input carries a control byte selecting the RNTI the PDU is received for, whether the Msg3 path is followed\n/// through to the creation of the UE, and the reconfiguration or removal of the attached UE around the reception. See\n/// tests/fuzz/README.md for the layout, build instructions and run commands.\n\n#include \"lib/mac/mac_ul/mac_scheduler_ce_info_handler.h\"\n#include \"lib/mac/mac_ul/mac_ul_processor.h\"\n#include \"lib/mac/rnti_manager.h\"\n#include \"ocudu/adt/byte_buffer.h\"\n#include \"ocudu/mac/mac_pdu_handler.h\"\n#include \"ocudu/mac/mac_sdu_handler.h\"\n#include \"ocudu/ocudulog/ocudulog.h\"\n#include \"ocudu/pcap/mac_pcap.h\"\n#include \"ocudu/support/async/async_test_utils.h\"\n#include \"ocudu/support/executors/manual_task_worker.h\"\n#include \"ocudu/support/timers.h\"\n#include <array>\n#include <cstddef>\n#include <cstdint>\n#include <cstdlib>\n#include <mutex>\n#include <optional>\n\nusing namespace ocudu;\n\nnamespace {\n\n// ---------------------------------------------------------------------------\n// Input encoding\n// ---------------------------------------------------------------------------\n\n/// Decoded control byte prefixed to every input.\nstruct input_header {\n  /// Receive the PDU for an RNTI without a UE context, as for a Msg3, instead of for the attached UE.\n  bool is_msg3;\n  /// Receive the PDU as a MsgA PUSCH of a 2-step RACH, i.e. with a RA preamble index.\n  bool is_msga;\n  /// After a Msg3 carrying a UL-CCCH SDU, create the UE and hand its UL-CCCH SDU and deferred MAC CEs back to MAC, as\n  /// the DU does.\n  bool create_ue_after_msg3;\n  /// Before the reception, remove the DRB of the attached UE, as a UE reconfiguration does.\n  bool remove_drb;\n  /// Before the reception, notify MAC that the UE applied its new configuration.\n  bool apply_config;\n  /// Remove the attached UE while the PDU is being processed.\n  bool remove_ue;\n  /// The scheduler finds no TC-RNTI for the RA preamble of a MsgA.\n  bool msga_unresolved;\n};\n\n/// Decode the control byte. See tests/fuzz/README.md for the bit layout.\ninput_header decode_header(uint8_t byte)\n{\n  return {.is_msg3              = (byte & 0x01U) != 0,\n          .is_msga              = (byte & 0x02U) != 0,",
+      "tests/fuzz/ngap/ngap_cu_cp_fuzzer.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n/// \\file\n/// AFL++/libFuzzer harness exercising the full CU-CP NGAP receive path.\n///\n/// Unlike the ASN.1-only harness (ngap_pdu_decoder_fuzzer), this harness spins up a real CU-CP and\n/// injects decoded NGAP messages into it, so the whole receive stack runs:\n///\n///   fuzz input -> ASN.1 PER decode -> NGAP validators -> procedure dispatcher\n///               -> procedure state-machine -> response generation\n///\n/// A UE is brought up on the CU-CP before each input, and every message is pointed at it. Most of\n/// the NGAP layer is UE-associated and is rejected at the UE lookup without one, which leaves only\n/// the handful of non-UE-associated procedures reachable.\n///\n/// One input carries a chain of messages rather than a single PDU. Use-after-free and state\n/// confusion live in the orderings between procedures, not in one malformed message: a context that\n/// is re-keyed by a handover while a release is already running is reachable only by driving the\n/// sequence that gets there.\n///\n/// See tests/fuzz/README.md for the input layout, build instructions and run commands.\n\n#include \"tests/fuzz/cu_cp/cu_cp_fuzz_env.h\"\n#include \"ocudu/adt/byte_buffer.h\"\n#include \"ocudu/asn1/asn1_dispatch.h\"\n#include \"ocudu/ngap/ngap_message.h\"\n#include \"ocudu/ocudulog/ocudulog.h\"\n#include <cstddef>\n#include <cstdint>\n#include <cstdlib>\n#include <mutex>\n#include <vector>\n\nusing namespace ocudu;\nusing namespace ocucp;\nusing namespace ocucp::fuzz;\n\nnamespace {\n\n/// Decoded control byte prefixed to every input.\nstruct input_header {\n  ue_state state;\n};\n\n/// Decode the control byte. See tests/fuzz/README.md for the bit layout.\ninput_header decode_header(uint8_t byte)\n{\n  const uint8_t state_bits = byte & 0b0000'0011U;\n  return input_header{.state = static_cast<ue_state>(state_bits)};\n}\n\n/// Upper bound on the messages taken from one input.\n///\n/// A chain long enough to drive a procedure ordering is short; the cap stops a mutation that is all\n/// one-byte lengths from spending the whole iteration on messages that fail to decode.\nconstexpr unsigned max_nof_messages = 16;\n\n/// Split a length-prefixed chain into its messages.\n///\n/// Each message is a single length byte followed by that many bytes of NGAP PDU. A truncated final\n/// message ends the chain, so that a mutation shortening the input drops a message instead of\n/// invalidating everything after it.\nstd::vector<span<const uint8_t>> split_messages(span<const uint8_t> payload)\n{\n  std::vector<span<const uint8_t>> messages;\n  size_t                           offset = 0;\n  while (offset < payload.size() and messages.size() < max_nof_messages) {",
+      "tests/fuzz/ngap/ngap_pdu_decoder_fuzzer.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.\n\n/// \\file\n/// AFL++/libFuzzer harness for the NGAP ASN.1 PDU decoder.\n///\n/// Exercises asn1::ngap::ngap_pdu_c::unpack(), which is the first parsing step\n/// for every NGAP message arriving from the AMF over the N2 interface.  This\n/// mirrors the exact code path in ngap_asn1_packer::handle_packed_pdu() and\n/// covers all three NGAP PDU types (initiatingMessage, successfulOutcome,\n/// unsuccessfulOutcome) as well as every IE parser reachable from them.\n///\n/// See tests/fuzz/README.md for build instructions and run commands.\n\n#include \"ocudu/adt/byte_buffer.h\"\n#include \"ocudu/asn1/asn1_dispatch.h\"\n#include \"ocudu/asn1/ngap/ngap.h\"\n#include \"ocudu/ocudulog/ocudulog.h\"\n#include <cstddef>\n#include <cstdint>\n\nusing namespace ocudu;\n\n/// Called once before any test inputs to suppress log noise during fuzzing.\nextern \"C\" int LLVMFuzzerInitialize(int* /*argc*/, char*** /*argv*/)\n{\n  ocudulog::fetch_basic_logger(\"FUZZ\").set_level(ocudulog::basic_levels::none);\n  return 0;\n}\n\n/// Entry point called by AFL++ / libFuzzer for each mutated input.\nextern \"C\" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)\n{\n  // Wrap the fuzzer input in a byte_buffer.  The fallback-allocation constructor\n  // is used so that inputs which exhaust the default pool do not abort the\n  // fuzzer process.\n  byte_buffer buf{byte_buffer::fallback_allocation_tag{}, span<const uint8_t>(data, size)};\n\n  // Drive the NGAP PER decoder — this mirrors ngap_asn1_packer::handle_packed_pdu().\n  asn1::cbit_ref         bref{buf};\n  asn1::ngap::ngap_pdu_c pdu;\n  (void)asn1::unpack(pdu, bref);\n\n  return 0;\n}",
+      "tests/fuzz/ofh/ofh_receiver_fuzzer.cpp": "// SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited\n// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors\n// SPDX-License-Identifier: BSD-3-Clause-Open-MPI\n\n/// \\file\n/// AFL++/libFuzzer harness for the Open Fronthaul receive path of a sector.\n///\n/// The harness wires the receiver and the uplink request handler of a sector to shared context repositories, as\n/// create_ofh_sector() does, and replaces only the Ethernet receiver, the executors and the PHY-facing notifiers:\n///\n///   uplink requests (PHY)  -> uplink request handler -> uplink, PRACH and C-Plane context repositories\n///   fuzz Ethernet frames   -> message receiver -> VLAN / eCPRI / U-Plane decoders -> data flows -> repositories\n///   OTA symbols (timing)   -> Rx window checker, closed Rx window handler -> uplink symbol and PRACH notifications\n///\n/// The downlink side of the transmitter is left out: its Ethernet frame pools take most of the time to build a sector,\n/// and nothing of it is reachable from the received frames.\n///\n/// The decoders alone accept every value their fields can encode. What a field may index depends on the contexts the\n/// PHY has stored and on the configuration, so the input describes the configuration and a sequence of uplink requests,\n/// received frames and OTA symbol advances, and the harness replays it in order on a single thread.\n///\n/// See tests/fuzz/README.md for the input layout, build instructions and run commands.\n\n#include \"lib/ofh/receiver/ofh_receiver_factories.h\"\n#include \"lib/ofh/support/context_repository_helpers.h\"\n#include \"lib/ofh/transmitter/ofh_data_flow_cplane_scheduling_commands_impl.h\"\n#include \"lib/ofh/transmitter/ofh_data_flow_cplane_scheduling_commands_metrics_decorator.h\"\n#include \"lib/ofh/transmitter/ofh_uplink_request_handler_impl.h\"\n#include \"ocudu/ocudulog/ocudulog.h\"\n#include \"ocudu/ofh/ecpri/ecpri_factories.h\"\n#include \"ocudu/ofh/ethernet/ethernet_controller.h\"\n#include \"ocudu/ofh/ethernet/ethernet_factories.h\"\n#include \"ocudu/ofh/ethernet/ethernet_frame_notifier.h\"\n#include \"ocudu/ofh/ethernet/ethernet_frame_pool.h\"\n#include \"ocudu/ofh/ethernet/ethernet_properties.h\"\n#include \"ocudu/ofh/ethernet/ethernet_receiver.h\"\n#include \"ocudu/ofh/ethernet/ethernet_receiver_metrics_collector.h\"\n#include \"ocudu/ofh/ethernet/ethernet_unique_buffer.h\"\n#include \"ocudu/ofh/ofh_controller.h\"\n#include \"ocudu/ofh/ofh_error_notifier.h\"\n#include \"ocudu/ofh/ofh_sector_config.h\"\n#include \"ocudu/ofh/ofh_uplane_rx_symbol_notifier.h\"\n#include \"ocudu/ofh/receiver/ofh_receiver.h\"\n#include \"ocudu/ofh/serdes/ofh_serdes_factories.h\"\n#include \"ocudu/ofh/timing/ofh_ota_symbol_boundary_notifier.h\"\n#include \"ocudu/phy/support/prach_buffer.h\"\n#include \"ocudu/phy/support/prach_buffer_context.h\"\n#include \"ocudu/phy/support/resource_grid.h\"\n#include \"ocudu/phy/support/resource_grid_context.h\"\n#include \"ocudu/phy/support/resource_grid_pool.h\"\n#include \"ocudu/phy/support/shared_prach_buffer.h\"\n#include \"ocudu/phy/support/shared_resource_grid.h\"\n#include \"ocudu/phy/support/support_factories.h\"\n#include \"ocudu/ran/prach/prach_frequency_mapping.h\"\n#include \"ocudu/ran/prach/prach_preamble_information.h\"\n#include \"ocudu/ran/resource_block.h\"\n#include \"ocudu/support/executors/inline_task_executor.h\"\n#include <array>\n#include <cstddef>\n#include <cstdint>\n#include <cstdio>\n#include <cstdlib>\n#include <map>\n#include <mutex>\n#include <optional>\n#include <set>\n#include <vector>\n\nusing namespace ocudu;\nusing namespace ofh;"
+    },
+    "ci_files": [
+      ".gitlab-ci.yml",
+      ".gitlab/CODEOWNERS",
+      ".gitlab/README.md",
+      ".gitlab/ci/ai.yml",
+      ".gitlab/ci/build.yml",
+      ".gitlab/ci/builders/.gitlab-ci.yml",
+      ".gitlab/ci/builders/add_junit_properties.py",
+      ".gitlab/ci/builders/archlinux/Dockerfile",
+      ".gitlab/ci/builders/changed_tests.py",
+      ".gitlab/ci/builders/codechecker/Dockerfile",
+      ".gitlab/ci/builders/codechecker/cppcheck_suppress_unspecified.py",
+      ".gitlab/ci/builders/codechecker/static-analyzer-test.sh",
+      ".gitlab/ci/builders/codechecker/static-analyzer.sh",
+      ".gitlab/ci/builders/codechecker/validate_analysis.py",
+      ".gitlab/ci/builders/debian/Dockerfile",
+      ".gitlab/ci/builders/fedora/Dockerfile",
+      ".gitlab/ci/builders/get_available_cores.sh",
+      ".gitlab/ci/builders/print_help_recursively.py",
+      ".gitlab/ci/builders/pyproject.toml",
+      ".gitlab/ci/builders/version.yml",
+      ".gitlab/ci/buildkit-cli/.gitlab-ci.yml",
+      ".gitlab/ci/buildkit-cli/Dockerfile",
+      ".gitlab/ci/buildkit-cli/buildctl-daemonless.sh",
+      ".gitlab/ci/compose.yml",
+      ".gitlab/ci/deploy/.gitlab-ci.yml",
+      ".gitlab/ci/deploy/image-build-rh.yml",
+      ".gitlab/ci/deploy/image-build.yml",
+      ".gitlab/ci/deploy/image-matrix.yml",
+      ".gitlab/ci/deploy/promote-stable-preflight.yml",
+      ".gitlab/ci/deploy/validate_vendor_spdx.sh"
+    ],
+    "ci_snippets": {
+      ".gitlab-ci.yml": [
+        "L37: FUZZ_IMAGE_VERSION: \"1\"  # bump when tests/fuzz/Dockerfile changes",
+        "L521: unit coverage:",
+        "L529: coverage_report: summary",
+        "L532: coverage_report: summary",
+        "L535: coverage_report: summary",
+        "L538: coverage_report: full",
+        "L541: - dotnet tool install -g dotnet-reportgenerator-globaltool --version 5.5.0",
+        "L542: - PACKAGE_URL=${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/coverage/${CI_COMMIT_BRANCH}${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME}",
+        "L543: # Download coverage history from the registry",
+        "L554: # Publish coverage history folder to the registry",
+        "L558: tar -czf coverage_history.tar.gz coverage_history",
+        "L559: curl --fail --header \"JOB-TOKEN: $CI_JOB_TOKEN\" --upload-file coverage_history.tar.gz \"${PACKAGE_URL}\"",
+        "L563: if [[ $coverage_report = \"full\" ]]; then",
+        "L566: HISTORY=-historydir:coverage_history",
+        "L572: reportgenerator -reports:*coverage*.xml -targetdir:coverage_html ${HISTORY} \\",
+        "L575: - cat coverage_html/Summary.txt",
+        "L576: - coverage_value=$(cat coverage_html/Summary.txt | sed -n 's/^\\s*Line coverage:\\s*\\(.*\\)\\%/\\1/p')",
+        "L578: if [[ $coverage_report = \"full\" ]]; then",
+        "L581: tar -czf coverage_html.tar.gz coverage_html",
+        "L582: curl --fail --header \"JOB-TOKEN: $CI_JOB_TOKEN\" --upload-file coverage_html.tar.gz ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/gener",
+        "L584: coverage: /^\\s*Line coverage:\\s*\\d+(?:\\.\\d+)?%/",
+        "L587: - coverage_html",
+        "L597: - job: smoke coverage",
+        "L670: # fuzz",
+        "L673: # Build and push the fuzz build-environment image."
+      ],
+      ".gitlab/ci/build.yml": [
+        "L69: UBSAN_OPTIONS: \"print_stacktrace=1\"",
+        "L87: CTEST_SUBSET=$(/usr/local/builder_tools/bin/python /usr/local/bin/changed_tests.py -b . -i \"../${FINGERPRINT}\" -d md5)",
+        "L88: if [ -n \"${CTEST_SUBSET}\" ]; then",
+        "L89: echo \"Tests with changed fingerprint: ${CTEST_SUBSET}\"",
+        "L90: CTEST_ARGS=\"-I 0,0,0,${CTEST_SUBSET} ${CTEST_ARGS}\"",
+        "L98: if [[ \"${CTEST_SHARDED}\" == \"True\" && \"${CI_NODE_TOTAL:-1}\" -gt 1 ]]; then",
+        "L99: CTEST_ARGS=\"${CTEST_ARGS} -I ${CI_NODE_INDEX},,${CI_NODE_TOTAL}\"",
+        "L107: if [[ $TEST_MODE = \"coverage\" ]]; then",
+        "L108: # gcovr must use a gcov tool that matches the compiler that produced",
+        "L109: # the coverage data. clang emits LLVM-format .gcno/.gcda files that",
+        "L110: # plain gcov cannot parse, so it needs 'llvm-cov gcov'. gcc uses the",
+        "L111: # default gcov. gcovr runs the gcov tool as a subprocess (not via the",
+        "L113: # two-word \"llvm-cov gcov\" value cannot be passed directly. Write a",
+        "L114: # single-word wrapper executable and point --gcov-executable at it.",
+        "L116: gcov_wrapper=\"$(mktemp -d)/llvm-cov-gcov\"",
+        "L117: printf '#!/usr/bin/env bash\\nexec llvm-cov gcov \"$@\"\\n' > \"${gcov_wrapper}\"",
+        "L118: chmod +x \"${gcov_wrapper}\"",
+        "L119: GCOV_EXEC=\"--gcov-executable ${gcov_wrapper}\"",
+        "L121: GCOV_EXEC=\"\"",
+        "L124: common_options=\"-j${CPU_JOBS} ${GCOV_EXEC} \\",
+        "L126: --gcov-ignore-parse-errors=negative_hits.warn_once_per_file \\",
+        "L146: --gcov-ignore-parse-errors=all \\",
+        "L149: echo \"+ gcovr: Coverage generation\"",
+        "L150: if ! output=$(gcovr $common_options --keep 2>&1); then",
+        "L151: echo \"gcovr FAILED!\""
+      ],
+      ".gitlab/ci/builders/add_junit_properties.py": [
+        "L8: Add the CI properties, and the requirement tags the tests recorded, to a CTest JUnit XML file.",
+        "L14: there. CTest stays the authority on pass, fail, crash and timeout; this only adds metadata its JUnit",
+        "L17: A ctest entry is matched to its gtest case through the --gtest_filter that gtest_discover_tests puts in",
+        "L18: its command, as listed by \"ctest --show-only=json-v1\" in the build directory. This matters for",
+        "L19: parameterised tests: gtest names their instances by index (\"<test>/0\"), while ctest names them after",
+        "L23: add_junit_properties.py <xunit.xml> [--commit <hash>] [--gtest-xml-dir <dir>] [--ctest-dir <dir>] [--strict]",
+        "L41: # CTest escapes \"<\" in test output, so a testcase element cannot contain its own end tag.",
+        "L66: # truncated when the test crashed; ctest has already recorded that as a failure.",
+        "L86: def collect_gtest_names(ctest_dir: Path) -> dict[str, str]:",
+        "L87: \"\"\"Return {\"<ctest entry>\": \"<suite>.<case>\"} for the entries that run a single gtest case.\"\"\"",
+        "L90: [\"ctest\", \"--show-only=json-v1\"], cwd=ctest_dir, capture_output=True, text=True, check=True",
+        "L94: print(f\"WARNING: cannot list the ctest entries in {ctest_dir}: {err}\", file=sys.stderr)",
+        "L110: # CTest writes a <properties> element on every testcase, empty when the test carries no label.",
+        "L129: # A target registered with gtest_discover_tests has one ctest entry per case, which runs that",
+        "L162: # CTest self-closes <testsuite .../> when it found no tests; open it back up so the",
+        "L172: \"\"\"Add the CI properties, and optionally the recorded requirement tags, to a CTest JUnit file.\"\"\"",
+        "L188: \"--ctest-dir\",",
+        "L191: help=\"Build directory whose ctest entries are listed to match them to their gtest cases\",",
+        "L209: gtest_names = collect_gtest_names(args.ctest_dir)",
+        "L214: # either by its own ctest entry or by the whole-binary entry it ran under.",
+        "L217: print(f\"WARNING: {test} recorded {sorted(by_case[test])} but matched no ctest entry\", file=sys.stderr)",
+        "L220: print(f\"{len(matched)} ctest entries tagged, {len(covered)} requirements covered: {', '.join(covered)}\")"
+      ],
+      ".gitlab/ci/builders/archlinux/Dockerfile": [
+        "L26: RUN pip install --break-system-packages gcovr==5.0"
+      ],
+      ".gitlab/ci/builders/changed_tests.py": [
+        "L44: def _get_ctests(directory):",
+        "L45: stream = os.popen(f\"ctest --test-dir {directory} --show-only=json-v1\")",
+        "L51: def _ctest_dict_to_df(data):",
+        "L65: \"-b\", \"--build-dir\", required=True, metavar=\"BUILD_DIR\", help=\"build directory from which ctest will be run\"",
+        "L98: ctest_dict = _get_ctests(args.build_dir)",
+        "L99: ctest_df = _ctest_dict_to_df(ctest_dict)",
+        "L100: modified_ctest_df = ctest_df.merge(full_info_df, how=\"inner\", on=\"filename\")",
+        "L102: output = \"\\n\".join([str(num) for num in modified_ctest_df[\"name\"].values])",
+        "L104: output = \",\".join([str(num) for num in modified_ctest_df[\"number\"].values])"
+      ],
+      ".gitlab/ci/builders/codechecker/static-analyzer-test.sh": [
+        "L35: # CodeChecker schedule zero actions, which the wrapper must reject rather than pass as a 0%-coverage green."
+      ],
+      ".gitlab/ci/builders/codechecker/static-analyzer.sh": [
+        "L168: # action to analyse, so its absence (empty or all-skipped compilation database) marks a 0%-coverage run. Exit 2 is"
+      ],
+      ".gitlab/ci/builders/codechecker/validate_analysis.py": [
+        "L16: A 0%-coverage run is a failure by default; only a caller that passes --allow-no-actions may accept exit 2, and"
+      ],
+      ".gitlab/ci/builders/debian/Dockerfile": [
+        "L17: ccache gcovr valgrind ninja-build \\"
+      ],
+      ".gitlab/ci/builders/fedora/Dockerfile": [
+        "L16: ccache gcovr valgrind ninja-build \\"
+      ],
+      ".gitlab/ci/scorecard.yml": [
+        "L28: SCORECARD_CHECKS: \"Binary-Artifacts,Branch-Protection,CII-Best-Practices,Code-Review,Contributors,Dependency-Update-Tool,Fuzzing,License,Mai"
+      ],
+      ".gitlab/ci-shared/build.yml": [
+        "L27: ENABLE_ASAN: \"\" # Empty for cmake default",
+        "L28: ENABLE_TSAN: \"\" # Empty for cmake default",
+        "L29: ENABLE_GCOV: \"\" # Empty for cmake default",
+        "L30: ENABLE_UBSAN: \"\" # Empty for cmake default",
+        "L31: ENABLE_UBSAN_MIN: \"\" # Empty for cmake default",
+        "L32: ENABLE_RTSAN: \"\" # Empty for cmake default",
+        "L79: ENABLE_ASAN ENABLE_TSAN ENABLE_GCOV \\",
+        "L80: ENABLE_UBSAN ENABLE_UBSAN_MIN ENABLE_RTSAN \\",
+        "L111: G_DEBUG=gc-friendly G_SLICE=always-malloc",
+        "L113: export CTEST_TIMEOUT=3600",
+        "L114: export CTEST_TEST_TIMEOUT=${CTEST_TIMEOUT}",
+        "L115: CTEST_ARGS=\"-T memcheck -LE 'NO_MEMCHECK|sctp' --timeout ${CTEST_TIMEOUT}\"",
+        "L117: default|coverage)",
+        "L118: CTEST_ARGS=\"-LE sctp\"",
+        "L121: CTEST_ARGS=\"\"",
+        "L124: CTEST_ARGS=\"-L $TEST_MODE\"",
+        "L127: export CTEST_ARGS",
+        "L169: echo \"+ ctest -j${CPU_JOBS} --schedule-random --output-on-failure --test-output-size-passed 1024 --test-output-size-failed 1048576 --output-",
+        "L170: ctest -j${CPU_JOBS} --schedule-random --output-on-failure \\",
+        "L172: --output-junit xunit.xml --output-log ctest_output.log $CTEST_ARGS \\",
+        "L183: local ctest_ret=${PIPESTATUS[0]}",
+        "L185: OCUDU_COMMIT=\"${OCUDU_COMMIT:-${CI_COMMIT_SHA}}\" python3 /usr/local/bin/add_junit_properties.py xunit.xml ${OCUDU_GTEST_XML_DIR:+--strict} |",
+        "L188: return ${ctest_ret}"
+      ],
+      ".github/workflows/ccpp.yml": [
+        "L30: cd build && ctest -j$(nproc) --schedule-random --output-on-failure"
+      ]
+    }
+  },
+  "section_2_7_ueransim": {
+    "license_preview": "REMOVED (AGPL-3.0 license text; see the upstream repository)",
+    "test_files": [
+      "test/ext/crypt-ext/x963kdf.cpp",
+      "test/ext/micro-ecc/uECC.cpp",
+      "test/lib/crypt/crypt.cpp",
+      "test/lib/crypt/eea3.cpp",
+      "test/lib/nas/eap.cpp",
+      "test/lib/nas/encode.cpp",
+      "test/lib/nas/ie6.cpp",
+      "test/lib/nas/storage.cpp",
+      "test/lib/nas/values.cpp",
+      "test/lib/rls/rls_pdu.cpp",
+      "test/main.cpp",
+      "test/support/fake_clock.hpp",
+      "test/support/nts_driver.hpp",
+      "test/support/ue_nas_harness.cpp",
+      "test/support/ue_nas_harness.hpp",
+      "test/ue/nas/mm/base.cpp",
+      "test/ue/nas/mm/ecies_profile_b.cpp",
+      "test/ue/nas/mm/messaging.cpp",
+      "test/ue/nas/mm/register.cpp",
+      "test/ue/nas/sm/transport.cpp",
+      "test/ue/rls/udp_task.cpp",
+      "test/utils/common.cpp",
+      "test/utils/network.cpp",
+      "test/utils/octet_view.cpp"
+    ],
+    "workflow_files": [
+      ".github/workflows/test.yml"
+    ],
+    "excerpts": {
+      "_removed": "Source excerpts of UERANSIM (AGPL-3.0) were removed before import, per docs/ue/adr and the clean-room policy. Removed files: .github/workflows/test.yml, test/ext/crypt-ext/x963kdf.cpp, test/ext/micro-ecc/uECC.cpp, test/lib/crypt/crypt.cpp, test/lib/crypt/eea3.cpp, test/lib/nas/eap.cpp, test/lib/nas/encode.cpp, test/lib/nas/ie6.cpp, test/lib/nas/storage.cpp"
+    }
+  }
+}

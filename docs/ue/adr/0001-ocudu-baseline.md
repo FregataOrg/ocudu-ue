@@ -68,6 +68,9 @@ of `.github/workflows/ue_quality.yml` through `workflow_dispatch`.
 - An unavoidable change to OCUDU code goes in its own commit, and the pull request carries the label `type:upstream`, so
   it can be proposed upstream. Larger upstream proposals follow the upstream contributing guide (issue, or OCUDU
   Improvement Proposal).
+- A change to a shared file that only serves this fork (for example the UE section of `AGENTS.md` or a UE workflow under
+  `.github/`) follows the same rule; the pull request says that it is not meant for upstream. Files that only the UE
+  uses (`docs/ue/`, `.github/workflows/ue_*.yml`) need no label.
 - `.gitlab/`, `.gitlab-ci.yml` and other upstream tooling stay untouched, so upstream merges apply cleanly.
 
 ## Consequences

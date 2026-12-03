@@ -28,3 +28,10 @@ developer implements it in one pull request, which is reviewed and merged with a
 
 Topics deferred until the maintainer opens issues for them: GPU/FPGA offload, 2-step random access, BWP switching,
 carrier aggregation, NTN, SDAP with multiple QoS flows and reflective QoS, OFH/eCPRI interoperability.
+
+## Other documents
+
+| Document                                 | Content                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------ |
+| [specs.md](specs.md)                     | Access to the specifications (private repository) and citation rules     |
+| [planning/README.md](planning/README.md) | Initial investigation: implementation plan, audits, test strategy, index |

@@ -1,0 +1,23 @@
+version = 1
+
+# Planning documents written for this project; the root REUSE.toml would otherwise attribute the Markdown files to
+# Software Radio Systems Limited.
+[[annotations]]
+path = [
+    "*.md",
+    "module_audit/*.csv",
+    "test_asset_catalog/*.csv",
+    "spec_master_index/*.csv",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "Copyright (C) 2026 OCUDU contributors"
+SPDX-License-Identifier = "BSD-3-Clause-Open-MPI"
+
+# The audit reports quote excerpts of OCUDU source files.
+[[annotations]]
+path = "data/*.json"
+SPDX-FileCopyrightText = [
+    "Copyright (C) 2021-2026 Software Radio Systems Limited",
+    "Copyright (C) 2026 OCUDU contributors",
+]
+SPDX-License-Identifier = "BSD-3-Clause-Open-MPI"

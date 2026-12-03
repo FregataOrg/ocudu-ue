@@ -1,0 +1,20 @@
+WBS ID,フェーズ（Phase 0〜3）,タスク名,対象レイヤ,依存タスク,完了条件（DoD: 具体的なテスト・通過基準）,推定難易度（高/中/低）
+WBS-0.1,Phase 0,OCUDU中核ライブラリ独立CMakeビルド環境構築,共通基盤,なし,ocudu_support/security/pdcp/rlc/rrc_nr_asn1/pcapのみをリンクする独立バイナリがビルド成功,低
+WBS-0.2,Phase 0,PDCP・Security・RLC UE/gNB反転ループバック単体テスト,RLC-PDCP-SDAP / 認証,WBS-0.1,UE(TX=UL/RX=DL)⇄gNB(TX=DL/RX=UL)でNEA2/NIA2暗号化とRLC AM再送テストが100%通過,中
+WBS-1.1,Phase 1,UE専用L1-L2境界IFヘッダ確定と仮想L1アダプタ(FAPIフック)実装,PHY / MAC,WBS-0.1,OCUDU gNB DU-highと接続しSLOT.indication/SSB/PDSCH/UL_DCI/RACH/PUSCH/PUCCHが相互疎通,高
+WBS-1.2,Phase 1,UE MAC実装（4-step RACH / HARQ / MUX-DEMUX / BSR・SR）,MAC,WBS-1.1,仮想L1経由でOCUDU gNBとMsg1〜Msg4の4-step RACH完了およびC-RNTI取得成功,高
+WBS-1.3,Phase 1,UE RRC実装（Idle/Connected、SIB1、ASセキュリティ、1 DRB構成）,RRC,"WBS-0.2, WBS-1.2",rrc_nr_asn1を用いRRCSetup〜SecurityModeComplete〜RRCReconfigurationCompleteまで完走,中
+WBS-1.4,Phase 1,5G NAS（5GMM/5GSM）および5G-AKA（Milenage・KDF・ソフトUSIM）実装,NAS / 認証,WBS-1.3,Open5GS AMF/AUSF/UDM/SMFと初期登録・認証・PDUセッション確立（IPv4割当）完了,高
+WBS-1.5,Phase 1,Linux TUN OS-IF実装とE2E Ping・BLER障害注入検証,OS-IF / 全体,WBS-1.4,Open5GS経由でICMP Ping 100連続0%ロス、および仮想L1 BLER 10%注入下でのHARQ/RLC再送維持,中
+WBS-2a.1,Phase 2a,Split 7.2x 境界IF（ue_split72_gateway/notifier）と周波数領域仮想チャネル実装,PHY,WBS-1.5,shared_resource_grid / resource_grid_context 経由で gNB Upper PHY ⇄ UE Upper PHY が周波数領域AWGNチャネルで疎通,中
+WBS-2a.2,Phase 2a,UE Upper PHY 実装（PBCH/PDCCHブラインド復号・PDSCH等化/LDPC・PUSCH/PUCCH生成）,PHY,WBS-2a.1,Split 7.2x 直結で OCUDU gNB＋Open5GS と E2E Ping/iperf3 疎通、TS 38.521-4 Clause 5 基準SNRでPDSCH BLER適合,高
+WBS-2b.1,Phase 2b,UE Lower PHY 初期同期（PSS/SSS検出・CFO/SFO補正・CP/FFT・PRACH時間領域生成）,PHY,WBS-2a.1,ocudu_radio_zmq 経由で OCUDU gNB の SSB 検出・PCI 一致・MIB 24bit 復号および PRACH 検出に成功,高
+WBS-2b.2,Phase 2b,Split 8 ZeroMQ E2E 結合および LLVM ThinLTO（-flto=thin）性能最適化ビルド検証,PHY / RF,"WBS-2a.2, WBS-2b.1",ZeroMQ 経由で初期同期〜Ping/iperf3 安定疎通し、ThinLTO 結合ビルドで 30kHz SCS (0.5ms) スロット制約を遵守,高
+WBS-3.1,Phase 3,USRP実無線（ocudu_radio_uhd）接続・TA追従・送信電力制御・RRM測定,RF / RRM,WBS-2b.2,USRP有線減衰器環境で安定接続し、TS 38.533 Clause 6準拠のSS-RSRP/RSRQ測定報告を実施,高
+WBS-3.2,Phase 3,TS 38.509ループバック・TS 27.007 AT/MBIM・TS 38.523-1/GSMA TS.34異常系強化,OS-IF / 認証 / 全体,WBS-3.1,テストモードMode A/B、主要ATコマンド、RLF復旧・NASバックオフ試験を通過,中
+【フェーズ別サマリ】Phase 0,2,基盤ビルド・反転ループバック単体試験,,,,2 タスク
+【フェーズ別サマリ】Phase 1,5,仮想L1経由 MVPプロトコルスタック結合,,,,5 タスク
+【フェーズ別サマリ】Phase 2a,2,Split 7.2x 周波数領域直結,,,,2 タスク
+【フェーズ別サマリ】Phase 2b,2,Split 8 時間領域 ZeroMQ IQ 結合,,,,2 タスク
+【フェーズ別サマリ】Phase 3,2,USRP実無線結合・規格適合・異常系強化,,,,2 タスク
+【タスク合計件数】,13,全13タスク完走でMVPリリース,,,,計 13 タスク

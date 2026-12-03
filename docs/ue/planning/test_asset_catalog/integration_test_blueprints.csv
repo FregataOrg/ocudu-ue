@@ -1,0 +1,8 @@
+OCUDU UE テスト資産カタログ - Integration Test Blueprints
+
+OCUDU既存統合テストのファイルパス,結合対象レイヤ,クロック・Executor制御方式,仮想L1＋UE結合テストへの応用ポイント
+tests/integrationtests/du_high_cu/du_high_cu_test_simulator.h,DU-high / MAC / RLC / F1AP / CU-CP,du_high_cu_cp_worker_manager が manual_task_worker + timer_manager + phy_test_dummy を統合制御,OCUDU gNB DU-high をインプロセス起動し、phy_test_dummy の代わりに virtual_l1_fapi_adaptor を差し込む Phase 1 結合テストの最適雛形
+tests/integrationtests/du_high/du_high_connectivity_test.cpp,DU-high / MAC / Scheduler / RLC,test_du_high_worker_manager + 仮想スロット進行による UE 初期接続・ベアラ確立試験,UE MAC 4-step RACH〜SRB1/DRB 確立シーケンスの対向 gNB 側シナリオ検証に応用
+"tests/integrationtests/phy/pxsch_bler_test.cpp, pxsch_bler_test_channel_emulator.h",Upper PHY（PDSCH/PUSCH）＋チャネルエミュレータ,インプロセスで周波数/時間チャネル（AWGN等）を模擬し BLER 曲線を測定,Phase 2a（Split 7.2x shared_resource_grid 直結）での UE Upper PHY 復調 BLER 検証ハーネスに直接応用
+"tests/integrationtests/rlc/rlc_stress_test.cpp, rlc_stress_test_mac.cpp",RLC AM/UM ⇄ 模擬 MAC,擬似 MAC グラントとドロップ注入による高負荷 ARQ 再送・ウィンドウ枯渇ストレス試験,Phase 0 反転ループバックの長期安定性・メモリリーク（ASan）検証に応用
+tests/integrationtests/ofh/ofh_integration_test.cpp,Open Fronthaul (Split 7.2) ⇄ Lower PHY,仮想スロットタイミング駆動での周波数領域 IQ パケット送受信検証,Phase 2a/2b で Split 7.2x 境界を eCPRI/OFH へ拡張する際の参照構成

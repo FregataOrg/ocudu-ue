@@ -9,6 +9,8 @@ jobs:
   x86_ubuntu_build:
     name: Build on x86
     runs-on: ${{ matrix.os }}
+    env:
+      CCACHE_MAXSIZE: 2G
     strategy:
       fail-fast: false
       matrix:
@@ -22,6 +24,23 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo docker/scripts/install_dependencies.sh
+      - name: Install ccache
+        run: sudo apt-get install -y ccache
+      - name: Determine compiler target
+        id: compiler-target
+        shell: bash
+        run: |
+          # Keep caches separate when -march=native selects different CPU features.
+          target=$(LC_ALL=C gcc -march=native -mtune=generic -Q --help=target | sha256sum | cut -d ' ' -f 1)
+          echo "hash=$target" >> "$GITHUB_OUTPUT"
+      - name: Restore and save ccache
+        uses: actions/cache@v5
+        with:
+          # builder.sh sets CCACHE_DIR to the workspace's ccache directory.
+          path: ccache
+          key: ccache-${{ matrix.os }}-${{ runner.arch }}-${{ matrix.compiler }}-${{ steps.compiler-target.outputs.hash }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache-${{ matrix.os }}-${{ runner.arch }}-${{ matrix.compiler }}-${{ steps.compiler-target.outputs.hash }}-
       - name: Build OCUDU on x86 ${{ matrix.os }} with compiler ${{ matrix.compiler }}
         run: |
           docker/scripts/builder.sh -c ${{ matrix.compiler }} -m "-j$(nproc)" -DBUILD_TESTING=On .

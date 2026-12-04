@@ -33,5 +33,6 @@ carrier aggregation, NTN, SDAP with multiple QoS flows and reflective QoS, OFH/e
 
 | Document                                 | Content                                                                  |
 | ---------------------------------------- | ------------------------------------------------------------------------ |
+| [ci.md](ci.md)                           | CI workflows and inherited automation                                    |
 | [specs.md](specs.md)                     | Access to the specifications (private repository) and citation rules     |
 | [planning/README.md](planning/README.md) | Initial investigation: implementation plan, audits, test strategy, index |

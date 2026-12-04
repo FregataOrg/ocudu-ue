@@ -3,9 +3,9 @@
 
 
 # Quality checks for the OCUDU libraries that the UE reuses.
-# - Pull requests and pushes to main: reused-library tests (gcc release, clang ASan+UBSan).
-# - Manual dispatch (input `full`): additionally PHY tests and the full OCUDU build and test suite.
-#   Scheduling is left to external automation, which can trigger this workflow through workflow_dispatch.
+# ccpp.yml builds the whole tree (gcc, Release) and runs every test on each push, so this workflow only adds what
+# ccpp.yml does not cover: the reused-library tests under clang with ASan and UBSan.
+# Scheduling is left to external automation, which can trigger this workflow through workflow_dispatch.
 
 name: UE quality check
 
@@ -14,11 +14,6 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-    inputs:
-      full:
-        description: "Also run the PHY and full-build jobs"
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -71,10 +66,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: gcc-release
-            cc: gcc
-            cxx: g++
-            cmake_extra: -DCMAKE_BUILD_TYPE=Release
           - name: clang-asan-ubsan
             cc: clang
             cxx: clang++
@@ -130,72 +121,4 @@ jobs:
         with:
           name: junit-reuse-${{ matrix.name }}
           path: junit/
-          if-no-files-found: ignore
-
-  phy:
-    name: PHY tests (gcc-release)
-    if: github.event_name == 'workflow_dispatch' && inputs.full
-    runs-on: ubuntu-24.04
-    timeout-minutes: 300
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $APT_PACKAGES
-      - name: Restore ccache
-        uses: actions/cache@v4
-        with:
-          path: .ccache
-          key: ccache-phy-${{ env.MARCH }}-${{ github.sha }}
-          restore-keys: ccache-phy-${{ env.MARCH }}-
-      - name: Configure
-        run: cmake -S . -B build $CMAKE_COMMON -DCMAKE_BUILD_TYPE=Release
-      - name: Build PHY tests
-        run: ninja -C build tests/unittests/phy/all tests/integrationtests/phy/all
-      - name: Run PHY tests
-        run: |
-          status=0
-          for d in tests/unittests/phy tests/integrationtests/phy; do
-            ctest --test-dir "build/$d" --output-on-failure -j"$(nproc)" \
-                  --output-junit "$GITHUB_WORKSPACE/junit-$(echo $d | tr '/' '_').xml" || status=1
-          done
-          exit $status
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: junit-phy
-          path: junit-*.xml
-          if-no-files-found: ignore
-
-  full:
-    name: Full OCUDU build and tests (gcc-release)
-    if: github.event_name == 'workflow_dispatch' && inputs.full
-    runs-on: ubuntu-24.04
-    timeout-minutes: 360
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $APT_PACKAGES
-      - name: Restore ccache
-        uses: actions/cache@v4
-        with:
-          path: .ccache
-          key: ccache-full-${{ env.MARCH }}-${{ github.sha }}
-          restore-keys: ccache-full-${{ env.MARCH }}-
-      - name: Configure
-        run: cmake -S . -B build $CMAKE_COMMON -DCMAKE_BUILD_TYPE=Release
-      - name: Build everything
-        run: ninja -C build
-      - name: Run all tests
-        run: ctest --test-dir build --output-on-failure -j"$(nproc)" --schedule-random --output-junit "$GITHUB_WORKSPACE/junit-full.xml"
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: junit-full
-          path: junit-full.xml
           if-no-files-found: ignore

@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+add_executable(oue ue.cpp)
+target_link_libraries(oue ocudu_ue_support)
+target_include_directories(oue PRIVATE ${CMAKE_SOURCE_DIR})
+add_dependencies(ue_all oue)

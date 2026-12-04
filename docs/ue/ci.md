@@ -2,11 +2,11 @@
 
 ## GitHub Actions workflows
 
-| Workflow                                  | Runs on                                 | Content                                                                                              |
-| ----------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `C/C++ CI` (`.github/workflows/ccpp.yml`) | Every push to any branch; manual        | Whole tree with gcc, Release, `-march=x86-64-v3`; all unit tests. About 6 minutes with a warm ccache |
-| `UE quality check` (`ue_quality.yml`)     | Pull requests, pushes to `main`; manual | Tests of the libraries the UE reuses (see `REUSE_TEST_DIRS`) with clang, Debug, ASan and UBSan       |
-| `Docker Builder` (`docker.yml`)           | Disabled in the repository settings     | Inherited from upstream; would publish RAN images to the upstream Docker Hub namespace               |
+| Workflow                                  | Runs on                                 | Content                                                                                                                                |
+| ----------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `C/C++ CI` (`.github/workflows/ccpp.yml`) | Every push to any branch; manual        | Whole tree with gcc, Release, `-march=x86-64-v3`; all unit tests. About 6 minutes with a warm ccache                                   |
+| `UE quality check` (`ue_quality.yml`)     | Pull requests, pushes to `main`; manual | Tests of the libraries the UE reuses (see `REUSE_TEST_DIRS`) and the UE tests (`ue_all`, label `ue`) with clang, Debug, ASan and UBSan |
+| `Docker Builder` (`docker.yml`)           | Disabled in the repository settings     | Inherited from upstream; would publish RAN images to the upstream Docker Hub namespace                                                 |
 
 A newer push to the same branch cancels a running `C/C++ CI` build, except on `main`. Scheduled runs (nightly Open5GS
 tests, upstream monitoring) are started by automation outside this repository through `workflow_dispatch` (ADR 0001). No
@@ -28,3 +28,15 @@ not conflict. UE container images, when needed, get their own workflow.
 | `.githooks/`                 | Optional  | Only active after `git config core.hooksPath .githooks`: `pre-commit` runs clang-format on staged C/C++ files; the other hooks manage GitLab merge-request refs |
 | `.oss-scanner/`              | No        | Image for the upstream OSS scanner, built only by `.gitlab-ci.yml`                                                                                              |
 | `docker/`                    | Partly    | `docker/scripts/` is used by `ccpp.yml`; `docker/open5gs/` is the base of the nightly Open5GS test (#89)                                                        |
+
+## Building and testing only the UE
+
+`ENABLE_UE` (default `ON`) adds the UE libraries, the `oue` application and the UE tests. Every UE target adds itself to
+the custom target `ue_all`, and every UE test has the label `ue` plus `ue_<area>`:
+
+```sh
+cmake --build build --target ue_all
+ctest --test-dir build -L '^ue$'
+```
+
+`-DENABLE_UE=OFF` leaves the OCUDU build as upstream.

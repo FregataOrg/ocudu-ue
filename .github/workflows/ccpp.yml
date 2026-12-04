@@ -26,24 +26,22 @@ jobs:
           sudo docker/scripts/install_dependencies.sh
       - name: Install ccache
         run: sudo apt-get install -y ccache
-      - name: Determine compiler target
-        id: compiler-target
-        shell: bash
+      - name: Show runner CPU information
         run: |
-          # Keep caches separate when -march=native selects different CPU features.
-          target=$(LC_ALL=C gcc -march=native -mtune=generic -Q --help=target | sha256sum | cut -d ' ' -f 1)
-          echo "hash=$target" >> "$GITHUB_OUTPUT"
+          lscpu
+          /lib64/ld-linux-x86-64.so.2 --help
+          gcc --version
       - name: Restore and save ccache
         uses: actions/cache@v5
         with:
           # builder.sh sets CCACHE_DIR to the workspace's ccache directory.
           path: ccache
-          key: ccache-${{ matrix.os }}-${{ runner.arch }}-${{ matrix.compiler }}-${{ steps.compiler-target.outputs.hash }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache-${{ matrix.os }}-${{ runner.arch }}-${{ matrix.compiler }}-x86-64-v3-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ccache-${{ matrix.os }}-${{ runner.arch }}-${{ matrix.compiler }}-${{ steps.compiler-target.outputs.hash }}-
+            ccache-${{ matrix.os }}-${{ runner.arch }}-${{ matrix.compiler }}-x86-64-v3-
       - name: Build OCUDU on x86 ${{ matrix.os }} with compiler ${{ matrix.compiler }}
         run: |
-          docker/scripts/builder.sh -c ${{ matrix.compiler }} -m "-j$(nproc)" -DBUILD_TESTING=On .
+          docker/scripts/builder.sh -c ${{ matrix.compiler }} -m "-j$(nproc)" -DBUILD_TESTING=On -DMARCH=x86-64-v3 -DMTUNE=generic .
       - name: Run unit tests
         run: |
           cd build && ctest -j$(nproc) --schedule-random --output-on-failure

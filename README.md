@@ -1,5 +1,9 @@
 # The OCUDU Project
 
+> **OCUDU UE fork.** This repository adds a 5G NR SA user equipment (UE) to OCUDU. The gNB code below is upstream OCUDU;
+> the UE work, its status and its rules are documented in [docs/ue/README.md](docs/ue/README.md). The text below is the
+> upstream README.
+
 [![Pipeline](https://gitlab.com/ocudu/ocudu/badges/main/pipeline.svg)](https://gitlab.com/ocudu/ocudu/-/pipelines?scope=branches)
 [![Documentation](https://img.shields.io/badge/docs-built-green?logo=docusaurus)](https://docs.ocudu.org)
 ![Code](https://img.shields.io/badge/code-C++17-informational)

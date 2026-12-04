@@ -4,7 +4,11 @@
 
 
 name: C/C++ CI
-on: push
+on: [push, workflow_dispatch]
+# A newer push to the same branch cancels the running build; every push to main is built.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   x86_ubuntu_build:
     name: Build on x86

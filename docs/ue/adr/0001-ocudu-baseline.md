@@ -59,8 +59,9 @@ git merge --no-ff <sha>                                  # resolve conflicts, ke
 ```
 
 Monitoring of upstream `dev` and the impact assessment on open issues run outside this repository. The repository keeps
-only what is directly related to building and testing the UE. External automation can start the full build and test run
-of `.github/workflows/ue_quality.yml` through `workflow_dispatch`.
+only what is directly related to building and testing the UE. Every push runs the full OCUDU build and test suite
+(`.github/workflows/ccpp.yml`); external automation can start it, and the UE workflows, through `workflow_dispatch`. See
+[ci.md](../ci.md).
 
 ### Modifications to OCUDU code
 

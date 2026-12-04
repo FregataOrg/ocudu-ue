@@ -1,0 +1,107 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "ue-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-${presetName}",
+      "cacheVariables": {
+        "ENABLE_UE": "ON",
+        "BUILD_TESTING": "ON",
+        "MARCH": "x86-64-v3",
+        "ENABLE_UHD": "OFF",
+        "ENABLE_SIDEKIQ": "OFF",
+        "ENABLE_DIFI": "OFF",
+        "ENABLE_DPDK": "OFF",
+        "ENABLE_CUDA": "OFF",
+        "ENABLE_MKL": "OFF",
+        "ENABLE_ARMPL": "OFF",
+        "ENABLE_FFTZ": "OFF",
+        "ENABLE_TRX_DRIVER": "OFF",
+        "ENABLE_PLUGINS": "OFF"
+      }
+    },
+    {
+      "name": "ue-asan",
+      "displayName": "UE: Debug, ASan + UBSan (default for development)",
+      "inherits": "ue-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "ENABLE_ASAN": "ON", "ENABLE_UBSAN": "ON" }
+    },
+    {
+      "name": "ue-tsan",
+      "displayName": "UE: Debug, TSan",
+      "inherits": "ue-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "ENABLE_TSAN": "ON" }
+    },
+    {
+      "name": "ue-rtsan",
+      "displayName": "UE: Release with debug info, RTSan (clang 20 or newer)",
+      "inherits": "ue-base",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang-20",
+        "CMAKE_CXX_COMPILER": "clang++-20",
+        "CMAKE_BUILD_TYPE": "Release",
+        "FORCE_DEBUG_INFO": "ON",
+        "ENABLE_RTSAN": "ON"
+      }
+    },
+    {
+      "name": "ue-fuzz",
+      "displayName": "UE: libFuzzer harnesses with ASan + UBSan (clang)",
+      "inherits": "ue-base",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "ENABLE_ASAN": "ON",
+        "ENABLE_UBSAN": "ON",
+        "ENABLE_FUZZTESTS": "ON"
+      }
+    },
+    {
+      "name": "ue-gcov",
+      "displayName": "UE: Debug, gcov coverage (gcc)",
+      "inherits": "ue-base",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_CXX_COMPILER": "g++",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "ENABLE_GCOV": "ON"
+      }
+    },
+    {
+      "name": "ue-release",
+      "displayName": "UE: Release",
+      "inherits": "ue-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "ue-asan", "configurePreset": "ue-asan", "targets": ["ue_all"] },
+    { "name": "ue-tsan", "configurePreset": "ue-tsan", "targets": ["ue_all"] },
+    { "name": "ue-rtsan", "configurePreset": "ue-rtsan", "targets": ["ue_all"] },
+    { "name": "ue-fuzz", "configurePreset": "ue-fuzz", "targets": ["ue_all"] },
+    { "name": "ue-gcov", "configurePreset": "ue-gcov", "targets": ["ue_all"] },
+    { "name": "ue-release", "configurePreset": "ue-release", "targets": ["ue_all"] }
+  ],
+  "testPresets": [
+    {
+      "name": "ue-base",
+      "hidden": true,
+      "output": { "outputOnFailure": true },
+      "filter": { "include": { "label": "^ue$" } }
+    },
+    { "name": "ue-asan", "inherits": "ue-base", "configurePreset": "ue-asan" },
+    { "name": "ue-tsan", "inherits": "ue-base", "configurePreset": "ue-tsan" },
+    {
+      "name": "ue-rtsan",
+      "inherits": "ue-base",
+      "configurePreset": "ue-rtsan",
+      "filter": { "include": { "label": "^ue_rtsan$" } }
+    },
+    { "name": "ue-gcov", "inherits": "ue-base", "configurePreset": "ue-gcov" },
+    { "name": "ue-release", "inherits": "ue-base", "configurePreset": "ue-release" }
+  ]
+}

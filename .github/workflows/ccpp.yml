@@ -9,6 +9,8 @@ jobs:
   x86_ubuntu_build:
     name: Build on x86
     runs-on: ${{ matrix.os }}
+    env:
+      CCACHE_MAXSIZE: 2G
     strategy:
       fail-fast: false
       matrix:
@@ -22,9 +24,24 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo docker/scripts/install_dependencies.sh
+      - name: Install ccache
+        run: sudo apt-get install -y ccache
+      - name: Show runner CPU information
+        run: |
+          lscpu
+          /lib64/ld-linux-x86-64.so.2 --help
+          gcc --version
+      - name: Restore and save ccache
+        uses: actions/cache@v5
+        with:
+          # builder.sh sets CCACHE_DIR to the workspace's ccache directory.
+          path: ccache
+          key: ccache-${{ matrix.os }}-${{ runner.arch }}-${{ matrix.compiler }}-x86-64-v3-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache-${{ matrix.os }}-${{ runner.arch }}-${{ matrix.compiler }}-x86-64-v3-
       - name: Build OCUDU on x86 ${{ matrix.os }} with compiler ${{ matrix.compiler }}
         run: |
-          docker/scripts/builder.sh -c ${{ matrix.compiler }} -m "-j$(nproc)" -DBUILD_TESTING=On .
+          docker/scripts/builder.sh -c ${{ matrix.compiler }} -m "-j$(nproc)" -DBUILD_TESTING=On -DMARCH=x86-64-v3 -DMTUNE=generic .
       - name: Run unit tests
         run: |
           cd build && ctest -j$(nproc) --schedule-random --output-on-failure

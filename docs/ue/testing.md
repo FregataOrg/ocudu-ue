@@ -1,0 +1,98 @@
+# Testing the UE
+
+## Test levels
+
+The UE has its own physical layer, so "L1" is ambiguous in test names. The test levels have these names:
+
+| Level        | What runs                                                                               | Area labels                         |
+| ------------ | --------------------------------------------------------------------------------------- | ----------------------------------- |
+| `unit`       | One UE component with test doubles                                                      | Layer labels (`ue_mac`, `ue_rrc` …) |
+| `pairwise`   | A UE layer against the matching gNB layer of OCUDU, in one process (reverse loopback)   | `ue_loopback`                       |
+| `e2e-vl1`    | UE stack, gNB and core network (fake AMF in PR CI, Open5GS nightly) over the virtual L1 | `ue_e2e_vl1`                        |
+| `phy-vector` | UE PHY processors against gNB processors or independently generated vectors             | `ue_phy_split72`                    |
+| `e2e-zmq`    | UE and gNB with the lower PHY and the ZeroMQ radio                                      | `ue_phy_split8`                     |
+| `rf`         | Real radios in the lab; not run by CTest in CI                                          | none                                |
+
+## Labels
+
+Every UE test has the label `ue`, exactly one area label, and optionally extra labels.
+
+| Area label       | Code under test                                                 |
+| ---------------- | --------------------------------------------------------------- |
+| `ue_support`     | `lib/ue/support`                                                |
+| `ue_pdcp`        | `lib/ue/pdcp`                                                   |
+| `ue_rlc`         | `lib/ue/rlc`                                                    |
+| `ue_sdap`        | `lib/ue/sdap`                                                   |
+| `ue_mac`         | `lib/ue/mac`                                                    |
+| `ue_rrc`         | `lib/ue/rrc`                                                    |
+| `ue_nas`         | `lib/nas` (NAS 5GS codec) and `lib/ue/nas`                      |
+| `ue_sec`         | `lib/ue/security` (key derivation) and `lib/ue/usim`            |
+| `ue_vl1`         | `lib/ue/l1_l2` (L1/L2 interface) and `lib/ue/virtual_l1`        |
+| `ue_app`         | `lib/ue/gw`, `lib/ue/stack` and `apps/ue` (`oue`)               |
+| `ue_loopback`    | `pairwise` tests                                                |
+| `ue_e2e_vl1`     | `e2e-vl1` tests                                                 |
+| `ue_phy_split72` | `lib/ue/phy`: upper PHY (Split 7.2x boundary)                   |
+| `ue_phy_split8`  | `lib/ue/phy`: lower PHY and the ZeroMQ radio (Split 8 boundary) |
+
+| Extra label | When                                                                                               |
+| ----------- | -------------------------------------------------------------------------------------------------- |
+| `tsan`      | The test runs work on more than one executor; ThreadSanitizer jobs run `ctest -L tsan`             |
+| `ue_rtsan`  | The test exercises a real-time path; RealtimeSanitizer jobs run `ctest -L rtsan`, which matches it |
+
+The area labels and the extra labels are listed in `tests/unittests/ue/CMakeLists.txt` (`UE_TEST_AREA_LABELS`,
+`UE_TEST_EXTRA_LABELS`). A new area label needs a change there and in this table.
+
+`ctest -L` takes a regular expression, so anchor it:
+
+```sh
+ctest --test-dir build -L '^ue$'          # all UE tests
+ctest --test-dir build -L '^ue_mac$'      # one area
+ctest --test-dir build -L '^ue_(nas|rrc)$'
+```
+
+## Adding a test
+
+Use `ue_add_gtest` in the `CMakeLists.txt` of the test directory (`tests/unittests/ue/<area>/`):
+
+```cmake
+ue_add_gtest(ue_version_test
+             SOURCES ue_version_test.cpp
+             LIBS ocudu_ue_support ocudu_versioning
+             LABELS ue_support)
+```
+
+It creates the executable, links `GTest::gtest` and `ocudu_gtest_main` (which seeds `test_rng` and accepts
+`--log_level=<level>`), adds `${CMAKE_SOURCE_DIR}` to the include path, registers the tests with `gtest_discover_tests`,
+sets the labels and adds the executable to `ue_all`. Configuring fails if `LABELS` holds an unknown label or not exactly
+one area label.
+
+The labels are set through a separate CTest include file because the top-level wrapper of `gtest_discover_tests` cannot
+pass a list of labels. The wrapper also forces `NO_PRETTY_VALUES` and discovery before the test run (`PRE_TEST`).
+
+## Requirement tags
+
+Each test records the issue it verifies with `OCUDU_TEST_REQUIREMENTS` from `tests/ocudu_test_requirements.h`, as the
+first statement of the test body. The identifier is `UE-` followed by the plan ID at the bottom of the issue (`PREP-05`,
+`P0-06`, `P1A-24`):
+
+```cpp
+TEST(ue_version_test, app_name_is_ocudu_ue)
+{
+  OCUDU_TEST_REQUIREMENTS("UE-PREP-05");
+  EXPECT_STREQ(oue::get_ue_app_name(), "OCUDU UE");
+}
+```
+
+- When every test of a fixture verifies the same issue, put the tag in the fixture constructor or `SetUp()`.
+- A test extended by a later issue keeps its tag and adds the new one:
+  `OCUDU_TEST_REQUIREMENTS("UE-P0-06", "UE-P1A-24")`.
+- The tag is a gtest test property: it appears in the gtest XML report only when the test runs. To collect the tags,
+  configure with `-DOCUDU_TEST_REQUIREMENT_REPORTS=ON` (CMake 3.29 or newer) and see
+  `cmake/modules/gtest_requirements.cmake`.
+
+## Test rules
+
+- Tests contain real assertions; a test that only calls `SUCCEED()` is not accepted.
+- No sleeps or wall-clock waits: drive time with `timer_manager::tick()` and run tasks on `manual_task_worker`.
+- Random inputs come from `test_rng`. `ocudu_gtest_main` seeds it, prints the seed when a test fails, and takes
+  `--gtest_random_seed=<seed>` to reproduce a run.

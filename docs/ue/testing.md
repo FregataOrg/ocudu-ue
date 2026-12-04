@@ -69,6 +69,43 @@ one area label.
 The labels are set through a separate CTest include file because the top-level wrapper of `gtest_discover_tests` cannot
 pass a list of labels. The wrapper also forces `NO_PRETTY_VALUES` and discovery before the test run (`PRE_TEST`).
 
+## Build presets
+
+`CMakePresets.json` defines the build configurations that developers, agents and CI share. All presets build with Ninja
+and `-march=x86-64-v3`, set `ENABLE_UE=ON` and `BUILD_TESTING=ON`, turn off the radio and accelerator backends that unit
+tests do not need (UHD, Sidekiq, DIFI, DPDK, CUDA, MKL, ARMPL, FFTZ, TRX driver, plugins), and use the build directory
+`build-<preset>/`, which git ignores.
+
+| Preset       | Configuration                                    | Compiler                       | Tests run by `ctest --preset` |
+| ------------ | ------------------------------------------------ | ------------------------------ | ----------------------------- |
+| `ue-asan`    | Debug, ASan + UBSan; the default for development | default (`c++`), gcc or clang  | `-L '^ue$'`                   |
+| `ue-tsan`    | Debug, TSan                                      | default (`c++`), gcc or clang  | `-L '^ue$'`                   |
+| `ue-rtsan`   | Release with debug info, RTSan                   | `clang-20` (clang 20 or newer) | `-L '^ue_rtsan$'`             |
+| `ue-fuzz`    | Debug, ASan + UBSan, libFuzzer harnesses         | `clang`                        | none (fuzzers are not tests)  |
+| `ue-gcov`    | Debug, gcov instrumentation                      | `gcc`                          | `-L '^ue$'`                   |
+| `ue-release` | Release                                          | default (`c++`)                | `-L '^ue$'`                   |
+
+Standard commands:
+
+```sh
+cmake --preset ue-asan
+cmake --build --preset ue-asan        # builds ue_all
+ctest --preset ue-asan                # runs the tests labelled ue
+```
+
+Use `CC=clang CXX=clang++ cmake --preset ue-asan` to build a default-compiler preset with clang. Set
+`CMAKE_C_COMPILER_LAUNCHER=ccache` and `CMAKE_CXX_COMPILER_LAUNCHER=ccache` in the environment to use ccache. Local
+overrides belong in `CMakeUserPresets.json`, which is not committed.
+
+Toolchain requirements, checked on Ubuntu 24.04 with CMake 3.28, gcc 13.3, clang 18.1 and clang 20.1:
+
+- CMake 3.25 or newer (preset schema version 6).
+- ASan, TSan and libFuzzer with clang need the compiler runtime package (`libclang-rt-18-dev` for clang 18).
+- RTSan needs clang 20 or newer (`clang-20 libclang-rt-20-dev`); clang 18 and 19 reject `-fsanitize=realtime`. The
+  top-level `CMakeLists.txt` drops `ENABLE_RTSAN` silently when the compiler lacks it, so `lib/ue/CMakeLists.txt` stops
+  the configuration instead.
+- ASan and TSan cannot be combined; use separate presets.
+
 ## Requirement tags
 
 Each test records the issue it verifies with `OCUDU_TEST_REQUIREMENTS` from `tests/ocudu_test_requirements.h`, as the

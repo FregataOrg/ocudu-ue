@@ -11,3 +11,6 @@
 
 # Personal agent instructions (see docs/agents/README.md).
 CLAUDE.local.md
+
+# Build directories of the UE CMake presets (CMakePresets.json).
+/build-ue-*/

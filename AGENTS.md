@@ -32,5 +32,8 @@ issue says otherwise. Start from [docs/ue/README.md](docs/ue/README.md).
 - Specifications: private repository, cloned to `../ocudu-ue-specs`; follow [docs/ue/specs.md](docs/ue/specs.md). Cite
   the clause, describe requirements in your own words, and never copy specification prose, tables or ASN.1 into this
   repository.
+- Project lead and issue authoring: the skills `.claude/skills/ue-lead/` and `.claude/skills/ue-issue/` (other agents
+  read their `SKILL.md` directly); progress and next steps in [docs/ue/story.md](docs/ue/story.md); issue templates in
+  `.github/ISSUE_TEMPLATE/`.
 - Background: the initial plan and audits are in [docs/ue/planning/](docs/ue/planning/README.md). They are historical
   inputs; issues and ADRs win where they disagree.

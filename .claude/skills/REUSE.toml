@@ -1,0 +1,9 @@
+version = 1
+
+# Skills written for the UE; the root REUSE.toml would otherwise attribute the Markdown files to Software Radio Systems
+# Limited.
+[[annotations]]
+path = "**/*.md"
+precedence = "closest"
+SPDX-FileCopyrightText = "Copyright (C) 2026 OCUDU contributors"
+SPDX-License-Identifier = "BSD-3-Clause-Open-MPI"

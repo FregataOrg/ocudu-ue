@@ -59,7 +59,7 @@ Tests are grouped by layer, never by phase.
 - Library targets: `ocudu_ue_<area>` (for example `ocudu_ue_mac`, `ocudu_ue_rrc`); the NAS codec is `ocudu_nas`.
 - A UE target name must not be a prefix of an existing target or differ from it only by a suffix. Example: the UE key
   derivation library is `ocudu_ue_kdf`, not `ocudu_ue_security`, because `ocudu_ue_security_manager` exists.
-- Test labels: every UE test gets `ue` plus `ue_<area>` (details in the testing guide of issue #6).
+- Test labels: every UE test gets `ue` plus one area label; the labels are defined in [testing.md](../testing.md).
 
 ### Class and file names
 

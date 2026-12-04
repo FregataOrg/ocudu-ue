@@ -32,7 +32,7 @@ not conflict. UE container images, when needed, get their own workflow.
 ## Building and testing only the UE
 
 `ENABLE_UE` (default `ON`) adds the UE libraries, the `oue` application and the UE tests. Every UE target adds itself to
-the custom target `ue_all`, and every UE test has the label `ue` plus `ue_<area>`:
+the custom target `ue_all`, and every UE test has the label `ue` plus an area label ([testing.md](testing.md)):
 
 ```sh
 cmake --build build --target ue_all

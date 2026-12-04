@@ -86,6 +86,7 @@ option(FORCE_DEBUG_INFO      "Add debug information to Release build"       OFF)
 option(ENABLE_OCUDU_TRACY   "Enable using the tracy profiler if available" OFF)
 option(ENABLE_SPLIT_DWARF    "Emit split DWARF (.dwo) objects to cut linker memory use" OFF)
 option(ENABLE_RELATIVE_PATHS "Remap source dir to . in debug info and __FILE__" OFF)
+option(ENABLE_UE             "Build the OCUDU UE"                           ON)
 if (BUILD_TESTING)
     if (${CMAKE_BUILD_TYPE} STREQUAL "Debug")
         option(TEST_GDB_PRINTERS  "Enable tests for GDB pretty printers"  OFF)
@@ -779,6 +780,11 @@ endfunction()
 ########################################################################
 # Add the subdirectories
 ########################################################################
+
+# Every UE library, application and test adds itself to ue_all, so that CI can build only the UE code.
+if (ENABLE_UE)
+    add_custom_target(ue_all)
+endif (ENABLE_UE)
 
 add_subdirectory(apps)
 add_subdirectory(configs)

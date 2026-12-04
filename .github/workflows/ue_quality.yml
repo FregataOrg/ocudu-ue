@@ -4,7 +4,7 @@
 
 # Quality checks for the OCUDU libraries that the UE reuses.
 # ccpp.yml builds the whole tree (gcc, Release) and runs every test on each push, so this workflow only adds what
-# ccpp.yml does not cover: the reused-library tests under clang with ASan and UBSan.
+# ccpp.yml does not cover: the reused-library tests and the UE tests (label `ue`) under clang with ASan and UBSan.
 # Scheduling is left to external automation, which can trigger this workflow through workflow_dispatch.
 
 name: UE quality check
@@ -95,14 +95,14 @@ jobs:
           CXX: ${{ matrix.cxx }}
         run: cmake -S . -B build $CMAKE_COMMON ${{ matrix.cmake_extra }}
 
-      - name: Build reused-library tests
+      - name: Build reused-library tests and UE targets
         run: |
           targets=""
           for d in $REUSE_TEST_DIRS; do targets="$targets $d/all"; done
-          ninja -C build $targets
+          ninja -C build $targets ue_all
           ccache --show-stats | tail -n 5
 
-      - name: Run reused-library tests
+      - name: Run reused-library and UE tests
         run: |
           status=0
           mkdir -p junit
@@ -113,6 +113,10 @@ jobs:
                   --output-junit "$GITHUB_WORKSPACE/junit/$name.xml" || status=1
             echo "::endgroup::"
           done
+          echo "::group::UE tests"
+          ctest --test-dir build -L '^ue$' --output-on-failure -j"$(nproc)" \
+                --output-junit "$GITHUB_WORKSPACE/junit/ue.xml" || status=1
+          echo "::endgroup::"
           exit $status
 
       - name: Upload test results

@@ -1,13 +1,12 @@
 # Premises and standing decisions
 
 What the project rests on. Each item names where it is recorded; change an item only through that record (ADR, issue or
-the maintainer's decision written into `docs/ue/story.md`).
+a decision of the maintainer).
 
 ## Goal
 
-An open-source 5G NR standalone UE built on the OCUDU RAN code base, reusing OCUDU's PDCP, RLC, security, ASN.1 and PHY
-primitives and adding the UE-specific layers (MAC, RRC, NAS, USIM, gateway, UE PHY). Motivation: existing open UEs are
-either AGPL (srsRAN 4G, UERANSIM) or not good enough to build on.
+A 5G NR standalone UE in the OCUDU tree and under OCUDU's license. The motivation, the problems behind the plan and the
+answers chosen are in `docs/ue/story.md`; this page lists the decisions that follow from them.
 
 ## People and tools
 

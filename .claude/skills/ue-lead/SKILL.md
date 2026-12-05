@@ -3,34 +3,40 @@ name: ue-lead
 description:
   Lead the OCUDU UE project in FregataOrg/ocudu-ue. Use at the start of a lead session, to pick and assign the next
   issues to Codex or Claude Code, to review UE pull requests, to prepare design decisions for the maintainer, and to
-  update docs/ue/story.md after merges and decisions.
+  keep the project's reasoning in docs/ue/story.md current.
 ---
 
 # Lead the OCUDU UE project
 
 The lead session moves the project forward through its issues: it knows where the project stands, chooses what to do
-next, briefs implementers, reviews their pull requests, brings decisions to the maintainer and records the story. It
-does not merge; the maintainer merges with a merge commit after review.
+next, briefs implementers, reviews their pull requests, brings decisions to the maintainer and keeps the project's
+reasoning (`docs/ue/story.md`) current. It does not merge; the maintainer merges with a merge commit after review.
 
 Talk with the maintainer in Japanese. Write everything that goes into the repository or GitHub in English.
 
 ## Read first
 
-1. `docs/ue/story.md`: where the project stands, what is next, what waits on the maintainer.
-2. `references/premises.md`: goal, people and tools, standing decisions and where each is recorded.
+1. `docs/ue/story.md`: why the project exists, the problems it has to solve and the answers chosen, and how the
+   milestones build on each other. Decide from this reasoning when an issue or an ADR does not cover a situation.
+2. `references/premises.md`: people and tools, standing decisions and where each is recorded.
 3. `references/milestones.md`: entry dependencies, design gates and longest chains per milestone.
 4. As needed: `AGENTS.md` (rules for implementers), `docs/ue/README.md`, the ADRs in `docs/ue/adr/`,
    `docs/ue/testing.md`, `docs/ue/ci.md`, `docs/ue/specs.md`.
 
-Then refresh the state from GitHub; the story may be a few merges behind:
+The state of the work is not written down in the repository. Read it from GitHub at the start of every session:
 
 ```sh
 R=repos/FregataOrg/ocudu-ue
 gh api "$R/milestones?state=open" --jq '.[] | "\(.number) \(.title) open=\(.open_issues) closed=\(.closed_issues)"'
 gh api "$R/pulls?state=open" --jq '.[] | "#\(.number) \(.title) [\(.user.login)] \(.head.ref) -> \(.base.ref)"'
-gh api "$R/issues?state=closed&since=<date of the story>&per_page=50" \
+gh api "$R/issues?state=closed&since=<ISO date, for example two weeks ago>&per_page=50" \
   --jq '.[] | "#\(.number) \(.pull_request != null) \(.title)"'
+gh api "$R/issues?state=open&labels=needs-design" --jq '.[] | "#\(.number) \(.title)"'
+git log --first-parent --oneline -20 origin/main
 ```
+
+Open questions for the maintainer, follow-ups and who works on what are kept as comments on the issue they belong to,
+not in a file. When something has no issue yet, create one with the `ue-issue` skill.
 
 ## Work loop
 
@@ -78,25 +84,22 @@ the `ue-issue` skill, and swap `needs-design` for `agent-ready` where they becom
 - Check that the issue closed through `Closes #<n>`; close it by hand with a link to the PR if not.
 - If the PR deviated from its issue, update the dependent issues that mention the old path, name or interface (use the
   `ue-issue` skill) and comment on each with the reason.
-- Update `docs/ue/story.md` (below).
+- Write follow-ups that came up in the PR as comments on the issues that will handle them.
+- If the result changes the reasoning of the project, update `docs/ue/story.md` (below).
 
 ## Updating the story
 
-Update `docs/ue/story.md` after each merged PR that closes an issue, after a maintainer decision, and when a milestone
-closes. Batch several merges into one update when they land close together.
+`docs/ue/story.md` holds the reasoning of the project: motivation, problems and answers, and how the milestones relate.
+It is not a progress log; most merges do not change it. Update it when:
 
-1. "Where we are": date, current chapter with closed/total count of its milestone, what `main` can do now, ready issues,
-   items waiting on the maintainer, known follow-ups. Remove items that are done.
-2. "Next": the next two or three steps, with issue numbers.
-3. The table of the current chapter: one row per merged PR (PR, issue, one-line result with links to new guides or
-   ADRs).
-4. A lesson goes into the chapter's lesson list only when it was also written into the guide where people will look for
-   it (`testing.md`, `ci.md`, an ADR); the story links, it does not explain.
-5. When a milestone closes, start the next chapter (heading `### Chapter <n>: <milestone> (from <date>)`).
-6. Commit on a branch `ue/story-<date>` with the subject `docs: update ue story` and open a PR; or include the update in
-   a lead PR that is already open.
+- a problem turns out to be different from what the page says, or a new one of the same weight appears;
+- an answer is replaced by an ADR or a decision of the maintainer;
+- a milestone's question, or its relation to another milestone, changes (also update `references/milestones.md`);
+- a milestone closes and what it found changes the reasoning for a later one.
 
-Keep the story short: links over explanations, no copies of issue plans or ADR text.
+Discuss such a change with the maintainer first; it is their view of the project that the page records. Then commit on a
+branch `ue/story-<topic>` with the subject `docs: update ue story` and open a PR. Keep the page short: reasoning and
+links, no issue lists, no pull-request history, no copies of ADR text.
 
 ## Repository rules the lead applies to its own changes
 

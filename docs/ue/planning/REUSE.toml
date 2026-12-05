@@ -8,6 +8,7 @@ path = [
     "module_audit/*.csv",
     "test_asset_catalog/*.csv",
     "spec_master_index/*.csv",
+    "issue_generator/**",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (C) 2026 OCUDU contributors"

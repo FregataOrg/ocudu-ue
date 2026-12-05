@@ -33,7 +33,7 @@ carrier aggregation, NTN, SDAP with multiple QoS flows and reflective QoS, OFH/e
 
 | Document                                 | Content                                                                  |
 | ---------------------------------------- | ------------------------------------------------------------------------ |
-| [story.md](story.md)                     | Where the project stands, history by chapter, next steps                 |
+| [story.md](story.md)                     | Motivation, problems and answers, how the milestones relate              |
 | [testing.md](testing.md)                 | Test levels, labels, `ue_add_gtest`, requirement tags                    |
 | [ci.md](ci.md)                           | CI workflows and inherited automation                                    |
 | [specs.md](specs.md)                     | Access to the specifications (private repository) and citation rules     |

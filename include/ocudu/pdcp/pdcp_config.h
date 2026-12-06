@@ -86,16 +86,19 @@ struct pdcp_max_count {
   uint32_t hard;
 };
 
+template <uint32_t DefaultNotify, uint32_t DefaultHard>
 struct pdcp_custom_config_base {
-  pdcp_max_count max_count = {pdcp_tx_default_max_count_notify, pdcp_tx_default_max_count_hard};
+  pdcp_max_count max_count = {DefaultNotify, DefaultHard};
 };
 
-struct pdcp_custom_config_tx : public pdcp_custom_config_base {
+struct pdcp_custom_config_tx
+  : public pdcp_custom_config_base<pdcp_tx_default_max_count_notify, pdcp_tx_default_max_count_hard> {
   bool warn_on_drop = false;
   bool test_mode    = false;
 };
 
-struct pdcp_custom_config_rx : public pdcp_custom_config_base {
+struct pdcp_custom_config_rx
+  : public pdcp_custom_config_base<pdcp_rx_default_max_count_notify, pdcp_rx_default_max_count_hard> {
   bool warn_on_drop = false;
 };
 

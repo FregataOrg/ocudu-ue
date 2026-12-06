@@ -30,4 +30,4 @@ The only external library recorded as a non-target link entry was mbedTLS's `lib
 `ocudu_security` through `/usr/lib/x86_64-linux-gnu/libmbedcrypto.so` from `libmbedtls-dev`. CMake detected POSIX
 threads in libc, so there was no separate pthread link entry. To inspect external link entries, pass
 `--graphviz=build-ue-asan/ue-links.dot` when configuring and read `build-ue-asan/ue-links.dot.ocudu_ue_l2_base`. See
-[issue #15](https://github.com/FregataOrg/ocudu-ue/issues/15) for dependency licensing and distribution.
+the [third-party license inventory](../third-party.md) for dependency licensing and distribution.

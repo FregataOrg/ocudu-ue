@@ -22,13 +22,12 @@ Wireshark, pycrate and OAI. If you are unsure, treat the project as restricted a
 5. Never paste code from restricted projects into issues, pull requests, commits or prompts stored in this repository.
 6. Reuse OCUDU code in this tree or from upstream OCUDU freely under its license.
 7. You may consult projects with a confirmed compatible permissive license such as MIT, BSD or Apache-2.0. Verify the
-   license for the revision you use. [Issue #15](https://github.com/FregataOrg/ocudu-ue/issues/15) tracks the audit and
-   the planned `docs/ue/third-party.md` inventory. Copying from such a project, including translating code (for example,
-   from Go to C++), requires attribution and maintainer approval recorded on the pull request. Preserve the original
-   copyright notices and SPDX license identifier. Include the original license text, for example
-   `LICENSES/Apache-2.0.txt`, and carry forward any required notices, including applicable `NOTICE` content. Use
-   `BSD-3-Clause-Open-MPI` only for material already under that license. See [licensing.md](licensing.md) for the
-   repository's licensing and annotation rules.
+   license for the revision you use. See the [third-party license inventory](third-party.md) for audited projects.
+   Copying from such a project, including translating code (for example, from Go to C++), requires attribution and
+   maintainer approval recorded on the pull request. Preserve the original copyright notices and SPDX license
+   identifier. Include the original license text, for example `LICENSES/Apache-2.0.txt`, and carry forward any required
+   notices, including applicable `NOTICE` content. Use `BSD-3-Clause-Open-MPI` only for material already under that
+   license. See [licensing.md](licensing.md) for the repository's licensing and annotation rules.
 
 ## Pull request requirements
 

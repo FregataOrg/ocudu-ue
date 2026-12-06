@@ -92,9 +92,8 @@ notice. See the [OCUDU Code Contribution Guide](https://docs.ocudu.org/dev_guide
 ## Third-party dependencies and references
 
 Code added to this repository and mandatory UE dependencies must use compatible permissive license terms. Inherited
-optional backends such as UHD, ZeroMQ, FFTW and MKL remain controlled by OCUDU's `ENABLE_*` CMake options. Issue
-[#15](https://github.com/FregataOrg/ocudu-ue/issues/15) tracks their licenses and the consequences for distributing
-binaries in `docs/ue/third-party.md`.
+optional backends such as UHD, ZeroMQ, FFTW and MKL remain controlled by OCUDU's `ENABLE_*` CMake options. See the
+[third-party license inventory](third-party.md) for their licenses and binary distribution requirements.
 
 Follow the [clean-room policy](clean-room.md) when consulting reference implementations or using external test tools.
 Only copy or translate third-party material from projects with confirmed compatible permissive licenses, with

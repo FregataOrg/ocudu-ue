@@ -1,15 +1,14 @@
 # UE specifications
 
 The specification documents (3GPP/ETSI, GSMA, MBIM, SCF) are kept in the private repository `FregataOrg/ocudu-ue-specs`,
-because their redistribution is restricted. This repository holds only the index
-(`docs/ue/planning/spec_master_index/index.csv`), a snapshot taken when the documents were downloaded, with the official
-download URL of each document. Access is granted to the maintainers and to the agent integrations.
+because their redistribution is restricted. This repository holds a download snapshot in the
+[public index](planning/spec_master_index/index.csv), with the official download URL of each document. Access is granted
+to the maintainers and to the agent integrations.
 
 ## Versions
 
-The specification baseline (Rel-18; TS 38.331 v18.8.0 to match the ASN.1 code in `include/ocudu/asn1/rrc_nr/`) is
-decided in issue #16. Until #16 is closed, the versions in the index are the working set. A different version is adopted
-only through an issue.
+The [specification baseline](spec-baseline.md) records the Release 18 versions and the TS 38.331 v18.8.0 pin that
+matches OCUDU's generated RRC ASN.1. A different version is adopted only through an issue.
 
 ## Getting the documents
 

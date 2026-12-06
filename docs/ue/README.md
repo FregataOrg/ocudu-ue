@@ -31,17 +31,18 @@ carrier aggregation, NTN, SDAP with multiple QoS flows and reflective QoS, OFH/e
 
 ## Other documents
 
-| Document                                 | Content                                                                  |
-| ---------------------------------------- | ------------------------------------------------------------------------ |
-| [workflow.md](workflow.md)               | Issue, branch, commit, pull request and DCO rules                        |
-| [story.md](story.md)                     | Motivation, problems and answers, how the milestones relate              |
-| [dev-environment.md](dev-environment.md) | Native and container builds, plus the gNB and Open5GS smoke test         |
-| [test-subscriber.md](test-subscriber.md) | Canonical subscriber profile for UE tests                                |
-| [testing.md](testing.md)                 | Test levels, labels, `ue_add_gtest`, requirement tags                    |
-| [ci.md](ci.md)                           | CI workflows and inherited automation                                    |
-| [licensing.md](licensing.md)             | Licensing, SPDX headers and REUSE annotations                            |
-| [third-party.md](third-party.md)         | Reference and dependency licenses, plus UE binary distribution options   |
-| [clean-room.md](clean-room.md)           | Rules for consulting reference implementations and using test binaries   |
-| [specs.md](specs.md)                     | Access to the specifications (private repository) and citation rules     |
-| [spec-baseline.md](spec-baseline.md)     | Pinned specification versions and freeze rules                           |
-| [planning/README.md](planning/README.md) | Initial investigation: implementation plan, audits, test strategy, index |
+| Document                                       | Content                                                                  |
+| ---------------------------------------------- | ------------------------------------------------------------------------ |
+| [workflow.md](workflow.md)                     | Issue, branch, commit, pull request and DCO rules                        |
+| [story.md](story.md)                           | Motivation, problems and answers, how the milestones relate              |
+| [dev-environment.md](dev-environment.md)       | Native and container builds, plus the gNB and Open5GS smoke test         |
+| [test-subscriber.md](test-subscriber.md)       | Canonical subscriber profile for UE tests                                |
+| [testing.md](testing.md)                       | Test levels, labels, `ue_add_gtest`, requirement tags                    |
+| [ci.md](ci.md)                                 | CI workflows and inherited automation                                    |
+| [licensing.md](licensing.md)                   | Licensing, SPDX headers and REUSE annotations                            |
+| [third-party.md](third-party.md)               | Reference and dependency licenses, plus UE binary distribution options   |
+| [clean-room.md](clean-room.md)                 | Rules for consulting reference implementations and using test binaries   |
+| [specs.md](specs.md)                           | Access to the specifications (private repository) and citation rules     |
+| [spec-baseline.md](spec-baseline.md)           | Pinned specification versions and freeze rules                           |
+| [planning/README.md](planning/README.md)       | Initial investigation: implementation plan, audits, test strategy, index |
+| [audit/code-reaudit.md](audit/code-reaudit.md) | Code reuse, test peers, library sizes and planning path map              |

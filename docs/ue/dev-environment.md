@@ -1,8 +1,8 @@
 # UE development environment
 
-Use Ubuntu 22.04 LTS or 24.04 LTS on an x86-64 machine that supports `x86-64-v3`, the instruction set selected by
-the UE presets. The [UE development image](../../docker/ue/README.md) provides an Ubuntu 24.04 toolchain on either
-host. Run the commands below from the repository root unless indicated otherwise.
+Use Ubuntu 22.04 LTS or 24.04 LTS on an x86-64 machine that supports `x86-64-v3`, the instruction set selected by the UE
+presets. The [UE development image](../../docker/ue/README.md) provides an Ubuntu 24.04 toolchain on either host. Run
+the commands below from the repository root unless indicated otherwise.
 
 ## Install native build dependencies
 
@@ -13,11 +13,11 @@ sudo apt-get install -y ninja-build ccache libzmq3-dev
 cmake --version
 ```
 
-The [dependency script](../../docker/scripts/install_dependencies.sh) installs the C/C++ toolchain and the OCUDU
-build libraries, including Mbed TLS, SCTP, FFTW, yaml-cpp and GoogleTest. `libzmq3-dev` enables the ZeroMQ radio.
+The [dependency script](../../docker/scripts/install_dependencies.sh) installs the C/C++ toolchain and the OCUDU build
+libraries, including Mbed TLS, SCTP, FFTW, yaml-cpp and GoogleTest. `libzmq3-dev` enables the ZeroMQ radio.
 
-The UE presets require CMake 3.25 or newer. Ubuntu 24.04 ships CMake 3.28. On Ubuntu 22.04, install a newer CMake
-in a virtual environment and activate it in each shell used for builds.
+The UE presets require CMake 3.25 or newer. Ubuntu 24.04 ships CMake 3.28. On Ubuntu 22.04, install a newer CMake in a
+virtual environment and activate it in each shell used for builds.
 
 ```sh
 sudo apt-get install -y python3-venv
@@ -69,9 +69,9 @@ docker run -d --name ocudu-ue-open5gs --network ocudu-ue-lab --ip 10.53.1.2 \
 docker logs -f ocudu-ue-open5gs
 ```
 
-The entrypoint provisions the [canonical test subscriber](test-subscriber.md) from `SUBSCRIBER_DB` before starting
-the core. The `UE_IP_BASE` override puts the subscriber's fixed address in the UPF and SMF session subnet
-`10.45.1.0/24` defined by the [Open5GS configuration template](../../docker/open5gs/open5gs-5gc.yml).
+The entrypoint provisions the [canonical test subscriber](test-subscriber.md) from `SUBSCRIBER_DB` before starting the
+core. The `UE_IP_BASE` override puts the subscriber's fixed address in the UPF and SMF session subnet `10.45.1.0/24`
+defined by the [Open5GS configuration template](../../docker/open5gs/open5gs-5gc.yml).
 
 Wait for the AMF to listen on `10.53.1.2:38412` and for the UDR readiness check from Compose to exit successfully.
 
@@ -88,10 +88,17 @@ docker exec ocudu-ue-open5gs sh -c \
 
 ## Run the gNB over ZeroMQ
 
+Live gNB–Open5GS NG Setup has not yet been verified on an SCTP-capable Linux host. [Issue #19] stays open and continues
+to gate [#89] until the live AMF `gNB-N2 accepted` and gNB `"NG Setup Procedure" finished successfully` log lines are
+posted on #19.
+
+[Issue #19]: https://github.com/FregataOrg/ocudu-ue/issues/19
+[#89]: https://github.com/FregataOrg/ocudu-ue/issues/89
+
 Start with the repository's [band 3 FDD cell configuration](../../configs/gnb_rf_b210_fdd_srsUE.yml). Its PLMN `00101`,
-TAC `7` and slice SST `1` match the core. Apply a second file to select ZeroMQ and bind the gNB's N2 and N3 sockets
-to the Docker bridge gateway at `10.53.1.1`. Use the inherited 23.04 MHz sample rate and keep both radio endpoints
-on the local host.
+TAC `7` and slice SST `1` match the core. Apply a second file to select ZeroMQ and bind the gNB's N2 and N3 sockets to
+the Docker bridge gateway at `10.53.1.1`. Use the inherited 23.04 MHz sample rate and keep both radio endpoints on the
+local host.
 
 ```sh
 gnb_config_dir=$(mktemp -d)
@@ -116,15 +123,15 @@ YAML
 sudo ./build-ue-gnb/apps/gnb/gnb -c configs/gnb_rf_b210_fdd_srsUE.yml -c "$gnb_config_dir/gnb-zmq.yml"
 ```
 
-Look for `gNB-N2 accepted` in `docker logs ocudu-ue-open5gs` to confirm that the AMF accepted the SCTP association.
-Then confirm that the gNB logs `"NG Setup Procedure" finished successfully`, which indicates that it received a
-successful NG Setup Response. The NG Setup check can run without a UE connected to the ZeroMQ radio.
+Look for `gNB-N2 accepted` in `docker logs ocudu-ue-open5gs` to confirm that the AMF accepted the SCTP association. Then
+confirm that the gNB logs `"NG Setup Procedure" finished successfully`, which indicates that it received a successful NG
+Setup Response. The NG Setup check can run without a UE connected to the ZeroMQ radio.
 [Open5GS connection guide](https://open5gs.org/open5gs/docs/guide/01-quickstart/#5-turn-on-your-enbgnb-and-ue)
 
-For an optional behavioural comparison, run an external, separately built srsUE binary with its 5G SA configuration.
-Use band 3, the cell's 23.04 MHz sample rate, the [test subscriber](test-subscriber.md) and the reverse ZeroMQ
-endpoints (`tx_port=tcp://127.0.0.1:2001`, `rx_port=tcp://127.0.0.1:2000`). srsUE is AGPL-3.0 and remains external to
-this repository.
+For an optional behavioural comparison, run an external, separately built srsUE binary with its 5G SA configuration. Use
+band 3, the cell's 23.04 MHz sample rate, the [test subscriber](test-subscriber.md) and the reverse ZeroMQ endpoints
+(`tx_port=tcp://127.0.0.1:2001`, `rx_port=tcp://127.0.0.1:2000`). srsUE is AGPL-3.0 and remains external to this
+repository.
 
 Stop the gNB with `Ctrl+C`. Remove the test core and its network when the session is complete.
 

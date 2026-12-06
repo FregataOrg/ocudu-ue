@@ -35,7 +35,7 @@ carrier aggregation, NTN, SDAP with multiple QoS flows and reflective QoS, OFH/e
 | ---------------------------------------- | ------------------------------------------------------------------------ |
 | [story.md](story.md)                     | Motivation, problems and answers, how the milestones relate              |
 | [dev-environment.md](dev-environment.md) | Native and container builds, plus the gNB and Open5GS smoke test         |
-| [test-subscriber.md](test-subscriber.md) | Canonical subscriber profile for UE tests                               |
+| [test-subscriber.md](test-subscriber.md) | Canonical subscriber profile for UE tests                                |
 | [testing.md](testing.md)                 | Test levels, labels, `ue_add_gtest`, requirement tags                    |
 | [ci.md](ci.md)                           | CI workflows and inherited automation                                    |
 | [licensing.md](licensing.md)             | Licensing, SPDX headers and REUSE annotations                            |

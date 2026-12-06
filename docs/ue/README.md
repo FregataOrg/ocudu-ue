@@ -33,6 +33,7 @@ carrier aggregation, NTN, SDAP with multiple QoS flows and reflective QoS, OFH/e
 
 | Document                                 | Content                                                                  |
 | ---------------------------------------- | ------------------------------------------------------------------------ |
+| [workflow.md](workflow.md)               | Issue, branch, commit, pull request and DCO rules                        |
 | [story.md](story.md)                     | Motivation, problems and answers, how the milestones relate              |
 | [dev-environment.md](dev-environment.md) | Native and container builds, plus the gNB and Open5GS smoke test         |
 | [test-subscriber.md](test-subscriber.md) | Canonical subscriber profile for UE tests                                |

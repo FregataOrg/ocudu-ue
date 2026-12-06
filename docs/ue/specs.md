@@ -22,16 +22,18 @@ The clone is several hundred MB. Do not clone it inside this repository.
 
 ## Searching
 
-`text/` holds a text extraction with the same path as the source document: PDF and DOCX files become `<name>.txt`, and
-XLSX files become one `<sheet>.csv` per sheet under `<name without .xlsx>/`.
+The private repository commits text extracts under `text/`. PDF and DOCX extracts append `.txt` to the source path. XLSX
+workbooks produce one `<sheet>.csv` per sheet under a directory named for the workbook without the `.xlsx` extension.
+PDF extracts separate pages with form feeds and include clause bodies beyond the table of contents, including in TS
+38.133, TS 38.331, TS 24.501, TS 23.502, TS 38.523-1 and TS 38.533.
 
 ```sh
 grep -rn "RRCSetupRequest ::=" ../ocudu-ue-specs/text/01_3GPP/
 awk -v RS='\f' '/RRCSetupRequest ::=/ {print "page " NR}' ../ocudu-ue-specs/text/01_3GPP/3G-20_TS38.331_v18.8.0.pdf.txt
 ```
 
-Equations do not survive the PDF extraction (symbols and subscripts are garbled); read formulas, figures and complex
-tables in the original PDF. See `README.md` in that repository for the layout.
+Use the original PDF for equations, figures and complex tables. Use the original DOCX or XLSX when layout or workbook
+context matters. See `README.md` in the private repository for its layout.
 
 ## Citing and quoting
 
@@ -39,7 +41,7 @@ These rules apply to everything in this public repository (code, comments, docum
 requests.
 
 - Cite the document, and the clause or table: `TS 38.331 §5.3.3`, `TS 37.324 §5.2.1`, `TS 38.213 Table 4.1-1`. Add the
-  version when it differs from the baseline (`TS 24.501 v18.14.0 §5.4.1.3`).
+  version when it differs from the baseline (`TS 24.501 v18.13.0 §5.4.1.3`).
 - Describe requirements in your own words. Identifiers are used verbatim: message, IE, field, timer and cause names, and
   constant values (`sdap-HeaderUL`, `T300`, `#3 Illegal UE`).
 - Do not quote specification prose in code, comments or documents. In an issue or pull request discussion, quote at most

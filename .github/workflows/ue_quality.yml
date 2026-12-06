@@ -69,8 +69,8 @@ jobs:
         with:
           path: .ccache
           # Keep the ISA in sync with the ue-base preset.
-          key: ccache-reuse-clang-asan-ubsan-x86-64-v3-${{ github.sha }}
-          restore-keys: ccache-reuse-clang-asan-ubsan-x86-64-v3-
+          key: ccache-reuse-ue-asan-clang-18-x86-64-v3-${{ github.sha }}
+          restore-keys: ccache-reuse-ue-asan-clang-18-x86-64-v3-
 
       - name: Configure
         env:

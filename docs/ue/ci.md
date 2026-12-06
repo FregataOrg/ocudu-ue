@@ -31,12 +31,23 @@ codec paths from ADR 0002. It compares the PR head with its merge base, uses the
 and checks the selected commit against its first parent for a manual run. Formatting passes when there are no matching
 files.
 
-Once the jobs have run, the maintainer can add these GitHub Actions checks to the `main` ruleset under **Require status
-checks to pass**.
+For local formatting, see the [clang-format 21 setup](../../.githooks/README.md#matching-the-ci-clang-format-version).
+Run `reuse lint` from the repository root to check license metadata.
+
+The `main` branch ruleset (28530866) currently requires no status checks. Reviewers verify the check results until the
+maintainer enables required checks. Once the jobs have run, the maintainer can add these GitHub Actions checks under
+**Require status checks to pass**.
 
 - `UE tests (gcc)`
 - `UE tests (clang)`
 - `UE lint`
+
+The ruleset matches exact check names. If a job rename or a matrix value change alters a required check name, update the
+ruleset in the same change. Select the GitHub Actions app as the expected source for each required check.
+
+The fast required set focuses on UE code. `Build on x86 (ubuntu-24.04, gcc)` builds and tests the whole tree in Release,
+and `Reused libraries (clang-asan-ubsan)` runs the broader reused-library suite under sanitizers. Both jobs run longer
+than the UE jobs. Reviewers check both results, especially for upstream merges and PRs labeled `type:upstream`.
 
 The `ue-rtsan` preset requires Clang 20 or newer. A future RTSan job must install `clang-20` and `libclang-rt-20-dev`
 for the compiler selected by the preset. See [testing.md](testing.md#build-presets).

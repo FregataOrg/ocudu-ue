@@ -55,6 +55,9 @@ protected:
     EXPECT_EQ(config.custom.tx.max_count.hard, pdcp_tx_default_max_count_hard);
     EXPECT_EQ(config.custom.rx.max_count.notify, pdcp_rx_default_max_count_notify);
     EXPECT_EQ(config.custom.rx.max_count.hard, pdcp_rx_default_max_count_hard);
+    EXPECT_LT(config.custom.tx.max_count.notify, config.custom.tx.max_count.hard);
+    EXPECT_LT(config.custom.rx.max_count.notify, config.custom.rx.max_count.hard);
+    EXPECT_LT(config.custom.rx.max_count.hard, config.custom.tx.max_count.hard);
     EXPECT_FALSE(config.custom.tx.warn_on_drop);
     EXPECT_FALSE(config.custom.tx.test_mode);
     EXPECT_FALSE(config.custom.rx.warn_on_drop);
@@ -130,9 +133,30 @@ protected:
 
 } // namespace
 
+TEST(pdcp_count_config_test, default_rx_and_gnb_srb_count_limits)
+{
+  OCUDU_TEST_REQUIREMENTS("UE-P0-14");
+
+  // OCUDU chooses the guard thresholds for the non-wrapping COUNT in TS 38.323, Section 6.3.5.
+  const pdcp_custom_config_rx default_rx;
+  EXPECT_EQ(default_rx.max_count.notify, pdcp_rx_default_max_count_notify);
+  EXPECT_EQ(default_rx.max_count.hard, pdcp_rx_default_max_count_hard);
+
+  const auto gnb_srb = pdcp_make_default_srb_config();
+  const auto rx      = gnb_srb.get_rx_config().custom.max_count;
+  const auto tx      = gnb_srb.get_tx_config().custom.max_count;
+  EXPECT_EQ(rx.notify, pdcp_rx_default_max_count_notify);
+  EXPECT_EQ(rx.hard, pdcp_rx_default_max_count_hard);
+  EXPECT_EQ(tx.notify, pdcp_tx_default_max_count_notify);
+  EXPECT_EQ(tx.hard, pdcp_tx_default_max_count_hard);
+  EXPECT_LT(rx.notify, rx.hard);
+  EXPECT_LT(tx.notify, tx.hard);
+  EXPECT_LT(rx.hard, tx.hard);
+}
+
 TEST_F(ue_pdcp_config_test, srb_configuration)
 {
-  OCUDU_TEST_REQUIREMENTS("UE-P0-03");
+  OCUDU_TEST_REQUIREMENTS("UE-P0-03", "UE-P0-14");
   const auto config = make_ue_srb_pdcp_config();
 
   EXPECT_EQ(config.rb_type, pdcp_rb_type::srb);
@@ -149,7 +173,7 @@ TEST_F(ue_pdcp_config_test, srb_configuration)
 
 TEST_F(ue_pdcp_config_test, drb_with_12_bit_sn_and_rlc_am)
 {
-  OCUDU_TEST_REQUIREMENTS("UE-P0-03");
+  OCUDU_TEST_REQUIREMENTS("UE-P0-03", "UE-P0-14");
   const auto config = make_ue_drb_pdcp_config(
       pdcp_sn_size::size12bits, pdcp_rlc_mode::am, pdcp_discard_timer::ms100, pdcp_t_reordering::ms50, true, false);
 
@@ -166,7 +190,7 @@ TEST_F(ue_pdcp_config_test, drb_with_12_bit_sn_and_rlc_am)
 
 TEST_F(ue_pdcp_config_test, drb_with_18_bit_sn_and_rlc_um)
 {
-  OCUDU_TEST_REQUIREMENTS("UE-P0-03");
+  OCUDU_TEST_REQUIREMENTS("UE-P0-03", "UE-P0-14");
   const auto config = make_ue_drb_pdcp_config(
       pdcp_sn_size::size18bits, pdcp_rlc_mode::um, pdcp_discard_timer::ms150, pdcp_t_reordering::ms20, false, true);
 

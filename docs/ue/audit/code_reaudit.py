@@ -19,6 +19,7 @@ HISTORICAL = "ea1f0febff328fde4ddf3b288328ce7f8409ec04"
 AUDITED = "511be3ed626711d0c7f8f660a1558d53828e4486"
 PLANNING = "docs/ue/planning/"
 REPORT = "docs/ue/audit/code-reaudit.md"
+AUDIT_FILES = {REPORT, "docs/ue/audit/code_reaudit.py"}
 AREAS = (
     "lib/mac", "lib/scheduler/support", "lib/rrc/ue", "lib/ngap",
     "lib/gtpu", "lib/rohc", "lib/ran", "include/ocudu/ran",
@@ -37,11 +38,12 @@ EXTENSIONS = {
 PATH_TOKEN = re.compile(
     r"(?<![\w./*+-])(?:\.{1,2}/|/)?"
     r"(?:(?:[A-Za-z0-9_.@*+\-]|<[A-Za-z0-9_.-]+>)+/)*"
-    r"(?:[A-Za-z0-9_.@*+\-]|<[A-Za-z0-9_.-]+>)+/?"
+    r"(?:[A-Za-z0-9_.@*+\-]|<[A-Za-z0-9_.-]+>)+"
+    r"(?:(?<=\.)\{(?P<extensions>[a-z]+(?:,[a-z]+)+)\})?/?"
 )
 FILE_ENDING = re.compile(
     r"(?:\.(?:h|hh|hpp|c|cc|cpp|cxx|cu|cuh|cmake|py|sh|yaml|yml|json|jsonc|xml|md|"
-    r"toml|csv|conf|ini|txt|bin|dat|patch|pcap|pcapng|service|png|license)|\.\*)$"
+    r"toml|csv|conf|ini|txt|bin|dat|patch|pcap|pcapng|service|png|license)(?:\.example)?|\.\*)$"
 )
 URL = re.compile(r'(?:https?|ssh|git|file)://[^\s)>\x60"\]]+')
 # The roots of this checkout and the include spelling used in C++.
@@ -79,6 +81,9 @@ CORRECTIONS = {
     "04_Codebase_Audit_and_Plan/ue_l1_l2_interface_draft.md": PLANNING + "ue_l1_l2_interface_draft.md",
     "lib/fapi": "include/ocudu/fapi",
     "cmake/ue_presets": "CMakePresets.json",
+    "lib/asn1/e2sm_ccc/e2sm_ccc.cpp": "lib/asn1/e2sm/e2sm_ccc.cpp",
+    "lib/asn1/e2sm_ccc/e2sm_ccc_lists.cpp": "lib/asn1/e2sm/e2sm_ccc.cpp",
+    "lib/asn1/e2sm_ccc/e2sm_ccc_openapi.cpp": "lib/asn1/e2sm/e2sm_ccc.cpp",
     "tests/integrationtests/phy/pxsch_bler_test.cpp":
         "tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test.cpp",
 }
@@ -86,7 +91,8 @@ SHORTHAND = {
     "config/bwp_configuration.h": "include/ocudu/scheduler/config/bwp_configuration.h",
     "bwp_configuration.h": "include/ocudu/ran/bwp/bwp_configuration.h",
     "mac_ul_processor_fuzzer.cpp": "tests/fuzz/mac/mac_ul_processor_fuzzer.cpp",
-    "Dockerfile": "docker/ue/Dockerfile",
+    "Dockerfile": "tests/fuzz/Dockerfile",  # The bare citation is in the fuzzing notes.
+    "README.md": ("README.md", PLANNING + "README.md"),  # Root index and links from planning documents.
     "include/ocudu/<product>": ("include/ocudu/cu_cp", "include/ocudu/cu_up", "include/ocudu/du"),
     "lib/<product>": ("lib/cu_cp", "lib/cu_up", "lib/du"),
     "prach": ("include/ocudu/cuda/prach", "lib/cuda/prach"),
@@ -110,11 +116,13 @@ UE_LAYOUT = {
     "include/ocudu_ue/l1_l2/ue_l1_l2_interface.h": "include/ocudu/ue/l1_l2/ue_l1_l2_interface.h",
     "ocudu_ue/l1_l2/ue_l1_l2_interface.h": "include/ocudu/ue/l1_l2/ue_l1_l2_interface.h",
     "apps/ue_vl1": "apps/ue",
-    "lib/ue/at": "lib/ue/gw",
-    "lib/ue/virtual_ru": "lib/ue/phy",
-    "tests/unittests/phase0/ue_gnb_pdcp_rlc_loopback_test.cpp": "tests/unittests/ue/rlc",
     "tests/unittests/phase1/ue_mac_rrc_virtual_slot_test.cpp": "tests/unittests/ue/mac",
-    "tests/unittests/ue/loopback": "tests/unittests/ue/rlc",
+}
+UE_LAYOUT_DECISIONS = {
+    "lib/ue/at": 147,
+    "lib/ue/virtual_ru": 104,
+    "tests/unittests/phase0/ue_gnb_pdcp_rlc_loopback_test.cpp": 24,
+    "tests/unittests/ue/loopback": 24,
 }
 PLANNED_SHORTHAND = {
     "ue_l1_l2_interface.h": "include/ocudu/ue/l1_l2/ue_l1_l2_interface.h",
@@ -153,7 +161,12 @@ def path_tokens(value):
     value = re.sub(r"\bUPF/DN\b|/home/claude/ocudu-ue(?=/)", "", value)
     value = re.sub(r"#include\s+<([^>]+)>", r'#include "\1"', value)
     for match in PATH_TOKEN.finditer(value):
-        yield match[0].rstrip(".")
+        extensions = match["extensions"]
+        if extensions:
+            stem = match[0].split("{", 1)[0]
+            yield from (stem + extension for extension in extensions.split(","))
+        else:
+            yield match[0].rstrip(".")
 
 
 def planning_paths(current, historical):
@@ -223,15 +236,19 @@ def markdown_path(path, exists):
     return f"`{path}`" if exists else f"<code>{html.escape(path)}</code>"
 
 
+def issue_link(number):
+    return f"[#{number}](https://github.com/FregataOrg/ocudu-ue/issues/{number})"
+
+
 def path_map():
     cur, hist = tree(AUDITED), tree(HISTORICAL)
     existing = cur[0] | cur[1] | {REPORT}
     historic = hist[0] | hist[1]
     baseline = set.union(*tree(BASE))
-    renames = {}
+    moves = dict(CORRECTIONS)
     for line in git("diff", "--name-status", "--diff-filter=R", "-M", HISTORICAL, AUDITED).decode().splitlines():
         _, old, new = line.split("\t")
-        renames[old] = new
+        moves[old] = new
 
     inputs, sources, contexts = planning_paths(cur, hist)
     counts = Counter()
@@ -240,7 +257,13 @@ def path_map():
         path = spelling.rstrip("/")
         normalized = path.removeprefix("/")
         options = set()
+        destination_note = ""
+        historical_options = set()
         base = "yes" if normalized in historic else "—"
+        layout_issue = 24 if normalized.startswith("ue_gnb_loopback_") else next(
+            (issue for prefix, issue in UE_LAYOUT_DECISIONS.items()
+             if normalized == prefix or normalized.startswith(prefix + "/")), None
+        )
         ue = normalized.startswith((
             "include/ocudu/ue", "include/ocudu/nas", "lib/ue", "lib/nas", "apps/ue",
             "tests/unittests/ue", "tests/test_doubles/ue", "tests/integrationtests/ue",
@@ -249,17 +272,21 @@ def path_map():
         if normalized in existing and spelling not in SHORTHAND:
             options.add(normalized)
             status = ("already created" if ue else "exact") if path == normalized else "resolved shorthand"
-        elif normalized in renames or normalized in CORRECTIONS:
-            options.add(renames.get(normalized) or CORRECTIONS[normalized])
+        elif normalized in moves:
+            options.add(moves[normalized])
             status = "moved / renamed"
         elif normalized in UE_LAYOUT:
             options.add(UE_LAYOUT[normalized])
             status = "superseded by ADR 0002"
-        elif normalized.startswith("tests/unittests/ue/loopback/"):
-            options.add(normalized.replace("/loopback/", "/rlc/"))
-            status = "superseded by ADR 0002"
-        elif normalized in PLANNED_SHORTHAND or normalized.startswith("ue_gnb_loopback_"):
-            options.add(PLANNED_SHORTHAND.get(normalized, f"tests/unittests/ue/rlc/{normalized}"))
+        elif layout_issue:
+            destination_note = f"Placement to be decided in {issue_link(layout_issue)}"
+            status = "outside ADR 0002"
+        elif normalized == "docs/agents/ue_development.md":
+            options.add(normalized)
+            destination_note = issue_link(18)
+            status = "planned"
+        elif normalized in PLANNED_SHORTHAND:
+            options.add(PLANNED_SHORTHAND[normalized])
             status = "planned (ADR 0002)"
         elif ue:
             options.add(normalized)
@@ -290,11 +317,12 @@ def path_map():
                 options.update(resolved)
             if options & historic:
                 base = "via mapping" if base == "—" else base
-            if not options & (existing | renames.keys()):
+            if not options & (existing | moves.keys()):
                 status = "missing"
-            elif options & renames.keys():
-                base = "yes" if options & historic else base
-                options = {renames.get(option, option) for option in options}
+                historical_options = options & historic
+            elif options & moves.keys():
+                historical_options = (options & historic) - {normalized}
+                options = {moves.get(option, option) for option in options}
                 status = "moved / renamed"
             elif "*" in normalized:
                 if glob_paths(normalized, historic, citations):
@@ -309,10 +337,12 @@ def path_map():
         if "*" in normalized and glob_paths(normalized, baseline, citations):
             baseline_match = "match"
         current_options = options if status != "missing" else set()
-        rendered = "<br>".join(markdown_path(option, option in existing)
-                               for option in sorted(current_options)) or "—"
-        if status == "missing" and options & historic:
-            names = "<br>".join(markdown_path(option, False) for option in sorted(options & historic))
+        destinations = [markdown_path(option, option in existing) for option in sorted(current_options)]
+        if destination_note:
+            destinations.append(destination_note)
+        rendered = "<br>".join(destinations) or "—"
+        if historical_options:
+            names = "<br>".join(markdown_path(option, False) for option in sorted(historical_options))
             base = f"{base}<br>{names}"
         refs = ", ".join(str(inputs.index(source) + 1) for source in sorted(citations))
         rows.append(f"| {markdown_path(spelling, False)} | {rendered} | {status} | {baseline_match} | {base} | {refs} |")
@@ -389,15 +419,15 @@ def verify(report, map_rows, loc_rows):
         words = shlex.split(span) if span.startswith("python3 ") else [span]
         inline.update(word for word in words if "/" in word or FILE_ENDING.search(word)
                       or word in {"CMakeLists.txt", "Dockerfile", "LICENSE"})
-    absent = {path for path in inline if not Path(path).exists()}
+    files, directories = tree(AUDITED)
+    existing = files | directories | AUDIT_FILES
+    absent = {path for path in inline if path.rstrip("/") not in existing}
     assert not absent, f"Missing backticked paths: {sorted(absent)}"
-    files, _ = tree(AUDITED)
     inventory = re.findall(r"^- `([^`]+)`$", body.split("## Test peers", 1)[0], re.M)
     expected = {file for file in files if any(file.startswith(area + "/") for area in AREAS)}
     assert Counter(inventory) == Counter(expected), "Eight-area inventory has omissions or duplicates"
-    assert all(Path(path).is_file() for path in inventory), "An inventory file is missing from the worktree"
     existing_cells = {path for row in map_rows for path in re.findall(r"`([^`]+)`", row.split("|")[2])}
-    assert all(Path(path).exists() for path in existing_cells)
+    assert existing_cells <= existing
     print(f"Verified {len(inventory)} inventory files, {len(existing_cells)} existing map destinations, "
           f"{len(inline)} distinct backticked paths, and the generated tables.")
 

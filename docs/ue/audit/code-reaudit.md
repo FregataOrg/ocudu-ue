@@ -22,17 +22,20 @@ direction-specific function. [UE L2 link closure](l2-base-link-closure.md).
 - **gNB-only or other support** includes gNB orchestration, build metadata for gNB components, and documentation or
   assets. File counts include all tracked files, including headers, CMake files, and license sidecars.
 
+The UE consumes reusable `lib/ran` and `lib/rohc` code through the public `include/ocudu/ran` and `include/ocudu/rohc`
+headers, respectively.
+
 | Area | Reusable as-is | Mirror or network peer | gNB-only or other support | Total |
 | --- | ---: | ---: | ---: | ---: |
 | `lib/mac` | 0 | 27 | 59 | 86 |
-| `lib/scheduler/support` | 2 | 35 | 10 | 47 |
+| `lib/scheduler/support` | 0 | 37 | 10 | 47 |
 | `lib/rrc/ue` | 0 | 26 | 4 | 30 |
 | `lib/ngap` | 0 | 34 | 17 | 51 |
 | `lib/gtpu` | 0 | 24 | 11 | 35 |
 | `lib/rohc` | 12 | 0 | 0 | 12 |
 | `lib/ran` | 63 | 6 | 3 | 72 |
 | `include/ocudu/ran` | 221 | 17 | 45 | 283 |
-| **Total** | **298** | **169** | **149** | **616** |
+| **Total** | **296** | **171** | **149** | **616** |
 
 ### MAC
 
@@ -180,12 +183,7 @@ time-domain allocation code provides useful table-selection references, with sch
 the enclosing files. The SR occasion helper takes scheduler BWP state. Power controllers are gNB feedback and
 command logic. The UE still owns SR triggering, logical-channel prioritization and its timing and power state.
 
-#### Reusable as-is (2)
-
-- `lib/scheduler/support/prbs_calculator.cpp`
-- `lib/scheduler/support/prbs_calculator.h`
-
-#### Mirror or network peer (35)
+#### Mirror or network peer (37)
 
 `lib/scheduler/support`
 
@@ -201,6 +199,8 @@ command logic. The UE still owns SR triggering, logical-channel prioritization a
 - `lib/scheduler/support/mcs_tbs_calculator.h`
 - `lib/scheduler/support/paging_helpers.cpp`
 - `lib/scheduler/support/paging_helpers.h`
+- `lib/scheduler/support/prbs_calculator.cpp`
+- `lib/scheduler/support/prbs_calculator.h`
 
 `lib/scheduler/support/pdcch`
 
@@ -1156,7 +1156,7 @@ and worker manager names include it.
 | `tests/unittests/cu_cp/test_doubles/mock_du.h`<br>`tests/unittests/cu_cp/test_doubles/mock_du.cpp` | `ocucp::mock_du` attaches to `cu_cp_f1c_handler`. It injects F1AP or wraps UL DCCH bytes in UL RRC Message Transfer, tracks F1AP UE IDs, and captures DL traffic. | Phase 1a can check the CU-CP side of RRC exchanges at F1-C. Phase 1c can script source and target DUs for control-plane checks. Radio access, scheduling, and the F1-U data path require other peers. |
 | `tests/unittests/cu_cp/test_doubles/mock_cu_up.h`<br>`tests/unittests/cu_cp/test_doubles/mock_cu_up.cpp` | `ocucp::mock_cu_up` connects through `cu_cp_e1_handler`, injects and captures E1AP messages, and automatically responds to E1 Reset. | Phase 1b can use it to validate bearer-control sequencing. Phase 1c can script E1AP updates during mobility. Packet delivery requires the real CU-UP and separate F1-U and NG-U peers. |
 | `tests/unittests/cu_cp/test_doubles/mock_xnc_cu_cp.h`<br>`tests/unittests/cu_cp/test_doubles/mock_xnc_cu_cp.cpp` | `ocucp::mock_xnc_cu_cp` implements `xnc_connection_gateway`. It exposes a synthetic SCTP association, incoming XnAP capture, injected PDUs, and a queued-reply hook. | Phase 1c can use it to test one CU-CP's XnAP signaling. The two-real-CU-CP scenario needs a gateway connecting both endpoints and separate user-plane forwarding. |
-| `tests/integrationtests/du_high/test_utils/du_high_env_simulator.h`<br>`tests/integrationtests/du_high/test_utils/du_high_env_simulator.cpp` | `odu::du_high_env_simulator` runs a real DU-high against dummy F1-C and a MAC/PHY test boundary. It exposes slot driving, RACH/UE creation, RRC setup/reject/re-establishment, and bearer setup/modification/release helpers. It captures scheduling results and synthesizes the PHY-side indications. | Phase 1a can reuse its test scenarios and observe DU behavior. Phase 1c can reuse its cell configuration and checks when preparing multi-cell scenarios. Phase 2 can retain DU-side observations when a real PHY produces the indications. Its existing slot loop polls with sleeps. |
+| `tests/integrationtests/du_high/test_utils/du_high_env_simulator.h`<br>`tests/integrationtests/du_high/test_utils/du_high_env_simulator.cpp` | `odu::du_high_env_simulator` runs a real DU-high against dummy F1-C and a MAC/PHY test boundary. It wires `cu_up_sim` as the DU's F1-U stub (line 114). It exposes slot driving, RACH/UE creation, RRC setup/reject/re-establishment, and bearer setup/modification/release helpers. It captures scheduling results and synthesizes the PHY-side indications. | Phase 1a can reuse its test scenarios and observe DU behavior. Phase 1b can use the F1-U stub as a wiring reference for the real CU-UP link. Phase 1c can reuse its cell configuration and checks in multi-cell scenarios. Phase 2 can retain DU-side observations when a real PHY produces the indications. Its slot loop polls with sleeps. |
 | `tests/integrationtests/du_high/test_utils/du_high_ue_simulator.h`<br>`tests/integrationtests/du_high/test_utils/du_high_ue_simulator.cpp` | `du_high_ue_simulator` consumes scheduled DL MAC PDUs, extracts selected MAC SDUs, wraps real SRB RLC entities, and builds the next UL MAC PDU from queued SDUs and RLC output. | Phase 1a can use its narrow MAC/RLC boundary as a comparison fixture and identify a seam for replacing scripted behavior with UE MAC/RRC. The simulator answers test steps and has no full RRC, NAS, or PHY implementation. |
 | `tests/integrationtests/du_high_cu/du_high_cu_test_simulator.h`<br>`tests/integrationtests/du_high_cu/du_high_cu_test_simulator.cpp` | `ocudu::du_high_cu_test_simulator` starts multiple real DU-high instances under one real CU-CP using `f1c_test_local_gateway`, `dummy_n2_gateway`, and per-DU `phy_test_dummy`. Its `du_high_cu_cp_worker_manager` owns a manual test worker plus threaded DU/CU execution. `add_ue` injects scripted access and checks Initial UL RRC Message Transfer. The DU F1-U gateway is null. | Phase 1a can use the wiring and assertions as a template for a FAPI-backed fixture. Phase 1c can use its multi-DU topology for F1 mobility scaffolding. Phase 1b user-plane E2E and Phase 2 PHY integration need their own endpoints. Its slot loop also polls with sleeps. |
 
@@ -1184,8 +1184,9 @@ Related files:
 The table counts physical source lines at the audited commit with the same newline convention as `wc -l`.
 Run `python3 docs/ue/audit/code_reaudit.py loc` from the checkout. It enumerates tracked blobs with
 `git ls-tree -rz --name-only`, reads their contents with `git cat-file --batch`, and counts newline bytes.
-Extensions are .h, .hh, .hpp, .hxx, .c, .cc, .cpp, .cxx, .inl, .ipp, .tpp, .cu, .cuh, .S, .s, and .asm. The public-header
-column counts the include tree. The library column includes private headers beside implementations. Tests, CMake files and non-source assets are outside the count.
+Extensions are .h, .hh, .hpp, .hxx, .c, .cc, .cpp, .cxx, .inl, .ipp, .tpp, .cu, .cuh, .S, .s, and .asm.
+The public-header column counts the include tree. The library column includes private headers beside implementations.
+Tests, CMake files and non-source assets are outside the count.
 Generated ASN.1 code is included. The totals measure directory footprint, including alternate backends and gNB peer
 code in mixed libraries. The CU, DU, and associated transport rows are included for test-peer sizing. FAPI and
 ADT have no corresponding source directory at this revision. Scheduler support uses
@@ -1240,72 +1241,92 @@ The Phase 1a virtual L1 issues can use
 `include/ocudu/fapi_adaptor/phy_dummy/phy_dummy_fapi_adaptor_config.h` and
 `lib/fapi_adaptor/phy_dummy/phy_dummy_fapi_adaptor_impl.cpp` for slot timing. The dummy defaults to six slots of
 processing advance and four slots of UL indication delay. Its free-running loop includes a wall-clock timeout.
-`include/ocudu/fapi/p7/messages/ul_dci_request.h` wraps the PDCCH PDU from
-`include/ocudu/fapi/p7/messages/dl_pdcch_pdu.h`. The gNB MAC adaptor populates it in
-`lib/fapi_adaptor/mac/p7/mac_to_fapi_fastpath_translator.cpp`. The request checks mentioned below are in
-`lib/fapi_adaptor/phy_dummy/phy_dummy_fapi_p7_sector_adaptor.cpp`.
+The UL DCI request wraps the PDCCH PDU, whose `dl_dci_pdu` carries packed DCI bits. The gNB MAC adaptor fills the
+optional `dl_dci_pdu::context` (`pdcch_context`) with the search-space ID, DCI format and HARQ feedback timing when
+available.
+It also fills `ul_pusch_data` with `rv_index`, `harq_process_id`, `new_data` and `tb_size`, and sets
+`dl_pdsch_pdu::context` (`pdsch_context`) with the HARQ process ID, k1 and retransmission count. Together the PDU
+fields and contexts provide Phase 1a's grant, HARQ and timing metadata. See
+`include/ocudu/fapi/p7/messages/dl_pdcch_pdu.h`, `include/ocudu/fapi/p7/messages/ul_pusch_pdu.h`,
+`include/ocudu/fapi/p7/messages/dl_pdsch_pdu.h` and the corresponding translators in
+`lib/fapi_adaptor/mac/p7/pdu_translators/pdcch.cpp`, `lib/fapi_adaptor/mac/p7/pdu_translators/pusch.cpp` and
+`lib/fapi_adaptor/mac/p7/pdu_translators/pdsch.cpp`.
 
 | Issue | Finding for implementation |
 | --- | --- |
-| Phase 0 [#24](https://github.com/FregataOrg/ocudu-ue/issues/24) | Use the merged UE RLC wrapper and PDCP config factory. The archived skeleton puts its test under a phase directory and leaves wiring and assertions as placeholders. Apply the repository test fixture and reconcile the proposed cross-layer test directory with ADR 0002. |
-| Phase 1a [#39](https://github.com/FregataOrg/ocudu-ue/issues/39), [#41](https://github.com/FregataOrg/ocudu-ue/issues/41), [#65](https://github.com/FregataOrg/ocudu-ue/issues/65) | Reuse FAPI boundary types and the dummy adaptor's slot bookkeeping. In this tree the UL DCI request carries a PDCCH PDU with packed DCI bits. The dummy's request hook checks slot timing, so the bridge must interpret or receive grant metadata itself. The combined DU-high/CU fixture offers topology and observation seams, with threaded, sleep-based slot completion that needs replacing for a manual clock. |
+| Phase 0 [#24](https://github.com/FregataOrg/ocudu-ue/issues/24) | Use the merged UE RLC wrapper and PDCP config factory. The archived skeleton uses a phase directory and leaves wiring and assertions as placeholders. [PR #183](https://github.com/FregataOrg/ocudu-ue/pull/183) uses <code>tests/unittests/ue/loopback/</code>. Reconcile that cross-layer directory with ADR 0002 in #24. |
+| Phase 1a [#36](https://github.com/FregataOrg/ocudu-ue/issues/36), [#39](https://github.com/FregataOrg/ocudu-ue/issues/39), [#41](https://github.com/FregataOrg/ocudu-ue/issues/41), [#65](https://github.com/FregataOrg/ocudu-ue/issues/65) | Reuse the FAPI boundary types and the dummy adaptor's slot bookkeeping. The metadata populated by the gNB MAC adaptor confirms the default in #36 (design question 13) and #41 to read grant and assignment parameters from FAPI PDUs in Phase 1a and defer DCI unpacking to #110. The combined DU-high/CU-CP fixture supplies topology and observation points for #65. Drive slot completion with the manual clock. |
+| Phase 1a [#37](https://github.com/FregataOrg/ocudu-ue/issues/37), [#45](https://github.com/FregataOrg/ocudu-ue/issues/45) | Use the baseline's `manual_task_worker` and slot-driven timer ticks for deterministic tests. Both DU simulators poll for slot results with sleeps. <code>include/ocudu/support/executors/run_loop.h</code> exists only in the planning snapshot (`ea1f0feb`). |
 | Phase 1a [#47](https://github.com/FregataOrg/ocudu-ue/issues/47), [#48](https://github.com/FregataOrg/ocudu-ue/issues/48), [#52](https://github.com/FregataOrg/ocudu-ue/issues/52), [#53](https://github.com/FregataOrg/ocudu-ue/issues/53) | Use the gNB DL-SCH and RAR assemblers as byte-level test peers, and the gNB UL parser and BSR decoder to check UE output. Shared RAN supplies the DL LCID definitions and BSR formats. The UL LCID table is private to gNB MAC and the SR opportunity helper accepts scheduler BWP configuration. |
 | Phase 1a [#56](https://github.com/FregataOrg/ocudu-ue/issues/56) and Phase 1b [#78](https://github.com/FregataOrg/ocudu-ue/issues/78) | The network-side RRC setup procedure takes the NAS PDU from SetupComplete and constructs the Initial UE Message. Subsequent NAS transfer is visible in the RRC message handlers and NGAP implementation. Use generated RRC ASN.1 on the UE and keep NGAP in the gNB or AMF fixture. |
+| Phase 1a [#62](https://github.com/FregataOrg/ocudu-ue/issues/62), [#63](https://github.com/FregataOrg/ocudu-ue/issues/63) | Follow `tests/fuzz/README.md` and `tests/fuzz/Dockerfile` for infrastructure. The planning snapshot's MAC UL fuzzer exercises gNB receive processing, and the audited RRC UE fuzzer targets the gNB's per-UE RRC endpoint. Add the handset-side targets under the UE test roots. |
 | Phase 1b [#83](https://github.com/FregataOrg/ocudu-ue/issues/83), [#84](https://github.com/FregataOrg/ocudu-ue/issues/84) | Build stateful NAS on top of the scripted N2 double. For ping, use real CU-UP with a wired F1-U path and a fake UPF. GTP-U header helpers and the PDU session container implementations supply the network-side packet and QFI reference. |
+| Phase 1b [#85](https://github.com/FregataOrg/ocudu-ue/issues/85) | Use the combined DU-high/CU-CP fixture as a topology reference. It has a null DU F1-U gateway at `tests/integrationtests/du_high_cu/du_high_cu_test_simulator.cpp` line 159 and a sleep-based slot loop at line 195. Follow the `cu_up_sim` F1-U stub wiring in `tests/integrationtests/du_high/test_utils/du_high_env_simulator.cpp` line 114 when connecting real CU-UP, and drive slot completion with manual workers. |
+| Phase 1b [#89](https://github.com/FregataOrg/ocudu-ue/issues/89) | Reconcile the proposed <code>apps/ue_vl1/</code> directory and `oue_vl1` executable with ADR 0002's `apps/ue` directory and `oue` executable for the combined Open5GS test. |
 | Phase 1c [#91](https://github.com/FregataOrg/ocudu-ue/issues/91), [#98](https://github.com/FregataOrg/ocudu-ue/issues/98), [#99](https://github.com/FregataOrg/ocudu-ue/issues/99), [#101](https://github.com/FregataOrg/ocudu-ue/issues/101) | Start from the multi-DU fixture for F1 topology, the NGAP handover procedures for N2, and the scripted Xn gateway for per-CU checks. N2 needs AMF handover state and a UPF tunnel switch. Xn E2E needs a link between two real CU-CPs and a data-forwarding path. |
+| Phase 1c [#92](https://github.com/FregataOrg/ocudu-ue/issues/92) | Use the combined fixture's multiple DUs under one CU-CP as a topology reference. Expose each cell through its virtual L1 sector, then check that changing the serving cell routes PRACH to the selected sector. |
+| Phase 2a [#104](https://github.com/FregataOrg/ocudu-ue/issues/104) | The archived <code>lib/ue/virtual_ru/</code> proposal falls outside the default ADR 0002 areas. Resolve the virtual RU's placement in #104. |
 | Phase 2a [#107](https://github.com/FregataOrg/ocudu-ue/issues/107), [#109](https://github.com/FregataOrg/ocudu-ue/issues/109), [#110](https://github.com/FregataOrg/ocudu-ue/issues/110), [#118](https://github.com/FregataOrg/ocudu-ue/issues/118) | Reuse common/UE-specific candidate enumeration and DCI size calculations in shared RAN. Use the packers as reference encoders for UE unpacking. The in-tree BLER harness is under `tests/integrationtests/phy/upper/channel_processors`. Keep the MAC-boundary doubles for control setup and connect real PHY processors or grids for waveform checks. |
 | Phase 2b [#128](https://github.com/FregataOrg/ocudu-ue/issues/128), [#129](https://github.com/FregataOrg/ocudu-ue/issues/129) | Compose shared OFDM and PRACH primitives with the UE's DL RX and UL TX timing. Existing DU fixtures supply slot/indication scenarios at the MAC boundary. Split 8 requires the time-domain stimulus and radio timing that those fixtures bypass. |
+| Phase 3 [#147](https://github.com/FregataOrg/ocudu-ue/issues/147) | The proposed <code>lib/ue/at/</code> directory falls outside the default ADR 0002 areas. Reconcile naming and placement for the AT command server in #147. |
 
 ## Planning path map
 
-Baseline gaps include the planning snapshot’s MAC UL fuzzer and newer executor and PHY test helpers. The historical
-MAC UL fuzzer targets gNB receive processing. The separate RRC UE fuzzer in this tree targets the gNB's per-UE RRC
-endpoint. [Phase 1a #62](https://github.com/FregataOrg/ocudu-ue/issues/62) and
-[#63](https://github.com/FregataOrg/ocudu-ue/issues/63) add handset-side fuzzers under the UE test roots.
+Baseline gaps include the planning snapshot's MAC UL fuzzer and newer executor and PHY test helpers.
 
 Run `python3 docs/ue/audit/code_reaudit.py paths` to re-extract from the pinned tree. Run
-`python3 docs/ue/audit/code_reaudit.py verify` to regenerate and compare both tables, check the exact set
-of inventory files, and verify all backticked filesystem paths against the checkout.
+`python3 docs/ue/audit/code_reaudit.py verify` to regenerate and compare both tables, check the exact inventory file
+set, and verify backticked filesystem paths against the audited Git tree. The report and generator were added by this
+audit, so verification recognizes those two paths separately.
+
+If the planning snapshot is absent in a single-branch or shallow clone, fetch it by full SHA from the fork.
+
+```sh
+git fetch --depth=1 origin ea1f0febff328fde4ddf3b288328ce7f8409ec04
+```
 
 The extractor visits every tracked planning file, including all six primary inputs (the plan, module audit sheets,
 test strategy, catalog sheets, and both skeletons). It also reads the planning index, raw JSON audit data, spec index,
 and archived issue definitions. It scans prose, tables, links, includes, snippets, CSV cells, and decoded JSON keys
-and strings. It removes line-number suffixes, retains written path spellings, and deduplicates repeated spellings
+and strings. It removes line-number suffixes, expands brace-listed extensions, and deduplicates repeated spellings
 across sources. Source numbers identify the input files. URLs, third-party or private-repository paths, host paths and
 generated build outputs are outside the repository path map. Foreign source paths were identified from the planning
 references without consulting external source code.
 
 A leading include namespace, document-relative name, or truncated basename is resolved using the source context and
-tree. Shorthand with several matching candidates lists the possible destinations. Explicit aliases in the script record
-context-sensitive choices. Globs resolve to their matches or an existing anchor for broad patterns. `exact`
+tree. Shorthand with several matching candidates lists the possible destinations. Bare <code>Dockerfile</code> refers to
+`tests/fuzz/Dockerfile` in the fuzzing notes. The UE development image has its own `docker/ue/Dockerfile` citation.
+`README.md` covers the repository index and the planning index linked from the archived planning documents.
+Globs resolve to their matches or an existing anchor for broad patterns. `exact`
 means the repository-relative spelling exists after removing a trailing slash. **moved / renamed** covers Git-detected
 renames and corrected historical citations. Citation corrections include the BLER harness path, issue-template
-extensions and <code>lib/fapi</code>. FAPI interfaces are header-only at this revision. The preset directory was an alternative to the root
-preset file.
+extensions and <code>lib/fapi</code>. FAPI interfaces are header-only at this revision. The preset directory was an
+alternative to the root preset file. The three E2SM-CCC source citations in the planning snapshot correspond to a
+single `lib/asn1/e2sm/e2sm_ccc.cpp` in the audited tree, which contains codecs for the matching E2SM-CCC types.
 `missing` means the cited asset has no verified equivalent in this tree. Where the file can be located in the planning
 snapshot, its historical presence is shown. The two revision columns say `yes` for the direct spelling,
 `via mapping` for a resolved spelling, `match` for a matching pattern, and use a dash when unresolved in that revision.
 
-UE entries use **already created**, **planned (ADR 0002)**, or **superseded by ADR 0002**. The ADR provides the UE
-source and test roots, plus the shared NAS exception. Subdirectory and filename proposals come from the corresponding
-issue where the ADR only specifies the root. The archive's separate combined application
-and cross-layer test directories are mapped to ADR-compatible proposals. For the combined application, #89 still names
-a dedicated directory and binary, so the placement needs reconciliation when that issue is implemented.
-Destinations shown as plain code without backticks in the source Markdown
-are historical-only or proposed. The report itself is marked created with this audit.
+UE entries use **already created**, **planned (ADR 0002)**, **superseded by ADR 0002**, or **outside ADR 0002**.
+The ADR provides the UE source and test roots, plus the shared NAS exception. **Outside ADR 0002** points to the
+issue that owns the placement decision. **Planned** records the UE development guide from #18.
+Destinations shown in HTML code tags are historical-only or proposed. The report itself is marked created with this
+audit.
 [ADR 0002](../adr/0002-repo-layout.md).
 
 | Path status | Spellings |
 | --- | ---: |
 | already created | 38 |
-| exact | 925 |
-| missing | 12 |
-| moved / renamed | 10 |
-| planned (ADR 0002) | 81 |
-| resolved pattern | 101 |
-| resolved shorthand | 472 |
-| superseded by ADR 0002 | 10 |
-| **Total** | **1,649** |
+| exact | 924 |
+| missing | 8 |
+| moved / renamed | 13 |
+| outside ADR 0002 | 10 |
+| planned | 1 |
+| planned (ADR 0002) | 79 |
+| resolved pattern | 102 |
+| resolved shorthand | 474 |
+| superseded by ADR 0002 | 5 |
+| **Total** | **1,654** |
 
 ### Planning inputs
 
@@ -1421,10 +1442,10 @@ are historical-only or proposed. The report itself is marked created with this a
 | <code>CMakePresets.json</code> | `CMakePresets.json` | exact | — | — | 17 |
 | <code>CONTRIBUTING.md</code> | `CONTRIBUTING.md` | exact | yes | yes | 17 |
 | <code>CONTRIBUTORS.md</code> | `CONTRIBUTORS.md` | exact | yes | yes | 17 |
-| <code>Dockerfile</code> | `docker/ue/Dockerfile` | resolved shorthand | — | — | 17 |
+| <code>Dockerfile</code> | `tests/fuzz/Dockerfile` | resolved shorthand | via mapping | via mapping | 17 |
 | <code>LICENSE</code> | `LICENSE` | exact | yes | yes | 17 |
 | <code>LICENSES/</code> | `LICENSES` | exact | yes | yes | 17 |
-| <code>README.md</code> | `README.md` | exact | yes | yes | 5, 17, 32, 33, 34 |
+| <code>README.md</code> | `README.md`<br>`docs/ue/planning/README.md` | resolved shorthand | yes | yes | 5, 17, 32, 33, 34 |
 | <code>REUSE.toml</code> | `REUSE.toml` | exact | yes | yes | 1, 2, 17 |
 | <code>add_junit_properties.py</code> | `.gitlab/ci/builders/add_junit_properties.py` | resolved shorthand | via mapping | via mapping | 4 |
 | <code>add_users.py</code> | `docker/open5gs/add_users.py` | resolved shorthand | via mapping | via mapping | 17 |
@@ -1476,7 +1497,7 @@ are historical-only or proposed. The report itself is marked created with this a
 | <code>cmake/ubsan_ignorelist.txt</code> | `cmake/ubsan_ignorelist.txt` | exact | yes | yes | 28, 32 |
 | <code>cmake/ue_presets/</code> | `CMakePresets.json` | moved / renamed | — | — | 17 |
 | <code>common.cpp</code> | `lib/asn1/rrc_nr/common.cpp` | resolved shorthand | via mapping | via mapping | 3 |
-| <code>compare_sequences.h</code> | `tests/unittests/support/compare_sequences.h` | moved / renamed | via mapping | yes | 4, 31, 32 |
+| <code>compare_sequences.h</code> | `tests/unittests/support/compare_sequences.h` | moved / renamed | via mapping | via mapping<br><code>tests/test_doubles/utils/compare_sequences.h</code> | 4, 31, 32 |
 | <code>config/bwp_configuration.h</code> | `include/ocudu/scheduler/config/bwp_configuration.h` | resolved shorthand | via mapping | via mapping | 23 |
 | <code>configs/gnb_rf_b200_tdd_n78_20mhz.yml</code> | `configs/gnb_rf_b200_tdd_n78_20mhz.yml` | exact | yes | yes | 16 |
 | <code>configs/gnb_rf_b210_fdd_srsUE.yml</code> | `configs/gnb_rf_b210_fdd_srsUE.yml` | exact | yes | yes | 16 |
@@ -1515,7 +1536,7 @@ are historical-only or proposed. The report itself is marked created with this a
 | <code>docker/ue/README.md</code> | `docker/ue/README.md` | already created | — | — | 17 |
 | <code>docker/ue/zmq/</code> | <code>docker/ue/zmq</code> | planned (ADR 0002) | — | — | 15 |
 | <code>docs/agents/code_comments.md</code> | `docs/agents/code_comments.md` | exact | yes | yes | 17 |
-| <code>docs/agents/ue_development.md</code> | — | missing | — | — | 17 |
+| <code>docs/agents/ue_development.md</code> | <code>docs/agents/ue_development.md</code><br>[#18](https://github.com/FregataOrg/ocudu-ue/issues/18) | planned | — | — | 17 |
 | <code>docs/ue/</code> | `docs/ue` | already created | — | — | 17 |
 | <code>docs/ue/README.md</code> | `docs/ue/README.md` | already created | — | — | 10, 17 |
 | <code>docs/ue/adr/</code> | `docs/ue/adr` | already created | — | — | 5, 32, 33, 34 |
@@ -1571,9 +1592,9 @@ are historical-only or proposed. The report itself is marked created with this a
 | <code>e2sm/e2sm_common_ies.cpp</code> | `lib/asn1/e2sm/e2sm_common_ies.cpp` | resolved shorthand | via mapping | via mapping | 3 |
 | <code>e2sm/e2sm_kpm_ies.cpp</code> | `lib/asn1/e2sm/e2sm_kpm_ies.cpp` | resolved shorthand | via mapping | via mapping | 3 |
 | <code>e2sm/e2sm_lists.cpp</code> | `lib/asn1/e2sm/e2sm_lists.cpp` | resolved shorthand | via mapping | via mapping | 3 |
-| <code>e2sm_ccc/e2sm_ccc.cpp</code> | — | missing | — | via mapping<br><code>lib/asn1/e2sm_ccc/e2sm_ccc.cpp</code> | 3 |
-| <code>e2sm_ccc/e2sm_ccc_lists.cpp</code> | — | missing | — | via mapping<br><code>lib/asn1/e2sm_ccc/e2sm_ccc_lists.cpp</code> | 3 |
-| <code>e2sm_ccc/e2sm_ccc_openapi.cpp</code> | — | missing | — | via mapping<br><code>lib/asn1/e2sm_ccc/e2sm_ccc_openapi.cpp</code> | 3 |
+| <code>e2sm_ccc/e2sm_ccc.cpp</code> | `lib/asn1/e2sm/e2sm_ccc.cpp` | moved / renamed | via mapping | via mapping<br><code>lib/asn1/e2sm_ccc/e2sm_ccc.cpp</code> | 3 |
+| <code>e2sm_ccc/e2sm_ccc_lists.cpp</code> | `lib/asn1/e2sm/e2sm_ccc.cpp` | moved / renamed | via mapping | via mapping<br><code>lib/asn1/e2sm_ccc/e2sm_ccc_lists.cpp</code> | 3 |
+| <code>e2sm_ccc/e2sm_ccc_openapi.cpp</code> | `lib/asn1/e2sm/e2sm_ccc.cpp` | moved / renamed | via mapping | via mapping<br><code>lib/asn1/e2sm_ccc/e2sm_ccc_openapi.cpp</code> | 3 |
 | <code>expected.h</code> | `include/ocudu/adt/expected.h` | resolved shorthand | via mapping | via mapping | 12 |
 | <code>f1ap/</code> | `tests/test_doubles/f1ap` | resolved shorthand | via mapping | via mapping | 31 |
 | <code>f1ap/common.cpp</code> | `lib/asn1/f1ap/common.cpp` | resolved shorthand | via mapping | via mapping | 3 |
@@ -2216,7 +2237,7 @@ are historical-only or proposed. The report itself is marked created with this a
 | <code>lib/ue/</code> | `lib/ue` | already created | — | — | 17 |
 | <code>lib/ue/&lt;area&gt;/</code> | <code>lib/ue/&lt;area&gt;</code> | planned (ADR 0002) | — | — | 17 |
 | <code>lib/ue/CMakeLists.txt</code> | `lib/ue/CMakeLists.txt` | already created | — | — | 10, 17 |
-| <code>lib/ue/at/</code> | <code>lib/ue/gw</code> | superseded by ADR 0002 | — | — | 16 |
+| <code>lib/ue/at/</code> | Placement to be decided in [#147](https://github.com/FregataOrg/ocudu-ue/issues/147) | outside ADR 0002 | — | — | 16 |
 | <code>lib/ue/gw/</code> | <code>lib/ue/gw</code> | planned (ADR 0002) | — | — | 12 |
 | <code>lib/ue/mac/</code> | <code>lib/ue/mac</code> | planned (ADR 0002) | — | — | 11 |
 | <code>lib/ue/nas/</code> | <code>lib/ue/nas</code> | planned (ADR 0002) | — | — | 12 |
@@ -2234,7 +2255,7 @@ are historical-only or proposed. The report itself is marked created with this a
 | <code>lib/ue/support/ue_version.cpp</code> | `lib/ue/support/ue_version.cpp` | already created | — | — | 17 |
 | <code>lib/ue/usim/</code> | <code>lib/ue/usim</code> | planned (ADR 0002) | — | — | 12 |
 | <code>lib/ue/virtual_l1/</code> | <code>lib/ue/virtual_l1</code> | planned (ADR 0002) | — | — | 11 |
-| <code>lib/ue/virtual_ru/</code> | <code>lib/ue/phy</code> | superseded by ADR 0002 | — | — | 14 |
+| <code>lib/ue/virtual_ru/</code> | Placement to be decided in [#104](https://github.com/FregataOrg/ocudu-ue/issues/104) | outside ADR 0002 | — | — | 14 |
 | <code>logical_channel/*</code> | `include/ocudu/ran/logical_channel/bsr_format.h`<br>`include/ocudu/ran/logical_channel/lcid.h`<br>`include/ocudu/ran/logical_channel/lcid_dl_sch.h`<br>`include/ocudu/ran/logical_channel/phr_report.h` | resolved pattern | via mapping | via mapping | 17 |
 | <code>low_papr_sequence_collection.h</code> | `include/ocudu/phy/upper/sequence_generators/low_papr_sequence_collection.h` | resolved shorthand | via mapping | via mapping | 14 |
 | <code>lower_phy_test.cpp</code> | `tests/unittests/phy/lower/lower_phy_test.cpp` | resolved shorthand | via mapping | via mapping | 4 |
@@ -2598,8 +2619,9 @@ are historical-only or proposed. The report itself is marked created with this a
 | <code>ssb_mapping.h</code> | `include/ocudu/ran/ssb/ssb_mapping.h` | resolved shorthand | via mapping | via mapping | 14 |
 | <code>ssb_properties.h</code> | `include/ocudu/ran/ssb/ssb_properties.h` | resolved shorthand | via mapping | via mapping | 15 |
 | <code>ssb_to_ro_mapping.h</code> | `include/ocudu/ran/prach/ssb_to_ro_mapping.h` | resolved shorthand | via mapping | via mapping | 11 |
+| <code>subscriber_db.csv.example</code> | `docker/open5gs/subscriber_db.csv.example` | resolved shorthand | via mapping | via mapping | 17 |
 | <code>sys_info.cpp</code> | `lib/asn1/rrc_nr/sys_info.cpp` | resolved shorthand | via mapping | via mapping | 3 |
-| <code>task_executor_test_doubles.h</code> | `tests/unittests/support/task_executor_test_doubles.h` | moved / renamed | via mapping | yes | 31, 32 |
+| <code>task_executor_test_doubles.h</code> | `tests/unittests/support/task_executor_test_doubles.h` | moved / renamed | via mapping | via mapping<br><code>tests/test_doubles/utils/task_executor_test_doubles.h</code> | 31, 32 |
 | <code>test_asset_catalog/*.csv</code> | `docs/ue/planning/test_asset_catalog/ci_sanitizer_rt_config.csv`<br>`docs/ue/planning/test_asset_catalog/integration_test_blueprints.csv`<br>`docs/ue/planning/test_asset_catalog/phase_test_matrix.csv`<br>`docs/ue/planning/test_asset_catalog/reusable_test_doubles.csv` | resolved pattern | — | — | 1, 2 |
 | <code>test_audit_raw_report.json</code> | `docs/ue/planning/data/test_audit_raw_report.json` | resolved shorthand | — | — | 1, 32 |
 | <code>test_strategy_and_harness_design.md</code> | `docs/ue/planning/test_strategy_and_harness_design.md` | resolved shorthand | — | — | 1 |
@@ -2682,7 +2704,8 @@ are historical-only or proposed. The report itself is marked created with this a
 | <code>tests/integrationtests/phy/pxsch_bler_test.cpp</code> | `tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test.cpp` | moved / renamed | via mapping | — | 29, 32 |
 | <code>tests/integrationtests/phy/upper/CMakeLists.txt</code> | `tests/integrationtests/phy/upper/CMakeLists.txt` | exact | yes | yes | 4 |
 | <code>tests/integrationtests/phy/upper/channel_processors/CMakeLists.txt</code> | `tests/integrationtests/phy/upper/channel_processors/CMakeLists.txt` | exact | yes | yes | 4 |
-| <code>tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test*</code> | `tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test.cpp`<br>`tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_channel_emulator.cpp`<br>`tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_channel_emulator.h`<br>`tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_factories.cpp`<br>`tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_factories.h`<br>`tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_parse.cpp`<br>`tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_parse.h` | resolved pattern | match | match | 14 |
+| <code>tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test*.cpp</code> | `tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test.cpp`<br>`tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_channel_emulator.cpp`<br>`tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_factories.cpp`<br>`tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_parse.cpp` | resolved pattern | match | match | 14 |
+| <code>tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test*.h</code> | `tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_channel_emulator.h`<br>`tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_factories.h`<br>`tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_parse.h` | resolved pattern | match | match | 14 |
 | <code>tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test.cpp</code> | `tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test.cpp` | exact | yes | yes | 4, 14 |
 | <code>tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_channel_emulator.*</code> | `tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_channel_emulator.cpp`<br>`tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_channel_emulator.h` | resolved pattern | match | match | 14 |
 | <code>tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_channel_emulator.cpp</code> | `tests/integrationtests/phy/upper/channel_processors/pxsch_bler_test_channel_emulator.cpp` | exact | yes | yes | 4 |
@@ -2705,8 +2728,10 @@ are historical-only or proposed. The report itself is marked created with this a
 | <code>tests/integrationtests/rlc/rlc_stress_test_traffic.cpp</code> | `tests/integrationtests/rlc/rlc_stress_test_traffic.cpp` | exact | yes | yes | 4 |
 | <code>tests/integrationtests/rlc/rlc_stress_test_traffic.h</code> | `tests/integrationtests/rlc/rlc_stress_test_traffic.h` | exact | yes | yes | 4 |
 | <code>tests/integrationtests/ue/</code> | <code>tests/integrationtests/ue</code> | planned (ADR 0002) | — | — | 10, 17 |
-| <code>tests/integrationtests/ue/ue_e2e_vl1_fixture</code> | <code>tests/integrationtests/ue/ue_e2e_vl1_fixture</code> | planned (ADR 0002) | — | — | 12 |
-| <code>tests/integrationtests/ue/ue_gnb_vl1_fixture</code> | <code>tests/integrationtests/ue/ue_gnb_vl1_fixture</code> | planned (ADR 0002) | — | — | 11 |
+| <code>tests/integrationtests/ue/ue_e2e_vl1_fixture.cpp</code> | <code>tests/integrationtests/ue/ue_e2e_vl1_fixture.cpp</code> | planned (ADR 0002) | — | — | 12 |
+| <code>tests/integrationtests/ue/ue_e2e_vl1_fixture.h</code> | <code>tests/integrationtests/ue/ue_e2e_vl1_fixture.h</code> | planned (ADR 0002) | — | — | 12 |
+| <code>tests/integrationtests/ue/ue_gnb_vl1_fixture.cpp</code> | <code>tests/integrationtests/ue/ue_gnb_vl1_fixture.cpp</code> | planned (ADR 0002) | — | — | 11 |
+| <code>tests/integrationtests/ue/ue_gnb_vl1_fixture.h</code> | <code>tests/integrationtests/ue/ue_gnb_vl1_fixture.h</code> | planned (ADR 0002) | — | — | 11 |
 | <code>tests/ocudu_test_requirements.h</code> | `tests/ocudu_test_requirements.h` | exact | yes | yes | 4, 17 |
 | <code>tests/test_doubles/</code> | `tests/test_doubles` | exact | yes | yes | 32 |
 | <code>tests/test_doubles/du</code> | `tests/test_doubles/du` | exact | yes | yes | 4 |
@@ -2754,7 +2779,8 @@ are historical-only or proposed. The report itself is marked created with this a
 | <code>tests/test_doubles/security</code> | `tests/test_doubles/security` | exact | yes | yes | 4 |
 | <code>tests/test_doubles/security/security_test_keys.h</code> | `tests/test_doubles/security/security_test_keys.h` | exact | yes | yes | 4, 10, 31, 32, 34 |
 | <code>tests/test_doubles/ue/</code> | `tests/test_doubles/ue` | already created | — | — | 17 |
-| <code>tests/test_doubles/ue/fake_amf</code> | <code>tests/test_doubles/ue/fake_amf</code> | planned (ADR 0002) | — | — | 12 |
+| <code>tests/test_doubles/ue/fake_amf.cpp</code> | <code>tests/test_doubles/ue/fake_amf.cpp</code> | planned (ADR 0002) | — | — | 12 |
+| <code>tests/test_doubles/ue/fake_amf.h</code> | <code>tests/test_doubles/ue/fake_amf.h</code> | planned (ADR 0002) | — | — | 12 |
 | <code>tests/test_doubles/ue/fake_ue_l1.h</code> | <code>tests/test_doubles/ue/fake_ue_l1.h</code> | planned (ADR 0002) | — | — | 11 |
 | <code>tests/test_doubles/ue/phy/gnb_phy_peer.h</code> | <code>tests/test_doubles/ue/phy/gnb_phy_peer.h</code> | planned (ADR 0002) | — | — | 14 |
 | <code>tests/test_doubles/ue/ue_nas_test_harness.h</code> | <code>tests/test_doubles/ue/ue_nas_test_harness.h</code> | planned (ADR 0002) | — | — | 12 |
@@ -2864,7 +2890,7 @@ are historical-only or proposed. The report itself is marked created with this a
 | <code>tests/unittests/pdcp/pdcp_rx_stop_test.cpp</code> | `tests/unittests/pdcp/pdcp_rx_stop_test.cpp` | exact | yes | yes | 4 |
 | <code>tests/unittests/pdcp/pdcp_rx_suspend_test.cpp</code> | `tests/unittests/pdcp/pdcp_rx_suspend_test.cpp` | exact | yes | yes | 4 |
 | <code>tests/unittests/pdcp/pdcp_rx_test_helpers.h</code> | `tests/unittests/pdcp/pdcp_rx_test_helpers.h` | exact | yes | yes | 4, 10, 32 |
-| <code>tests/unittests/phase0/ue_gnb_pdcp_rlc_loopback_test.cpp</code> | `tests/unittests/ue/rlc` | superseded by ADR 0002 | — | — | 34 |
+| <code>tests/unittests/phase0/ue_gnb_pdcp_rlc_loopback_test.cpp</code> | Placement to be decided in [#24](https://github.com/FregataOrg/ocudu-ue/issues/24) | outside ADR 0002 | — | — | 34 |
 | <code>tests/unittests/phase1/ue_mac_rrc_virtual_slot_test.cpp</code> | <code>tests/unittests/ue/mac</code> | superseded by ADR 0002 | — | — | 34 |
 | <code>tests/unittests/phy</code> | `tests/unittests/phy` | exact | yes | yes | 4, 17 |
 | <code>tests/unittests/phy/**</code> | `tests/unittests/phy` | resolved pattern | match | match | 17 |
@@ -2951,8 +2977,8 @@ are historical-only or proposed. The report itself is marked created with this a
 | <code>tests/unittests/ue/</code> | `tests/unittests/ue` | already created | — | — | 17 |
 | <code>tests/unittests/ue/&lt;area&gt;/</code> | <code>tests/unittests/ue/&lt;area&gt;</code> | planned (ADR 0002) | — | — | 17 |
 | <code>tests/unittests/ue/CMakeLists.txt</code> | `tests/unittests/ue/CMakeLists.txt` | already created | — | — | 17 |
-| <code>tests/unittests/ue/loopback/ue_gnb_loopback_fixture.h</code> | <code>tests/unittests/ue/rlc/ue_gnb_loopback_fixture.h</code> | superseded by ADR 0002 | — | — | 10 |
-| <code>tests/unittests/ue/loopback/ue_gnb_loopback_security_test.cpp</code> | <code>tests/unittests/ue/rlc/ue_gnb_loopback_security_test.cpp</code> | superseded by ADR 0002 | — | — | 10 |
+| <code>tests/unittests/ue/loopback/ue_gnb_loopback_fixture.h</code> | Placement to be decided in [#24](https://github.com/FregataOrg/ocudu-ue/issues/24) | outside ADR 0002 | — | — | 10 |
+| <code>tests/unittests/ue/loopback/ue_gnb_loopback_security_test.cpp</code> | Placement to be decided in [#24](https://github.com/FregataOrg/ocudu-ue/issues/24) | outside ADR 0002 | — | — | 10 |
 | <code>tests/unittests/ue/security/tools/</code> | <code>tests/unittests/ue/security/tools</code> | planned (ADR 0002) | — | — | 12 |
 | <code>tests/unittests/ue/stack/</code> | `tests/unittests/ue/stack` | already created | — | — | 10 |
 | <code>tests/unittests/xnap</code> | `tests/unittests/xnap` | exact | yes | yes | 4 |
@@ -2965,11 +2991,11 @@ are historical-only or proposed. The report itself is marked created with this a
 | <code>tx_data_request.h</code> | `include/ocudu/fapi/p7/messages/tx_data_request.h` | resolved shorthand | via mapping | via mapping | 11, 21 |
 | <code>uci_pucch_pdu_format_0_1.h</code> | `include/ocudu/fapi/p7/messages/uci_pucch_pdu_format_0_1.h` | resolved shorthand | via mapping | via mapping | 11 |
 | <code>ue_cap.cpp</code> | `lib/asn1/rrc_nr/ue_cap.cpp` | resolved shorthand | via mapping | via mapping | 3 |
-| <code>ue_gnb_loopback_matrix_test.cpp</code> | <code>tests/unittests/ue/rlc/ue_gnb_loopback_matrix_test.cpp</code> | planned (ADR 0002) | — | — | 10 |
-| <code>ue_gnb_loopback_pdcp_timers_test.cpp</code> | <code>tests/unittests/ue/rlc/ue_gnb_loopback_pdcp_timers_test.cpp</code> | planned (ADR 0002) | — | — | 10 |
-| <code>ue_gnb_loopback_rlc_am_test.cpp</code> | <code>tests/unittests/ue/rlc/ue_gnb_loopback_rlc_am_test.cpp</code> | planned (ADR 0002) | — | — | 10 |
-| <code>ue_gnb_loopback_rlc_segmentation_test.cpp</code> | <code>tests/unittests/ue/rlc/ue_gnb_loopback_rlc_segmentation_test.cpp</code> | planned (ADR 0002) | — | — | 10 |
-| <code>ue_gnb_loopback_rrc_test.cpp</code> | <code>tests/unittests/ue/rlc/ue_gnb_loopback_rrc_test.cpp</code> | planned (ADR 0002) | — | — | 10 |
+| <code>ue_gnb_loopback_matrix_test.cpp</code> | Placement to be decided in [#24](https://github.com/FregataOrg/ocudu-ue/issues/24) | outside ADR 0002 | — | — | 10 |
+| <code>ue_gnb_loopback_pdcp_timers_test.cpp</code> | Placement to be decided in [#24](https://github.com/FregataOrg/ocudu-ue/issues/24) | outside ADR 0002 | — | — | 10 |
+| <code>ue_gnb_loopback_rlc_am_test.cpp</code> | Placement to be decided in [#24](https://github.com/FregataOrg/ocudu-ue/issues/24) | outside ADR 0002 | — | — | 10 |
+| <code>ue_gnb_loopback_rlc_segmentation_test.cpp</code> | Placement to be decided in [#24](https://github.com/FregataOrg/ocudu-ue/issues/24) | outside ADR 0002 | — | — | 10 |
+| <code>ue_gnb_loopback_rrc_test.cpp</code> | Placement to be decided in [#24](https://github.com/FregataOrg/ocudu-ue/issues/24) | outside ADR 0002 | — | — | 10 |
 | <code>ue_l1_l2_interface.h</code> | <code>include/ocudu/ue/l1_l2/ue_l1_l2_interface.h</code> | planned (ADR 0002) | — | — | 5, 11 |
 | <code>ue_l1_l2_interface_draft.md</code> | `docs/ue/planning/ue_l1_l2_interface_draft.md` | resolved shorthand | — | — | 1, 5, 11 |
 | <code>ue_lab.yml</code> | <code>.github/workflows/ue_lab.yml</code> | planned (ADR 0002) | — | — | 16 |

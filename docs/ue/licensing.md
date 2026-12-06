@@ -59,7 +59,7 @@ For paths that select `header-alt`, append this line to the header.
 ## New Markdown files
 
 The annotation script skips Markdown. Start the document with its title. [`docs/ue/REUSE.toml`](REUSE.toml) supplies the
-copyright and license for Markdown directly under `docs/ue/` and `docs/ue/adr/`. Its `closest` precedence overrides the
+copyright and license for `*.md`, `adr/*.md`, and `audit/*.md` under `docs/ue/`. Its `closest` precedence overrides the
 [root Markdown annotation](../../REUSE.toml), which attributes Markdown and MDX to Software Radio Systems Limited.
 [`docs/ue/planning/REUSE.toml`](planning/REUSE.toml) supplies the annotations for the planning archive.
 

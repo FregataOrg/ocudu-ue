@@ -1,17 +1,52 @@
 // SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
-#include "lib/pdcp/pdcp_tx_window.h"
-#include "lib/rlc/rlc_am_pdu.h"
 #include "tests/ocudu_test_requirements.h"
+#include "ocudu/adt/byte_buffer_recycler.h"
 #include "ocudu/asn1/rrc_nr/bcch_bch_msg.h"
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/pcap/rlc_pcap.h"
+#include "ocudu/pdcp/pdcp_factory.h"
+#include "ocudu/rlc/rlc_factory.h"
+#include "ocudu/rlc/rlc_srb_config_factory.h"
 #include "ocudu/security/security.h"
+#include "ocudu/support/executors/inline_task_executor.h"
 #include "ocudu/support/timers.h"
 #include <gtest/gtest.h>
 
 using namespace ocudu;
+
+namespace {
+
+class l2_notifiers final : public pdcp_tx_lower_notifier,
+                           public pdcp_tx_upper_control_notifier,
+                           public pdcp_rx_upper_data_notifier,
+                           public pdcp_rx_upper_control_notifier,
+                           public rlc_rx_upper_layer_data_notifier,
+                           public rlc_tx_upper_layer_data_notifier,
+                           public rlc_tx_upper_layer_control_notifier,
+                           public rlc_tx_lower_layer_notifier
+{
+public:
+  void on_new_pdu(byte_buffer, bool) override {}
+  void on_discard_pdu(uint32_t) override {}
+  void on_new_sdu(byte_buffer, bool) override {}
+  void on_protocol_failure() override {}
+  void on_integrity_failure() override {}
+  void on_max_count_reached() override {}
+  void on_resume_required() override {}
+
+  void on_new_sdu(byte_buffer_chain) override {}
+  void on_transmitted_sdu(uint32_t, uint32_t) override {}
+  void on_delivered_sdu(uint32_t) override {}
+  void on_retransmitted_sdu(uint32_t) override {}
+  void on_delivered_retransmitted_sdu(uint32_t) override {}
+  void on_protocol_failure(rb_id_t) override {}
+  void on_max_retx(rb_id_t) override {}
+  void on_buffer_state_update(const rlc_buffer_state&) override {}
+};
+
+} // namespace
 
 TEST(ue_l2_base_link_test, reused_libraries_link_and_run)
 {
@@ -23,18 +58,52 @@ TEST(ue_l2_base_link_test, reused_libraries_link_and_run)
   auto& logger = ocudulog::fetch_basic_logger("UE-L2-BASE");
   EXPECT_EQ(ocudulog::find_logger<ocudulog::basic_logger>("UE-L2-BASE"), &logger);
 
-  const pdcp_config pdcp_cfg = pdcp_make_default_srb_config();
-  pdcp_tx_window    tx_window(
-      pdcp_cfg.rb_type, pdcp_cfg.rlc_mode, pdcp_cfg.tx.sn_size, {"UE-L2-BASE", {0, srb_id_t::srb1, "TX"}});
-  EXPECT_EQ(tx_window.get_nof_sdus(), 0U);
+  inline_task_executor         executor;
+  l2_notifiers                 notifiers;
+  pdcp_entity_creation_message pdcp_msg{
+      .ue_index               = 0,
+      .rb_id                  = srb_id_t::srb1,
+      .config                 = pdcp_make_default_srb_config(),
+      .tx_lower               = &notifiers,
+      .tx_upper_cn            = &notifiers,
+      .rx_upper_dn            = &notifiers,
+      .rx_upper_cn            = &notifiers,
+      .ue_ctrl_timer_factory  = timer_factory{timers, executor},
+      .ue_dl_executor         = &executor,
+      .ue_ul_executor         = &executor,
+      .ue_ctrl_executor       = &executor,
+      .crypto_executor        = &executor,
+      .max_nof_crypto_workers = 1,
+  };
+  auto pdcp = create_pdcp_entity(pdcp_msg);
+  ASSERT_NE(pdcp, nullptr);
+  EXPECT_EQ(pdcp->get_tx_upper_control_interface().get_sn_size(), pdcp_msg.config.tx.sn_size);
 
-  rlc_rx_am_config rlc_cfg{};
-  rlc_cfg.sn_field_length = rlc_am_sn_size::size12bits;
-  rlc_am_status_pdu status(rlc_cfg.sn_field_length);
-  status.ack_sn = 7;
-  EXPECT_TRUE(status.is_valid());
-  status.reset();
-  EXPECT_FALSE(status.is_valid());
+  auto pcap = create_null_rlc_pcap();
+  ASSERT_NE(pcap, nullptr);
+  EXPECT_FALSE(pcap->is_write_enabled());
+
+  byte_buffer_recycler              recycler(executor, 8, logger);
+  const rlc_entity_creation_message rlc_msg{
+      .gnb_du_id         = gnb_du_id_t::min,
+      .ue_index          = to_du_ue_index(0),
+      .rb_id             = srb_id_t::srb0,
+      .config            = make_default_srb0_rlc_config(),
+      .rx_upper_dn       = &notifiers,
+      .tx_upper_dn       = &notifiers,
+      .tx_upper_cn       = &notifiers,
+      .tx_lower_dn       = &notifiers,
+      .timers            = &timers,
+      .pcell_executor    = &executor,
+      .ue_executor       = &executor,
+      .rlc_metrics_notif = nullptr,
+      .pcap_writer       = pcap.get(),
+      .pdu_recycler      = &recycler,
+  };
+  auto rlc = create_rlc_entity(rlc_msg);
+  ASSERT_NE(rlc, nullptr);
+  EXPECT_EQ(rlc->get_tx_lower_layer_interface()->get_buffer_state().pending_bytes, 0U);
+  rlc->stop();
 
   security::sec_key key{};
   key.back() = 0x5a;
@@ -60,8 +129,4 @@ TEST(ue_l2_base_link_test, reused_libraries_link_and_run)
   ASSERT_EQ(asn1::unpack(decoded, reader), asn1::OCUDUASN_SUCCESS);
   ASSERT_EQ(decoded.msg.type().value, asn1::rrc_nr::bcch_bch_msg_type_c::types_opts::mib);
   EXPECT_EQ(decoded.msg.mib().sys_frame_num.to_number(), 21U);
-
-  auto pcap = create_null_rlc_pcap();
-  ASSERT_NE(pcap, nullptr);
-  EXPECT_FALSE(pcap->is_write_enabled());
 }

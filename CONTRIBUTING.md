@@ -11,5 +11,6 @@ committee or a designated subcommittee of the TSC prior to acceptance into any O
 
 ## UE development
 
-For UE contributions, follow the [UE licensing rules](docs/ue/licensing.md) and the
+For UE contributions, follow the [UE contribution workflow](docs/ue/workflow.md), the
+[UE licensing rules](docs/ue/licensing.md) and the
 [clean-room policy for consulting reference implementations](docs/ue/clean-room.md).

@@ -39,6 +39,7 @@ carrier aggregation, NTN, SDAP with multiple QoS flows and reflective QoS, OFH/e
 | [testing.md](testing.md)                 | Test levels, labels, `ue_add_gtest`, requirement tags                    |
 | [ci.md](ci.md)                           | CI workflows and inherited automation                                    |
 | [licensing.md](licensing.md)             | Licensing, SPDX headers and REUSE annotations                            |
+| [clean-room.md](clean-room.md)           | Rules for consulting reference implementations and using test binaries   |
 | [specs.md](specs.md)                     | Access to the specifications (private repository) and citation rules     |
 | [spec-baseline.md](spec-baseline.md)     | Pinned specification versions and freeze rules                           |
 | [planning/README.md](planning/README.md) | Initial investigation: implementation plan, audits, test strategy, index |

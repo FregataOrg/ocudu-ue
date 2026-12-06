@@ -46,3 +46,6 @@ carrier aggregation, NTN, SDAP with multiple QoS flows and reflective QoS, OFH/e
 | [spec-baseline.md](spec-baseline.md)           | Pinned specification versions and freeze rules                           |
 | [planning/README.md](planning/README.md)       | Initial investigation: implementation plan, audits, test strategy, index |
 | [audit/code-reaudit.md](audit/code-reaudit.md) | Code reuse, test peers, library sizes and planning path map              |
+| [audit/runtime-test-assets.md][runtime]        | ZeroMQ, gNB test mode, dummy PHY, fuzzing, Open5GS and benchmarks        |
+
+[runtime]: audit/runtime-test-assets.md

@@ -60,5 +60,6 @@ function(ue_check_l2_base_link_closure)
 endfunction()
 
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL ue_check_l2_base_link_closure)
+add_subdirectory(pdcp)
 
 add_subdirectory(support)

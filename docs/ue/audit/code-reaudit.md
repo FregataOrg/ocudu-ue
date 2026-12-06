@@ -1241,21 +1241,21 @@ The Phase 1a virtual L1 issues can use
 `include/ocudu/fapi_adaptor/phy_dummy/phy_dummy_fapi_adaptor_config.h` and
 `lib/fapi_adaptor/phy_dummy/phy_dummy_fapi_adaptor_impl.cpp` for slot timing. The dummy defaults to six slots of
 processing advance and four slots of UL indication delay. Its free-running loop includes a wall-clock timeout.
-The UL DCI request wraps the PDCCH PDU, whose `dl_dci_pdu` carries packed DCI bits. The gNB MAC adaptor fills the
-optional `dl_dci_pdu::context` (`pdcch_context`) with the search-space ID, DCI format and HARQ feedback timing when
-available.
-It also fills `ul_pusch_data` with `rv_index`, `harq_process_id`, `new_data` and `tb_size`, and sets
-`dl_pdsch_pdu::context` (`pdsch_context`) with the HARQ process ID, k1 and retransmission count. Together the PDU
-fields and contexts provide Phase 1a's grant, HARQ and timing metadata. See
-`include/ocudu/fapi/p7/messages/dl_pdcch_pdu.h`, `include/ocudu/fapi/p7/messages/ul_pusch_pdu.h`,
-`include/ocudu/fapi/p7/messages/dl_pdsch_pdu.h` and the corresponding translators in
+The UL DCI request wraps the PDCCH PDU, whose `dl_dci_pdu` carries packed DCI bits. The gNB MAC adaptor populates
+`ul_pusch_data` with public `rv_index`, `harq_process_id`, `new_data` and `tb_size` fields, and `dl_pdsch_pdu`
+codewords carry public RV and TBS fields. However, the vendor-specific logging contexts filled by the adaptor are mostly
+private: `include/ocudu/ran/pdcch/pdcch_context.h` keeps `ss_id`, `dci_format` and `harq_feedback_timing` private
+(formatter-only, no getters), and `include/ocudu/ran/pdsch/pdsch_context.h` exposes only `get_h_id()` and
+`is_new_data()` publicly while keeping `k1` private (populated for logging in
+`lib/fapi_adaptor/mac/p7/pdu_translators/pdsch.cpp`). See `include/ocudu/fapi/p7/messages/dl_pdcch_pdu.h`,
+`include/ocudu/fapi/p7/messages/ul_pusch_pdu.h`, `include/ocudu/fapi/p7/messages/dl_pdsch_pdu.h` and
 `lib/fapi_adaptor/mac/p7/pdu_translators/pdcch.cpp`, `lib/fapi_adaptor/mac/p7/pdu_translators/pusch.cpp` and
 `lib/fapi_adaptor/mac/p7/pdu_translators/pdsch.cpp`.
 
 | Issue | Finding for implementation |
 | --- | --- |
 | Phase 0 [#24](https://github.com/FregataOrg/ocudu-ue/issues/24) | Use the merged UE RLC wrapper and PDCP config factory. The archived skeleton uses a phase directory and leaves wiring and assertions as placeholders. [PR #183](https://github.com/FregataOrg/ocudu-ue/pull/183) uses <code>tests/unittests/ue/loopback/</code>. Reconcile that cross-layer directory with ADR 0002 in #24. |
-| Phase 1a [#36](https://github.com/FregataOrg/ocudu-ue/issues/36), [#39](https://github.com/FregataOrg/ocudu-ue/issues/39), [#41](https://github.com/FregataOrg/ocudu-ue/issues/41), [#65](https://github.com/FregataOrg/ocudu-ue/issues/65) | Reuse the FAPI boundary types and the dummy adaptor's slot bookkeeping. The metadata populated by the gNB MAC adaptor confirms the default in #36 (design question 13) and #41 to read grant and assignment parameters from FAPI PDUs in Phase 1a and defer DCI unpacking to #110. The combined DU-high/CU-CP fixture supplies topology and observation points for #65. Drive slot completion with the manual clock. |
+| Phase 1a [#36](https://github.com/FregataOrg/ocudu-ue/issues/36), [#39](https://github.com/FregataOrg/ocudu-ue/issues/39), [#40](https://github.com/FregataOrg/ocudu-ue/issues/40), [#41](https://github.com/FregataOrg/ocudu-ue/issues/41), [#65](https://github.com/FregataOrg/ocudu-ue/issues/65) | Reuse FAPI boundary types and the dummy adaptor's slot bookkeeping. Public FAPI fields (`ul_pusch_data`, `dl_pdsch_pdu` codeword RV/TBS, and `pdsch_context::get_h_id()` / `is_new_data()`) cover most Phase 1a grant/HARQ data while deferring DCI unpacking to #110, but DL HARQ timing (`k1` in `pdsch_context`, `harq_feedback_timing` in `pdcch_context`) is private/formatter-only. #36 (design question 13) should choose explicitly between a `type:upstream` getter or deriving DL HARQ timing from PUCCH PDUs in `UL_TTI.request` (as #41 step 4 does). Drive #65 slot completion with the manual clock. |
 | Phase 1a [#37](https://github.com/FregataOrg/ocudu-ue/issues/37), [#45](https://github.com/FregataOrg/ocudu-ue/issues/45) | Use the baseline's `manual_task_worker` and slot-driven timer ticks for deterministic tests. Both DU simulators poll for slot results with sleeps. <code>include/ocudu/support/executors/run_loop.h</code> exists only in the planning snapshot (`ea1f0feb`). |
 | Phase 1a [#47](https://github.com/FregataOrg/ocudu-ue/issues/47), [#48](https://github.com/FregataOrg/ocudu-ue/issues/48), [#52](https://github.com/FregataOrg/ocudu-ue/issues/52), [#53](https://github.com/FregataOrg/ocudu-ue/issues/53) | Use the gNB DL-SCH and RAR assemblers as byte-level test peers, and the gNB UL parser and BSR decoder to check UE output. Shared RAN supplies the DL LCID definitions and BSR formats. The UL LCID table is private to gNB MAC and the SR opportunity helper accepts scheduler BWP configuration. |
 | Phase 1a [#56](https://github.com/FregataOrg/ocudu-ue/issues/56) and Phase 1b [#78](https://github.com/FregataOrg/ocudu-ue/issues/78) | The network-side RRC setup procedure takes the NAS PDU from SetupComplete and constructs the Initial UE Message. Subsequent NAS transfer is visible in the RRC message handlers and NGAP implementation. Use generated RRC ASN.1 on the UE and keep NGAP in the gNB or AMF fixture. |

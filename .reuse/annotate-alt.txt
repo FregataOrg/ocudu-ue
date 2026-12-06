@@ -1,4 +1,8 @@
 ^apps/
+^include/ocudu/nas/
+^include/ocudu/ue/
+^lib/nas/
+^lib/ue/
 /asn1/
 /cu_cp/
 /cu_up/

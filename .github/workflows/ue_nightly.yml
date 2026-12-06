@@ -1,0 +1,177 @@
+# SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+name: UE nightly
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 2G
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
+
+jobs:
+  tsan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: |
+          sudo docker/scripts/install_dependencies.sh build
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            ninja-build ccache libzmq3-dev
+
+      - name: Allow TSan on Ubuntu 24.04
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: Restore and save ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          # Keep the ISA in sync with the ue-base preset.
+          key: ccache-nightly-ue-tsan-x86-64-v3-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-nightly-ue-tsan-x86-64-v3-
+
+      - name: Configure
+        run: cmake --preset ue-tsan
+
+      - name: Build UE targets
+        run: cmake --build --preset ue-tsan
+
+      - name: Run UE tests
+        run: |
+          ctest --preset ue-tsan --output-on-failure -j"$(nproc)" --no-tests=error \
+            --output-junit "$GITHUB_WORKSPACE/junit-ue-tsan.xml"
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-ue-tsan
+          path: junit-ue-tsan.xml
+          if-no-files-found: ignore
+
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: |
+          sudo docker/scripts/install_dependencies.sh build
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            ninja-build ccache libzmq3-dev gcovr
+
+      - name: Restore and save ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          # Keep the ISA in sync with the ue-base preset.
+          key: ccache-nightly-ue-gcov-x86-64-v3-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-nightly-ue-gcov-x86-64-v3-
+
+      - name: Configure
+        run: cmake --preset ue-gcov
+
+      - name: Build UE targets
+        run: cmake --build --preset ue-gcov
+
+      - name: Run UE tests
+        run: ctest --preset ue-gcov --output-on-failure -j"$(nproc)" --no-tests=error
+
+      - name: Generate UE coverage report
+        run: |
+          mkdir -p build-ue-gcov/coverage
+          gcovr --root . --filter '^(lib/(ue|nas)|include/ocudu/(ue|nas)|apps/ue)/' \
+            --html build-ue-gcov/coverage/ue-coverage.html --print-summary build-ue-gcov \
+            | tee build-ue-gcov/coverage/summary.txt
+
+      - name: Upload coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ue-coverage
+          path: build-ue-gcov/coverage/
+          if-no-files-found: error
+
+  fuzz-long:
+    # Enabled by the first of #62/#63/#80. The others add harnesses.
+    if: false
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo 'Long fuzzing is pending.'
+
+  e2e-open5gs:
+    if: false # Enable with #89.
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo 'Open5GS end-to-end tests are pending.'
+
+  stress-loopback:
+    if: false # Enable with #33.
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo 'Loopback stress tests are pending.'
+
+  e2e-zmq:
+    if: false # Enable with #134.
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo 'ZeroMQ end-to-end tests are pending.'
+
+  report-failure:
+    needs: [tsan, coverage, fuzz-long, e2e-open5gs, stress-loopback, e2e-zmq]
+    if: ${{ always() && github.ref == 'refs/heads/main' && contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the nightly failure issue
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          failed_jobs=$(jq -r 'to_entries[] | select(.value.result == "failure") | "- " + .key' <<< "$NEEDS")
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          body=$(printf "Ref: \`%s\`\nCommit: \`%s\`\nRun: %s\n\nFailing jobs:\n%s\n" \
+            "$GITHUB_REF_NAME" "$GITHUB_SHA" "$run_url" "$failed_jobs")
+
+          # List open issues directly so a new issue is visible before search indexes it.
+          issue_number=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" \
+            --jq '.[] | select(.pull_request == null and .title == "Nightly failure" and .user.login == "github-actions[bot]") | .number' \
+            | tail -n 1)
+          if [[ -n "$issue_number" ]]; then
+            gh issue comment "$issue_number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title 'Nightly failure' --body "$body"
+          fi

@@ -96,8 +96,8 @@ optional backends such as UHD, ZeroMQ, FFTW and MKL remain controlled by OCUDU's
 [#15](https://github.com/FregataOrg/ocudu-ue/issues/15) tracks their licenses and the consequences for distributing
 binaries in `docs/ue/third-party.md`.
 
-Never copy or translate GPL or AGPL source into this repository, and follow the clean-room policy tracked in
-[#2](https://github.com/FregataOrg/ocudu-ue/issues/2) when consulting reference implementations.
+Never copy or translate GPL or AGPL source into this repository, and follow the [clean-room policy](clean-room.md) when
+consulting reference implementations.
 
 ## License check
 

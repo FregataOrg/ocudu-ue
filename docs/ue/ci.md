@@ -7,13 +7,14 @@
 | `C/C++ CI` (`ccpp.yml`)               | Every push to any branch, manual        | Whole tree with GCC in Release, all unit tests. About 6 minutes with a warm ccache.     |
 | `UE pull request` (`ue_pr.yml`)       | Pull requests, pushes to `main`, manual | `ue_all` and UE tests with GCC and Clang using `ue-asan`, plus UE lint.                 |
 | `UE quality check` (`ue_quality.yml`) | Pull requests, pushes to `main`, manual | Reused-library tests (`REUSE_TEST_DIRS`) with Clang using `ue-asan`.                    |
+| `UE nightly` (`ue_nightly.yml`)       | Manual or external `workflow_dispatch`  | UE tests with TSan and GCC coverage.                                                    |
 | `Docker Builder` (`docker.yml`)       | Disabled in the repository settings     | Inherited from upstream. Would publish RAN images to the upstream Docker Hub namespace. |
 
-A newer push to the same branch cancels a running `C/C++ CI` build, except on `main`. Scheduled runs (nightly Open5GS
-tests, upstream monitoring) are started by automation outside this repository through `workflow_dispatch` (ADR 0001).
+A newer push to the same branch cancels a running `C/C++ CI` build, except on `main`. External automation starts
+scheduled workflow runs through `workflow_dispatch` (ADR 0001).
 
-All three build workflows use a fixed ISA (`x86-64-v3`) and include it in their ccache keys. Hosted runners differ in
-CPU, and objects built with `-march=native` on one runner can crash with SIGILL on another (#159, #160).
+The build workflows use a fixed ISA (`x86-64-v3`) and include it in their ccache keys. Hosted runners differ in CPU, and
+objects built with `-march=native` on one runner can crash with SIGILL on another (#159, #160).
 
 `ccpp.yml` and `docker.yml` are upstream files. `ccpp.yml` carries small fork-only changes (ccache, ISA, concurrency,
 manual trigger); `docker.yml` is unchanged and disabled through the Actions settings instead, so that upstream merges do
@@ -66,6 +67,22 @@ for the compiler selected by the preset. See [testing.md](testing.md#build-prese
 
 The Ubuntu apt mirror delayed dependency installation by 41 minutes in one `C/C++ CI` run on #164. If the delay recurs,
 consider caching apt packages or using a prebuilt image.
+
+### UE nightly checks
+
+[UE nightly](../../.github/workflows/ue_nightly.yml) runs only on `workflow_dispatch`. Start it manually from GitHub
+Actions or let external automation dispatch it on a schedule. GitHub requires the workflow on the default branch before
+it can be dispatched.
+
+- `tsan` builds and tests with the `ue-tsan` preset on Ubuntu 24.04, sets `vm.mmap_rnd_bits=28` for ThreadSanitizer, and
+  uploads the `junit-ue-tsan` artifact.
+- `coverage` builds and tests with the `ue-gcov` preset on Ubuntu 24.04. It uploads `ue-coverage`, with a gcovr HTML
+  report and text summary for `lib/ue/`, `include/ocudu/ue/`, `apps/ue/`, `lib/nas/`, and `include/ocudu/nas/`.
+- `fuzz-long` (#62, #63, #80), `e2e-open5gs` (#89), `stress-loopback` (#33), and `e2e-zmq` (#134) stay disabled until
+  their enabling issues are implemented.
+
+If `tsan` or `coverage` fails, `report-failure` opens a `Nightly failure` issue or updates the existing open one with
+the failing job names and a link to the run. Cancelled or skipped jobs do not trigger a report.
 
 ## Other inherited automation
 

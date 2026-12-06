@@ -31,14 +31,16 @@ clang-format 21 on changed C/C++ files in the UE and shared NAS codec paths from
 head with its merge base, uses the before and after commits for a push, and checks the selected commit against its first
 parent for a manual run. Formatting passes when there are no matching files.
 
-The [UE test checker](../../scripts/ue/check_tests.py) scans C/C++ sources under `tests/**/ue/**` for GoogleTest bodies
-without assertions and for sleep-based waits, including waits in helpers and test doubles. It checks source tokens
-without expanding macros. The [allow-list](../../scripts/ue/check_tests_allowlist.txt) accepts assertion helpers by name
-and requires a reason for sleep exceptions, which apply to one file each. Run both checks from the repository root.
+The [UE test checker](../../scripts/ue/check_tests.py) scans C/C++ sources in the four UE test roots from ADR 0002
+(`tests/unittests/ue/`, `tests/integrationtests/ue/`, `tests/test_doubles/ue/`, and `tests/fuzz/ue/`). It checks
+GoogleTest bodies for assertions and detects sleep-based waits anywhere in those sources, including in helpers and test
+doubles. The checker joins continued lines, skips branches excluded by literal `#if` and `#elif` conditions of `0` or
+`1`, and scans macro definitions without expanding them. See [Test rules](testing.md#test-rules) for allow-list policy.
+Run both checks from the repository root.
 
 ```sh
 python3 -B -m unittest discover -s scripts/ue/tests -v
-python3 scripts/ue/check_tests.py
+python3 -B scripts/ue/check_tests.py
 ```
 
 For local formatting, see the [clang-format 21 setup](../../.githooks/README.md#matching-the-ci-clang-format-version).

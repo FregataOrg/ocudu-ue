@@ -2,22 +2,47 @@
 
 ## GitHub Actions workflows
 
-| Workflow                                  | Runs on                                 | Content                                                                                                                                |
-| ----------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `C/C++ CI` (`.github/workflows/ccpp.yml`) | Every push to any branch; manual        | Whole tree with gcc, Release, `-march=x86-64-v3`; all unit tests. About 6 minutes with a warm ccache                                   |
-| `UE quality check` (`ue_quality.yml`)     | Pull requests, pushes to `main`; manual | Tests of the libraries the UE reuses (see `REUSE_TEST_DIRS`) and the UE tests (`ue_all`, label `ue`) with clang, Debug, ASan and UBSan |
-| `Docker Builder` (`docker.yml`)           | Disabled in the repository settings     | Inherited from upstream; would publish RAN images to the upstream Docker Hub namespace                                                 |
+| Workflow                              | Runs on                                 | Content                                                                                       |
+| ------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `C/C++ CI` (`ccpp.yml`)               | Every push to any branch, manual        | Whole tree with GCC in Release, all unit tests. About 6 minutes with a warm ccache.           |
+| `UE pull request` (`ue_pr.yml`)       | Pull requests, pushes to `main`, manual | `ue_all` and UE tests with GCC and Clang using `ue-asan`, plus license and formatting checks. |
+| `UE quality check` (`ue_quality.yml`) | Pull requests, pushes to `main`, manual | Reused-library tests (`REUSE_TEST_DIRS`) with Clang using `ue-asan`.                          |
+| `Docker Builder` (`docker.yml`)       | Disabled in the repository settings     | Inherited from upstream. Would publish RAN images to the upstream Docker Hub namespace.       |
 
 A newer push to the same branch cancels a running `C/C++ CI` build, except on `main`. Scheduled runs (nightly Open5GS
-tests, upstream monitoring) are started by automation outside this repository through `workflow_dispatch` (ADR 0001). No
-status check is required by the branch ruleset of `main`; reviewers check the results.
+tests, upstream monitoring) are started by automation outside this repository through `workflow_dispatch` (ADR 0001).
 
-Both workflows build with a fixed ISA (`x86-64-v3`) and keep the ISA in their ccache keys: hosted runners differ in CPU,
-and objects built with `-march=native` on one runner can crash with SIGILL on another (#159, #160).
+All three build workflows use a fixed ISA (`x86-64-v3`) and include it in their ccache keys. Hosted runners differ in
+CPU, and objects built with `-march=native` on one runner can crash with SIGILL on another (#159, #160).
 
 `ccpp.yml` and `docker.yml` are upstream files. `ccpp.yml` carries small fork-only changes (ccache, ISA, concurrency,
 manual trigger); `docker.yml` is unchanged and disabled through the Actions settings instead, so that upstream merges do
 not conflict. UE container images, when needed, get their own workflow.
+
+### UE checks on pull requests
+
+`UE pull request` uses the `ue-asan` configure, build and test presets for both compilers on Ubuntu 24.04. CTest selects
+the `ue` label and uploads a JUnit report for each compiler. `UE quality check` uses the same configure and build
+presets to build the Ninja targets for `REUSE_TEST_DIRS`, then runs CTest in each of those directories and uploads their
+reports.
+
+`UE lint` runs `reuse lint` on the whole checkout and clang-format 21 on changed C/C++ files in the UE and shared NAS
+codec paths from ADR 0002. It compares the PR head with its merge base, uses the before and after commits for a push,
+and checks the selected commit against its first parent for a manual run. Formatting passes when there are no matching
+files.
+
+Once the jobs have run, the maintainer can add these GitHub Actions checks to the `main` ruleset under **Require status
+checks to pass**.
+
+- `UE tests (gcc)`
+- `UE tests (clang)`
+- `UE lint`
+
+The `ue-rtsan` preset requires Clang 20 or newer. A future RTSan job must install `clang-20` and `libclang-rt-20-dev`
+for the compiler selected by the preset. See [testing.md](testing.md#build-presets).
+
+The Ubuntu apt mirror delayed dependency installation by 41 minutes in one `C/C++ CI` run on #164. If the delay recurs,
+consider caching apt packages or using a prebuilt image.
 
 ## Other inherited automation
 
@@ -27,7 +52,7 @@ not conflict. UE container images, when needed, get their own workflow.
 | `.coderabbit.yaml`           | No        | Only read if the CodeRabbit GitHub App is installed for the repository; it is not                                                                               |
 | `.githooks/`                 | Optional  | Only active after `git config core.hooksPath .githooks`: `pre-commit` runs clang-format on staged C/C++ files; the other hooks manage GitLab merge-request refs |
 | `.oss-scanner/`              | No        | Image for the upstream OSS scanner, built only by `.gitlab-ci.yml`                                                                                              |
-| `docker/`                    | Partly    | `docker/scripts/` is used by `ccpp.yml`; `docker/open5gs/` is the base of the nightly Open5GS test (#89)                                                        |
+| `docker/`                    | Partly    | `ccpp.yml` and `ue_pr.yml` use `docker/scripts/`. `docker/open5gs/` is the base of the nightly Open5GS test (#89).                                              |
 
 ## Building and testing only the UE
 

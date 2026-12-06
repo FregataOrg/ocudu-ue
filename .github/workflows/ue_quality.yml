@@ -3,8 +3,7 @@
 
 
 # Quality checks for the OCUDU libraries that the UE reuses.
-# ccpp.yml builds the whole tree (gcc, Release) and runs every test on each push, so this workflow only adds what
-# ccpp.yml does not cover: the reused-library tests and the UE tests (label `ue`) under clang with ASan and UBSan.
+# ccpp.yml covers the whole tree in Release. ue_pr.yml runs the UE tests with ASan and UBSan.
 # Scheduling is left to external automation, which can trigger this workflow through workflow_dispatch.
 
 name: UE quality check
@@ -42,87 +41,66 @@ env:
     tests/unittests/fapi
     tests/unittests/fapi_adaptor
     tests/unittests/radio
-  APT_PACKAGES: >-
-    cmake ninja-build ccache gcc g++ clang pkg-config
-    libfftw3-dev libmbedtls-dev libsctp-dev libyaml-cpp-dev libgtest-dev libzmq3-dev
-  # Hosted runners differ in CPU. With the default -march=native, objects restored from a ccache filled on another
-  # runner can use instructions this runner lacks (SIGILL). Pin the ISA as upstream CI does; keep both values in sync.
-  MARCH: x86-64-v3
-  CMAKE_COMMON: >-
-    -G Ninja -DMARCH=x86-64-v3
-    -DENABLE_UHD=OFF -DENABLE_SIDEKIQ=OFF -DENABLE_DIFI=OFF -DENABLE_DPDK=OFF
-    -DENABLE_MKL=OFF -DENABLE_ARMPL=OFF -DENABLE_FFTZ=OFF -DENABLE_CUDA=OFF
-    -DENABLE_PLUGINS=OFF -DENABLE_BACKWARD=OFF
-    -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_MAXSIZE: 2G
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
 
 jobs:
   reuse:
-    name: Reused libraries (${{ matrix.name }})
+    name: Reused libraries (clang-asan-ubsan)
     runs-on: ubuntu-24.04
     timeout-minutes: 240
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: clang-asan-ubsan
-            cc: clang
-            cxx: clang++
-            cmake_extra: -DCMAKE_BUILD_TYPE=Debug -DENABLE_ASAN=ON -DENABLE_UBSAN=ON
     steps:
       - uses: actions/checkout@v4
 
       - name: Install dependencies
         run: |
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $APT_PACKAGES
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            cmake ninja-build ccache gcc g++ clang-18 libclang-rt-18-dev pkg-config \
+            libfftw3-dev libmbedtls-dev libsctp-dev libyaml-cpp-dev libgtest-dev libzmq3-dev
 
       - name: Allow ASan on Ubuntu 24.04
-        if: contains(matrix.name, 'asan')
         run: sudo sysctl -w vm.mmap_rnd_bits=28
 
       - name: Restore ccache
         uses: actions/cache@v4
         with:
           path: .ccache
-          key: ccache-reuse-${{ matrix.name }}-${{ env.MARCH }}-${{ github.sha }}
-          restore-keys: ccache-reuse-${{ matrix.name }}-${{ env.MARCH }}-
+          # Keep the ISA in sync with the ue-base preset.
+          key: ccache-reuse-clang-asan-ubsan-x86-64-v3-${{ github.sha }}
+          restore-keys: ccache-reuse-clang-asan-ubsan-x86-64-v3-
 
       - name: Configure
         env:
-          CC: ${{ matrix.cc }}
-          CXX: ${{ matrix.cxx }}
-        run: cmake -S . -B build $CMAKE_COMMON ${{ matrix.cmake_extra }}
+          CC: clang-18
+          CXX: clang++-18
+        run: cmake --preset ue-asan
 
-      - name: Build reused-library tests and UE targets
+      - name: Build reused-library tests
         run: |
-          targets=""
-          for d in $REUSE_TEST_DIRS; do targets="$targets $d/all"; done
-          ninja -C build $targets ue_all
+          targets=()
+          for d in $REUSE_TEST_DIRS; do targets+=("$d/all"); done
+          cmake --build --preset ue-asan --target "${targets[@]}" --parallel "$(nproc)"
           ccache --show-stats | tail -n 5
 
-      - name: Run reused-library and UE tests
+      - name: Run reused-library tests
         run: |
           status=0
           mkdir -p junit
           for d in $REUSE_TEST_DIRS; do
             echo "::group::$d"
-            name=$(echo "$d" | tr '/' '_')
-            ctest --test-dir "build/$d" --output-on-failure -j"$(nproc)" \
-                  --output-junit "$GITHUB_WORKSPACE/junit/$name.xml" || status=1
+            ctest --test-dir "build-ue-asan/$d" --output-on-failure -j"$(nproc)" \
+                  --output-junit "$GITHUB_WORKSPACE/junit/${d//\//_}.xml" || status=1
             echo "::endgroup::"
           done
-          echo "::group::UE tests"
-          ctest --test-dir build -L '^ue$' --output-on-failure -j"$(nproc)" \
-                --output-junit "$GITHUB_WORKSPACE/junit/ue.xml" || status=1
-          echo "::endgroup::"
-          exit $status
+          exit "$status"
 
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: junit-reuse-${{ matrix.name }}
+          name: junit-reuse-clang-asan-ubsan
           path: junit/
           if-no-files-found: ignore

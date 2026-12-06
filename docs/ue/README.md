@@ -44,3 +44,4 @@ carrier aggregation, NTN, SDAP with multiple QoS flows and reflective QoS, OFH/e
 | [specs.md](specs.md)                     | Access to the specifications (private repository) and citation rules     |
 | [spec-baseline.md](spec-baseline.md)     | Pinned specification versions and freeze rules                           |
 | [planning/README.md](planning/README.md) | Initial investigation: implementation plan, audits, test strategy, index |
+| [audit/code-reaudit.md](audit/code-reaudit.md) | Code reuse, test peers, library sizes and planning path map              |

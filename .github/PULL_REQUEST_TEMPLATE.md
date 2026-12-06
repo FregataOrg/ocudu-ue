@@ -27,13 +27,17 @@ chosen interpretation in your own words. Write `None.` if this section does not 
 ## References consulted
 
 <!-- Required by docs/ue/clean-room.md. List every external implementation file (project, revision and path) and
-related page (URL) you read, including unused references. Write `None.` if there are none. -->
+related page (URL) you read. Include pages opened with web tools, docs read to operate external test tools, and unused
+references. Write `None.` if there are none. -->
 
 ## Checklist
 
 - [ ] New files have the SPDX headers or REUSE annotations required by `docs/ue/licensing.md`, and `reuse lint` passes.
 - [ ] `clang-format` has been applied to changed C/C++ files where applicable.
-- [ ] Tests are deterministic, use real assertions and avoid sleeps. `python3 -B scripts/ue/check_tests.py` passes.
+- [ ] New UE tests use `ue_add_gtest` with one area label and any applicable extra labels. They record the issue with
+      `OCUDU_TEST_REQUIREMENTS("UE-<plan ID>")` as described in `docs/ue/testing.md`.
+- [ ] Tests are deterministic, use real assertions, and avoid sleeps. List any sleep allow-list exception under
+      `Deviations from the issue`. `python3 -B scripts/ue/check_tests.py` passes.
 - [ ] If applicable, changes outside UE paths are in separate commits, the PR has `type:upstream`, and its description
       states whether the changes are meant for upstream (ADR 0001).
 - [ ] No `.gitlab*` files were changed.

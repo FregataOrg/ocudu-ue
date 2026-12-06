@@ -54,5 +54,6 @@ function(ue_add_gtest name)
     add_dependencies(ue_all ${name})
 endfunction()
 
+add_subdirectory(rlc)
 add_subdirectory(stack)
 add_subdirectory(support)

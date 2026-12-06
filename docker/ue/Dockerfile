@@ -19,6 +19,7 @@ RUN python3 -m venv /opt/ocudu-tools \
 ENV PATH="/opt/ocudu-tools/bin:${PATH}" \
     CMAKE_C_COMPILER_LAUNCHER=ccache \
     CMAKE_CXX_COMPILER_LAUNCHER=ccache
+ENV CCACHE_DIR=/work/build-ue-ccache
 
 WORKDIR /work
 CMD ["bash"]

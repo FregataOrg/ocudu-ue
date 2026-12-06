@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU UE contributors
+// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
 #include "tests/ocudu_test_requirements.h"
@@ -53,13 +53,19 @@ TEST_P(ue_gnb_loopback_wiring_test, constructs_and_drains_both_endpoints)
 INSTANTIATE_TEST_SUITE_P(
     bearer_modes,
     ue_gnb_loopback_wiring_test,
-    ::testing::Values(wiring_test_params{"srb_am", {srb_id_t::srb1, pdcp_rlc_mode::am}, pdcp_sn_size::size12bits},
-                      wiring_test_params{"drb_am",
-                                         {drb_id_t::drb1, pdcp_rlc_mode::am, pdcp_sn_size::size18bits},
-                                         pdcp_sn_size::size18bits},
-                      wiring_test_params{"drb_um",
-                                         {drb_id_t::drb1, pdcp_rlc_mode::um, pdcp_sn_size::size12bits, false, false},
-                                         pdcp_sn_size::size12bits}),
+    ::testing::Values(
+        wiring_test_params{"srb_am", {.rb_id = srb_id_t::srb1, .mode = pdcp_rlc_mode::am}, pdcp_sn_size::size12bits},
+        wiring_test_params{
+            "drb_am",
+            {.rb_id = drb_id_t::drb1, .mode = pdcp_rlc_mode::am, .drb_sn_size = pdcp_sn_size::size18bits},
+            pdcp_sn_size::size18bits},
+        wiring_test_params{"drb_um",
+                           {.rb_id         = drb_id_t::drb1,
+                            .mode          = pdcp_rlc_mode::um,
+                            .drb_sn_size   = pdcp_sn_size::size12bits,
+                            .drb_integrity = false,
+                            .ciphering     = false},
+                           pdcp_sn_size::size12bits}),
     [](const ::testing::TestParamInfo<wiring_test_params>& param_info) { return param_info.param.name; });
 
 } // namespace

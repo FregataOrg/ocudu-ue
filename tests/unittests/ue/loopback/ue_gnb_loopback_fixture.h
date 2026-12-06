@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU UE contributors
+// SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
 #pragma once
@@ -142,11 +142,17 @@ private:
 };
 
 struct loopback_bearer_config {
-  rb_id_t       rb_id;
-  pdcp_rlc_mode mode;
-  pdcp_sn_size  drb_sn_size   = pdcp_sn_size::size12bits;
-  bool          drb_integrity = true;
-  bool          ciphering     = true;
+  rb_id_t                       rb_id;
+  pdcp_rlc_mode                 mode;
+  pdcp_sn_size                  drb_sn_size   = pdcp_sn_size::size12bits;
+  bool                          drb_integrity = true;
+  bool                          ciphering     = true;
+  security::integrity_algorithm int_algo      = security::integrity_algorithm::nia2;
+  security::ciphering_algorithm ciph_algo     = security::ciphering_algorithm::nea2;
+  pdcp_discard_timer            discard_timer = pdcp_discard_timer::ms100;
+  pdcp_t_reordering             t_reordering  = pdcp_t_reordering::ms20;
+  rlc_am_sn_size                am_sn_size    = rlc_am_sn_size::size12bits;
+  rlc_um_sn_size                um_sn_size    = rlc_um_sn_size::size6bits;
 };
 
 struct loopback_bearer {
@@ -172,40 +178,108 @@ class ue_gnb_loopback_fixture : public ue_deterministic_test
 protected:
   ~ue_gnb_loopback_fixture() override { stop_workers(); }
 
-  /// Creates and connects one matching bearer at each endpoint.
+  /// Creates, connects and secures one matching bearer at each endpoint.
   void set_up_bearers(const loopback_bearer_config& bearer)
   {
-    const bool is_srb = bearer.rb_id.is_srb();
-    ASSERT_TRUE(is_srb ? bearer.mode == pdcp_rlc_mode::am : bearer.rb_id.is_drb());
-    add_worker(crypto_worker);
+    const pdcp_config ue_pdcp_cfg  = make_ue_pdcp_config(bearer);
+    const pdcp_config gnb_pdcp_cfg = make_gnb_pdcp_config(bearer);
+    const rlc_config  rlc_cfg      = make_rlc_config(bearer);
+    ASSERT_NO_FATAL_FAILURE(create_and_connect_bearers(bearer, ue_pdcp_cfg, gnb_pdcp_cfg, rlc_cfg));
+    configure_security_both_sides(make_default_security_config(bearer), bearer);
+  }
 
+  pdcp_config make_ue_pdcp_config(const loopback_bearer_config& bearer)
+  {
     pdcp_config ue_pdcp_cfg;
-    if (is_srb) {
+    if (bearer.rb_id.is_srb()) {
       ue_pdcp_cfg                    = make_ue_srb_pdcp_config();
       ue_pdcp_cfg.ciphering_required = bearer.ciphering;
     } else {
       ue_pdcp_cfg = make_ue_drb_pdcp_config(bearer.drb_sn_size,
                                             bearer.mode,
-                                            pdcp_discard_timer::ms100,
-                                            pdcp_t_reordering::ms20,
+                                            bearer.discard_timer,
+                                            bearer.t_reordering,
                                             bearer.drb_integrity,
                                             bearer.ciphering);
     }
-    ue_pdcp_cfg.custom.metrics_notifier  = &ue.capture;
-    pdcp_config gnb_pdcp_cfg             = ue_pdcp_cfg;
-    gnb_pdcp_cfg.tx.direction            = pdcp_security_direction::downlink;
-    gnb_pdcp_cfg.rx.direction            = pdcp_security_direction::uplink;
-    gnb_pdcp_cfg.custom.metrics_notifier = &gnb.capture;
+    ue_pdcp_cfg.custom.metrics_notifier = &ue.capture;
+    return ue_pdcp_cfg;
+  }
 
-    const rlc_config rlc_cfg        = make_rlc_config(ue_pdcp_cfg);
-    const bool       is_am          = rlc_cfg.mode == rlc_mode::am;
-    const unsigned   queue_capacity = is_am ? rlc_cfg.am.tx.queue_size : rlc_cfg.um.tx.queue_size;
-    const unsigned   queue_bytes    = is_am ? rlc_cfg.am.tx.queue_size_bytes : rlc_cfg.um.tx.queue_size_bytes;
-    const unsigned   am_tx_window   = is_am ? window_size(to_number(rlc_cfg.am.tx.sn_field_length)) : 0;
-    const unsigned   recycler_size  = std::max(queue_capacity, am_tx_window);
-    auto&            rlc_logger     = ocudulog::fetch_basic_logger("RLC");
-    ue_recycler.emplace(crypto_worker, recycler_size, rlc_logger);
-    gnb_recycler.emplace(crypto_worker, recycler_size, rlc_logger);
+  pdcp_config make_gnb_pdcp_config(const loopback_bearer_config& bearer)
+  {
+    pdcp_config gnb_pdcp_cfg{};
+    if (bearer.rb_id.is_srb()) {
+      gnb_pdcp_cfg = pdcp_make_default_srb_config();
+    } else {
+      gnb_pdcp_cfg.rb_type                       = pdcp_rb_type::drb;
+      gnb_pdcp_cfg.rlc_mode                      = bearer.mode;
+      gnb_pdcp_cfg.integrity_protection_required = bearer.drb_integrity;
+      gnb_pdcp_cfg.tx                            = {.sn_size                = bearer.drb_sn_size,
+                                                    .direction              = pdcp_security_direction::downlink,
+                                                    .discard_timer          = bearer.discard_timer,
+                                                    .status_report_required = false};
+      gnb_pdcp_cfg.rx                            = {.sn_size               = bearer.drb_sn_size,
+                                                    .direction             = pdcp_security_direction::uplink,
+                                                    .out_of_order_delivery = false,
+                                                    .t_reordering          = bearer.t_reordering};
+      gnb_pdcp_cfg.custom.rx.max_count           = {pdcp_rx_default_max_count_notify, pdcp_rx_default_max_count_hard};
+    }
+    gnb_pdcp_cfg.ciphering_required      = bearer.ciphering;
+    gnb_pdcp_cfg.custom.metrics_notifier = &gnb.capture;
+    return gnb_pdcp_cfg;
+  }
+
+  static rlc_config make_rlc_config(const loopback_bearer_config& bearer)
+  {
+    if (bearer.rb_id.is_srb()) {
+      return make_default_srb_rlc_config();
+    }
+
+    rlc_config config{};
+    if (bearer.mode == pdcp_rlc_mode::am) {
+      config.mode = rlc_mode::am;
+      config.am   = {.rx = {.sn_field_length = bearer.am_sn_size, .t_reassembly = 10, .t_status_prohibit = 5},
+                     .tx = {.sn_field_length  = bearer.am_sn_size,
+                            .pdcp_sn_len      = bearer.drb_sn_size,
+                            .t_poll_retx      = 20,
+                            .max_retx_thresh  = 4,
+                            .poll_pdu         = 8,
+                            .poll_byte        = -1,
+                            .queue_size       = 32,
+                            .queue_size_bytes = 64'000}};
+    } else {
+      config.mode = rlc_mode::um_bidir;
+      config.um   = {.rx = {.sn_field_length = bearer.um_sn_size, .t_reassembly = 10},
+                     .tx = {.sn_field_length  = bearer.um_sn_size,
+                            .pdcp_sn_len      = bearer.drb_sn_size,
+                            .queue_size       = 32,
+                            .queue_size_bytes = 64'000}};
+    }
+    return config;
+  }
+
+  void create_and_connect_bearers(const loopback_bearer_config& bearer,
+                                  const pdcp_config&            ue_pdcp_cfg,
+                                  const pdcp_config&            gnb_pdcp_cfg,
+                                  const rlc_config&             rlc_cfg)
+  {
+    ASSERT_EQ(ue.rlc, nullptr);
+    ASSERT_EQ(gnb.rlc, nullptr);
+    ASSERT_EQ(ue.pdcp, nullptr);
+    ASSERT_EQ(gnb.pdcp, nullptr);
+    ASSERT_TRUE(bearer.rb_id.is_srb() ? bearer.mode == pdcp_rlc_mode::am : bearer.rb_id.is_drb());
+    add_worker(crypto_worker);
+    add_worker(low_prio_worker);
+
+    const bool     is_am          = rlc_cfg.mode == rlc_mode::am;
+    const unsigned queue_capacity = is_am ? rlc_cfg.am.tx.queue_size : rlc_cfg.um.tx.queue_size;
+    const unsigned queue_bytes    = is_am ? rlc_cfg.am.tx.queue_size_bytes : rlc_cfg.um.tx.queue_size_bytes;
+    const unsigned am_tx_window   = is_am ? window_size(to_number(rlc_cfg.am.tx.sn_field_length)) : 0;
+    const unsigned recycler_size  = std::max(queue_capacity, am_tx_window);
+    auto&          rlc_logger     = ocudulog::fetch_basic_logger("RLC");
+    ue_recycler.emplace(low_prio_worker, recycler_size, rlc_logger);
+    gnb_recycler.emplace(low_prio_worker, recycler_size, rlc_logger);
 
     ue.rlc  = create_ue_rlc_entity({.rb_id             = bearer.rb_id,
                                     .config            = rlc_cfg,
@@ -247,16 +321,6 @@ protected:
                                               .max_nof_crypto_workers = 1};
     gnb.pdcp = create_pdcp_entity(gnb_pdcp_msg);
 
-    const security::sec_128_as_config sec_cfg{
-        .domain      = is_srb ? security::sec_domain::rrc : security::sec_domain::up,
-        .k_128_int   = test_helpers::make_sec_128_key("00112233445566778899aabbccddeeff"),
-        .k_128_enc   = test_helpers::make_sec_128_key("ffeeddccbbaa99887766554433221100"),
-        .integ_algo  = security::integrity_algorithm::nia2,
-        .cipher_algo = security::ciphering_algorithm::nea2};
-    const auto integrity =
-        ue_pdcp_cfg.integrity_protection_required ? security::integrity_enabled::on : security::integrity_enabled::off;
-    const auto ciphering =
-        ue_pdcp_cfg.ciphering_required ? security::ciphering_enabled::on : security::ciphering_enabled::off;
     for (auto* endpoint : {&ue, &gnb}) {
       ASSERT_NE(endpoint->rlc, nullptr);
       ASSERT_NE(endpoint->pdcp, nullptr);
@@ -265,6 +329,26 @@ protected:
       endpoint->interconnect.connect(*endpoint->pdcp, *rlc_tx);
       // Seed the buffer allowance so PDCP can admit its first DRB SDU.
       endpoint->pdcp->get_tx_lower_interface().handle_desired_buffer_size_notification(queue_bytes);
+    }
+  }
+
+  static security::sec_128_as_config make_default_security_config(const loopback_bearer_config& bearer)
+  {
+    return {.domain      = bearer.rb_id.is_srb() ? security::sec_domain::rrc : security::sec_domain::up,
+            .k_128_int   = test_helpers::make_sec_128_key("00112233445566778899aabbccddeeff"),
+            .k_128_enc   = test_helpers::make_sec_128_key("ffeeddccbbaa99887766554433221100"),
+            .integ_algo  = bearer.int_algo,
+            .cipher_algo = bearer.ciph_algo};
+  }
+
+  void configure_security_both_sides(const security::sec_128_as_config& sec_cfg, const loopback_bearer_config& bearer)
+  {
+    ASSERT_NE(ue.pdcp, nullptr);
+    ASSERT_NE(gnb.pdcp, nullptr);
+    const bool integrity_required = bearer.rb_id.is_srb() || bearer.drb_integrity;
+    const auto integrity = integrity_required ? security::integrity_enabled::on : security::integrity_enabled::off;
+    const auto ciphering = bearer.ciphering ? security::ciphering_enabled::on : security::ciphering_enabled::off;
+    for (auto* endpoint : {&ue, &gnb}) {
       endpoint->pdcp->get_tx_upper_control_interface().configure_security(sec_cfg, integrity, ciphering);
       endpoint->pdcp->get_rx_upper_control_interface().configure_security(sec_cfg, integrity, ciphering);
     }
@@ -273,13 +357,13 @@ protected:
   void TearDown() override
   {
     run_pending();
-    ASSERT_TRUE(ctrl_worker.defer([this]() {
+    EXPECT_TRUE(ctrl_worker.defer([this]() {
       ue.stop();
       gnb.stop();
     }));
     // RLC stop also schedules timer cleanup on the lower-layer worker.
     run_pending();
-    ASSERT_TRUE(workers_idle());
+    EXPECT_TRUE(workers_idle());
     for (auto* endpoint : {&ue, &gnb}) {
       endpoint->pdcp.reset();
       endpoint->rlc.reset();
@@ -289,43 +373,16 @@ protected:
 
   bool workers_idle() const
   {
-    return !rt_worker.has_pending_tasks() && !ctrl_worker.has_pending_tasks() && !crypto_worker.has_pending_tasks();
+    return !rt_worker.has_pending_tasks() && !ctrl_worker.has_pending_tasks() && !crypto_worker.has_pending_tasks() &&
+           !low_prio_worker.has_pending_tasks();
   }
 
 private:
   static constexpr unsigned gnb_ue_index = 1;
 
-  static rlc_config make_rlc_config(const pdcp_config& pdcp_cfg)
-  {
-    if (pdcp_cfg.rb_type == pdcp_rb_type::srb) {
-      return make_default_srb_rlc_config();
-    }
-
-    rlc_config config{};
-    if (pdcp_cfg.rlc_mode == pdcp_rlc_mode::am) {
-      config.mode = rlc_mode::am;
-      config.am   = {.rx = {.sn_field_length = rlc_am_sn_size::size12bits, .t_reassembly = 10, .t_status_prohibit = 5},
-                     .tx = {.sn_field_length  = rlc_am_sn_size::size12bits,
-                            .pdcp_sn_len      = pdcp_cfg.tx.sn_size,
-                            .t_poll_retx      = 20,
-                            .max_retx_thresh  = 4,
-                            .poll_pdu         = 8,
-                            .poll_byte        = -1,
-                            .queue_size       = 32,
-                            .queue_size_bytes = 64'000}};
-    } else {
-      config.mode = rlc_mode::um_bidir;
-      config.um   = {.rx = {.sn_field_length = rlc_um_sn_size::size6bits, .t_reassembly = 10},
-                     .tx = {.sn_field_length  = rlc_um_sn_size::size6bits,
-                            .pdcp_sn_len      = pdcp_cfg.tx.sn_size,
-                            .queue_size       = 32,
-                            .queue_size_bytes = 64'000}};
-    }
-    return config;
-  }
-
   std::unique_ptr<rlc_entity> create_gnb_rlc(rb_id_t rb_id, const rlc_config& config)
   {
+    // gNB SRB RLC TX/delivery goes to PDCP TX in place of F1-C routing, harmless with an infinite discard timer.
     rlc_entity_creation_message msg{.gnb_du_id         = gnb_du_id_t::min,
                                     .ue_index          = to_du_ue_index(gnb_ue_index),
                                     .rb_id             = rb_id,
@@ -369,6 +426,7 @@ private:
   }
 
   manual_task_worker                                            crypto_worker{1024, false, true};
+  manual_task_worker                                            low_prio_worker{1024, false, true};
   null_rlc_pcap                                                 pcap;
   std::optional<byte_buffer_recycler>                           ue_recycler;
   std::optional<byte_buffer_recycler>                           gnb_recycler;

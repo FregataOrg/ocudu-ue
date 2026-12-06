@@ -50,7 +50,11 @@ public:
   /// Transfers pending RLC PDUs for one direction within its grant budget for this tick.
   void pump(link_direction dir)
   {
-    auto&  path      = paths[index(dir)];
+    auto& path = paths[index(dir)];
+    if (path.paused) {
+      return;
+    }
+
     size_t remaining = per_tick_budget_bytes;
     while (remaining > 0 && path.tx.get_buffer_state().pending_bytes > 0) {
       const size_t grant   = std::min(scratch.size(), remaining);
@@ -73,6 +77,15 @@ public:
       path.rx.handle_pdu(byte_buffer_slice(std::move(pdu.value())));
     }
   }
+
+  /// Pauses PDU transfer in the given direction.
+  void pause(link_direction dir) { paths[index(dir)].paused = true; }
+
+  /// Resumes PDU transfer in the given direction.
+  void resume(link_direction dir) { paths[index(dir)].paused = false; }
+
+  /// Returns whether PDU transfer in the given direction is paused.
+  bool is_paused(link_direction dir) const { return paths[index(dir)].paused; }
 
   /// Sets how many of the next pulled PDUs to drop in the given direction.
   void drop_next(link_direction dir, uint32_t count) { paths[index(dir)].pending_drops = count; }
@@ -111,6 +124,7 @@ private:
     uint32_t                      pending_drops = 0;
     double                        loss_rate     = 0.0;
     pdu_counters                  counters      = {};
+    bool                          paused        = false;
   };
 
   static size_t index(link_direction dir) { return static_cast<size_t>(dir); }
@@ -150,6 +164,9 @@ public:
     pdcp_rx = nullptr;
   }
 
+  /// Returns the PDCP sequence numbers whose discard requests reached RLC TX.
+  const std::vector<uint32_t>& discarded_pdcp_sns() const { return discard_requests; }
+
 private:
   void on_new_pdu(byte_buffer pdu, bool is_retx) override
   {
@@ -161,6 +178,7 @@ private:
   void on_discard_pdu(uint32_t pdcp_sn) override
   {
     if (rlc_tx != nullptr) {
+      discard_requests.push_back(pdcp_sn);
       rlc_tx->discard_sdu(pdcp_sn, 1);
     }
   }
@@ -204,6 +222,7 @@ private:
   rlc_tx_upper_layer_data_interface* rlc_tx  = nullptr;
   pdcp_tx_lower_interface*           pdcp_tx = nullptr;
   pdcp_rx_lower_interface*           pdcp_rx = nullptr;
+  std::vector<uint32_t>              discard_requests;
 };
 
 class loopback_bearer_capture final : public pdcp_rx_upper_data_notifier,

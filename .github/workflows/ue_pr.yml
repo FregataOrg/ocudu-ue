@@ -1,0 +1,143 @@
+# SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors
+# SPDX-License-Identifier: BSD-3-Clause-Open-MPI
+
+name: UE pull request
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 2G
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
+
+jobs:
+  build:
+    name: UE tests (${{ matrix.compiler }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: gcc
+            cc: gcc
+            cxx: g++
+          - compiler: clang
+            cc: clang-18
+            cxx: clang++-18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        env:
+          COMPILER: ${{ matrix.compiler }}
+        run: |
+          packages=(ninja-build ccache libzmq3-dev)
+          if [[ "$COMPILER" == clang ]]; then
+            packages+=(clang-18 libclang-rt-18-dev)
+          fi
+          sudo docker/scripts/install_dependencies.sh build
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            "${packages[@]}"
+
+      - name: Allow ASan on Ubuntu 24.04
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: Restore and save ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          # Keep the ISA in sync with the ue-base preset.
+          key: ccache-ue-pr-${{ runner.os }}-${{ runner.arch }}-${{ matrix.compiler }}-x86-64-v3-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-ue-pr-${{ runner.os }}-${{ runner.arch }}-${{ matrix.compiler }}-x86-64-v3-
+
+      - name: Configure
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: cmake --preset ue-asan
+
+      - name: Build UE targets
+        run: cmake --build --preset ue-asan --parallel "$(nproc)"
+
+      - name: Run UE tests
+        run: |
+          ctest --preset ue-asan --parallel "$(nproc)" --no-tests=error \
+            --output-junit "$GITHUB_WORKSPACE/junit-ue.xml"
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-ue-${{ matrix.compiler }}
+          path: junit-ue.xml
+          if-no-files-found: ignore
+
+  lint:
+    name: UE lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check license metadata
+        run: pipx run --spec 'reuse[charset-normalizer]==6.3.0' reuse lint
+
+      - name: Check formatting of changed UE files
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          case "$BASE_SHA" in
+            0000000000000000000000000000000000000000)
+              base=$(git hash-object -t tree -w /dev/null)
+              ;;
+            '')
+              # Manual runs check the last commit, including a possible root commit.
+              base=$(git rev-parse --verify --quiet HEAD^ || git hash-object -t tree -w /dev/null)
+              ;;
+            *)
+              # The previous tip of a force-pushed branch may be missing even with a full checkout.
+              if ! git cat-file -e "${BASE_SHA}^{commit}"; then
+                git fetch --no-tags origin "$BASE_SHA"
+              fi
+              base=$BASE_SHA
+              ;;
+          esac
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            base=$(git merge-base "$base" HEAD)
+          fi
+
+          git diff --name-only --diff-filter=d -z "$base" HEAD -- \
+            include/ocudu/ue/ lib/ue/ apps/ue/ include/ocudu/nas/ lib/nas/ \
+            tests/unittests/ue/ tests/integrationtests/ue/ tests/test_doubles/ue/ tests/fuzz/ue/ |
+            while IFS= read -r -d '' file; do
+              case "$file" in
+                *.cpp|*.cc|*.c++|*.cxx|*.c|*.cl|*.cu|*.cuh|*.h|*.hh|*.hpp|*.hxx)
+                  if [[ -f "$file" && ! -L "$file" ]]; then
+                    printf '%s\0' "$file"
+                  fi
+                  ;;
+              esac
+            done |
+            xargs -0 -r pipx run --spec 'clang-format==21.1.8' clang-format \
+              --dry-run --Werror -style=file -fallback-style=none --

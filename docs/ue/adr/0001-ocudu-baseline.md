@@ -41,7 +41,9 @@ Upstream changes enter `main` only through a pull request that merges an upstrea
 - Title: `upstream: merge ocudu dev <short-sha>`.
 - Branch: `upstream/merge-<short-sha>`.
 - Merge method: merge commit, as for every pull request in this repository.
-- The UE quality workflow must pass. Conflicts are resolved in that pull request, and the description lists them.
+- Both the [UE PR check](../../../.github/workflows/ue_pr.yml) and
+  [UE quality check](../../../.github/workflows/ue_quality.yml) workflows must pass. Conflicts are resolved in that pull
+  request, and the description lists them.
 
 A merge is triggered when either of these happens:
 

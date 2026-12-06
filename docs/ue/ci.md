@@ -2,12 +2,12 @@
 
 ## GitHub Actions workflows
 
-| Workflow                              | Runs on                                 | Content                                                                                       |
-| ------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `C/C++ CI` (`ccpp.yml`)               | Every push to any branch, manual        | Whole tree with GCC in Release, all unit tests. About 6 minutes with a warm ccache.           |
-| `UE pull request` (`ue_pr.yml`)       | Pull requests, pushes to `main`, manual | `ue_all` and UE tests with GCC and Clang using `ue-asan`, plus license and formatting checks. |
-| `UE quality check` (`ue_quality.yml`) | Pull requests, pushes to `main`, manual | Reused-library tests (`REUSE_TEST_DIRS`) with Clang using `ue-asan`.                          |
-| `Docker Builder` (`docker.yml`)       | Disabled in the repository settings     | Inherited from upstream. Would publish RAN images to the upstream Docker Hub namespace.       |
+| Workflow                              | Runs on                                 | Content                                                                                 |
+| ------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------- |
+| `C/C++ CI` (`ccpp.yml`)               | Every push to any branch, manual        | Whole tree with GCC in Release, all unit tests. About 6 minutes with a warm ccache.     |
+| `UE pull request` (`ue_pr.yml`)       | Pull requests, pushes to `main`, manual | `ue_all` and UE tests with GCC and Clang using `ue-asan`, plus UE lint.                 |
+| `UE quality check` (`ue_quality.yml`) | Pull requests, pushes to `main`, manual | Reused-library tests (`REUSE_TEST_DIRS`) with Clang using `ue-asan`.                    |
+| `Docker Builder` (`docker.yml`)       | Disabled in the repository settings     | Inherited from upstream. Would publish RAN images to the upstream Docker Hub namespace. |
 
 A newer push to the same branch cancels a running `C/C++ CI` build, except on `main`. Scheduled runs (nightly Open5GS
 tests, upstream monitoring) are started by automation outside this repository through `workflow_dispatch` (ADR 0001).
@@ -26,10 +26,22 @@ the `ue` label and uploads a JUnit report for each compiler. `UE quality check` 
 presets to build the Ninja targets for `REUSE_TEST_DIRS`, then runs CTest in each of those directories and uploads their
 reports.
 
-`UE lint` runs `reuse lint` on the whole checkout and clang-format 21 on changed C/C++ files in the UE and shared NAS
-codec paths from ADR 0002. It compares the PR head with its merge base, uses the before and after commits for a push,
-and checks the selected commit against its first parent for a manual run. Formatting passes when there are no matching
-files.
+`UE lint` runs `reuse lint` on the whole checkout, runs the UE test checker and its Python unit tests, and runs
+clang-format 21 on changed C/C++ files in the UE and shared NAS codec paths from ADR 0002. Formatting compares the PR
+head with its merge base, uses the before and after commits for a push, and checks the selected commit against its first
+parent for a manual run. Formatting passes when there are no matching files.
+
+The [UE test checker](../../scripts/ue/check_tests.py) scans C/C++ sources in the four UE test roots from ADR 0002
+(`tests/unittests/ue/`, `tests/integrationtests/ue/`, `tests/test_doubles/ue/`, and `tests/fuzz/ue/`). It checks
+GoogleTest bodies for assertions and detects sleep-based waits anywhere in those sources, including in helpers and test
+doubles. The checker joins continued lines, skips branches excluded by literal `#if` and `#elif` conditions of `0` or
+`1`, and scans macro definitions without expanding them. See [Test rules](testing.md#test-rules) for allow-list policy.
+Run both checks from the repository root.
+
+```sh
+python3 -B -m unittest discover -s scripts/ue/tests -v
+python3 -B scripts/ue/check_tests.py
+```
 
 For local formatting, see the [clang-format 21 setup](../../.githooks/README.md#matching-the-ci-clang-format-version).
 Run `reuse lint` from the repository root to check license metadata.

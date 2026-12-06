@@ -129,7 +129,13 @@ TEST(ue_version_test, app_name_is_ocudu_ue)
 
 ## Test rules
 
-- Tests contain real assertions; a test that only calls `SUCCEED()` is not accepted.
-- No sleeps or wall-clock waits: drive time with `timer_manager::tick()` and run tasks on `manual_task_worker`.
+- Use real assertions such as `ASSERT_*` and `EXPECT_*`. `SUCCEED()` alone fails the
+  [UE test checker](../../scripts/ue/check_tests.py). For a helper that contains assertions, prefer
+  `ASSERT_NO_FATAL_FAILURE(helper(...))`. If the helper needs an exception, add `assertion NAME # reason` to the
+  [allow-list](../../scripts/ue/check_tests_allowlist.txt) and explain what it asserts.
+- Drive time with `timer_manager::tick()` and run tasks on `manual_task_worker` to avoid sleeps and wall-clock waits.
+  For a real-time test level such as `e2e-zmq` or `rf` that requires wall-clock time, add `sleep PATH # reason` to the
+  allow-list and record the exception under **Deviations** in the pull request. Each exception applies to one exact
+  repository-relative source path. See [CI](ci.md#ue-checks-on-pull-requests) for the checker scope and commands.
 - Random inputs come from `test_rng`. `ocudu_gtest_main` seeds it, prints the seed when a test fails, and takes
   `--gtest_random_seed=<seed>` to reproduce a run.

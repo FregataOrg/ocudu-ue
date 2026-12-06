@@ -36,7 +36,7 @@ Every UE test has the label `ue`, exactly one area label, and optionally extra l
 
 | Extra label | When                                                                                               |
 | ----------- | -------------------------------------------------------------------------------------------------- |
-| `tsan`      | The test runs work on more than one executor; ThreadSanitizer jobs run `ctest -L tsan`             |
+| `tsan`      | Runs work on multiple executors. The nightly `ue-tsan` preset runs all UE tests (`-L '^ue$'`).     |
 | `ue_rtsan`  | The test exercises a real-time path; RealtimeSanitizer jobs run `ctest -L rtsan`, which matches it |
 
 The area labels and the extra labels are listed in `tests/unittests/ue/CMakeLists.txt` (`UE_TEST_AREA_LABELS`,

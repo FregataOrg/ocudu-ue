@@ -81,8 +81,8 @@ it can be dispatched.
 - `fuzz-long` (#62, #63, #80), `e2e-open5gs` (#89), `stress-loopback` (#33), and `e2e-zmq` (#134) stay disabled until
   their enabling issues are implemented.
 
-If `tsan` or `coverage` fails, `report-failure` opens a `Nightly failure` issue or updates the existing open one with
-the failing job names and a link to the run. Cancelled or skipped jobs do not trigger a report.
+If any nightly check fails on `main`, `report-failure` opens a `Nightly failure` issue or comments on the existing open
+issue created by `github-actions[bot]`. The report includes the ref, commit SHA, failed jobs, and run link.
 
 ## Other inherited automation
 

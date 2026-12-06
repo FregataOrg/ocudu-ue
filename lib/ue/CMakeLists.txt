@@ -61,4 +61,5 @@ endfunction()
 
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL ue_check_l2_base_link_closure)
 
+add_subdirectory(rlc)
 add_subdirectory(support)

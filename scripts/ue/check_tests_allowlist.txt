@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
 # Add one entry per line. Blank lines and comments are ignored.
-# assertion NAME allows calls to an assertion helper, matched by its final identifier.
+# assertion NAME # reason allows calls to an assertion helper, matched by its final identifier.
 # sleep PATH # reason allows sleep-based waits in one exact repository-relative UE source path.
+# Explain what the helper asserts when adding an assertion exception.
 # Explain why the test needs wall-clock time when adding a sleep exception.

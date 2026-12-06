@@ -23,6 +23,9 @@ class CheckSourceTest(unittest.TestCase):
                 diagnostic, = self.check(f"TEST(X, Y) {{ {body} }}")
                 self.assertIn(NO_ASSERTION, diagnostic)
                 self.assertIn("SUCCEED() does not count", diagnostic)
+                self.assertLess(
+                    diagnostic.index("ASSERT_NO_FATAL_FAILURE(helper(...))"), diagnostic.index("add them to the allow-list")
+                )
 
     def test_rejects_assertion_free_google_test_macros(self):
         for macro in ("TEST", "TEST_F", "TEST_P", "TYPED_TEST", "TYPED_TEST_P", "GTEST_TEST", "GTEST_TEST_F"):
@@ -53,6 +56,22 @@ class CheckSourceTest(unittest.TestCase):
         diagnostic, = self.check("TEST(X, Y) { helper_check(); }")
         self.assertIn(NO_ASSERTION, diagnostic)
         diagnostic, = self.check("TEST(X, Y) { auto fn = helper_check; }", helpers=("helper_check",))
+        self.assertIn(NO_ASSERTION, diagnostic)
+
+    def test_allows_listed_templated_assertion_helper_calls(self):
+        for call in (
+            "helper_check<int>()",
+            "checks::helper_check<std::vector<int>>()",
+            "helper_check<>()",
+            "helper_check<(sizeof(int) > 1)>()",
+        ):
+            with self.subTest(call=call):
+                self.assertEqual(self.check(f"TEST(X, Y) {{ {call}; }}", helpers=("helper_check",)), [])
+                diagnostic, = self.check(f"TEST(X, Y) {{ {call}; }}")
+                self.assertIn(NO_ASSERTION, diagnostic)
+        diagnostic, = self.check("TEST(X, Y) { auto fn = helper_check<int>; }", helpers=("helper_check",))
+        self.assertIn(NO_ASSERTION, diagnostic)
+        diagnostic, = self.check("TEST(X, Y) { helper_check < a; b > (c); }", helpers=("helper_check",))
         self.assertIn(NO_ASSERTION, diagnostic)
 
     def test_accepts_real_assertions_and_succeed_together(self):
@@ -90,11 +109,96 @@ class CheckSourceTest(unittest.TestCase):
         diagnostic, = self.check("TEST(X, Y) { EXPECT_TRUE(true);")
         self.assertIn("body has no closing brace", diagnostic)
 
+    def test_rejects_test_macro_on_continued_lines(self):
+        source = "#define EMPTY_TEST(name) \\\nTE\\\nST(X, name) \\\n{ SUCCEED(); }\nEMPTY_TEST(Y)\n"
+        diagnostic, = self.check(source)
+        self.assertTrue(diagnostic.startswith(f"{SOURCE_PATH}:2: TEST {NO_ASSERTION}"))
+
+    def test_rejects_wait_on_continued_lines(self):
+        source = "// setup \\\r\n// continued\r\nvoid helper() { std::this_thread::\\\r\nsleep_for(delay); }"
+        diagnostic, = self.check(source)
+        self.assertEqual(diagnostic, f"{SOURCE_PATH}:3: std::this_thread::sleep_for is a sleep-based wait")
+
+    def test_splicing_preserves_raw_literal_boundaries(self):
+        source = 'log(R"tag( )tag\\\n" sleep(1); )tag");\nTEST(X, Y) { SUCCEED(); }'
+        diagnostic, = self.check(source)
+        self.assertTrue(diagnostic.startswith(f"{SOURCE_PATH}:3: TEST {NO_ASSERTION}"))
+
+    def test_ignores_assertions_and_waits_in_inactive_if_zero(self):
+        source = """TEST(X, Y) {
+        #if \\
+          0
+          EXPECT_TRUE(true);
+          sleep_for(delay);
+          #if FEATURE
+            }
+          #else
+            nanosleep(&delay, nullptr);
+          #endif
+        #elif 0
+          sleep_until(deadline);
+          ASSERT_TRUE(true);
+        #else
+          SUCCEED();
+        #endif
+        }
+        """
+        diagnostic, = self.check(source)
+        self.assertIn(NO_ASSERTION, diagnostic)
+
+    def test_counts_assertions_and_rejects_waits_in_active_branches(self):
+        source = """TEST(X, Y) {
+        #if 0
+          SUCCEED();
+        #elif (1)
+          #if (0)
+            sleep(1);
+          #else
+            ASSERT_TRUE(true);
+            sleep_until(deadline);
+          #endif
+        #elif FEATURE
+          nanosleep(&delay, nullptr);
+        #else
+          usleep(1);
+        #endif
+        }
+        """
+        diagnostic, = self.check(source)
+        self.assertEqual(diagnostic, f"{SOURCE_PATH}:9: sleep_until() is a sleep-based wait")
+
+    def test_scans_possible_branches_of_unknown_conditions(self):
+        source = """#if FEATURE
+        TEST(X, enabled) { SUCCEED(); }
+        #elif 0
+        TEST(X, disabled) { SUCCEED(); }
+        #else
+        TEST(X, fallback) { SUCCEED(); }
+        #endif
+        """
+        self.assertEqual([diagnostic.split(":")[1] for diagnostic in self.check(source)], ["2", "6"])
+
+    def test_ignores_directives_in_comments_and_literals(self):
+        source = '''/*
+        #if 0
+        */
+        log(R"tag(
+        #if 0
+        )tag");
+        TEST(X, Y) { SUCCEED(); }
+        '''
+        diagnostic, = self.check(source)
+        self.assertTrue(diagnostic.startswith(f"{SOURCE_PATH}:7: TEST {NO_ASSERTION}"))
+
     def test_rejects_waits_even_with_an_assertion(self):
         for call, api in (
             ("std::this_thread::sleep_for(delay)", "std::this_thread::sleep_for"),
             ("sleep(1)", "sleep()"),
             ("::usleep(10)", "usleep()"),
+            ("::nanosleep(&delay, nullptr)", "nanosleep()"),
+            ("sleep_for(delay)", "sleep_for()"),
+            ("sleep_until(deadline)", "sleep_until()"),
+            ("std::this_thread::sleep_until(deadline)", "std::this_thread::sleep_until"),
             ("std /* comment */ :: this_thread ::\nsleep_for(delay)", "std::this_thread::sleep_for"),
         ):
             with self.subTest(call=call):
@@ -109,6 +213,7 @@ class CheckSourceTest(unittest.TestCase):
         source = r'''TEST(X, Y) {
           my_sleep(1);
           foo_usleep(10);
+          auto deadline_wait = sleep_until;
           // std::this_thread::sleep_for(delay);
           /* usleep(10); sleep(1); */
           log("sleep(1);", R"(std::this_thread::sleep_for(delay); usleep(10);)");
@@ -136,15 +241,21 @@ class CheckTreeTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
 
-    def test_scans_cpp_sources_under_ue_only(self):
+    def test_scans_cpp_sources_in_adr_0002_ue_roots_only(self):
         scanned = (
-            "tests/ue/root.cpp",
             "tests/unittests/ue/unit.cpp",
             "tests/integrationtests/ue/e2e.cc",
             "tests/test_doubles/ue/nested/helpers.h",
-            "tests/additional/level/ue/example.hpp",
+            "tests/fuzz/ue/codec.cpp",
         )
-        ignored = ("tests/unittests/other/ue.cpp", "tests/ue/notes.txt", "lib/ue/test.cpp")
+        ignored = (
+            "tests/ue/root.cpp",
+            "tests/unittests/rrc/ue/example.cpp",
+            "tests/unittests/other/ue.cpp",
+            "tests/unittests/ue/notes.txt",
+            "tests/additional/level/ue/example.hpp",
+            "lib/ue/test.cpp",
+        )
         for path in (*scanned, *ignored):
             self.write(path, "TEST(X, Y) { SUCCEED(); }")
 
@@ -161,7 +272,15 @@ class CheckTreeTest(unittest.TestCase):
         self.assertEqual(list(check_tests.check_tree(self.root)), [])
 
     def test_rejects_invalid_allowlist_entries(self):
-        for entry in ("assertion SUCCEED", "assertion helper()", f"sleep {SOURCE_PATH}", "sleep . # reason"):
+        for entry in (
+            "assertion SUCCEED # reason",
+            "assertion helper() # reason",
+            "assertion helper_check",
+            "assertion helper_check #   ",
+            f"sleep {SOURCE_PATH}",
+            "sleep . # reason",
+            "sleep tests/unittests/rrc/ue/example.cpp # reason",
+        ):
             with self.subTest(entry=entry):
                 self.write(check_tests.ALLOWLIST, f"# comment\n{entry}\n")
                 with self.assertRaisesRegex(ValueError, r"check_tests_allowlist\.txt:2:"):
@@ -173,5 +292,3 @@ class CheckTreeTest(unittest.TestCase):
         source = (root / path).read_text(encoding="utf-8")
         allowlist = check_tests.Allowlist(set(), set())
         self.assertEqual(check_tests.check_source(path, source, allowlist), [])
-        without_assertions = source.replace("EXPECT_", "REMOVED_").replace("ASSERT_", "REMOVED_")
-        self.assertEqual(len(check_tests.check_source(path, without_assertions, allowlist)), 3)

@@ -5,6 +5,7 @@
 
 #include "tests/test_doubles/security/security_test_keys.h"
 #include "tests/test_doubles/ue/ue_test_fixture.h"
+#include "tests/test_doubles/utils/test_rng.h"
 #include "ocudu/pdcp/pdcp_factory.h"
 #include "ocudu/pdcp/pdcp_metrics.h"
 #include "ocudu/rlc/rlc_factory.h"
@@ -15,11 +16,119 @@
 #include "ocudu/ue/pdcp/ue_pdcp_config.h"
 #include "ocudu/ue/rlc/ue_rlc_factory.h"
 #include <algorithm>
+#include <array>
+#include <limits>
 #include <optional>
+#include <random>
 #include <utility>
 #include <vector>
 
 namespace ocudu::oue {
+
+/// Uplink from UE to gNB and downlink from gNB to UE.
+enum class link_direction { ul, dl };
+
+struct loopback_link_config {
+  size_t   grant_size_bytes      = 1500;
+  size_t   per_tick_budget_bytes = std::numeric_limits<size_t>::max();
+  uint32_t loss_seed             = test_rng::seed();
+};
+
+/// Simulated MAC grants and PDU delivery between two RLC entities.
+class loopback_link
+{
+public:
+  loopback_link(rlc_entity& ue_rlc, rlc_entity& gnb_rlc, const loopback_link_config& config) :
+    paths{link_path{*ue_rlc.get_tx_lower_layer_interface(), *gnb_rlc.get_rx_lower_layer_interface()},
+          link_path{*gnb_rlc.get_tx_lower_layer_interface(), *ue_rlc.get_rx_lower_layer_interface()}},
+    scratch(config.grant_size_bytes),
+    per_tick_budget_bytes(config.per_tick_budget_bytes),
+    loss_rng(config.loss_seed)
+  {
+  }
+
+  /// Transfers pending RLC PDUs for one direction within its grant budget for this tick.
+  void pump(link_direction dir)
+  {
+    auto&  path      = paths[index(dir)];
+    size_t remaining = per_tick_budget_bytes;
+    while (remaining > 0 && path.tx.get_buffer_state().pending_bytes > 0) {
+      const size_t grant   = std::min(scratch.size(), remaining);
+      const size_t pdu_len = path.tx.pull_pdu(span<uint8_t>(scratch.data(), grant));
+      if (pdu_len == 0) {
+        break;
+      }
+      remaining -= pdu_len;
+
+      if (should_drop(path)) {
+        ++path.counters.dropped_pdus;
+        path.counters.dropped_bytes += pdu_len;
+        continue;
+      }
+
+      auto pdu = byte_buffer::create(span<const uint8_t>(scratch.data(), pdu_len));
+      ASSERT_TRUE(pdu.has_value()) << "Failed to allocate a loopback RLC PDU";
+      ++path.counters.delivered_pdus;
+      path.counters.delivered_bytes += pdu_len;
+      path.rx.handle_pdu(byte_buffer_slice(std::move(pdu.value())));
+    }
+  }
+
+  /// Sets how many of the next pulled PDUs to drop in the given direction.
+  void drop_next(link_direction dir, uint32_t count) { paths[index(dir)].pending_drops = count; }
+
+  /// Sets the drop probability for PDUs after the requested deterministic drops.
+  void set_loss_rate(link_direction dir, double rate)
+  {
+    ocudu_assert(rate >= 0.0 && rate <= 1.0, "Invalid loopback loss rate: {}", rate);
+    paths[index(dir)].loss_rate = rate;
+  }
+
+  size_t delivered_pdus(link_direction dir) const { return paths[index(dir)].counters.delivered_pdus; }
+  size_t dropped_pdus(link_direction dir) const { return paths[index(dir)].counters.dropped_pdus; }
+  size_t delivered_bytes(link_direction dir) const { return paths[index(dir)].counters.delivered_bytes; }
+  size_t dropped_bytes(link_direction dir) const { return paths[index(dir)].counters.dropped_bytes; }
+
+  /// Clears PDU and byte counts for both directions.
+  void reset_counters()
+  {
+    for (auto& path : paths) {
+      path.counters = {};
+    }
+  }
+
+private:
+  struct pdu_counters {
+    size_t delivered_pdus  = 0;
+    size_t dropped_pdus    = 0;
+    size_t delivered_bytes = 0;
+    size_t dropped_bytes   = 0;
+  };
+
+  struct link_path {
+    rlc_tx_lower_layer_interface& tx;
+    rlc_rx_lower_layer_interface& rx;
+    uint32_t                      pending_drops = 0;
+    double                        loss_rate     = 0.0;
+    pdu_counters                  counters      = {};
+  };
+
+  static size_t index(link_direction dir) { return static_cast<size_t>(dir); }
+
+  bool should_drop(link_path& path)
+  {
+    if (path.pending_drops > 0) {
+      --path.pending_drops;
+      return true;
+    }
+    return path.loss_rate > 0.0 && std::bernoulli_distribution(path.loss_rate)(loss_rng);
+  }
+
+  std::array<link_path, 2> paths;
+  std::vector<uint8_t>     scratch;
+  size_t                   per_tick_budget_bytes;
+  std::mt19937             loss_rng;
+};
 
 /// Local PDCP/RLC interconnect for one bearer.
 class loopback_bearer_interconnect final : public pdcp_tx_lower_notifier,
@@ -141,6 +250,7 @@ private:
   void report_metrics(const rlc_metrics&) override {}
 };
 
+/// Bearer settings with unprotected DRB transfer when integrity and ciphering are disabled.
 struct loopback_bearer_config {
   rb_id_t                       rb_id;
   pdcp_rlc_mode                 mode;
@@ -178,15 +288,28 @@ class ue_gnb_loopback_fixture : public ue_deterministic_test
 protected:
   ~ue_gnb_loopback_fixture() override { stop_workers(); }
 
-  /// Creates, connects and secures one matching bearer at each endpoint.
-  void set_up_bearers(const loopback_bearer_config& bearer)
+  /// Creates matching bearers and attaches the simulated link.
+  void set_up_bearers(const loopback_bearer_config& bearer, const loopback_link_config& link_config = {})
   {
     const pdcp_config ue_pdcp_cfg  = make_ue_pdcp_config(bearer);
     const pdcp_config gnb_pdcp_cfg = make_gnb_pdcp_config(bearer);
     const rlc_config  rlc_cfg      = make_rlc_config(bearer);
     ASSERT_NO_FATAL_FAILURE(create_and_connect_bearers(bearer, ue_pdcp_cfg, gnb_pdcp_cfg, rlc_cfg));
     configure_security_both_sides(make_default_security_config(bearer), bearer);
+    link.emplace(*ue.rlc, *gnb.rlc, link_config);
   }
+
+  /// Submits an uplink SDU to UE PDCP.
+  void send_ul_sdu(byte_buffer sdu) { ue.pdcp->get_tx_upper_data_interface().handle_sdu(std::move(sdu)); }
+
+  /// Submits a downlink SDU to gNB PDCP.
+  void send_dl_sdu(byte_buffer sdu) { gnb.pdcp->get_tx_upper_data_interface().handle_sdu(std::move(sdu)); }
+
+  /// Returns the SDUs received at the gNB.
+  const auto& received_ul_sdus() const { return gnb.capture.received_sdus; }
+
+  /// Returns the SDUs received at the UE.
+  const auto& received_dl_sdus() const { return ue.capture.received_sdus; }
 
   pdcp_config make_ue_pdcp_config(const loopback_bearer_config& bearer)
   {
@@ -356,6 +479,7 @@ protected:
 
   void TearDown() override
   {
+    link.reset();
     run_pending();
     EXPECT_TRUE(ctrl_worker.defer([this]() {
       ue.stop();
@@ -369,6 +493,17 @@ protected:
       endpoint->rlc.reset();
     }
     ue_deterministic_test::TearDown();
+  }
+
+  void on_tick() override
+  {
+    if (link.has_value()) {
+      run_pending();
+      link->pump(link_direction::ul);
+      run_pending();
+      link->pump(link_direction::dl);
+      run_pending();
+    }
   }
 
   bool workers_idle() const
@@ -434,8 +569,9 @@ private:
   std::unique_ptr<rlc_drb_tx_window_seg_pool, rlc_pool_deleter> gnb_tx_pool;
 
 protected:
-  loopback_bearer ue;
-  loopback_bearer gnb;
+  loopback_bearer              ue;
+  loopback_bearer              gnb;
+  std::optional<loopback_link> link;
 };
 
 } // namespace ocudu::oue

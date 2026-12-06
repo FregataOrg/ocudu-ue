@@ -3,9 +3,6 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "ocudu/ue/rlc/ue_rlc_factory.h"
-#include "rlc_rx_am_entity.h"
-#include "rlc_rx_um_entity.h"
-#include "rlc_tx_am_entity.h"
 #include "ocudu/rlc/rlc_factory.h"
 #include "ocudu/rlc/rlc_resource_defaults.h"
 #include "ocudu/rlc/rlc_window_seg_pool_factory.h"
@@ -58,15 +55,19 @@ public:
         auto*& am_rx_pool = is_srb ? msg.srb_am_rx_pool : msg.drb_am_rx_pool;
         auto*& am_tx_pool = is_srb ? msg.srb_am_tx_pool : msg.drb_am_tx_pool;
         if (am_rx_pool == nullptr) {
-          const unsigned window   = window_size(to_number(msg.config.am.rx.sn_field_length));
-          const unsigned seg_size = is_srb ? rlc_srb_rx_window_seg_size : rlc_drb_rx_window_seg_size;
-          rx_pool                 = make_rlc_drb_rx_window_seg_pool(divide_ceil(window, seg_size), seg_size);
-          am_rx_pool              = &rx_pool->get_pool_of_type<rlc_rx_am_sdu_info>();
+          const unsigned window       = window_size(to_number(msg.config.am.rx.sn_field_length));
+          const unsigned seg_size     = is_srb ? rlc_srb_rx_window_seg_size : rlc_drb_rx_window_seg_size;
+          const unsigned nof_segments = divide_ceil(window, seg_size);
+          rx_pool                     = is_srb ? make_rlc_srb_rx_window_seg_pool(nof_segments, seg_size)
+                                               : make_rlc_drb_rx_window_seg_pool(nof_segments, seg_size);
+          am_rx_pool                  = &rx_pool->get_pool_of_type<rlc_rx_am_sdu_info>();
         }
         if (am_tx_pool == nullptr) {
-          const unsigned seg_size = is_srb ? rlc_srb_tx_window_seg_size : rlc_drb_tx_window_seg_size;
-          tx_pool                 = make_rlc_drb_tx_window_seg_pool(divide_ceil(tx_window, seg_size), seg_size);
-          am_tx_pool              = &tx_pool->get_pool_of_type<rlc_tx_am_sdu_info>();
+          const unsigned seg_size     = is_srb ? rlc_srb_tx_window_seg_size : rlc_drb_tx_window_seg_size;
+          const unsigned nof_segments = divide_ceil(tx_window, seg_size);
+          tx_pool                     = is_srb ? make_rlc_srb_tx_window_seg_pool(nof_segments, seg_size)
+                                               : make_rlc_drb_tx_window_seg_pool(nof_segments, seg_size);
+          am_tx_pool                  = &tx_pool->get_pool_of_type<rlc_tx_am_sdu_info>();
         }
         break;
       }

@@ -29,8 +29,10 @@ struct ue_rlc_entity_creation_message {
   rlc_tx_upper_layer_control_notifier* tx_upper_cn;
   rlc_tx_lower_layer_notifier*         tx_lower_dn;
   timer_manager*                       timers;
-  task_executor*                       rt_executor;
-  task_executor*                       ctrl_executor;
+  /// Lower-layer TX executor, mapped to the gNB `pcell_executor`.
+  task_executor* rt_executor;
+  /// Executor for RX, timers, upper-layer notifications and `rlc_entity::stop()` (gNB `ue_executor`).
+  task_executor* ctrl_executor;
   /// Optional reporting sink. A null sink disables metrics collection.
   rlc_metrics_notifier* rlc_metrics_notif = nullptr;
   /// Optional PCAP writer. The shared RLC capture metadata uses gNB directions.
@@ -49,7 +51,7 @@ struct ue_rlc_entity_creation_message {
 ///
 /// \note The TX and RX constructors in lib/rlc/rlc_tx_entity.h and lib/rlc/rlc_rx_entity.h hard-code DL and UL,
 /// respectively. The bearer log prefix prints these labels unchanged, so UE uplink TX logs show DL and UE downlink
-/// RX logs show UL.
+/// RX logs show UL. See #178 for role-aware log and PCAP directions.
 std::unique_ptr<rlc_entity> create_ue_rlc_entity(const ue_rlc_entity_creation_message& msg);
 
 } // namespace ocudu::oue

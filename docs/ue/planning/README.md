@@ -3,25 +3,26 @@
 Documents produced during the initial investigation of the OCUDU UE (2026-11-30 to 2026-12-02). They were kept in the
 maintainer's Google Drive and are copied here so that coding agents can read them without Drive access.
 
-These documents are historical inputs, not specifications of the work. The GitHub issues define scope and acceptance
-criteria, and the ADRs in [../adr/](../adr/) define layout and rules; both win where these documents disagree. Each
-Markdown document starts with a note saying so.
+These documents are historical inputs. The GitHub issues define scope and acceptance criteria, and the ADRs in
+[../adr/](../adr/) define layout and rules. The issues, ADRs and [clean-room policy](../clean-room.md) take precedence
+over the archive. Each Markdown document starts with a note about its historical status.
 
 ## Known differences
 
-Corrected in the issues and ADRs, not in these copies:
+Current decisions are recorded in the issues, ADRs and clean-room policy.
 
-| Topic                 | These documents say                                                                                 | Current decision                                                                                        |
-| --------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| MVP                   | `mvp_work_breakdown.csv`: all 13 tasks, up to Phase 3, before the MVP release                       | MVP is ping over the virtual L1, the end of Phase 1b                                                    |
-| Core network in PR CI | `test_strategy_and_harness_design.md`: virtual L1 E2E with Open5GS required on every PR             | PR CI uses an in-process fake AMF (#86); Open5GS runs in the nightly workflow (#89)                     |
-| Default DRB SDAP      | `implementation_plan.md`: one DRB without SDAP header                                               | The default DRB carries the UL SDAP header (TS 37.324 §5.2.1, TS 38.331 `SDAP-Config`); see #59 and #61 |
-| Ping target           | `implementation_plan.md`: `ping -I ue0 <UPF/DN IP>`                                                 | The nightly ping goes to a host in a separate data network behind the UPF N6 interface (#89)            |
-| OCUDU version         | Paths and line numbers of OCUDU commit `ea1f0feb`                                                   | Baseline `690d1c25` ([ADR 0001](../adr/0001-ocudu-baseline.md))                                         |
-| Layout                | `include/ocudu_ue/`, namespace `ocudu_ue`                                                           | [ADR 0002](../adr/0002-repo-layout.md)                                                                  |
-| Harness skeleton      | `ue_test_harness_skeleton.md`: tests contain only `SUCCEED()`; some signatures differ from the tree | Every issue requires real assertions                                                                    |
-| Upstream tracking     | Tracking jobs in the repository                                                                     | Monitoring runs outside the repository (ADR 0001)                                                       |
-| Clause numbers        | As written                                                                                          | Checked against the specifications on 2026-12-02; the issues carry the corrected numbers                |
+| Topic                 | These documents say                                                                                 | Current decision                                                                                                                  |
+| --------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| MVP                   | `mvp_work_breakdown.csv`: all 13 tasks, up to Phase 3, before the MVP release                       | MVP is ping over the virtual L1, the end of Phase 1b                                                                              |
+| Core network in PR CI | `test_strategy_and_harness_design.md`: virtual L1 E2E with Open5GS required on every PR             | PR CI uses an in-process fake AMF (#86); Open5GS runs in the nightly workflow (#89)                                               |
+| Default DRB SDAP      | `implementation_plan.md`: one DRB without SDAP header                                               | The default DRB carries the UL SDAP header (TS 37.324 §5.2.1, TS 38.331 `SDAP-Config`); see #59 and #61                           |
+| Ping target           | `implementation_plan.md`: `ping -I ue0 <UPF/DN IP>`                                                 | The nightly ping goes to a host in a separate data network behind the UPF N6 interface (#89)                                      |
+| OCUDU version         | Paths and line numbers of OCUDU commit `ea1f0feb`                                                   | Baseline `690d1c25` ([ADR 0001](../adr/0001-ocudu-baseline.md))                                                                   |
+| Layout                | `include/ocudu_ue/`, namespace `ocudu_ue`                                                           | [ADR 0002](../adr/0002-repo-layout.md)                                                                                            |
+| Restricted references | `module_audit/oss_reference_map.csv` predates the clean-room policy                                 | The [clean-room policy](../clean-room.md) prohibits copying, translating, or designing from memory of restricted implementations. |
+| Harness skeleton      | `ue_test_harness_skeleton.md`: tests contain only `SUCCEED()`; some signatures differ from the tree | Every issue requires real assertions                                                                                              |
+| Upstream tracking     | Tracking jobs in the repository                                                                     | Monitoring runs outside the repository (ADR 0001)                                                                                 |
+| Clause numbers        | As written                                                                                          | Checked against the specifications on 2026-12-02; the issues carry the corrected numbers                                          |
 
 Links to `drive.google.com` and `docs.google.com` point to the maintainer's private Drive and are not accessible to
 others.

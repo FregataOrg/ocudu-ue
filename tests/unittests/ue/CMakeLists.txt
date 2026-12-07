@@ -53,6 +53,7 @@ function(ue_add_gtest name)
     set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${label_file}")
     add_dependencies(ue_all ${name})
 endfunction()
+add_subdirectory(l1_l2)
 add_subdirectory(loopback)
 add_subdirectory(pdcp)
 

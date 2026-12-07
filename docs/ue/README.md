@@ -53,6 +53,7 @@ See the [security build definition](../../lib/security/CMakeLists.txt#L9), the
 | [clean-room.md](clean-room.md)                      | Rules for reference implementations and test binaries       |
 | [specs.md](specs.md)                                | Private specification repository access and citation rules  |
 | [spec-baseline.md](spec-baseline.md)                | Pinned specification versions and freeze rules              |
+| [L1/L2 interface v1](design/l1-l2-interface.md)     | Shared contract for virtual L1 and UE PHY                    |
 | [Phase 0 exit review](reports/phase0.md)            | Reverse loopback results, security scope, Phase 1 notes     |
 | [planning/README.md](planning/README.md)            | Initial plan, audits, test strategy and index               |
 | [Code re-audit](audit/code-reaudit.md)              | Code reuse, test peers, library sizes and planning path map |

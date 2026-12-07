@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
 #include "tests/test_doubles/ue/ue_gnb_loopback.h"
+#include "ocudu/support/enum_utils.h"
 #include "CLI/CLI11.hpp"
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -196,12 +198,28 @@ public:
       std::fflush(stdout);
     }
 
+    const auto quiescence = std::max({timer_duration{rlc_cfg.am.tx.t_poll_retx},
+                                      timer_duration{rlc_cfg.am.rx.t_status_prohibit},
+                                      timer_duration{rlc_cfg.am.rx.t_reassembly},
+                                      timer_duration{to_underlying(bearer.discard_timer)},
+                                      timer_duration{to_underlying(bearer.t_reordering)}});
+    // Metrics timers are disabled for these bearers. Let protocol timers settle before stopping the entities.
+    for (auto elapsed = 0ms; elapsed <= quiescence; ++elapsed) {
+      tick(0.0, false);
+    }
+    require(!has_pending_pdus(), "Pending RLC PDUs after quiescence");
+    require(timers.nof_running_timers() == 0, "{} timers still running before shutdown", timers.nof_running_timers());
+
     for (const auto& flow : traffic) {
+      const auto dropped = loopback.link->dropped_pdus(flow.dir);
+      if (max_loss > 0.0 && config.num_sdus >= 1000) {
+        require(dropped > 0, "{} observed no RLC PDU drops with loss enabled", flow.name());
+      }
       fmt::print("{}: {} SDUs verified, {} RLC PDUs passed, {} dropped\n",
                  flow.name(),
                  flow.received,
                  loopback.link->delivered_pdus(flow.dir),
-                 loopback.link->dropped_pdus(flow.dir));
+                 dropped);
     }
     loopback.link.reset();
     require(loopback.stop_bearers(), "Failed to schedule bearer shutdown");

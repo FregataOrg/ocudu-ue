@@ -13,14 +13,16 @@ rlc_bearer_metrics_collector::rlc_bearer_metrics_collector(gnb_du_id_t          
                                                            rb_id_t               rb_,
                                                            timer_duration        metrics_period_,
                                                            rlc_metrics_notifier* rlc_metrics_notif_,
-                                                           task_executor&        ue_executor_) :
-  du(du_),
-  ue(ue_),
+                                                           task_executor&        ue_executor_,
+                                                           rlc_entity_role       role_) :
+  du(role_ == rlc_entity_role::ue ? gnb_du_id_t::invalid : du_),
+  ue(role_ == rlc_entity_role::ue ? du_ue_index_t::INVALID_DU_UE_INDEX : ue_),
   rb(rb_),
+  role(role_),
   metrics_period(metrics_period_),
   rlc_metrics_notif(rlc_metrics_notif_),
   ue_executor(ue_executor_),
-  logger("RLC", {du_, ue_, rb_, "DL/UL"})
+  logger("RLC", {du_, ue_, rb_, role_})
 {
   m_lower.counter   = UINT32_MAX;
   m_higher.counter  = UINT32_MAX;
@@ -74,6 +76,6 @@ void rlc_bearer_metrics_collector::push_report()
   if (m_lower.counter != m_higher.counter || m_lower.counter != m_rx_high.counter) {
     return;
   }
-  rlc_metrics report = {du, ue, rb, {m_higher, m_lower}, m_rx_high, 0, metrics_period};
+  rlc_metrics report = {du, ue, rb, {m_higher, m_lower}, m_rx_high, 0, metrics_period, role};
   rlc_metrics_notif->report_metrics(report);
 }

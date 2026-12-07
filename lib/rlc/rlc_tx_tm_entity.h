@@ -42,7 +42,8 @@ public:
                    task_executor&                       pcell_executor_,
                    task_executor&                       ue_executor_,
                    timer_manager&                       timers,
-                   byte_buffer_recycler&                pdu_recycler_);
+                   byte_buffer_recycler&                pdu_recycler_,
+                   rlc_entity_role                      role = rlc_entity_role::gnb);
 
   ~rlc_tx_tm_entity() override { stop(); }
 

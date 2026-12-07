@@ -39,29 +39,17 @@ struct pcap_rlc_pdu_context {
   uint8_t  bearer_id;
   uint16_t ueid;
 
-  /// \brief Create a PCAP PDU context for DL RLC AM PDUs
-  /// \param ue_index UE index
-  /// \param rb_id Radio bearer type and ID
-  /// \param cfg RLC TX AM config
-  pcap_rlc_pdu_context(du_ue_index_t ue_index, rb_id_t rb_id, const rlc_tx_am_config& cfg);
+  /// Creates a PCAP PDU context for transmitted RLC AM PDUs.
+  pcap_rlc_pdu_context(du_ue_index_t ue_index, rb_id_t rb_id, const rlc_tx_am_config& cfg, bool is_uplink = false);
 
-  /// \brief Create a PCAP PDU context for UL RLC AM PDUs
-  /// \param ue_index UE index
-  /// \param rb_id Radio bearer type and ID
-  /// \param cfg RLC RX AM config
-  pcap_rlc_pdu_context(du_ue_index_t ue_index, rb_id_t rb_id, const rlc_rx_am_config& cfg);
+  /// Creates a PCAP PDU context for received RLC AM PDUs.
+  pcap_rlc_pdu_context(du_ue_index_t ue_index, rb_id_t rb_id, const rlc_rx_am_config& cfg, bool is_uplink = true);
 
-  /// \brief Create a PCAP PDU context for DL RLC UM PDUs
-  /// \param ue_index UE index
-  /// \param rb_id Radio bearer type and ID
-  /// \param cfg RLC TX UM config
-  pcap_rlc_pdu_context(du_ue_index_t ue_index, rb_id_t rb_id, const rlc_tx_um_config& cfg);
+  /// Creates a PCAP PDU context for transmitted RLC UM PDUs.
+  pcap_rlc_pdu_context(du_ue_index_t ue_index, rb_id_t rb_id, const rlc_tx_um_config& cfg, bool is_uplink = false);
 
-  /// \brief Create a PCAP PDU context for UL RLC UM PDUs
-  /// \param ue_index UE index
-  /// \param rb_id Radio bearer type and ID
-  /// \param cfg RLC RX UM config
-  pcap_rlc_pdu_context(du_ue_index_t ue_index, rb_id_t rb_id, const rlc_rx_um_config& cfg);
+  /// Creates a PCAP PDU context for received RLC UM PDUs.
+  pcap_rlc_pdu_context(du_ue_index_t ue_index, rb_id_t rb_id, const rlc_rx_um_config& cfg, bool is_uplink = true);
 
   /// \brief Create a PCAP PDU context for UL/DL RLC TM PDUs
   /// \param ue_index UE index

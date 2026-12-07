@@ -19,7 +19,8 @@ public:
                                rb_id_t               rb,
                                timer_duration        metrics_period_,
                                rlc_metrics_notifier* rlc_metrics_notif_,
-                               task_executor&        ue_executor_);
+                               task_executor&        ue_executor_,
+                               rlc_entity_role       role_ = rlc_entity_role::gnb);
 
   /// \brief push metrics from the lower RLC executor to the collector.
   ///
@@ -39,6 +40,9 @@ public:
   /// \brief get metrics report period from the collector.
   const timer_duration& get_metrics_period() const { return metrics_period; }
 
+  /// Returns the local endpoint role.
+  rlc_entity_role get_role() const { return role; }
+
 private:
   /// \brief build and push metrics report to the metrics notifier.
   ///
@@ -52,6 +56,7 @@ private:
   gnb_du_id_t           du;
   du_ue_index_t         ue;
   rb_id_t               rb;
+  rlc_entity_role       role;
   rlc_tx_metrics_lower  m_lower;
   rlc_tx_metrics_higher m_higher;
   rlc_rx_metrics        m_rx_high;

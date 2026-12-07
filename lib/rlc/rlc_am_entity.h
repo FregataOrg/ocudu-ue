@@ -31,8 +31,9 @@ public:
                 timer_manager&                       timers,
                 rlc_drb_am_rx_window_seg_pool&       rx_window_seg_pool,
                 rlc_drb_am_tx_window_seg_pool&       tx_window_seg_pool,
-                byte_buffer_recycler&                pdu_recycler) :
-    rlc_base_entity(gnb_du_id_, ue_index_, rb_id_, metrics_period_, rlc_metrics_notifier_, ue_executor)
+                byte_buffer_recycler&                pdu_recycler,
+                rlc_entity_role                      role = rlc_entity_role::gnb) :
+    rlc_base_entity(gnb_du_id_, ue_index_, rb_id_, metrics_period_, rlc_metrics_notifier_, ue_executor, role)
   {
     // Create AM entities
     std::unique_ptr<rlc_tx_am_entity> tx_am = std::make_unique<rlc_tx_am_entity>(gnb_du_id_,
@@ -48,7 +49,8 @@ public:
                                                                                  ue_executor,
                                                                                  timers,
                                                                                  tx_window_seg_pool,
-                                                                                 pdu_recycler);
+                                                                                 pdu_recycler,
+                                                                                 role);
     std::unique_ptr<rlc_rx_am_entity> rx_am = std::make_unique<rlc_rx_am_entity>(gnb_du_id_,
                                                                                  ue_index_,
                                                                                  rb_id_,
@@ -58,7 +60,8 @@ public:
                                                                                  pcap,
                                                                                  ue_executor,
                                                                                  timers,
-                                                                                 rx_window_seg_pool);
+                                                                                 rx_window_seg_pool,
+                                                                                 role);
 
     // Tx/Rx interconnect
     tx_am->set_status_provider(rx_am.get());

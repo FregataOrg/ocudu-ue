@@ -23,6 +23,8 @@ class rlc_tx_entity : public rlc_tx_upper_layer_data_interface,
                       public rlc_tx_metrics
 {
 protected:
+  static constexpr bool is_uplink(rlc_entity_role role) { return role == rlc_entity_role::ue; }
+
   rlc_tx_entity(gnb_du_id_t                          gnb_du_id,
                 du_ue_index_t                        ue_index,
                 rb_id_t                              rb_id_,
@@ -33,8 +35,9 @@ protected:
                 rlc_pcap&                            pcap_,
                 task_executor&                       pcell_executor_,
                 task_executor&                       ue_executor_,
-                timer_manager&                       timers) :
-    logger("RLC", {gnb_du_id, ue_index, rb_id_, "DL"}),
+                timer_manager&                       timers,
+                rlc_entity_role                      role) :
+    logger("RLC", {gnb_du_id, ue_index, rb_id_, is_uplink(role) ? "UL" : "DL", role}),
     metrics_high(metrics_coll_.get_metrics_period().count()),
     metrics_low(metrics_coll_.get_metrics_period().count()),
     rb_id(rb_id_),

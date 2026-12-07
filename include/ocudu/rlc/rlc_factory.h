@@ -10,6 +10,7 @@
 #include "ocudu/ran/gnb_du_id.h"
 #include "ocudu/rlc/rlc_config.h"
 #include "ocudu/rlc/rlc_entity.h"
+#include "ocudu/rlc/rlc_entity_role.h"
 #include "ocudu/rlc/rlc_rx.h"
 #include "ocudu/rlc/rlc_tx.h"
 #include "ocudu/rlc/rlc_window_seg_pools.h"
@@ -39,6 +40,7 @@ struct rlc_entity_creation_message {
   rlc_srb_am_rx_window_seg_pool*       srb_am_rx_pool = nullptr;
   rlc_srb_am_tx_window_seg_pool*       srb_am_tx_pool = nullptr;
   byte_buffer_recycler*                pdu_recycler   = nullptr;
+  rlc_entity_role                      role           = rlc_entity_role::gnb;
 };
 
 /// Creates an instance of a RLC bearer

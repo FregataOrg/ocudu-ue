@@ -27,7 +27,8 @@ rlc_tx_am_entity::rlc_tx_am_entity(gnb_du_id_t                          gnb_du_i
                                    task_executor&                       ue_executor_,
                                    timer_manager&                       timers,
                                    rlc_drb_am_tx_window_seg_pool&       window_seg_pool,
-                                   byte_buffer_recycler&                pdu_recycler_) :
+                                   byte_buffer_recycler&                pdu_recycler_,
+                                   rlc_entity_role                      role) :
   rlc_tx_entity(gnb_du_id,
                 ue_index,
                 rb_id_,
@@ -38,7 +39,8 @@ rlc_tx_am_entity::rlc_tx_am_entity(gnb_du_id_t                          gnb_du_i
                 pcap_,
                 pcell_executor_,
                 ue_executor_,
-                timers),
+                timers,
+                role),
   cfg(config),
   pdu_recycler(pdu_recycler_),
   sdu_queue(cfg.queue_size, cfg.queue_size_bytes, logger, pdu_recycler),
@@ -52,7 +54,7 @@ rlc_tx_am_entity::rlc_tx_am_entity(gnb_du_id_t                          gnb_du_i
   poll_retransmit_timer(pcell_timer_factory.create_timer()),
   pcell_executor(pcell_executor_),
   ue_executor(ue_executor_),
-  pcap_context(ue_index, rb_id_, config)
+  pcap_context(ue_index, rb_id_, config, is_uplink(role))
 {
   metrics_low.metrics_set_mode(rlc_mode::am);
 

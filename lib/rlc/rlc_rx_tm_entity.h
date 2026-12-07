@@ -20,7 +20,8 @@ public:
                    rlc_bearer_metrics_collector&     metrics_coll_,
                    rlc_pcap&                         pcap_,
                    task_executor&                    ue_executor,
-                   timer_manager&                    timers);
+                   timer_manager&                    timers,
+                   rlc_entity_role                   role = rlc_entity_role::gnb);
 
   void stop() final
   {

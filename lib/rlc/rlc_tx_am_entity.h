@@ -166,7 +166,8 @@ public:
                    task_executor&                       ue_executor_,
                    timer_manager&                       timers,
                    rlc_drb_am_tx_window_seg_pool&       window_seg_pool,
-                   byte_buffer_recycler&                pdu_recycler_);
+                   byte_buffer_recycler&                pdu_recycler_,
+                   rlc_entity_role                      role = rlc_entity_role::gnb);
 
   void stop() final
   {

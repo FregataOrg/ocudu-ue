@@ -29,6 +29,13 @@ developer implements it in one pull request, which is reviewed and merged with a
 Topics deferred until the maintainer opens issues for them: GPU/FPGA offload, 2-step random access, BWP switching,
 carrier aggregation, NTN, SDAP with multiple QoS flows and reflective QoS, OFH/eCPRI interoperability.
 
+## Build prerequisite
+
+The shared security library requires MbedTLS development headers and libraries through `find_package(MbedTLS REQUIRED)`.
+Phase 0 verified MbedTLS 2.28.8 in CI and in `ocudu-ue-dev:local`.
+See the [security build definition](../../lib/security/CMakeLists.txt#L9) and the
+[native dependency instructions](dev-environment.md#install-native-build-dependencies).
+
 ## Other documents
 
 | Document                                            | Content                                                     |
@@ -44,6 +51,7 @@ carrier aggregation, NTN, SDAP with multiple QoS flows and reflective QoS, OFH/e
 | [clean-room.md](clean-room.md)                      | Rules for reference implementations and test binaries       |
 | [specs.md](specs.md)                                | Private specification repository access and citation rules  |
 | [spec-baseline.md](spec-baseline.md)                | Pinned specification versions and freeze rules              |
+| [Phase 0 exit review](reports/phase0.md)            | Reverse loopback results, security scope and Phase 1 follow-ups |
 | [planning/README.md](planning/README.md)            | Initial plan, audits, test strategy and index               |
 | [Code re-audit](audit/code-reaudit.md)              | Code reuse, test peers, library sizes and planning path map |
 | [Runtime test assets](audit/runtime-test-assets.md) | ZeroMQ, gNB modes, dummy PHY, fuzzing, Open5GS, benchmarks  |

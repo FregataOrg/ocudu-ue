@@ -1,0 +1,287 @@
+# Phase 0 exit review
+
+The reverse-loopback correctness criteria passed on `main` at `e271fad9eb` on 2026-12-07. The three-label
+suite exceeded its 3 s CTest wall-time target in every local sanitizer run. Nightly long-run stress [#33]
+was in flight alongside this review [#35]. The maintainer decides whether to close Phase 0 after both merge.
+
+## Test results
+
+The local measurements used `ocudu-ue-dev:local` on Ubuntu 24.04 with 16 vCPUs and ran
+`ctest -L '^(ue_loopback|ue_pdcp|ue_rlc)$' -j 8` from each preset's build directory. CI ran the full
+`-L '^ue$'` selection on `ubuntu-24.04` with parallelism set by `nproc`. Both environments used MbedTLS
+2.28.8 with IPsec-MB disabled. The three area labels account for 146 tests per run. CI also ran 13
+`ue_support` tests and one `ue_app` test.
+
+| Run | Preset | Compiler | Passed | Wall time (s) | `ue_loopback` (132) | `ue_pdcp` (7) | `ue_rlc` (7) |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Local | `ue-asan` | GCC 13 | 146/146 | 9.69 | 48.39 | 1.90 | 2.29 |
+| Local | `ue-asan` | Clang 18 | 146/146 | 6.55 | 30.20 | 1.23 | 1.29 |
+| Local | `ue-tsan` | Clang 18 | 146/146 | 9.60 | 51.61 | 2.05 | 2.18 |
+| UE tests (gcc) | `ue-asan` | GCC 13 | 160/160 | 14.55 | 45.72 | 1.52 | 1.88 |
+| UE tests (clang) | `ue-asan` | Clang 18 | 160/160 | 16.89 | 52.05 | 2.02 | 1.93 |
+| Nightly `tsan` | `ue-tsan` | GCC 13 | 160/160 | 57.31 | 187.44 | 7.62 | 8.28 |
+| Nightly `coverage` | `ue-gcov` | GCC 13 | 160/160 | 4.88 | 14.36 | 0.57 | 0.64 |
+
+The three area columns use CTest's `s*proc`, the sum of elapsed test-process durations for that label.
+The local rows are the supplied baseline measurements. The CI rows are from the
+[UE pull request run 47758036677] and [UE nightly run 47758451533].
+Nightly gcovr reported UE coverage of **95.7% lines (111/116)**, **92.9% functions (13/14)** and
+**60.3% branches (47/78)** for the source paths in the [nightly coverage configuration].
+
+### The 3 s wall-time target
+
+Local CTest took 6.55–9.69 s at `-j 8`. The full CI selection took 14.55–16.89 s under ASan/UBSan and
+57.31 s under TSan. `ue_add_gtest` registers each discovered GoogleTest case separately, so CTest
+launches 146 separate test processes for the three labels. The 132 loopback cases are 61 matrix, 24 RLC
+segmentation, 16 tamper, seven link-pump, seven security, six RLC AM, six PDCP timer, three wiring and
+two RRC cases. Each new process pays for sanitizer and executable startup, estimated at about 0.25–0.35 s
+per process in the local measurements. The separate processes turn even short cases into several waves of
+startup at the selected parallelism. [UE test registration] · [Loopback test targets]
+
+Running all 61 matrix cases in one process took 3.42 s under local Clang ASan, about 56 ms per case
+including fixture work. The non-sanitizer `ue-gcov` run completed all 160 CTest cases in 4.88 s. The
+loopback advances protocol timers in virtual millisecond ticks, and the one-process result shows the
+per-case work is on the millisecond scale. These timings include setup and do not isolate protocol
+execution time. [Matrix test] · [Deterministic fixture]
+
+Phase 1 can keep PR feedback fast by bounding the number of separately launched cases or grouping larger
+parameterized suites into a single CTest entry if startup begins to dominate. The wrapper already uses
+`DISCOVERY_MODE PRE_TEST`. Moving discovery to build time would move case enumeration, while grouping
+changes the number of test processes. [Top-level GoogleTest wrapper]
+
+## Exit criteria
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| (a) PDCP and security in both directions | Pass | [#26] exercised protected SRB1 and DRB with AES, including DRBs with integrity enabled and disabled. [#31] checked 61 bearer configurations across the algorithm pairs below. The UE factory sets TX to uplink and RX to downlink. [UE PDCP direction config] · [Security tests] · [Matrix test] |
+| (a) Direction mismatch, tampering and stale COUNT | Pass | [#26] flipped the UE directions and observed SRB1 integrity failures and corrupted plaintext on integrity-disabled DRBs in both directions. [#30] covered header, payload and MAC-I tampering on protected SRB1 and DRB, corrupted delivery with DRB integrity disabled, and silent discard of an otherwise valid stale-COUNT PDU. Valid follow-up traffic was delivered. [Security tests] · [Tamper tests] |
+| (b) RLC AM segmentation, reassembly and ARQ under loss | Pass | [#25] drove grants and drop injection in both directions. [#28] swept grants and verified reassembly with 12- and 18-bit RLC SNs. A STATUS NACK after `t-Reassembly` caused retransmission of only the missing segment before `t-PollRetransmit` expired. [#27] covered poll-driven recovery, lost STATUS, ordered delivery and the max-retransmission callback. [#31] recovered all numbered SDUs under seeded bidirectional loss. [Link-pump tests] · [RLC grant sweep] · [AM segment-loss test] · [AM recovery tests] · [Matrix test] |
+| (c) RLC UM segmentation, reassembly and discard under loss | Pass | [#25], [#28] and [#31] covered reassembly and delivery of surviving traffic without retransmission. In [#28], for 6- and 12-bit RLC SNs in both directions, RLC RX `num_lost_pdus` stayed at 0 through the tick before `t-Reassembly` expiry and rose to 1 on expiry as RLC abandoned the incomplete SDU. PDCP delivered the later intact SDU only when its own `t-Reordering` expired. [#29] separately verified PDCP discard and reordering. [Link-pump tests] · [RLC grant sweep] · [UM segment-loss test] · [PDCP timer tests] · [Matrix test] |
+| (d) RRC ASN.1 UPER round-trip | Pass | [#32] round-tripped `RRCSetupRequest` and `RRCSetup` on CCCH and `RRCReconfiguration` and `UECapabilityInformation` on DCCH. The protected SRB1 test decoded `RRCSetupComplete` and `UECapabilityInformation` uplink and `RRCReconfiguration` downlink with 128-NEA2/128-NIA2, and verified integrity on all three. [RRC round-trip tests] |
+| Nightly long-run loopback stress | In flight | The baseline nightly run skipped `stress-loopback`. [#33] · [UE nightly run 47758451533] |
+
+### PDCP algorithm pairs tested in both directions
+
+Each row shows the number of passing [#31] configurations. Each SRB1 case uses RLC AM with a 12-bit
+PDCP SN. Each tested DRB1 pair uses all four combinations of RLC AM or UM and 12- or 18-bit PDCP SN.
+These PDCP SN widths are independent of the RLC SN widths in the segmentation tests. Each matrix
+case submits 20 numbered SDUs per direction with seeded 5% loss. AM must recover all SDUs and UM
+delivery must account for the observed link drops. [Matrix parameters] · [Matrix test]
+
+| Ciphering | Integrity | SRB1 | DRB1 |
+| --- | --- | ---: | ---: |
+| NEA0 | NIA0 | 1 | 0 |
+| NEA0 | 128-NIA1 | 1 | 4 |
+| NEA0 | 128-NIA2 | 1 | 4 |
+| NEA0 | 128-NIA3 | 1 | 4 |
+| 128-NEA1 | 128-NIA1 | 1 | 4 |
+| 128-NEA1 | 128-NIA2 | 1 | 4 |
+| 128-NEA1 | 128-NIA3 | 1 | 4 |
+| 128-NEA2 | 128-NIA1 | 1 | 4 |
+| 128-NEA2 | 128-NIA2 | 1 | 4 |
+| 128-NEA2 | 128-NIA3 | 1 | 4 |
+| 128-NEA3 | 128-NIA1 | 1 | 4 |
+| 128-NEA3 | 128-NIA2 | 1 | 4 |
+| 128-NEA3 | 128-NIA3 | 1 | 4 |
+| **Total** | | **13** | **48** |
+
+The matrix spans all four ciphering and all four integrity algorithms across the valid pairs. It includes
+the null/null SRB1 pair to exercise the algorithm path allowed for unauthenticated emergency signalling
+under TS 33.501 Annex D.1 (*Null ciphering and integrity protection algorithms*) and TS 38.331 §5.3.1.2
+(*AS Security*). The test does not exercise emergency call setup.
+DRBs with integrity disabled leave the integrity algorithm unset and are covered separately by [#26]
+and [#30]. The explicit NIA0 cases with non-null ciphering or on DRBs are excluded. [Matrix parameters]
+
+### Spec interpretation notes
+
+- TS 38.323 §§5.8 (*Ciphering and deciphering*) and 5.9 (*Integrity protection and verification*) use the
+  configured transmission direction for the PDCP security operations. In the UE, the transmitter is uplink
+  and the receiver is downlink. TS 33.501 Annex D.2.1.1 and D.3.1.1 (both titled *Inputs and outputs*)
+  specify the direction input. The stale-COUNT case exercises TS 38.323 §5.2.2.1 (*Actions when a PDCP Data
+  PDU is received from lower layers*) with a correctly protected PDU whose COUNT is below `RX_DELIV`.
+- TS 38.322 §4.2.1 (*RLC entities*) defines peer roles and segmentation. §5.2.2 (*UM data transfer*) covers
+  UM reassembly and disposal of buffered fragments on `t-Reassembly` expiry (§5.2.2.2.4, *Actions when
+  t-Reassembly expires*). §5.2.3 (*AM data transfer*) and §5.3 (*ARQ procedures*) cover AM reassembly and
+  retransmission after a STATUS NACK. PDCP's independent `t-Reordering` expiry follows TS 38.323 §5.2.2.2
+  (*Actions when a t-Reordering expires*).
+- TS 38.331 §6.2.2 (*Message definitions*) defines the tested RRC messages. §8 (*Protocol data unit abstract
+  syntax*) specifies unaligned PER, with §8.2 (*Structure of encoded RRC messages*) describing mapping to
+  lower-layer SDUs and §8.3 (*Basic production*) describing the encoding. The CCCH test exercises the
+  codec directly. The DCCH test also exercises transport across protected SRB1.
+
+## Security scope and build prerequisite
+
+TS 33.501 §5.2.2 (*User data and signalling data confidentiality*) requires UE implementation of NEA0,
+128-NEA1 and 128-NEA2. §5.2.3 (*User data and signalling data integrity*) requires NIA0, 128-NIA1 and
+128-NIA2. 128-NEA3 and 128-NIA3 are optional. Annex D (*Algorithms for ciphering and integrity protection*)
+defines these algorithms. The shared OCUDU engine provides all eight with IPsec-MB disabled.
+
+| Algorithm | UE support requirement | Shared engine and backend without IPsec-MB |
+| --- | --- | --- |
+| NEA0 | Mandatory | Null ciphering bypasses the cipher engine. [Cipher engine selection] |
+| 128-NEA1 | Mandatory | `ciphering_engine_nea1` calls `security_nea1` for in-tree SNOW 3G. [NEA1 engine] · [SNOW 3G cipher helper] |
+| 128-NEA2 | Mandatory | `ciphering_engine_nea2` uses MbedTLS AES-CTR on 2.28.8. [NEA2 engine] |
+| 128-NEA3 | Optional | `ciphering_engine_nea3` calls `security_nea3` for in-tree ZUC. [NEA3 engine] · [ZUC cipher helper] |
+| NIA0 | Mandatory | `integrity_engine_generic` appends a zero MAC-I and the shared engine's RX path checks the zero MAC-I. [Generic integrity engine] |
+| 128-NIA1 | Mandatory | `integrity_engine_generic` calls `security_nia1` for in-tree SNOW 3G. [Generic integrity engine] · [SNOW 3G integrity helper] |
+| 128-NIA2 | Mandatory | `integrity_engine_nia2_cmac` uses MbedTLS AES-CMAC. On the non-PSA path without `MBEDTLS_CMAC_C`, `integrity_engine_nia2_non_cmac` computes CMAC using MbedTLS AES. [Integrity engine selection] · [NIA2 CMAC engine] · [NIA2 AES fallback] |
+| 128-NIA3 | Optional | `integrity_engine_generic` calls `security_nia3` for in-tree ZUC. [Generic integrity engine] · [ZUC integrity helper] |
+
+`integrity_engine_generic` handles NIA0, NIA1 and NIA3 in normal engine selection. The selector also
+supports MbedTLS PSA via `ciphering_engine_nea2_psa` and `integrity_engine_nia2_psa`, and IPsec-MB via
+`ciphering_engine_nea2_ipsec_mb` and `integrity_engine_nia2_ipsec_mb`. Phase 0 used the MbedTLS 2.28.8
+paths. [Integrity engine selection] · [Cipher engine selection]
+
+The MVP with the in-tree gNB and Open5GS targets **128-NEA2 / 128-NIA2** for active AS security.
+NEA0/NIA0 are reserved for the MVP's pre-activation state. The Phase 0 tests use loopback security
+contexts. They establish bidirectional algorithm coverage in [#31], direction and tamper behaviour
+in [#26] and [#30], and protected RRC transport in [#32].
+
+The shared security build invokes `find_package(MbedTLS REQUIRED)`. Install the MbedTLS development
+package as described in the [development environment](../dev-environment.md#install-native-build-dependencies).
+The Phase 0 baseline verified 2.28.8 in CI and in `ocudu-ue-dev:local`. [Security build definition]
+
+## OCUDU changes and upstream follow-up
+
+| Issue | Merged PR and commit | Deliverable |
+| --- | --- | --- |
+| [#21] | [#174], `e144b4902a` | Standalone UE L2 link target |
+| [#22] | [#177], `ba4a741693` | UE RLC factory wrapper |
+| [#23] | [#179], `511be3ed62` | UE PDCP configuration and entity factory |
+| [#24] | [#183], `223a91d19a` | UE/gNB PDCP and RLC wiring fixture |
+| [#25] | [#187], `bcc7653278` | Bidirectional grant pump and drop injection |
+| [#26] | [#189], `bb933fbed0` | Bidirectional PDCP security and direction mismatch |
+| [#27] | [#191], `eb126ba31b` | RLC AM retransmission under loss |
+| [#28] | [#190], `135ef6f478` | AM/UM segmentation and reassembly, with UM expiry assertion in `165d2712f7` |
+| [#29] | [#192], `82c691fb46` | PDCP discard and reordering timers |
+| [#30] | [#193], `1e4c66fa42` | PDCP tamper and stale-COUNT tests |
+| [#31] | [#194], `00162d466b` | Bidirectional algorithm and bearer matrix |
+| [#32] | [#195], `fa73a0db7b` | RRC ASN.1 UPER and protected SRB1 round-trips |
+| [#34] | [#185], `19a152bb3f` | Shared PDCP RX COUNT default fix |
+| [#178] | [#196], `e271fad9eb` | Shared role-aware RLC diagnostics |
+
+- **[#34] / [#185].** Upstream commit `cb833cdaca` made default-constructed `pdcp_custom_config_rx` inherit
+  the TX hard COUNT cutoff of `UINT32_MAX - 1`. That also affected the RX config returned by
+  `pdcp_make_default_srb_config()`. Commit `b7dada023c` isolated the shared fix and restored the RX hard
+  cutoff of `0xd0000000` with a notification threshold of `0xc0000000`. The PR carried `type:upstream`
+  and marked the fix for upstream. [PDCP COUNT defaults] · [Default SRB config] · [COUNT regression test]
+- **[#178] / [#196].** Shared commit `3a886ace69` introduced `rlc_entity_role` and made RLC logs,
+  RLC-NR PCAP direction tags and RLC metrics role-aware in `lib/rlc/` and `lib/pcap/`. The separate
+  `b81295e9dc` commit made the UE factory select the UE role and checked diagnostic output across TM,
+  UM and AM. The PR carried `type:upstream` and marked the shared change for upstream.
+  [RLC role] · [UE RLC factory] · [RLC log prefix] · [RLC metric identifiers] · [RLC PCAP direction] ·
+  [RLC diagnostics test]
+
+Reapply the shared commits as separate patches on upstream OCUDU when opening upstream PRs or MRs.
+The human contributor reviews and certifies each patch with their own DCO `Signed-off-by` and includes
+the required AI attribution for assisted patches. [ADR 0001](../adr/0001-ocudu-baseline.md#consequences) ·
+[UE contribution workflow](../workflow.md#dco-sign-off)
+
+## gNB assumptions and Phase 1 integration
+
+| Finding | Phase 1 disposition |
+| --- | --- |
+| **RLC log, PCAP and metric labels.** [#178] makes UE TX uplink and UE RX downlink in diagnostics, including role information in metrics. | Resolved by [#196]. |
+| **PDCP log labels.** The shared TX constructor hard-codes `"DL"` and RX hard-codes `"UL"`. The logger formats the supplied label verbatim. [PDCP TX label] · [PDCP RX label] · [PDCP logger] | Low-priority diagnostics follow-up. A role-aware change like [#178] would correct the labels. Cryptographic direction comes from the bearer configuration. [UE PDCP direction config] |
+| **Uplink-only ROHC.** TX creates a compressor only for full ROHC. RX creates a decompressor for any configured ROHC mode, including uplink-only. TS 38.323 §5.7.3 (*Protocol parameters*) places uplink-only compression on UE TX and decompression on gNB RX. [PDCP compressor guard] · [PDCP decompressor guard] | The MVP leaves `header_compression` unset. Before enabling ROHC after MVP, make the compressor and decompressor guards depend on the configured direction and test both roles. [UE PDCP direction config] |
+| **F1-U/CU-UP delivery plumbing.** The gNB maps NR-U delivery status from F1-U to `pdcp_tx_lower_interface`. The corresponding local RLC callbacks belong to `rlc_tx_upper_layer_data_notifier`. PDCP uses these events for TX state and discards, stopping configured discard timers on UM transmission or AM delivery. Retransmitted-PDCP-SDU notifications apply to AM DRBs. [F1-U delivery status] · [CU-UP PDCP adapter] · [PDCP TX notification interface] · [RLC TX data notifier] · [PDCP notification handlers] | Wire local RLC transmit, delivery and applicable retransmit notifications directly to PDCP, following the loopback adapter. Provide initial and updated DRB buffer allowance locally and omit the F1-U status transport. UE MAC pulls RLC PDUs under uplink grants, delivers downlink PDUs, and uses the RLC buffer-state interface for scheduling and buffer status reporting. [Loopback PDCP/RLC adapter] · [Initial DRB buffer allowance] · [RLC TX and MAC interfaces] · [RLC RX interface] |
+| **RLC AM max retransmissions.** The separate `rlc_tx_upper_layer_control_notifier` reports `on_max_retx(rb_id)` and `on_protocol_failure(rb_id)`. AM raises `on_max_retx` at the configured threshold. TS 38.331 §5.3.10.3 (*Detection of radio link failure*) treats the applicable RLC indication as an RLF trigger. §5.3.7 (*RRC connection re-establishment*) governs whether re-establishment can proceed. [RLC TX control notifier] · [RLC AM max-retransmission callback] | Route `on_max_retx` to UE RRC, with the bearer identity. RRC owns failure handling and any re-establishment decision. RLC continues to own STATUS-driven ARQ and MAC continues to supply grants. |
+| **RRC test doubles.** Shared uplink builders provide `RRCSetupRequest`, `RRCSetupComplete` and `UECapabilityInformation`. [#32] added local downlink builders for `RRCSetup` and `RRCReconfiguration`. The shared reconfiguration validator's byte-buffer overload defaults `contains_nas_pdu` to `true`. [Shared RRC builders] · [Loopback RRC builders] · [Shared RRC validators] | Add UE-perspective builders and validators in Phase 1a, including reconfigurations with no NAS PDU. |
+
+## References consulted
+
+The issue and its review comments, the linked Phase 0 issue and PR records, the CI run logs and the
+in-tree sources above provide the implementation evidence. The clauses were checked against the private
+[pinned specification baseline](../spec-baseline.md) using TS 33.501 v18.12.0, TS 38.323 v18.5.0,
+TS 38.322 v18.2.0 and TS 38.331 v18.8.0. No external implementation source was consulted.
+
+[#21]: https://github.com/FregataOrg/ocudu-ue/issues/21
+[#22]: https://github.com/FregataOrg/ocudu-ue/issues/22
+[#23]: https://github.com/FregataOrg/ocudu-ue/issues/23
+[#24]: https://github.com/FregataOrg/ocudu-ue/issues/24
+[#25]: https://github.com/FregataOrg/ocudu-ue/issues/25
+[#26]: https://github.com/FregataOrg/ocudu-ue/issues/26
+[#27]: https://github.com/FregataOrg/ocudu-ue/issues/27
+[#28]: https://github.com/FregataOrg/ocudu-ue/issues/28
+[#29]: https://github.com/FregataOrg/ocudu-ue/issues/29
+[#30]: https://github.com/FregataOrg/ocudu-ue/issues/30
+[#31]: https://github.com/FregataOrg/ocudu-ue/issues/31
+[#32]: https://github.com/FregataOrg/ocudu-ue/issues/32
+[#33]: https://github.com/FregataOrg/ocudu-ue/issues/33
+[#34]: https://github.com/FregataOrg/ocudu-ue/issues/34
+[#35]: https://github.com/FregataOrg/ocudu-ue/issues/35
+[#178]: https://github.com/FregataOrg/ocudu-ue/issues/178
+[#174]: https://github.com/FregataOrg/ocudu-ue/pull/174
+[#177]: https://github.com/FregataOrg/ocudu-ue/pull/177
+[#179]: https://github.com/FregataOrg/ocudu-ue/pull/179
+[#183]: https://github.com/FregataOrg/ocudu-ue/pull/183
+[#185]: https://github.com/FregataOrg/ocudu-ue/pull/185
+[#187]: https://github.com/FregataOrg/ocudu-ue/pull/187
+[#189]: https://github.com/FregataOrg/ocudu-ue/pull/189
+[#190]: https://github.com/FregataOrg/ocudu-ue/pull/190
+[#191]: https://github.com/FregataOrg/ocudu-ue/pull/191
+[#192]: https://github.com/FregataOrg/ocudu-ue/pull/192
+[#193]: https://github.com/FregataOrg/ocudu-ue/pull/193
+[#194]: https://github.com/FregataOrg/ocudu-ue/pull/194
+[#195]: https://github.com/FregataOrg/ocudu-ue/pull/195
+[#196]: https://github.com/FregataOrg/ocudu-ue/pull/196
+[UE pull request run 47758036677]: https://github.com/FregataOrg/ocudu-ue/actions/runs/47758036677
+[UE nightly run 47758451533]: https://github.com/FregataOrg/ocudu-ue/actions/runs/47758451533
+[Nightly coverage configuration]: ../../../.github/workflows/ue_nightly.yml#L104-L109
+[UE test registration]: ../../../tests/unittests/ue/CMakeLists.txt#L39-L53
+[Loopback test targets]: ../../../tests/unittests/ue/loopback/CMakeLists.txt#L4-L47
+[Top-level GoogleTest wrapper]: ../../../CMakeLists.txt#L535-L550
+[Deterministic fixture]: ../../../tests/test_doubles/ue/ue_test_fixture.h#L46-L58
+[UE PDCP direction config]: ../../../lib/ue/pdcp/ue_pdcp_config.cpp#L19-L34
+[Security tests]: ../../../tests/unittests/ue/loopback/ue_gnb_loopback_security_test.cpp#L94-L159
+[Tamper tests]: ../../../tests/unittests/ue/loopback/ue_gnb_loopback_tamper_test.cpp#L155-L245
+[Matrix parameters]: ../../../tests/unittests/ue/loopback/ue_gnb_loopback_matrix_test.cpp#L31-L67
+[Matrix test]: ../../../tests/unittests/ue/loopback/ue_gnb_loopback_matrix_test.cpp#L88-L176
+[Link-pump tests]: ../../../tests/unittests/ue/loopback/loopback_link_test.cpp#L59-L213
+[RLC grant sweep]: ../../../tests/unittests/ue/loopback/ue_gnb_loopback_rlc_segmentation_test.cpp#L105-L141
+[UM segment-loss test]: ../../../tests/unittests/ue/loopback/ue_gnb_loopback_rlc_segmentation_test.cpp#L154-L208
+[AM segment-loss test]: ../../../tests/unittests/ue/loopback/ue_gnb_loopback_rlc_segmentation_test.cpp#L213-L252
+[AM recovery tests]: ../../../tests/unittests/ue/loopback/ue_gnb_loopback_rlc_am_test.cpp#L46-L186
+[PDCP timer tests]: ../../../tests/unittests/ue/loopback/ue_gnb_loopback_pdcp_timers_test.cpp#L76-L161
+[RRC round-trip tests]: ../../../tests/unittests/ue/loopback/ue_gnb_loopback_rrc_test.cpp#L78-L167
+[Integrity engine selection]: ../../../lib/security/security_engine_impl.cpp#L32-L62
+[Cipher engine selection]: ../../../lib/security/security_engine_impl.cpp#L64-L85
+[NEA1 engine]: ../../../lib/security/ciphering_engine_nea1.cpp#L22-L31
+[NEA2 engine]: ../../../lib/security/ciphering_engine_nea2.cpp#L24-L55
+[NEA3 engine]: ../../../lib/security/ciphering_engine_nea3.cpp#L21-L30
+[SNOW 3G cipher helper]: ../../../include/ocudu/security/ciphering.h#L20-L89
+[ZUC cipher helper]: ../../../include/ocudu/security/ciphering.h#L244-L318
+[Generic integrity engine]: ../../../lib/security/integrity_engine_generic.cpp#L27-L101
+[SNOW 3G integrity helper]: ../../../include/ocudu/security/integrity.h#L23-L53
+[ZUC integrity helper]: ../../../include/ocudu/security/integrity.h#L310-L381
+[NIA2 CMAC engine]: ../../../lib/security/integrity_engine_nia2_cmac.cpp#L26-L84
+[NIA2 AES fallback]: ../../../lib/security/integrity_engine_nia2_non_cmac.cpp#L25-L109
+[Security build definition]: ../../../lib/security/CMakeLists.txt#L9
+[PDCP COUNT defaults]: ../../../include/ocudu/pdcp/pdcp_config.h#L80-L103
+[Default SRB config]: ../../../include/ocudu/pdcp/pdcp_config.h#L202-L227
+[COUNT regression test]: ../../../tests/unittests/ue/pdcp/ue_pdcp_config_test.cpp#L136-L155
+[RLC role]: ../../../include/ocudu/rlc/rlc_entity_role.h#L12
+[UE RLC factory]: ../../../lib/ue/rlc/ue_rlc_factory.cpp#L133
+[RLC log prefix]: ../../../lib/rlc/rlc_bearer_logger.h#L20-L38
+[RLC metric identifiers]: ../../../lib/rlc/rlc_bearer_metrics_collector.cpp#L17-L20
+[RLC PCAP direction]: ../../../lib/pcap/pcap_rlc_pdu_context.cpp#L10-L62
+[RLC diagnostics test]: ../../../tests/unittests/ue/rlc/ue_rlc_factory_test.cpp#L247-L302
+[PDCP TX label]: ../../../lib/pdcp/pdcp_entity_tx.cpp#L32
+[PDCP RX label]: ../../../lib/pdcp/pdcp_entity_rx.cpp#L29
+[PDCP logger]: ../../../lib/pdcp/pdcp_bearer_logger.h#L19-L23
+[PDCP compressor guard]: ../../../lib/pdcp/pdcp_entity_tx.cpp#L872-L878
+[PDCP decompressor guard]: ../../../lib/pdcp/pdcp_entity_rx.cpp#L670-L675
+[F1-U delivery status]: ../../../lib/f1u/cu_up/f1u_bearer_impl.cpp#L98-L159
+[CU-UP PDCP adapter]: ../../../lib/cu_up/adapters/f1u_adapters.h#L36-L64
+[PDCP TX notification interface]: ../../../include/ocudu/pdcp/pdcp_tx.h#L67-L126
+[RLC TX data notifier]: ../../../include/ocudu/rlc/rlc_tx.h#L92-L120
+[PDCP notification handlers]: ../../../lib/pdcp/pdcp_entity_tx.cpp#L1081-L1219
+[Loopback PDCP/RLC adapter]: ../../../tests/unittests/ue/loopback/ue_gnb_loopback_fixture.h#L186-L235
+[Initial DRB buffer allowance]: ../../../tests/unittests/ue/loopback/ue_gnb_loopback_fixture.h#L481-L488
+[RLC TX and MAC interfaces]: ../../../include/ocudu/rlc/rlc_tx.h#L144-L185
+[RLC RX interface]: ../../../include/ocudu/rlc/rlc_rx.h#L39-L51
+[RLC TX control notifier]: ../../../include/ocudu/rlc/rlc_tx.h#L123-L137
+[RLC AM max-retransmission callback]: ../../../lib/rlc/rlc_tx_am_entity.cpp#L999-L1004
+[Shared RRC builders]: ../../../tests/test_doubles/rrc/rrc_test_messages.cpp#L18-L108
+[Loopback RRC builders]: ../../../tests/unittests/ue/loopback/ue_gnb_loopback_rrc_test.cpp#L24-L44
+[Shared RRC validators]: ../../../tests/test_doubles/rrc/rrc_test_message_validators.h#L34-L46

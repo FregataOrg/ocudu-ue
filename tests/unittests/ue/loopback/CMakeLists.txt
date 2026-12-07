@@ -30,3 +30,8 @@ ue_add_gtest(ue_gnb_loopback_pdcp_timers_test
              SOURCES ue_gnb_loopback_pdcp_timers_test.cpp
              LIBS ocudu_ue_pdcp ocudu_ue_rlc security_test_doubles
              LABELS ue_loopback)
+
+ue_add_gtest(ue_gnb_loopback_rrc_test
+             SOURCES ue_gnb_loopback_rrc_test.cpp
+             LIBS ocudu_ue_pdcp ocudu_ue_rlc security_test_doubles rrc_nr_asn1 rrc_test_doubles
+             LABELS ue_loopback)

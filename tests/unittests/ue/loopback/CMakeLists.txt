@@ -16,6 +16,11 @@ ue_add_gtest(ue_gnb_loopback_security_test
              LIBS ocudu_ue_pdcp ocudu_ue_rlc security_test_doubles
              LABELS ue_loopback)
 
+ue_add_gtest(ue_gnb_loopback_tamper_test
+             SOURCES ue_gnb_loopback_tamper_test.cpp
+             LIBS ocudu_ue_pdcp ocudu_ue_rlc ocudu_security pdcp_test_doubles security_test_doubles
+             LABELS ue_loopback)
+
 ue_add_gtest(ue_gnb_loopback_rlc_segmentation_test
              SOURCES ue_gnb_loopback_rlc_segmentation_test.cpp
              LIBS ocudu_ue_pdcp ocudu_ue_rlc security_test_doubles

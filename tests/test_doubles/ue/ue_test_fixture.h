@@ -7,6 +7,7 @@
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/support/executors/manual_task_worker.h"
 #include "ocudu/support/timers.h"
+#include <algorithm>
 #include <chrono>
 #include <gtest/gtest.h>
 #include <vector>
@@ -70,7 +71,9 @@ protected:
         return;
       }
     }
-    ADD_FAILURE() << "Worker queues did not drain after " << max_drain_rounds << " rounds";
+    if (std::any_of(workers.begin(), workers.end(), [](const auto* worker) { return worker->has_pending_tasks(); })) {
+      ADD_FAILURE() << "Worker queues did not drain after " << max_drain_rounds << " rounds";
+    }
   }
 
   /// Registers a worker once during fixture setup.

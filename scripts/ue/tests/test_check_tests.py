@@ -196,6 +196,7 @@ class CheckSourceTest(unittest.TestCase):
             ("sleep(1)", "sleep()"),
             ("::usleep(10)", "usleep()"),
             ("::nanosleep(&delay, nullptr)", "nanosleep()"),
+            ("clock_nanosleep(CLOCK_MONOTONIC, 0, &delay, nullptr)", "clock_nanosleep()"),
             ("sleep_for(delay)", "sleep_for()"),
             ("sleep_until(deadline)", "sleep_until()"),
             ("std::this_thread::sleep_until(deadline)", "std::this_thread::sleep_until"),

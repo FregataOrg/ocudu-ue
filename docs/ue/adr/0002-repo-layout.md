@@ -24,17 +24,18 @@ with existing names. A survey of the tree and of the upstream developer guide fo
 
 ### Directories
 
-| Content                      | Path                                |
-| ---------------------------- | ----------------------------------- |
-| Public headers               | `include/ocudu/ue/<area>/`          |
-| Sources and private headers  | `lib/ue/<area>/`                    |
-| NAS 5GS codec (shared)       | `include/ocudu/nas/`, `lib/nas/`    |
-| Application                  | `apps/ue/` (binary `oue`)           |
-| Unit tests                   | `tests/unittests/ue/<area>/`        |
-| Integration and E2E tests    | `tests/integrationtests/ue/`        |
-| Test doubles shared by tests | `tests/test_doubles/ue/`            |
-| Fuzzers                      | `tests/fuzz/ue/<area>/`             |
-| Documentation                | `docs/ue/` (ADRs in `docs/ue/adr/`) |
+| Content                                           | Path                                |
+| ------------------------------------------------- | ----------------------------------- |
+| Public headers                                    | `include/ocudu/ue/<area>/`          |
+| Sources and private headers                       | `lib/ue/<area>/`                    |
+| NAS 5GS codec (shared)                            | `include/ocudu/nas/`, `lib/nas/`    |
+| Application                                       | `apps/ue/` (binary `oue`)           |
+| Unit tests                                        | `tests/unittests/ue/<area>/`        |
+| Pairwise UE/gNB L2 loopback tests (`ue_loopback`) | `tests/unittests/ue/loopback/`      |
+| Integration and E2E tests                         | `tests/integrationtests/ue/`        |
+| Test doubles shared by tests                      | `tests/test_doubles/ue/`            |
+| Fuzzers                                           | `tests/fuzz/ue/<area>/`             |
+| Documentation                                     | `docs/ue/` (ADRs in `docs/ue/adr/`) |
 
 Areas under `ue/`: `l1_l2`, `virtual_l1`, `phy`, `mac`, `rlc`, `pdcp`, `sdap`, `rrc`, `nas`, `security`, `usim`, `gw`,
 `stack`, `support`.

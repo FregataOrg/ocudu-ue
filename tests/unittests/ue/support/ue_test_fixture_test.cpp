@@ -92,6 +92,24 @@ TEST_F(ue_deterministic_test, services_control_while_rt_task_redefers_itself)
   EXPECT_FALSE(ctrl_worker.has_pending_tasks());
 }
 
+TEST_F(ue_deterministic_test, drains_workers_on_the_final_round)
+{
+  OCUDU_TEST_REQUIREMENTS("UE-PREP-11");
+
+  unsigned              runs_left = 100'000;
+  std::function<void()> retry_rt  = [&]() {
+    if (--runs_left != 0) {
+      ASSERT_TRUE(rt_worker.defer(std::ref(retry_rt)));
+    }
+  };
+  ASSERT_TRUE(rt_worker.defer(std::ref(retry_rt)));
+
+  run_pending();
+
+  EXPECT_EQ(runs_left, 0U);
+  EXPECT_FALSE(rt_worker.has_pending_tasks());
+}
+
 TEST_F(ue_deterministic_test, reports_when_workers_do_not_drain_within_the_round_limit)
 {
   OCUDU_TEST_REQUIREMENTS("UE-PREP-11");

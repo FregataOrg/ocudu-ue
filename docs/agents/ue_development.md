@@ -15,8 +15,8 @@ AI agents must never add `Signed-off-by` or run `git commit -s`.
 3. Implement only the issue scope. Keep gNB code unchanged unless the issue calls for a change.
 4. Run the issue's acceptance commands and record the results.
 5. Open one PR for the issue using the [PR template](../../.github/PULL_REQUEST_TEMPLATE.md).
-   Use `Closes #<issue-number>` and fill in verification, deviations, spec clauses, spec interpretation notes and
-   references consulted.
+   Use `Closes #<issue-number>` when all acceptance criteria are met, or `Ref #<issue-number>` for a maintainer-approved
+   partial delivery. Fill in verification, deviations, spec clauses, spec interpretation notes and references consulted.
 
 Follow the tree when issue paths or symbols differ. Note the difference under `Deviations from the issue`.
 

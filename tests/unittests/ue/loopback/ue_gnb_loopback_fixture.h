@@ -17,6 +17,7 @@
 #include "ocudu/ue/rlc/ue_rlc_factory.h"
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <random>
@@ -70,7 +71,12 @@ public:
         continue;
       }
 
-      auto pdu = byte_buffer::create(span<const uint8_t>(scratch.data(), pdu_len));
+      span<uint8_t> pdu_bytes(scratch.data(), pdu_len);
+      if (path.pdu_mutator) {
+        path.pdu_mutator(pdu_bytes);
+      }
+
+      auto pdu = byte_buffer::create(pdu_bytes);
       ASSERT_TRUE(pdu.has_value()) << "Failed to allocate a loopback RLC PDU";
       ++path.counters.delivered_pdus;
       path.counters.delivered_bytes += pdu_len;
@@ -89,6 +95,13 @@ public:
 
   /// Sets how many of the next pulled PDUs to drop in the given direction.
   void drop_next(link_direction dir, uint32_t count) { paths[index(dir)].pending_drops = count; }
+
+  /// Sets or clears the callback for PDUs delivered in the given direction.
+  /// The mutable PDU span is valid only during the callback.
+  void set_pdu_mutator(link_direction dir, std::function<void(span<uint8_t>)> mutator)
+  {
+    paths[index(dir)].pdu_mutator = std::move(mutator);
+  }
 
   /// Sets the drop probability for PDUs after the requested deterministic drops.
   void set_loss_rate(link_direction dir, double rate)
@@ -125,6 +138,8 @@ private:
     double                        loss_rate     = 0.0;
     pdu_counters                  counters      = {};
     bool                          paused        = false;
+
+    std::function<void(span<uint8_t>)> pdu_mutator = {};
   };
 
   static size_t index(link_direction dir) { return static_cast<size_t>(dir); }

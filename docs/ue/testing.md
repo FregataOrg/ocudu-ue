@@ -118,10 +118,8 @@ Toolchain requirements, checked on Ubuntu 24.04 with CMake 3.28, gcc 13.3, clang
 `ue_all` builds the standalone
 [UE/gNB loopback stress executable](../../tests/integrationtests/ue/ue_gnb_loopback_stress.cpp). It runs bidirectional
 PDCP/RLC AM traffic with seeded grant sizes and PDU loss. Run a short check after building `ue-asan` with
-`build-ue-asan/tests/integrationtests/ue/ue_gnb_loopback_stress --num-sdus 2000`. Nightly `stress-loopback` dispatch is
-pending maintainer application of the workflow patch from [PR #198].
-
-[PR #198]: https://github.com/FregataOrg/ocudu-ue/pull/198
+`build-ue-asan/tests/integrationtests/ue/ue_gnb_loopback_stress --num-sdus 2000`. The nightly `stress-loopback` job
+runs it with 100,000 SDUs per direction under `ue-asan` and `ue-tsan` ([CI and inherited automation](ci.md)).
 
 ## Requirement tags
 

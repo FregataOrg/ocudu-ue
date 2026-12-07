@@ -5,8 +5,8 @@ baseline for the recorded CI timings and gcovr coverage. The fastest measured CT
 `ue-gcov`, above the 3 s wall-time target.
 
 The exit review ([#35]) merged in [#197] at `b606efdeec`. The stress executable and CMake wiring ([#33]) merged in
-[#198] at `3aecef9cf6`. Nightly `stress-loopback` dispatch remains pending maintainer application of the
-`.github/workflows/ue_nightly.yml` patch from [#198]. The maintainer decides when to close Phase 0.
+[#198] at `3aecef9cf6`. [#199] enabled the nightly `stress-loopback` job, and [UE nightly run 47847093207] passed it
+under ASan/UBSan and TSan. The maintainer decides when to close Phase 0.
 
 ## Test results
 
@@ -61,7 +61,7 @@ CI) or group the 61-case matrix into one CTest entry in a follow-up issue. [Top-
 | (b) RLC AM segmentation, reassembly and ARQ under loss     | Pass             | [#25] drove grants and drop injection in both directions. [#28] swept grants and verified reassembly with 12- and 18-bit RLC SNs. A STATUS NACK after `t-Reassembly` caused retransmission of only the missing segment before `t-PollRetransmit` expired. [#27] covered poll-driven recovery, lost STATUS, ordered delivery and the max-retransmission callback. [#31] recovered all numbered SDUs under seeded bidirectional loss. [Link-pump tests] · [RLC grant sweep] · [AM segment-loss test] · [AM recovery tests] · [Matrix test]           |
 | (c) RLC UM segmentation, reassembly and discard under loss | Pass             | [#25], [#28] and [#31] covered reassembly and delivery of surviving traffic without retransmission. In [#28], for 6- and 12-bit RLC SNs in both directions, RLC RX `num_lost_pdus` stayed at 0 through the tick before `t-Reassembly` expiry and rose to 1 on expiry as RLC abandoned the incomplete SDU. PDCP delivered the later intact SDU only when its own `t-Reordering` expired. [#29] separately verified PDCP discard and reordering. [Link-pump tests] · [RLC grant sweep] · [UM segment-loss test] · [PDCP timer tests] · [Matrix test] |
 | (d) RRC ASN.1 UPER round-trip                              | Pass             | [#32] round-tripped `RRCSetupRequest` and `RRCSetup` on CCCH and `RRCReconfiguration` and `UECapabilityInformation` on DCCH. The protected SRB1 test decoded `RRCSetupComplete` and `UECapabilityInformation` uplink and `RRCReconfiguration` downlink with 128-NEA2/128-NIA2, and verified integrity on all three. [RRC round-trip tests]                                                                                                                                                                                                         |
-| Nightly long-run loopback stress                           | Partial ([#198]) | The stress executable and CMake wiring merged in [#198]. The baseline nightly run skipped `stress-loopback`. Dispatch remains pending maintainer application of the `.github/workflows/ue_nightly.yml` patch from [#198]. [#33] · [UE nightly run 47758451533]                                                                                                                                                                                                                                                                                     |
+| Nightly long-run loopback stress                           | Pass             | [#198] added the stress executable and [#199] enabled the nightly job. [UE nightly run 47847093207] ran 100,000 SDUs per direction with seed 602452951 under `ue-asan` (54 s) and `ue-tsan` (2 min 28 s): all SDUs verified, about 63,000 PDUs dropped per direction, RSS growth within limits, and no running timers or pending tasks at shutdown. [#33]                                                                                                                                                                                          |
 
 ### PDCP algorithm pairs tested in both directions
 
@@ -258,12 +258,14 @@ TS 38.331 v18.8.0. No external implementation source was consulted.
 [#196]: https://github.com/FregataOrg/ocudu-ue/pull/196
 [#197]: https://github.com/FregataOrg/ocudu-ue/pull/197
 [#198]: https://github.com/FregataOrg/ocudu-ue/pull/198
+[#199]: https://github.com/FregataOrg/ocudu-ue/pull/199
 [gNB ciphering preference]: ../../../apps/units/o_cu_cp/cu_cp/cu_cp_unit_config.h#L252-L255
 [gNB algorithm selection]: ../../../lib/security/security.cpp#L42-L45
 [gNB NIA0 rejection]: ../../../lib/security/security.cpp#L22-L25
 [Open5GS NAS security order]: ../../../docker/open5gs/open5gs-5gc.yml#L191-L192
 [UE pull request run 47758036677]: https://github.com/FregataOrg/ocudu-ue/actions/runs/47758036677
 [UE nightly run 47758451533]: https://github.com/FregataOrg/ocudu-ue/actions/runs/47758451533
+[UE nightly run 47847093207]: https://github.com/FregataOrg/ocudu-ue/actions/runs/47847093207
 [Nightly coverage configuration]: ../../../.github/workflows/ue_nightly.yml#L104-L109
 [UE test registration]: ../../../tests/unittests/ue/CMakeLists.txt#L39-L53
 [Loopback test targets]: ../../../tests/unittests/ue/loopback/CMakeLists.txt#L4-L47

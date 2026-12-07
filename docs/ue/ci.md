@@ -7,7 +7,7 @@
 | `C/C++ CI` (`ccpp.yml`)               | Every push to any branch, manual        | Whole tree with GCC in Release, all unit tests. About 6 minutes with a warm ccache.     |
 | `UE pull request` (`ue_pr.yml`)       | Pull requests, pushes to `main`, manual | `ue_all` and UE tests with GCC and Clang using `ue-asan`, plus UE lint.                 |
 | `UE quality check` (`ue_quality.yml`) | Pull requests, pushes to `main`, manual | Reused-library tests (`REUSE_TEST_DIRS`) with Clang using `ue-asan`.                    |
-| `UE nightly` (`ue_nightly.yml`)       | Manual or external `workflow_dispatch`  | UE tests with TSan and GCC coverage.                                                    |
+| `UE nightly` (`ue_nightly.yml`)       | Manual or external `workflow_dispatch`  | UE tests with TSan, GCC coverage, and loopback stress.                                  |
 | `Docker Builder` (`docker.yml`)       | Disabled in the repository settings     | Inherited from upstream. Would publish RAN images to the upstream Docker Hub namespace. |
 
 A newer push to the same branch cancels a running `C/C++ CI` build, except on `main`. External automation starts
@@ -78,8 +78,13 @@ it can be dispatched.
   uploads the `junit-ue-tsan` artifact.
 - `coverage` builds and tests with the `ue-gcov` preset on Ubuntu 24.04. It uploads `ue-coverage`, with a gcovr HTML
   report and text summary for `lib/ue/`, `include/ocudu/ue/`, `apps/ue/`, `lib/nas/`, and `include/ocudu/nas/`.
-- `fuzz-long` (#62, #63, #80), `e2e-open5gs` (#89), `stress-loopback` (#33), and `e2e-zmq` (#134) stay disabled until
-  their enabling issues are implemented.
+- `stress-loopback` runs 100,000 SDUs per direction with each of the `ue-asan` and `ue-tsan` presets. Failed runs upload
+  the stress executable's output, including its seed. The executable reads Linux RSS from `/proc/self/smaps_rollup`
+  at 25% and 100%, after draining both directions and releasing recycled buffers. It allows 16 MiB of growth for
+  allocator overhead and 32 MiB under TSan to account for shadow and trace memory. The executable defaults to an
+  8 MiB ASan quarantine to bound its effect on RSS.
+- `fuzz-long` (#62, #63, #80), `e2e-open5gs` (#89), and `e2e-zmq` (#134) stay disabled until their enabling issues are
+  implemented.
 
 If any nightly check fails on `main`, `report-failure` opens a `Nightly failure` issue or comments on the existing open
 issue created by `github-actions[bot]`. The report includes the ref, commit SHA, failed jobs, and run link.

@@ -130,10 +130,52 @@ jobs:
       - run: echo 'Open5GS end-to-end tests are pending.'
 
   stress-loopback:
-    if: false # Enable with #33.
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [ue-asan, ue-tsan]
     steps:
-      - run: echo 'Loopback stress tests are pending.'
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: |
+          sudo docker/scripts/install_dependencies.sh build
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            ninja-build ccache libzmq3-dev
+
+      - name: Allow sanitizers on Ubuntu 24.04
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: Restore and save ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-nightly-stress-${{ matrix.preset }}-x86-64-v3-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-nightly-stress-${{ matrix.preset }}-x86-64-v3-
+
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+
+      - name: Build loopback stress executable
+        run: cmake --build --preset ${{ matrix.preset }} --target ue_gnb_loopback_stress
+
+      - name: Run loopback stress
+        run: |
+          set -o pipefail
+          build-${{ matrix.preset }}/tests/integrationtests/ue/ue_gnb_loopback_stress --seed "$(( GITHUB_RUN_ID % 4294967296 ))" 2>&1 | tee loopback-stress.log
+
+      - name: Upload loopback stress log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: loopback-stress-${{ matrix.preset }}
+          path: loopback-stress.log
+          if-no-files-found: ignore
 
   e2e-zmq:
     if: false # Enable with #134.

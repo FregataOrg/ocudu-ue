@@ -66,6 +66,9 @@ It creates the executable, links `GTest::gtest` and `ocudu_gtest_main` (which se
 sets the labels and adds the executable to `ue_all`. Configuring fails if `LABELS` holds an unknown label or not exactly
 one area label.
 
+Put pairwise UE/gNB L2 loopback tests in [`tests/unittests/ue/loopback/`](../../tests/unittests/ue/loopback/) and
+label them `ue_loopback`.
+
 The labels are set through a separate CTest include file because the top-level wrapper of `gtest_discover_tests` cannot
 pass a list of labels. The wrapper also forces `NO_PRETTY_VALUES` and discovery before the test run (`PRE_TEST`).
 
@@ -92,6 +95,10 @@ cmake --preset ue-asan
 cmake --build --preset ue-asan        # builds ue_all
 ctest --preset ue-asan                # runs the tests labelled ue
 ```
+
+The UE test presets fail if no tests match. `ue-rtsan` allows an empty selection until [#64] adds `ue_rtsan` tests.
+
+[#64]: https://github.com/FregataOrg/ocudu-ue/issues/64
 
 Use `CC=clang CXX=clang++ cmake --preset ue-asan` to build a default-compiler preset with clang. Set
 `CMAKE_C_COMPILER_LAUNCHER=ccache` and `CMAKE_CXX_COMPILER_LAUNCHER=ccache` in the environment to use ccache. Local
@@ -133,8 +140,10 @@ TEST(ue_version_test, app_name_is_ocudu_ue)
   [UE test checker](../../scripts/ue/check_tests.py). For a helper that contains assertions, prefer
   `ASSERT_NO_FATAL_FAILURE(helper(...))`. If the helper needs an exception, add `assertion NAME # reason` to the
   [allow-list](../../scripts/ue/check_tests_allowlist.txt) and explain what it asserts.
-- Drive time with `timer_manager::tick()` and run tasks on `manual_task_worker` to avoid sleeps and wall-clock waits.
-  For a real-time test level such as `e2e-zmq` or `rf` that requires wall-clock time, add `sleep PATH # reason` to the
+- Use [`ue_deterministic_test`](../../tests/test_doubles/ue/ue_test_fixture.h) for virtual time and manual workers.
+  `advance_ms()` advances time in one-millisecond steps and drains queued work on each tick. Use `run_pending()` to
+  drain work without advancing time. Override `on_tick()` to run code after the timer tick and initial worker drain.
+- For a real-time test level such as `e2e-zmq` or `rf` that requires wall-clock time, add `sleep PATH # reason` to the
   allow-list and record the exception under **Deviations** in the pull request. Each exception applies to one exact
   repository-relative source path. See [CI](ci.md#ue-checks-on-pull-requests) for the checker scope and commands.
 - Random inputs come from `test_rng`. `ocudu_gtest_main` seeds it, prints the seed when a test fails, and takes

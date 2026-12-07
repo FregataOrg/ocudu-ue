@@ -16,12 +16,13 @@ selects `header-alt` for matches and `header-default` for all other paths. The p
 `include/ocudu/ue/`, `lib/ue/`, `include/ocudu/nas/` and `lib/nas/`. Unanchored patterns such as `/mac/` and `/rrc/`
 also match those directory names in test paths.
 
-From the repository root, review the paths added in your branch's commits and pipe that list to the script. This limits
-header updates to files added on the branch. Running the script with `--scan` or with a terminal as standard input scans
-the entire tree and can rewrite upstream headers.
+From the repository root, list the paths added in your branch's commits. Review the list and pass only newly authored
+project files to the script. Preserve the original license grants and notices of approved third-party imports. Running
+the script with `--scan` or with a terminal as standard input scans the entire tree and can rewrite existing headers.
 
 ```sh
-git diff --name-only --diff-filter=A main... | bash .gitlab/ci/static/annotate_headers.sh
+git diff --name-only --diff-filter=A main...
+printf '%s\n' path/to/new-project-file | bash .gitlab/ci/static/annotate_headers.sh
 ```
 
 ### C++
@@ -59,24 +60,20 @@ For paths that select `header-alt`, append this line to the header.
 ## New Markdown files
 
 The annotation script skips Markdown. Start the document with its title. [`docs/ue/REUSE.toml`](REUSE.toml) supplies the
-copyright and license for `*.md`, `adr/*.md`, and `audit/*.md` under `docs/ue/`. Its `closest` precedence overrides the
+copyright and license for `**/*.md` under `docs/ue/`. Its `closest` precedence overrides the
 [root Markdown annotation](../../REUSE.toml), which attributes Markdown and MDX to Software Radio Systems Limited.
-[`docs/ue/planning/REUSE.toml`](planning/REUSE.toml) supplies the annotations for the planning archive.
+[`docs/ue/planning/REUSE.toml`](planning/REUSE.toml) retains `closest` precedence for the planning archive.
 
-For a new documentation directory, add an annotation like this to `docs/ue/REUSE.toml` with the path relative to
-`docs/ue/`. The example covers Markdown directly under `docs/ue/guide/`.
+In UE-owned directories outside `docs/ue/`, put a `REUSE.toml` in the directory that owns the files and use paths
+relative to that directory. Follow the examples in
+[`.github/ISSUE_TEMPLATE/REUSE.toml`](../../.github/ISSUE_TEMPLATE/REUSE.toml) and
+[`.claude/skills/REUSE.toml`](../../.claude/skills/REUSE.toml).
 
-```toml
-[[annotations]]
-path = ["guide/*.md"]
-precedence = "closest"
-SPDX-FileCopyrightText = "Copyright (C) 2026 OCUDU contributors"
-SPDX-License-Identifier = "BSD-3-Clause-Open-MPI"
-```
-
-For UE Markdown outside `docs/ue/`, put a `REUSE.toml` in the directory that owns the files and use paths relative to
-that directory. Follow the examples in [`.github/ISSUE_TEMPLATE/REUSE.toml`](../../.github/ISSUE_TEMPLATE/REUSE.toml)
-and [`.claude/skills/REUSE.toml`](../../.claude/skills/REUSE.toml).
+In upstream-shared directories, use a `.license` sidecar named after the full filename. See
+[`docs/agents/ue_development.md.license`](../agents/ue_development.md.license),
+[`.github/PULL_REQUEST_TEMPLATE.md.license`](../../.github/PULL_REQUEST_TEMPLATE.md.license), and
+[`AGENTS.md.license`](../../AGENTS.md.license). The sidecar takes precedence over the root annotation and keeps any
+existing copyright notices alongside the `OCUDU contributors` notice.
 
 ## New files without inline headers
 
@@ -101,9 +98,8 @@ attribution and maintainer approval recorded on the pull request.
 
 ## License check
 
-Run `reuse lint` at the repository root. The UE pull-request lint job in
-[#8](https://github.com/FregataOrg/ocudu-ue/issues/8) will run the same command against the full checkout and fail if
-REUSE reports missing or invalid licensing metadata.
+Run `reuse lint` at the repository root. The `UE lint` job in [UE pull request](../../.github/workflows/ue_pr.yml)
+runs the same command against the full checkout and fails if REUSE reports missing or invalid licensing metadata.
 
 ```sh
 reuse lint

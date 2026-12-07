@@ -12,7 +12,7 @@ implementation material into this tree. The `free5GC` project uses the permissiv
 | --- | --- | --- | --- | --- |
 | UERANSIM | `4f45e18f80b0684f7d6e29f1fea0f579e9243d68` | `AGPL-3.0-only` under the published open-source grant. A commercial license is available separately. | Read-only reference and external test process. | [LICENSE][ueransim-license], [README license grant][ueransim-readme] |
 | srsRAN 4G | `cc8f48a78464c4f1ac70201073279296caa827fd` | `AGPL-3.0-or-later` | Read-only reference. Run srsUE separately for tests. | [LICENSE][srsran4g-license], [SPDX header][srsran4g-grant] |
-| Open5GS | `v2.8.0` (`157f611a530e292e40ec50f9d23f0ef5d4fcd6a6`) | `AGPL-3.0-or-later` | External 5GC test peer. Use the separate [Open5GS test setup](../../docker/open5gs/). | [LICENSE][open5gs-license], [source license grant][open5gs-grant] |
+| Open5GS | `v2.7.6` (`d9d3abdd480be96fac3bc8a997e83446648763ca`), the [Docker build default](../../docker/open5gs/Dockerfile) | `AGPL-3.0-or-later` | External 5GC test peer. Use the separate [Open5GS test setup](../../docker/open5gs/). | [LICENSE][open5gs-license], [source license grant][open5gs-grant] |
 | free5GC | `v4.3.0` (`ab1280ed`) | `Apache-2.0` | Optional external 5GC test peer and reference. | [LICENSE][free5gc-license] |
 
 The audited UERANSIM commit confirms the planning archive's AGPL-3.0 designation. The pinned README grants AGPL v3
@@ -20,8 +20,12 @@ and offers a separate commercial license. The generic AGPL text discusses later 
 no later-version grant. The older `v3.2.7` tag carried the GPL v3 text. [Pinned README][ueransim-readme],
 [older LICENSE][ueransim-old-license].
 
+The audit also confirmed `AGPL-3.0-or-later` for Open5GS `v2.8.0`
+(`157f611a530e292e40ec50f9d23f0ef5d4fcd6a6`). See its [LICENSE][open5gs-2.8-license] and
+[source license grant][open5gs-2.8-grant].
+
 The [clean-room policy](clean-room.md) also lists srsRAN Project, OpenAirInterface (OAI), Wireshark and pycrate as
-restricted references. The four revisions above are the reference audit pins for this issue. Record the exact revision
+restricted references. The revisions above are the reference audit pins for issue #15. Record the exact revision
 and files consulted whenever one of the other projects is used.
 
 ## Link-time and test dependencies of UE targets
@@ -151,8 +155,10 @@ binaries. [Radio example targets][radio-examples].
 [ueransim-old-license]: https://github.com/aligungr/UERANSIM/blob/v3.2.7/LICENSE
 [srsran4g-license]: https://raw.githubusercontent.com/srsran/srsRAN_4G/cc8f48a7/LICENSE
 [srsran4g-grant]: https://github.com/srsran/srsRAN_4G/blob/cc8f48a78464c4f1ac70201073279296caa827fd/lib/include/srsran/config.h#L2
-[open5gs-license]: https://raw.githubusercontent.com/open5gs/open5gs/v2.8.0/LICENSE
-[open5gs-grant]: https://github.com/open5gs/open5gs/blob/v2.8.0/lib/core/ogs-core.h#L6-L9
+[open5gs-license]: https://raw.githubusercontent.com/open5gs/open5gs/v2.7.6/LICENSE
+[open5gs-grant]: https://github.com/open5gs/open5gs/blob/v2.7.6/lib/core/ogs-core.h#L6-L9
+[open5gs-2.8-license]: https://raw.githubusercontent.com/open5gs/open5gs/v2.8.0/LICENSE
+[open5gs-2.8-grant]: https://github.com/open5gs/open5gs/blob/v2.8.0/lib/core/ogs-core.h#L6-L9
 [free5gc-license]: https://raw.githubusercontent.com/free5gc/free5gc/v4.3.0/LICENSE
 [uhd-license]: https://raw.githubusercontent.com/EttusResearch/uhd/master/host/LICENSE
 [uhd-faq]: https://kb.ettus.com/Licensing_FAQ

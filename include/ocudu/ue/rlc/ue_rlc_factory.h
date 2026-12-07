@@ -35,7 +35,7 @@ struct ue_rlc_entity_creation_message {
   task_executor* ctrl_executor;
   /// Optional reporting sink. A null sink disables metrics collection.
   rlc_metrics_notifier* rlc_metrics_notif = nullptr;
-  /// Optional PCAP writer. The shared RLC capture metadata uses gNB directions.
+  /// Optional PCAP writer with UE-side direction tags.
   rlc_pcap* pcap_writer = nullptr;
   /// Optional window pools. The entity owns any required pool the caller omits.
   rlc_drb_am_rx_window_seg_pool* drb_am_rx_pool = nullptr;
@@ -47,11 +47,7 @@ struct ue_rlc_entity_creation_message {
   byte_buffer_recycler* pdu_recycler = nullptr;
 };
 
-/// \brief Creates a UE RLC bearer using the shared RLC implementation.
-///
-/// \note The TX and RX constructors in lib/rlc/rlc_tx_entity.h and lib/rlc/rlc_rx_entity.h hard-code DL and UL,
-/// respectively. The bearer log prefix prints these labels unchanged, so UE uplink TX logs show DL and UE downlink
-/// RX logs show UL. See #178 for role-aware log and PCAP directions.
+/// Creates a UE RLC bearer with UE-side diagnostics.
 std::unique_ptr<rlc_entity> create_ue_rlc_entity(const ue_rlc_entity_creation_message& msg);
 
 } // namespace ocudu::oue

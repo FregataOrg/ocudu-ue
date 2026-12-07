@@ -75,6 +75,20 @@ protected:
     return dir == link_direction::ul ? received_ul_sdus() : received_dl_sdus();
   }
 
+  rlc_entity& receiver_rlc(link_direction dir) { return dir == link_direction::ul ? *gnb.rlc : *ue.rlc; }
+
+  void set_up_bearers_with_metrics(const loopback_bearer_config& bearer,
+                                   const loopback_link_config&   link_cfg,
+                                   std::chrono::milliseconds     metrics_period)
+  {
+    rlc_config rlc_cfg     = make_rlc_config(bearer);
+    rlc_cfg.metrics_period = metrics_period;
+    ASSERT_NO_FATAL_FAILURE(
+        create_and_connect_bearers(bearer, make_ue_pdcp_config(bearer), make_gnb_pdcp_config(bearer), rlc_cfg));
+    configure_security_both_sides(make_default_security_config(bearer), bearer);
+    link.emplace(*ue.rlc, *gnb.rlc, link_cfg);
+  }
+
   void TearDown() override
   {
     ue_gnb_loopback_fixture::TearDown();
@@ -144,26 +158,45 @@ TEST_P(rlc_um_segment_loss_test, discards_incomplete_sdu_and_delivers_later_sdu)
   const auto                      bearer = make_bearer(mode);
   const std::chrono::milliseconds reassembly{make_rlc_config(bearer).um.rx.t_reassembly};
   const std::chrono::milliseconds reordering{static_cast<unsigned>(bearer.t_reordering)};
-  ASSERT_NO_FATAL_FAILURE(set_up_bearers(bearer, {.grant_size_bytes = segment_loss_grant}));
+  ASSERT_NO_FATAL_FAILURE(set_up_bearers_with_metrics(bearer, {.grant_size_bytes = segment_loss_grant}, 1000ms));
+
+  const auto lost_payload  = make_payload(dir == link_direction::ul ? 0x12 : 0x34);
+  const auto later_payload = make_payload(dir == link_direction::ul ? 0x56 : 0x78);
 
   link->drop_next(dir, 1);
-  ASSERT_NO_FATAL_FAILURE(send_sdu(dir, make_payload(0x12)));
+  ASSERT_NO_FATAL_FAILURE(send_sdu(dir, lost_payload));
   advance_ms(1);
   EXPECT_TRUE(received_sdus(dir).empty());
   EXPECT_EQ(link->dropped_pdus(dir), 1U);
   EXPECT_EQ(link->dropped_bytes(dir), segment_loss_grant);
   EXPECT_EQ(link->delivered_pdus(dir), 3U);
+  EXPECT_EQ(receiver_rlc(dir).get_metrics().rx.num_lost_pdus, 0U);
 
-  const auto later_payload = make_payload(0x56);
   ASSERT_NO_FATAL_FAILURE(send_sdu(dir, later_payload));
   advance_ms(1);
   EXPECT_TRUE(received_sdus(dir).empty());
+  EXPECT_EQ(receiver_rlc(dir).get_metrics().rx.num_lost_pdus, 0U);
 
-  // RLC discards the incomplete SDU on t-Reassembly expiry (TS 38.322 §5.2.2.2.4).
-  // PDCP releases the later SDU across the gap on t-Reordering expiry (TS 38.323 §5.2.2.2).
-  advance_ms(reassembly + reordering);
+  // Arrival of the complete second SDU advances RX_Next_Highest past RX_Next_Reassembly,
+  // starting RLC UM t-Reassembly (TS 38.322 §5.2.2.2.3) and PDCP t-Reordering (TS 38.323 §5.2.2.1).
+  // Verify RLC UM discards the incomplete SDU on the exact t-Reassembly expiry tick (TS 38.322 §5.2.2.2.4)
+  // while PDCP still holds the second SDU until t-Reordering expires (TS 38.323 §5.2.2.2).
+  advance_ms(reassembly - 1ms);
+  EXPECT_EQ(receiver_rlc(dir).get_metrics().rx.num_lost_pdus, 0U);
+  EXPECT_TRUE(received_sdus(dir).empty());
+
+  advance_ms(1ms);
+  EXPECT_EQ(receiver_rlc(dir).get_metrics().rx.num_lost_pdus, 1U);
+  EXPECT_TRUE(received_sdus(dir).empty());
+
+  ASSERT_GT(reordering, reassembly);
+  advance_ms(reordering - reassembly - 1ms);
+  EXPECT_TRUE(received_sdus(dir).empty());
+
+  advance_ms(1ms);
   ASSERT_EQ(received_sdus(dir).size(), 1U);
   EXPECT_EQ(received_sdus(dir).front().sdu, span<const uint8_t>(later_payload));
+  EXPECT_EQ(receiver_rlc(dir).get_metrics().rx.num_lost_pdus, 1U);
   EXPECT_EQ(link->dropped_pdus(dir), 1U);
   EXPECT_EQ(link->delivered_pdus(dir), 7U);
 }
@@ -186,7 +219,7 @@ TEST_P(rlc_am_segment_loss_test, retransmits_only_the_missing_segment)
   const std::chrono::milliseconds poll_retransmit{make_rlc_config(bearer).am.tx.t_poll_retx};
   ASSERT_NO_FATAL_FAILURE(set_up_bearers(bearer, {.grant_size_bytes = segment_loss_grant}));
 
-  const auto payload = make_payload(0x12);
+  const auto payload = make_payload(dir == link_direction::ul ? 0x12 : 0x34);
   link->drop_next(dir, 1);
   ASSERT_NO_FATAL_FAILURE(send_sdu(dir, payload));
   advance_ms(1);
@@ -197,7 +230,8 @@ TEST_P(rlc_am_segment_loss_test, retransmits_only_the_missing_segment)
   const size_t bytes_before_retx  = link->delivered_bytes(dir);
   const size_t status_before_retx = link->delivered_pdus(reverse_dir);
 
-  // Recovery occurs via a STATUS NACK before t-PollRetransmit expires (TS 38.322 §§5.3.2 and 5.3.4).
+  // Recovery occurs via a STATUS NACK triggered by t-Reassembly expiry (TS 38.322 §§5.2.3.2.4, 5.3.2, and 5.3.4)
+  // before t-PollRetransmit expires.
   advance_ms(poll_retransmit - 1ms);
   ASSERT_EQ(received_sdus(dir).size(), 1U);
   EXPECT_EQ(received_sdus(dir).front().sdu, span<const uint8_t>(payload));

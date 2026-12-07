@@ -31,21 +31,23 @@ carrier aggregation, NTN, SDAP with multiple QoS flows and reflective QoS, OFH/e
 
 ## Other documents
 
-| Document                                       | Content                                                                  |
-| ---------------------------------------------- | ------------------------------------------------------------------------ |
-| [workflow.md](workflow.md)                     | Issue, branch, commit, pull request and DCO rules                        |
-| [story.md](story.md)                           | Motivation, problems and answers, how the milestones relate              |
-| [dev-environment.md](dev-environment.md)       | Native and container builds, plus the gNB and Open5GS smoke test         |
-| [test-subscriber.md](test-subscriber.md)       | Canonical subscriber profile for UE tests                                |
-| [testing.md](testing.md)                       | Test levels, labels, `ue_add_gtest`, requirement tags                    |
-| [ci.md](ci.md)                                 | CI workflows and inherited automation                                    |
-| [licensing.md](licensing.md)                   | Licensing, SPDX headers and REUSE annotations                            |
-| [third-party.md](third-party.md)               | Reference and dependency licenses, plus UE binary distribution options   |
-| [clean-room.md](clean-room.md)                 | Rules for consulting reference implementations and using test binaries   |
-| [specs.md](specs.md)                           | Access to the specifications (private repository) and citation rules     |
-| [spec-baseline.md](spec-baseline.md)           | Pinned specification versions and freeze rules                           |
-| [planning/README.md](planning/README.md)       | Initial investigation: implementation plan, audits, test strategy, index |
-| [audit/code-reaudit.md](audit/code-reaudit.md) | Code reuse, test peers, library sizes and planning path map              |
-| [audit/runtime-test-assets.md][runtime]        | ZeroMQ, gNB test mode, dummy PHY, fuzzing, Open5GS and benchmarks        |
-
-[runtime]: audit/runtime-test-assets.md
+| Document                                            | Content                                                     |
+| --------------------------------------------------- | ----------------------------------------------------------- |
+| [workflow.md](workflow.md)                          | Issue, branch, commit, pull request and DCO rules           |
+| [story.md](story.md)                                | Motivation, problems, answers and milestone relationships   |
+| [dev-environment.md](dev-environment.md)            | Native and container builds and the gNB–Open5GS smoke test  |
+| [test-subscriber.md](test-subscriber.md)            | Canonical subscriber profile for UE tests                   |
+| [testing.md](testing.md)                            | Test levels, labels, `ue_add_gtest`, requirement tags       |
+| [ci.md](ci.md)                                      | CI workflows and inherited automation                       |
+| [licensing.md](licensing.md)                        | Licensing, SPDX headers and REUSE annotations               |
+| [third-party.md](third-party.md)                    | Reference and dependency licenses, UE binary distribution   |
+| [clean-room.md](clean-room.md)                      | Rules for reference implementations and test binaries       |
+| [specs.md](specs.md)                                | Private specification repository access and citation rules  |
+| [spec-baseline.md](spec-baseline.md)                | Pinned specification versions and freeze rules              |
+| [planning/README.md](planning/README.md)            | Initial plan, audits, test strategy and index               |
+| [Code re-audit](audit/code-reaudit.md)              | Code reuse, test peers, library sizes and planning path map |
+| [Runtime test assets](audit/runtime-test-assets.md) | ZeroMQ, gNB modes, dummy PHY, fuzzing, Open5GS, benchmarks  |
+| [PHY test assets](audit/phy-test-assets.md)         | PHY vectors, generators and test peers                      |
+| [L2 link closure](audit/l2-base-link-closure.md)    | Libraries linked by UE L2 targets                           |
+| [Development guide](../agents/ue_development.md)    | Agent workflow for implementation and verification          |
+| [Development image](../../docker/ue/README.md)      | Build and run the UE development container                  |

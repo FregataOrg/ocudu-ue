@@ -61,7 +61,7 @@ The [Compose file](../../docker/docker-compose.yml) defines the `5gc` service. T
 The Open5GS container needs `--privileged` for its entrypoint to configure network interfaces, TUN and routing.
 
 ```sh
-docker build --target open5gs -t ocudu-open5gs:local docker/open5gs
+docker build --target open5gs --build-arg OPEN5GS_VERSION=v2.7.6 -t ocudu-open5gs:local docker/open5gs
 docker network create --subnet 10.53.1.0/24 --gateway 10.53.1.1 ocudu-ue-lab
 docker run -d --name ocudu-ue-open5gs --network ocudu-ue-lab --ip 10.53.1.2 \
   --env-file docker/open5gs/open5gs.env --env UE_IP_BASE=10.45.1 \
@@ -88,9 +88,12 @@ docker exec ocudu-ue-open5gs sh -c \
 
 ## Run the gNB over ZeroMQ
 
-Live gNB–Open5GS NG Setup has not yet been verified on an SCTP-capable Linux host. [Issue #19] stays open and continues
-to gate [#89] until the live AMF `gNB-N2 accepted` and gNB `"NG Setup Procedure" finished successfully` log lines are
-posted on #19.
+Live gNB–Open5GS NG Setup has not yet been verified on an SCTP-capable Linux host. [Issue #19] stays open and
+continues to gate [#89] until the live AMF `gNB-N2 accepted` and gNB `"NG Setup Procedure" finished successfully` log
+lines are posted on #19.
+
+Record the Open5GS tag used alongside the smoke logs for [issue #19]. `v2.7.6` is the Docker build default.
+The [third-party license inventory](third-party.md) also covers `v2.8.0`.
 
 [Issue #19]: https://github.com/FregataOrg/ocudu-ue/issues/19
 [#89]: https://github.com/FregataOrg/ocudu-ue/issues/89

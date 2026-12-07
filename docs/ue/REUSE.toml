@@ -3,7 +3,7 @@ version = 1
 # Documents written for the UE; the root REUSE.toml would otherwise attribute the Markdown files to Software Radio
 # Systems Limited. docs/ue/planning has its own REUSE.toml.
 [[annotations]]
-path = ["*.md", "adr/*.md", "audit/*.md"]
+path = ["**/*.md"]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (C) 2026 OCUDU contributors"
 SPDX-License-Identifier = "BSD-3-Clause-Open-MPI"

@@ -91,7 +91,8 @@
       "name": "ue-base",
       "hidden": true,
       "output": { "outputOnFailure": true },
-      "filter": { "include": { "label": "^ue$" } }
+      "filter": { "include": { "label": "^ue$" } },
+      "execution": { "noTestsAction": "error" }
     },
     { "name": "ue-asan", "inherits": "ue-base", "configurePreset": "ue-asan" },
     { "name": "ue-tsan", "inherits": "ue-base", "configurePreset": "ue-tsan" },
@@ -99,7 +100,8 @@
       "name": "ue-rtsan",
       "inherits": "ue-base",
       "configurePreset": "ue-rtsan",
-      "filter": { "include": { "label": "^ue_rtsan$" } }
+      "filter": { "include": { "label": "^ue_rtsan$" } },
+      "execution": { "noTestsAction": "ignore" }
     },
     { "name": "ue-gcov", "inherits": "ue-base", "configurePreset": "ue-gcov" },
     { "name": "ue-release", "inherits": "ue-base", "configurePreset": "ue-release" }

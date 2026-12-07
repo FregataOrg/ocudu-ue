@@ -15,3 +15,8 @@ ue_add_gtest(ue_gnb_loopback_security_test
              SOURCES ue_gnb_loopback_security_test.cpp
              LIBS ocudu_ue_pdcp ocudu_ue_rlc security_test_doubles
              LABELS ue_loopback)
+
+ue_add_gtest(ue_gnb_loopback_rlc_segmentation_test
+             SOURCES ue_gnb_loopback_rlc_segmentation_test.cpp
+             LIBS ocudu_ue_pdcp ocudu_ue_rlc security_test_doubles
+             LABELS ue_loopback)

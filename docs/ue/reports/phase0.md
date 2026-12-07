@@ -1,8 +1,10 @@
 # Phase 0 exit review
 
-The reverse-loopback correctness criteria passed on `main` at `e271fad9eb` on 2026-12-07. The three-label
-suite exceeded its 3 s CTest wall-time target in every local sanitizer run. Nightly long-run stress [#33]
-was in flight alongside this review [#35]. The maintainer decides whether to close Phase 0 after both merge.
+The reverse-loopback correctness criteria passed on `main` at `e271fad9eb` on 2026-12-07. None of the
+measured CTest runs met the 3 s wall-time target (including CI and non-sanitizer `ue-gcov` at 4.88 s).
+Nightly long-run stress [#33] has its C++ stress executable and CMake hook open in [#198] (`Ref #33`),
+with `.github/workflows/ue_nightly.yml` enablement pending maintainer application. The maintainer decides
+whether to close Phase 0 after [#35] and [#33] complete.
 
 ## Test results
 
@@ -25,8 +27,10 @@ The local measurements used `ocudu-ue-dev:local` on Ubuntu 24.04 with 16 vCPUs a
 The three area columns use CTest's `s*proc`, the sum of elapsed test-process durations for that label.
 The local rows are the supplied baseline measurements. The CI rows are from the
 [UE pull request run 47758036677] and [UE nightly run 47758451533].
-Nightly gcovr reported UE coverage of **95.7% lines (111/116)**, **92.9% functions (13/14)** and
-**60.3% branches (47/78)** for the source paths in the [nightly coverage configuration].
+Nightly gcovr reported **95.7% lines (111/116)**, **92.9% functions (13/14)** and
+**60.3% branches (47/78)** across UE-owned source paths only (`lib/(ue|nas)`, `include/ocudu/(ue|nas)` and
+`apps/ue`, per the gcovr filter in the [nightly coverage configuration]; shared `lib/pdcp`, `lib/rlc` and
+`lib/security` are excluded from this percentage).
 
 ### The 3 s wall-time target
 
@@ -47,7 +51,9 @@ execution time. [Matrix test] · [Deterministic fixture]
 Phase 1 can keep PR feedback fast by bounding the number of separately launched cases or grouping larger
 parameterized suites into a single CTest entry if startup begins to dominate. The wrapper already uses
 `DISCOVERY_MODE PRE_TEST`. Moving discovery to build time would move case enumeration, while grouping
-changes the number of test processes. [Top-level GoogleTest wrapper]
+changes the number of test processes. Recommendation: either re-baseline the 3 s target to match per-case
+CTest sanitizer startup (~10 s locally / ~17 s in CI) or group the 61-case matrix into one CTest entry in a
+follow-up issue. [Top-level GoogleTest wrapper]
 
 ## Exit criteria
 
@@ -58,7 +64,7 @@ changes the number of test processes. [Top-level GoogleTest wrapper]
 | (b) RLC AM segmentation, reassembly and ARQ under loss | Pass | [#25] drove grants and drop injection in both directions. [#28] swept grants and verified reassembly with 12- and 18-bit RLC SNs. A STATUS NACK after `t-Reassembly` caused retransmission of only the missing segment before `t-PollRetransmit` expired. [#27] covered poll-driven recovery, lost STATUS, ordered delivery and the max-retransmission callback. [#31] recovered all numbered SDUs under seeded bidirectional loss. [Link-pump tests] · [RLC grant sweep] · [AM segment-loss test] · [AM recovery tests] · [Matrix test] |
 | (c) RLC UM segmentation, reassembly and discard under loss | Pass | [#25], [#28] and [#31] covered reassembly and delivery of surviving traffic without retransmission. In [#28], for 6- and 12-bit RLC SNs in both directions, RLC RX `num_lost_pdus` stayed at 0 through the tick before `t-Reassembly` expiry and rose to 1 on expiry as RLC abandoned the incomplete SDU. PDCP delivered the later intact SDU only when its own `t-Reordering` expired. [#29] separately verified PDCP discard and reordering. [Link-pump tests] · [RLC grant sweep] · [UM segment-loss test] · [PDCP timer tests] · [Matrix test] |
 | (d) RRC ASN.1 UPER round-trip | Pass | [#32] round-tripped `RRCSetupRequest` and `RRCSetup` on CCCH and `RRCReconfiguration` and `UECapabilityInformation` on DCCH. The protected SRB1 test decoded `RRCSetupComplete` and `UECapabilityInformation` uplink and `RRCReconfiguration` downlink with 128-NEA2/128-NIA2, and verified integrity on all three. [RRC round-trip tests] |
-| Nightly long-run loopback stress | In flight | The baseline nightly run skipped `stress-loopback`. [#33] · [UE nightly run 47758451533] |
+| Nightly long-run loopback stress | Partial ([#198]) | The baseline nightly run skipped `stress-loopback`. [#198] (`Ref #33`) delivers the stress executable and CMake wiring; workflow enablement in `ue_nightly.yml` and a follow-up update to this row remain pending maintainer patch application. [#33] · [UE nightly run 47758451533] |
 
 ### PDCP algorithm pairs tested in both directions
 
@@ -114,7 +120,8 @@ and [#30]. The explicit NIA0 cases with non-null ciphering or on DRBs are exclud
 TS 33.501 §5.2.2 (*User data and signalling data confidentiality*) requires UE implementation of NEA0,
 128-NEA1 and 128-NEA2. §5.2.3 (*User data and signalling data integrity*) requires NIA0, 128-NIA1 and
 128-NIA2. 128-NEA3 and 128-NIA3 are optional. Annex D (*Algorithms for ciphering and integrity protection*)
-defines these algorithms. The shared OCUDU engine provides all eight with IPsec-MB disabled.
+defines these algorithms. With IPsec-MB disabled, the shared OCUDU engine provides all four NEA algorithms
+and 128-NIA1/128-NIA2/128-NIA3, plus a zero-MAC NIA0 path with a receive-side caveat noted below.
 
 | Algorithm | UE support requirement | Shared engine and backend without IPsec-MB |
 | --- | --- | --- |
@@ -122,7 +129,7 @@ defines these algorithms. The shared OCUDU engine provides all eight with IPsec-
 | 128-NEA1 | Mandatory | `ciphering_engine_nea1` calls `security_nea1` for in-tree SNOW 3G. [NEA1 engine] · [SNOW 3G cipher helper] |
 | 128-NEA2 | Mandatory | `ciphering_engine_nea2` uses MbedTLS AES-CTR on 2.28.8. [NEA2 engine] |
 | 128-NEA3 | Optional | `ciphering_engine_nea3` calls `security_nea3` for in-tree ZUC. [NEA3 engine] · [ZUC cipher helper] |
-| NIA0 | Mandatory | `integrity_engine_generic` appends a zero MAC-I and the shared engine's RX path checks the zero MAC-I. [Generic integrity engine] |
+| NIA0 | Mandatory | `integrity_engine_generic` appends a zero MAC-I and compares the received MAC-I against zero on RX. Per TS 33.501 Annex D.1, an NIA0 receiver should not check the MAC; the loopback null/null case passes only because both peers emit zero (shared-library limitation, outside MVP scope). [Generic integrity engine] |
 | 128-NIA1 | Mandatory | `integrity_engine_generic` calls `security_nia1` for in-tree SNOW 3G. [Generic integrity engine] · [SNOW 3G integrity helper] |
 | 128-NIA2 | Mandatory | `integrity_engine_nia2_cmac` uses MbedTLS AES-CMAC. On the non-PSA path without `MBEDTLS_CMAC_C`, `integrity_engine_nia2_non_cmac` computes CMAC using MbedTLS AES. [Integrity engine selection] · [NIA2 CMAC engine] · [NIA2 AES fallback] |
 | 128-NIA3 | Optional | `integrity_engine_generic` calls `security_nia3` for in-tree ZUC. [Generic integrity engine] · [ZUC integrity helper] |
@@ -130,10 +137,18 @@ defines these algorithms. The shared OCUDU engine provides all eight with IPsec-
 `integrity_engine_generic` handles NIA0, NIA1 and NIA3 in normal engine selection. The selector also
 supports MbedTLS PSA via `ciphering_engine_nea2_psa` and `integrity_engine_nia2_psa`, and IPsec-MB via
 `ciphering_engine_nea2_ipsec_mb` and `integrity_engine_nia2_ipsec_mb`. Phase 0 used the MbedTLS 2.28.8
-paths. [Integrity engine selection] · [Cipher engine selection]
+paths (IPsec-MB was disabled and untested). [Integrity engine selection] · [Cipher engine selection]
 
-The MVP with the in-tree gNB and Open5GS targets **128-NEA2 / 128-NIA2** for active AS security.
-NEA0/NIA0 are reserved for the MVP's pre-activation state. The Phase 0 tests use loopback security
+Under the unmodified in-tree defaults, the gNB CU-CP prefers `{NEA0, NEA2, NEA1, NEA3}` for ciphering
+([gNB ciphering preference]) and selects NEA0 immediately when it is first ([gNB algorithm selection]),
+while preferring `128-NIA2` for integrity; the in-tree Open5GS configuration likewise lists `NEA0` first
+for NAS ciphering ([Open5GS NAS security order]). Unmodified defaults therefore negotiate **NEA0 /
+128-NIA2**. To run encrypted MVP traffic (**128-NEA2 / 128-NIA2**) against the in-tree gNB and Open5GS in
+Phase 1b, the test configuration must override `cu_cp.security.nea_pref_list` (and Open5GS
+`ciphering_order`) to put NEA2 ahead of NEA0. Prior to AS security activation, SRB0 is never protected and
+SRB1 runs without PDCP security applied; this is distinct from selecting `NEA0`/`NIA0`, which TS 33.501
+Annex D.1 and TS 38.331 §5.3.1.2 restrict to unauthenticated emergency or limited-service sessions (outside
+MVP scope, and rejected by the in-tree gNB in [gNB NIA0 rejection]). The Phase 0 tests use loopback security
 contexts. They establish bidirectional algorithm coverage in [#31], direction and tamper behaviour
 in [#26] and [#30], and protected RRC transport in [#32].
 
@@ -142,6 +157,16 @@ package as described in the [development environment](../dev-environment.md#inst
 The Phase 0 baseline verified 2.28.8 in CI and in `ocudu-ue-dev:local`. [Security build definition]
 
 ## OCUDU changes and upstream follow-up
+
+Although #35 expected no upstream OCUDU modifications, **two shared OCUDU changes were required** during
+Phase 0: [#34]/[#185] (bug fix in `include/ocudu/pdcp/pdcp_config.h`) and [#178]/[#196] (role-aware RLC
+diagnostics across `include/ocudu/{rlc,pcap}/` and `lib/{rlc,pcap}/`). Neither patch has been submitted
+upstream yet (the draft upstream bug report for #34 is in the [#185] description). Note that [#185] also
+restores the in-tree gNB's PDCP RX cutoff to `0xd0000000`, and [#196] modifies public headers
+(`rlc_factory.h`, `rlc_metrics.h`, `rlc_pcap.h`), which should be watched for conflicts on the next
+upstream `dev` merge.
+
+All merged Phase 0 deliverables on `main` through `e271fad9eb`:
 
 | Issue | Merged PR and commit | Deliverable |
 | --- | --- | --- |
@@ -187,6 +212,8 @@ the required AI attribution for assisted patches. [ADR 0001](../adr/0001-ocudu-b
 | **F1-U/CU-UP delivery plumbing.** The gNB maps NR-U delivery status from F1-U to `pdcp_tx_lower_interface`. The corresponding local RLC callbacks belong to `rlc_tx_upper_layer_data_notifier`. PDCP uses these events for TX state and discards, stopping configured discard timers on UM transmission or AM delivery. Retransmitted-PDCP-SDU notifications apply to AM DRBs. [F1-U delivery status] · [CU-UP PDCP adapter] · [PDCP TX notification interface] · [RLC TX data notifier] · [PDCP notification handlers] | Wire local RLC transmit, delivery and applicable retransmit notifications directly to PDCP, following the loopback adapter. Provide initial and updated DRB buffer allowance locally and omit the F1-U status transport. UE MAC pulls RLC PDUs under uplink grants, delivers downlink PDUs, and uses the RLC buffer-state interface for scheduling and buffer status reporting. [Loopback PDCP/RLC adapter] · [Initial DRB buffer allowance] · [RLC TX and MAC interfaces] · [RLC RX interface] |
 | **RLC AM max retransmissions.** The separate `rlc_tx_upper_layer_control_notifier` reports `on_max_retx(rb_id)` and `on_protocol_failure(rb_id)`. AM raises `on_max_retx` at the configured threshold. TS 38.331 §5.3.10.3 (*Detection of radio link failure*) treats the applicable RLC indication as an RLF trigger. §5.3.7 (*RRC connection re-establishment*) governs whether re-establishment can proceed. [RLC TX control notifier] · [RLC AM max-retransmission callback] | Route `on_max_retx` to UE RRC, with the bearer identity. RRC owns failure handling and any re-establishment decision. RLC continues to own STATUS-driven ARQ and MAC continues to supply grants. |
 | **RRC test doubles.** Shared uplink builders provide `RRCSetupRequest`, `RRCSetupComplete` and `UECapabilityInformation`. [#32] added local downlink builders for `RRCSetup` and `RRCReconfiguration`. The shared reconfiguration validator's byte-buffer overload defaults `contains_nas_pdu` to `true`. [Shared RRC builders] · [Loopback RRC builders] · [Shared RRC validators] | Add UE-perspective builders and validators in Phase 1a, including reconfigurations with no NAS PDU. |
+| **Default gNB / Open5GS ciphering preference.** The in-tree gNB CU-CP lists `NEA0` first in `nea_preference_list` and Open5GS lists `NEA0` first in `ciphering_order`, so unmodified defaults negotiate `NEA0 / 128-NIA2`. [gNB ciphering preference] · [gNB algorithm selection] · [Open5GS NAS security order] | In Phase 1b E2E tests, either explicitly document `NEA0 / 128-NIA2` or override `cu_cp.security.nea_pref_list` and Open5GS `ciphering_order` to put `128-NEA2` first. |
+| **NIA0 receive MAC check.** `integrity_engine_generic` verifies a zero MAC-I on RX instead of skipping MAC verification as specified in TS 33.501 Annex D.1. [Generic integrity engine] | No action for MVP (NIA0 is outside MVP scope and rejected by the gNB in [gNB NIA0 rejection]); track as an upstream follow-up if unauthenticated emergency/limited-service mode is added later. |
 
 ## References consulted
 
@@ -225,6 +252,11 @@ TS 38.322 v18.2.0 and TS 38.331 v18.8.0. No external implementation source was c
 [#194]: https://github.com/FregataOrg/ocudu-ue/pull/194
 [#195]: https://github.com/FregataOrg/ocudu-ue/pull/195
 [#196]: https://github.com/FregataOrg/ocudu-ue/pull/196
+[#198]: https://github.com/FregataOrg/ocudu-ue/pull/198
+[gNB ciphering preference]: ../../../apps/units/o_cu_cp/cu_cp/cu_cp_unit_config.h#L252-L255
+[gNB algorithm selection]: ../../../lib/security/security.cpp#L42-L45
+[gNB NIA0 rejection]: ../../../lib/security/security.cpp#L22-L25
+[Open5GS NAS security order]: ../../../docker/open5gs/open5gs-5gc.yml#L191-L192
 [UE pull request run 47758036677]: https://github.com/FregataOrg/ocudu-ue/actions/runs/47758036677
 [UE nightly run 47758451533]: https://github.com/FregataOrg/ocudu-ue/actions/runs/47758451533
 [Nightly coverage configuration]: ../../../.github/workflows/ue_nightly.yml#L104-L109

@@ -32,8 +32,10 @@ carrier aggregation, NTN, SDAP with multiple QoS flows and reflective QoS, OFH/e
 ## Build prerequisite
 
 The shared security library requires MbedTLS development headers and libraries through `find_package(MbedTLS REQUIRED)`.
-Phase 0 verified MbedTLS 2.28.8 in CI and in `ocudu-ue-dev:local`.
-See the [security build definition](../../lib/security/CMakeLists.txt#L9) and the
+Phase 0 verified MbedTLS 2.28.8 (system package on Ubuntu 24.04) in CI and in `ocudu-ue-dev:local`; Ubuntu 22.04
+(MbedTLS 2.28.0) and optional IPsec-MB auto-detection (`find_package(IPSecMB)`) were not tested in Phase 0.
+See the [security build definition](../../lib/security/CMakeLists.txt#L9), the
+[MbedTLS license note](third-party.md), and the
 [native dependency instructions](dev-environment.md#install-native-build-dependencies).
 
 ## Other documents
@@ -51,7 +53,7 @@ See the [security build definition](../../lib/security/CMakeLists.txt#L9) and th
 | [clean-room.md](clean-room.md)                      | Rules for reference implementations and test binaries       |
 | [specs.md](specs.md)                                | Private specification repository access and citation rules  |
 | [spec-baseline.md](spec-baseline.md)                | Pinned specification versions and freeze rules              |
-| [Phase 0 exit review](reports/phase0.md)            | Reverse loopback results, security scope and Phase 1 follow-ups |
+| [Phase 0 exit review](reports/phase0.md)            | Reverse loopback results, security scope, Phase 1 notes     |
 | [planning/README.md](planning/README.md)            | Initial plan, audits, test strategy and index               |
 | [Code re-audit](audit/code-reaudit.md)              | Code reuse, test peers, library sizes and planning path map |
 | [Runtime test assets](audit/runtime-test-assets.md) | ZeroMQ, gNB modes, dummy PHY, fuzzing, Open5GS, benchmarks  |

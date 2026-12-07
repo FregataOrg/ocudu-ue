@@ -21,7 +21,8 @@ Talk with the maintainer in Japanese. Write everything that goes into the reposi
 2. `references/premises.md`: people and tools, standing decisions and where each is recorded.
 3. `references/milestones.md`: entry dependencies, design gates and longest chains per milestone.
 4. As needed: `AGENTS.md` (rules for implementers), `docs/ue/README.md`, the ADRs in `docs/ue/adr/`,
-   `docs/ue/testing.md`, `docs/ue/ci.md`, `docs/ue/specs.md`.
+   `docs/ue/testing.md`, `docs/ue/ci.md`, `docs/ue/specs.md`, the [clean-room policy](../../../docs/ue/clean-room.md),
+   the [UE workflow](../../../docs/ue/workflow.md), and the [UE development guide](../../../docs/agents/ue_development.md).
 
 The state of the work is not written down in the repository. Read it from GitHub at the start of every session:
 
@@ -59,8 +60,9 @@ Implement https://github.com/FregataOrg/ocudu-ue/issues/<n> in FregataOrg/ocudu-
 Read AGENTS.md first and follow it; clone the specifications to ../ocudu-ue-specs (docs/ue/specs.md).
 Branch: ue/<plan-id-lowercase>-<short-slug> from main (or from <branch> if stacked on #<m>).
 Build and test with the presets: cmake --preset ue-asan && cmake --build --preset ue-asan && ctest --preset ue-asan.
-Open one PR that says "Closes #<n>", lists deviations from the issue, the verification you ran,
-"Spec interpretation notes" and "References consulted" (or "None.").
+Open one PR with "Closes #<n>" when all acceptance criteria are met. For a maintainer-approved partial delivery,
+use "Ref #<n>" and record the outstanding acceptance evidence. List deviations from the issue, the verification
+you ran, "Spec interpretation notes" and "References consulted" (or "None.").
 Do not merge. If the issue is ambiguous or cannot be met, ask in the issue and stop.
 ```
 
@@ -81,7 +83,9 @@ the `ue-issue` skill, and swap `needs-design` for `agent-ready` where they becom
 
 ### 5. After a merge or a decision
 
-- Check that the issue closed through `Closes #<n>`; close it by hand with a link to the PR if not.
+- When all acceptance criteria are met, check that `Closes #<n>` closed the issue. If it stays open, close it by hand
+  with a link to the PR. For a maintainer-approved partial delivery (e.g. #9 or #19), use `Ref #<n>`, record the
+  outstanding acceptance evidence, and leave the issue open until all criteria are met.
 - If the PR deviated from its issue, update the dependent issues that mention the old path, name or interface (use the
   `ue-issue` skill) and comment on each with the reason.
 - Write follow-ups that came up in the PR as comments on the issues that will handle them.

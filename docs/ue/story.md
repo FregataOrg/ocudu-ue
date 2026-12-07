@@ -36,7 +36,7 @@ license of the whole UE in doubt.
 Answer: the specifications are the source, not other implementations. Copyleft projects are read only to settle how a
 clause is interpreted, never copied or translated, and every pull request lists what was read. The specifications are
 kept in a private repository with a searchable text extraction, so that reading the clause is easier than reading
-someone else's code. Records: `AGENTS.md`, #2, [specs.md](specs.md).
+someone else's code. Records: `AGENTS.md`, #2, [clean-room.md](clean-room.md), [specs.md](specs.md).
 
 ### 2. Reuse is the whole case for the project, and it is unproven in the UE direction
 

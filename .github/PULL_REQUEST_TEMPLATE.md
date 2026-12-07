@@ -1,6 +1,7 @@
 # Pull request
 
-Closes #
+<!-- Use `Closes #<issue-number>` when all acceptance criteria are met. For a maintainer-approved partial delivery,
+use `Ref #<issue-number>` and record the outstanding acceptance evidence under Verification. -->
 
 ## Summary
 

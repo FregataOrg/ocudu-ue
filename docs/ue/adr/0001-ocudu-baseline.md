@@ -41,7 +41,7 @@ Upstream changes enter `main` only through a pull request that merges an upstrea
 - Title: `upstream: merge ocudu dev <short-sha>`.
 - Branch: `upstream/merge-<short-sha>`.
 - Merge method: merge commit, as for every pull request in this repository.
-- Both the [UE PR check](../../../.github/workflows/ue_pr.yml) and
+- Both the [UE pull request](../../../.github/workflows/ue_pr.yml) and
   [UE quality check](../../../.github/workflows/ue_quality.yml) workflows must pass. Conflicts are resolved in that pull
   request, and the description lists them.
 
@@ -71,9 +71,9 @@ only what is directly related to building and testing the UE. Every push runs th
 - An unavoidable change to OCUDU code goes in its own commit, and the pull request carries the label `type:upstream`, so
   it can be proposed upstream. Larger upstream proposals follow the upstream contributing guide (issue, or OCUDU
   Improvement Proposal).
-- A change to a shared file that only serves this fork (for example the UE section of `AGENTS.md` or a UE workflow under
-  `.github/`) follows the same rule; the pull request says that it is not meant for upstream. Files that only the UE
-  uses (`docs/ue/`, `.github/workflows/ue_*.yml`) need no label.
+- A change to a shared file that only serves this fork (for example the UE section of `AGENTS.md` or a shared workflow
+  such as `.github/workflows/ccpp.yml`) follows the same rule; the pull request says that it is not meant for upstream.
+  Files that only the UE uses (`docs/ue/`, `.github/workflows/ue_*.yml`) need no label.
 - `.gitlab/`, `.gitlab-ci.yml` and other upstream tooling stay untouched, so upstream merges apply cleanly.
 
 ## Consequences

@@ -12,6 +12,7 @@ developer implements it in one pull request, which is reviewed and merged with a
 | ---------------------------------- | ---------------------------------------------------- |
 | [0001](adr/0001-ocudu-baseline.md) | OCUDU baseline and upstream synchronisation          |
 | [0002](adr/0002-repo-layout.md)    | Repository layout, namespaces and naming for UE code |
+| [0003](adr/0003-threading-model.md) | UE executor and threading model                      |
 
 ## Roadmap
 

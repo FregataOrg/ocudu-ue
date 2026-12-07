@@ -34,10 +34,10 @@ Every UE test has the label `ue`, exactly one area label, and optionally extra l
 | `ue_phy_split72` | `lib/ue/phy`: upper PHY (Split 7.2x boundary)                   |
 | `ue_phy_split8`  | `lib/ue/phy`: lower PHY and the ZeroMQ radio (Split 8 boundary) |
 
-| Extra label | When                                                                                               |
-| ----------- | -------------------------------------------------------------------------------------------------- |
-| `tsan`      | Runs work on multiple executors. The nightly `ue-tsan` preset runs all UE tests (`-L '^ue$'`).     |
-| `ue_rtsan`  | The test exercises a real-time path; RealtimeSanitizer jobs run `ctest -L rtsan`, which matches it |
+| Extra label | When                                                                                            |
+| ----------- | ----------------------------------------------------------------------------------------------- |
+| `tsan`      | Runs work on multiple executors. The nightly `ue-tsan` preset runs all UE tests (`-L '^ue$'`).  |
+| `ue_rtsan`  | The test exercises a real-time path. RealtimeSanitizer jobs select it with `ctest -L ue_rtsan`. |
 
 The area labels and the extra labels are listed in `tests/unittests/ue/CMakeLists.txt` (`UE_TEST_AREA_LABELS`,
 `UE_TEST_EXTRA_LABELS`). A new area label needs a change there and in this table.
@@ -66,8 +66,8 @@ It creates the executable, links `GTest::gtest` and `ocudu_gtest_main` (which se
 sets the labels and adds the executable to `ue_all`. Configuring fails if `LABELS` holds an unknown label or not exactly
 one area label.
 
-Put pairwise UE/gNB L2 loopback tests in [`tests/unittests/ue/loopback/`](../../tests/unittests/ue/loopback/) and
-label them `ue_loopback`.
+Put pairwise UE/gNB L2 loopback tests in [`tests/unittests/ue/loopback/`](../../tests/unittests/ue/loopback/) and label
+them `ue_loopback`.
 
 The labels are set through a separate CTest include file because the top-level wrapper of `gtest_discover_tests` cannot
 pass a list of labels. The wrapper also forces `NO_PRETTY_VALUES` and discovery before the test run (`PRE_TEST`).
@@ -112,6 +112,16 @@ Toolchain requirements, checked on Ubuntu 24.04 with CMake 3.28, gcc 13.3, clang
   top-level `CMakeLists.txt` drops `ENABLE_RTSAN` silently when the compiler lacks it, so `lib/ue/CMakeLists.txt` stops
   the configuration instead.
 - ASan and TSan cannot be combined; use separate presets.
+
+## Loopback stress
+
+`ue_all` builds the standalone
+[UE/gNB loopback stress executable](../../tests/integrationtests/ue/ue_gnb_loopback_stress.cpp). It runs bidirectional
+PDCP/RLC AM traffic with seeded grant sizes and PDU loss. Run a short check after building `ue-asan` with
+`build-ue-asan/tests/integrationtests/ue/ue_gnb_loopback_stress --num-sdus 2000`. Nightly `stress-loopback` dispatch is
+pending maintainer application of the workflow patch from [PR #198].
+
+[PR #198]: https://github.com/FregataOrg/ocudu-ue/pull/198
 
 ## Requirement tags
 

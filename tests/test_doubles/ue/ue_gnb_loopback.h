@@ -4,7 +4,6 @@
 #pragma once
 
 #include "tests/test_doubles/security/security_test_keys.h"
-#include "tests/test_doubles/utils/test_rng.h"
 #include "ocudu/pdcp/pdcp_factory.h"
 #include "ocudu/pdcp/pdcp_metrics.h"
 #include "ocudu/rlc/rlc_factory.h"
@@ -33,7 +32,7 @@ enum class link_direction { ul, dl };
 struct loopback_link_config {
   size_t   grant_size_bytes      = 1500;
   size_t   per_tick_budget_bytes = std::numeric_limits<size_t>::max();
-  uint32_t loss_seed             = test_rng::seed();
+  uint32_t loss_seed             = 0;
 };
 
 /// Simulated MAC grants and PDU delivery between two RLC entities.
@@ -396,7 +395,6 @@ public:
                                                     .direction             = pdcp_security_direction::uplink,
                                                     .out_of_order_delivery = false,
                                                     .t_reordering          = bearer.t_reordering};
-      gnb_pdcp_cfg.custom.rx.max_count           = {pdcp_rx_default_max_count_notify, pdcp_rx_default_max_count_hard};
     }
     gnb_pdcp_cfg.ciphering_required      = bearer.ciphering;
     gnb_pdcp_cfg.custom.metrics_notifier = &gnb.capture;
@@ -439,6 +437,11 @@ public:
   {
     if (ue.rlc || gnb.rlc || ue.pdcp || gnb.pdcp ||
         !(bearer.rb_id.is_srb() ? bearer.mode == pdcp_rlc_mode::am : bearer.rb_id.is_drb())) {
+      return false;
+    }
+
+    const rlc_mode expected_mode = bearer.mode == pdcp_rlc_mode::am ? rlc_mode::am : rlc_mode::um_bidir;
+    if (rlc_cfg.mode != expected_mode || ue_pdcp_cfg.rlc_mode != bearer.mode || gnb_pdcp_cfg.rlc_mode != bearer.mode) {
       return false;
     }
 
@@ -542,8 +545,12 @@ public:
   /// Flushes RLC buffers awaiting deferred destruction.
   void flush_recyclers()
   {
-    ue_recycler->flush();
-    gnb_recycler->flush();
+    if (ue_recycler) {
+      ue_recycler->flush();
+    }
+    if (gnb_recycler) {
+      gnb_recycler->flush();
+    }
   }
 
   bool workers_idle() const

@@ -9,6 +9,40 @@ using namespace ocudu::oue;
 
 namespace {
 
+TEST_F(ue_gnb_loopback_fixture, default_link_config_has_constant_seed)
+{
+  OCUDU_TEST_REQUIREMENTS("UE-P0-04");
+  constexpr loopback_link_config config{};
+  EXPECT_EQ(config.loss_seed, 0U);
+}
+
+TEST_F(ue_gnb_loopback_fixture, rejects_invalid_rlc_modes_before_creating_bearers)
+{
+  OCUDU_TEST_REQUIREMENTS("UE-P0-04");
+  const loopback_bearer_config bearer{.rb_id = drb_id_t::drb1, .mode = pdcp_rlc_mode::um};
+  auto                         rlc_cfg      = make_rlc_config(bearer);
+  const auto                   ue_pdcp_cfg  = make_ue_pdcp_config(bearer);
+  const auto                   gnb_pdcp_cfg = make_gnb_pdcp_config(bearer);
+
+  for (auto mode : {rlc_mode::tm, rlc_mode::um_unidir_ul, rlc_mode::um_unidir_dl, rlc_mode::am}) {
+    SCOPED_TRACE(static_cast<unsigned>(mode));
+    rlc_cfg.mode = mode;
+    ASSERT_FALSE(ue_gnb_loopback::create_and_connect_bearers(bearer, ue_pdcp_cfg, gnb_pdcp_cfg, rlc_cfg));
+  }
+
+  rlc_cfg.mode         = rlc_mode::um_bidir;
+  auto am_pdcp_cfg     = ue_pdcp_cfg;
+  am_pdcp_cfg.rlc_mode = pdcp_rlc_mode::am;
+  EXPECT_FALSE(ue_gnb_loopback::create_and_connect_bearers(bearer, am_pdcp_cfg, gnb_pdcp_cfg, rlc_cfg));
+  EXPECT_FALSE(ue_gnb_loopback::create_and_connect_bearers(bearer, ue_pdcp_cfg, am_pdcp_cfg, rlc_cfg));
+
+  EXPECT_EQ(ue.rlc, nullptr);
+  EXPECT_EQ(ue.pdcp, nullptr);
+  EXPECT_EQ(gnb.rlc, nullptr);
+  EXPECT_EQ(gnb.pdcp, nullptr);
+  flush_recyclers();
+}
+
 struct wiring_test_params {
   const char*            name;
   loopback_bearer_config bearer;

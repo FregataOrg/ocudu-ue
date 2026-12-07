@@ -5,6 +5,7 @@
 
 #include "tests/test_doubles/ue/ue_gnb_loopback.h"
 #include "tests/test_doubles/ue/ue_test_fixture.h"
+#include "tests/test_doubles/utils/test_rng.h"
 
 namespace ocudu::oue {
 
@@ -20,7 +21,8 @@ protected:
   ~ue_gnb_loopback_fixture() override { stop_workers(); }
 
   /// Creates matching bearers and attaches the simulated link.
-  void set_up_bearers(const loopback_bearer_config& bearer, const loopback_link_config& link_config = {})
+  void set_up_bearers(const loopback_bearer_config& bearer,
+                      const loopback_link_config&   link_config = {.loss_seed = test_rng::seed()})
   {
     const pdcp_config ue_pdcp_cfg  = make_ue_pdcp_config(bearer);
     const pdcp_config gnb_pdcp_cfg = make_gnb_pdcp_config(bearer);

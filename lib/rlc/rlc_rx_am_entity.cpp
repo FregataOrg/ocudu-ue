@@ -18,8 +18,9 @@ rlc_rx_am_entity::rlc_rx_am_entity(gnb_du_id_t                       gnb_du_id,
                                    rlc_pcap&                         pcap_,
                                    task_executor&                    ue_executor_,
                                    timer_manager&                    timers,
-                                   rlc_drb_am_rx_window_seg_pool&    window_seg_pool) :
-  rlc_rx_entity(gnb_du_id, ue_index, rb_id, upper_dn_, metrics_coll_, pcap_, ue_executor_, timers),
+                                   rlc_drb_am_rx_window_seg_pool&    window_seg_pool,
+                                   rlc_entity_role                   role) :
+  rlc_rx_entity(gnb_du_id, ue_index, rb_id, upper_dn_, metrics_coll_, pcap_, ue_executor_, timers, role),
   cfg(config),
   mod(cardinality(to_number(cfg.sn_field_length))),
   am_window_size(window_size(to_number(cfg.sn_field_length))),
@@ -28,7 +29,7 @@ rlc_rx_am_entity::rlc_rx_am_entity(gnb_du_id_t                       gnb_du_id,
   status_prohibit_timer(ue_timer_factory.create_timer()),
   reassembly_timer(ue_timer_factory.create_timer()),
   ue_executor(ue_executor_),
-  pcap_context(ue_index, rb_id, config)
+  pcap_context(ue_index, rb_id, config, is_uplink(role))
 {
   metrics.metrics_set_mode(rlc_mode::am);
 

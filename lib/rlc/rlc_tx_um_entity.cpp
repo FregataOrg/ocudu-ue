@@ -22,7 +22,8 @@ rlc_tx_um_entity::rlc_tx_um_entity(gnb_du_id_t                          du_id,
                                    task_executor&                       pcell_executor_,
                                    task_executor&                       ue_executor_,
                                    timer_manager&                       timers,
-                                   byte_buffer_recycler&                pdu_recycler_) :
+                                   byte_buffer_recycler&                pdu_recycler_,
+                                   rlc_entity_role                      role) :
   rlc_tx_entity(du_id,
                 ue_index,
                 rb_id_,
@@ -33,7 +34,8 @@ rlc_tx_um_entity::rlc_tx_um_entity(gnb_du_id_t                          du_id,
                 pcap_,
                 pcell_executor_,
                 ue_executor_,
-                timers),
+                timers,
+                role),
   cfg(config),
   pdu_recycler(pdu_recycler_),
   sdu_queue(cfg.queue_size, cfg.queue_size_bytes, logger, pdu_recycler),
@@ -42,7 +44,7 @@ rlc_tx_um_entity::rlc_tx_um_entity(gnb_du_id_t                          du_id,
   head_len_first(rlc_um_pdu_header_size_no_so(cfg.sn_field_length)),
   head_len_not_first(rlc_um_pdu_header_size_with_so(cfg.sn_field_length)),
   pdcp_sn_mask(pdcp_compute_sn_mask(cfg.pdcp_sn_len)),
-  pcap_context(ue_index, rb_id_, config)
+  pcap_context(ue_index, rb_id_, config, is_uplink(role))
 {
   metrics_low.metrics_set_mode(rlc_mode::um_bidir);
 

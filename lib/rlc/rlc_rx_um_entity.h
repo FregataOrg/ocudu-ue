@@ -96,7 +96,8 @@ public:
                    rlc_pcap&                         pcap_,
                    task_executor&                    ue_executor,
                    timer_manager&                    timers,
-                   rlc_drb_um_rx_window_seg_pool&    window_seg_pool);
+                   rlc_drb_um_rx_window_seg_pool&    window_seg_pool,
+                   rlc_entity_role                   role = rlc_entity_role::gnb);
 
   void stop() final
   {

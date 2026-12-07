@@ -130,5 +130,6 @@ std::unique_ptr<rlc_entity> ocudu::oue::create_ue_rlc_entity(const ue_rlc_entity
       .srb_am_rx_pool    = msg.srb_am_rx_pool,
       .srb_am_tx_pool    = msg.srb_am_tx_pool,
       .pdu_recycler      = msg.pdu_recycler,
+      .role              = rlc_entity_role::ue,
   });
 }

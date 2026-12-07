@@ -7,6 +7,7 @@
 
 #include "ocudu/ran/gnb_du_id.h"
 #include "ocudu/ran/rb_id.h"
+#include "ocudu/rlc/rlc_entity_role.h"
 #include "ocudu/support/format/fmt_to_c_str.h"
 #include "ocudu/support/format/prefixed_logger.h"
 #include "fmt/format.h"
@@ -16,12 +17,27 @@ namespace ocudu {
 class rlc_bearer_log_prefix
 {
 public:
-  rlc_bearer_log_prefix(gnb_du_id_t gnb_du_id, uint32_t ue_index, rb_id_t rb_id, const char* dir)
+  rlc_bearer_log_prefix(gnb_du_id_t     gnb_du_id,
+                        uint32_t        ue_index,
+                        rb_id_t         rb_id,
+                        const char*     dir,
+                        rlc_entity_role role = rlc_entity_role::gnb)
   {
     fmt::memory_buffer buffer;
-    fmt::format_to(std::back_inserter(buffer), "du={} ue={} {} {}: ", fmt::underlying(gnb_du_id), ue_index, rb_id, dir);
+    if (role == rlc_entity_role::ue) {
+      fmt::format_to(std::back_inserter(buffer), "ue {} {}: ", rb_id, dir);
+    } else {
+      fmt::format_to(
+          std::back_inserter(buffer), "du={} ue={} {} {}: ", fmt::underlying(gnb_du_id), ue_index, rb_id, dir);
+    }
     prefix = ocudu::to_c_str(buffer);
   }
+
+  rlc_bearer_log_prefix(gnb_du_id_t gnb_du_id, uint32_t ue_index, rb_id_t rb_id, rlc_entity_role role) :
+    rlc_bearer_log_prefix(gnb_du_id, ue_index, rb_id, role == rlc_entity_role::ue ? "UL/DL" : "DL/UL", role)
+  {
+  }
+
   const char* to_c_str() const { return prefix.c_str(); }
 
 private:

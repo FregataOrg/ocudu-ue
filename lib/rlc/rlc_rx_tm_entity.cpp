@@ -15,10 +15,11 @@ rlc_rx_tm_entity::rlc_rx_tm_entity(gnb_du_id_t                       gnb_du_id,
                                    rlc_bearer_metrics_collector&     metrics_coll_,
                                    rlc_pcap&                         pcap_,
                                    task_executor&                    ue_executor,
-                                   timer_manager&                    timers) :
-  rlc_rx_entity(gnb_du_id, ue_index, rb_id, upper_dn_, metrics_coll_, pcap_, ue_executor, timers),
+                                   timer_manager&                    timers,
+                                   rlc_entity_role                   role) :
+  rlc_rx_entity(gnb_du_id, ue_index, rb_id, upper_dn_, metrics_coll_, pcap_, ue_executor, timers, role),
   cfg(config),
-  pcap_context(ue_index, rb_id, /* is_uplink */ true)
+  pcap_context(ue_index, rb_id, is_uplink(role))
 {
   metrics.metrics_set_mode(rlc_mode::tm);
   logger.log_info("RLC TM created. {}", cfg);

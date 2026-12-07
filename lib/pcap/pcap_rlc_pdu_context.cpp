@@ -7,37 +7,49 @@
 
 using namespace ocudu;
 
-pcap_rlc_pdu_context::pcap_rlc_pdu_context(du_ue_index_t ue_index, rb_id_t rb_id, const rlc_tx_am_config& cfg)
+pcap_rlc_pdu_context::pcap_rlc_pdu_context(du_ue_index_t           ue_index,
+                                           rb_id_t                 rb_id,
+                                           const rlc_tx_am_config& cfg,
+                                           bool                    is_uplink)
 {
   rlc_mode  = PCAP_RLC_AM_MODE;
-  direction = PCAP_RLC_DIRECTION_DOWNLINK;
+  direction = is_uplink ? PCAP_RLC_DIRECTION_UPLINK : PCAP_RLC_DIRECTION_DOWNLINK;
   set_sequence_number_length(cfg.sn_field_length);
   set_bearer_info(rb_id);
   ueid = ue_index + 1;
 }
 
-pcap_rlc_pdu_context::pcap_rlc_pdu_context(du_ue_index_t ue_index, rb_id_t rb_id, const rlc_rx_am_config& cfg)
+pcap_rlc_pdu_context::pcap_rlc_pdu_context(du_ue_index_t           ue_index,
+                                           rb_id_t                 rb_id,
+                                           const rlc_rx_am_config& cfg,
+                                           bool                    is_uplink)
 {
   rlc_mode  = PCAP_RLC_AM_MODE;
-  direction = PCAP_RLC_DIRECTION_UPLINK;
+  direction = is_uplink ? PCAP_RLC_DIRECTION_UPLINK : PCAP_RLC_DIRECTION_DOWNLINK;
   set_sequence_number_length(cfg.sn_field_length);
   set_bearer_info(rb_id);
   ueid = ue_index + 1;
 }
 
-pcap_rlc_pdu_context::pcap_rlc_pdu_context(du_ue_index_t ue_index, rb_id_t rb_id, const rlc_tx_um_config& cfg)
+pcap_rlc_pdu_context::pcap_rlc_pdu_context(du_ue_index_t           ue_index,
+                                           rb_id_t                 rb_id,
+                                           const rlc_tx_um_config& cfg,
+                                           bool                    is_uplink)
 {
   rlc_mode  = PCAP_RLC_UM_MODE;
-  direction = PCAP_RLC_DIRECTION_DOWNLINK;
+  direction = is_uplink ? PCAP_RLC_DIRECTION_UPLINK : PCAP_RLC_DIRECTION_DOWNLINK;
   set_sequence_number_length(cfg.sn_field_length);
   set_bearer_info(rb_id);
   ueid = ue_index + 1;
 }
 
-pcap_rlc_pdu_context::pcap_rlc_pdu_context(du_ue_index_t ue_index, rb_id_t rb_id, const rlc_rx_um_config& cfg)
+pcap_rlc_pdu_context::pcap_rlc_pdu_context(du_ue_index_t           ue_index,
+                                           rb_id_t                 rb_id,
+                                           const rlc_rx_um_config& cfg,
+                                           bool                    is_uplink)
 {
   rlc_mode  = PCAP_RLC_UM_MODE;
-  direction = PCAP_RLC_DIRECTION_UPLINK;
+  direction = is_uplink ? PCAP_RLC_DIRECTION_UPLINK : PCAP_RLC_DIRECTION_DOWNLINK;
   set_sequence_number_length(cfg.sn_field_length);
   set_bearer_info(rb_id);
   ueid = ue_index + 1;

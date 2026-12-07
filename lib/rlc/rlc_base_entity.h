@@ -27,12 +27,13 @@ public:
                   rb_id_t               rb_id_,
                   timer_duration        metrics_period_,
                   rlc_metrics_notifier* rlc_metrics_notifier_,
-                  task_executor&        ue_executor_) :
-    logger("RLC", {gnb_du_id_, ue_index_, rb_id_, "DL/UL"}),
+                  task_executor&        ue_executor_,
+                  rlc_entity_role       role) :
+    logger("RLC", {gnb_du_id_, ue_index_, rb_id_, role}),
     ue_index(ue_index_),
     rb_id(rb_id_),
     metrics_period(metrics_period_),
-    metrics_coll(gnb_du_id_, ue_index, rb_id_, metrics_period_, rlc_metrics_notifier_, ue_executor_)
+    metrics_coll(gnb_du_id_, ue_index, rb_id_, metrics_period_, rlc_metrics_notifier_, ue_executor_, role)
   {
   }
   ~rlc_base_entity() override                        = default;
@@ -64,10 +65,15 @@ public:
   rlc_metrics get_metrics() final
   {
     rlc_metrics metrics = {};
+    metrics.role        = metrics_coll.get_role();
     metrics.ue_index    = ue_index;
-    metrics.rb_id       = rb_id;
-    metrics.tx          = tx->get_metrics();
-    metrics.rx          = rx->get_metrics();
+    if (metrics.role == rlc_entity_role::ue) {
+      metrics.du_index = gnb_du_id_t::invalid;
+      metrics.ue_index = du_ue_index_t::INVALID_DU_UE_INDEX;
+    }
+    metrics.rb_id = rb_id;
+    metrics.tx    = tx->get_metrics();
+    metrics.rx    = rx->get_metrics();
     return metrics;
   }
 

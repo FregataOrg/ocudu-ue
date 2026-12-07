@@ -18,6 +18,8 @@ namespace ocudu {
 class rlc_rx_entity : public rlc_rx_lower_layer_interface
 {
 protected:
+  static constexpr bool is_uplink(rlc_entity_role role) { return role != rlc_entity_role::ue; }
+
   rlc_rx_entity(gnb_du_id_t                       gnb_du_id,
                 du_ue_index_t                     ue_index,
                 rb_id_t                           rb_id,
@@ -25,8 +27,9 @@ protected:
                 rlc_bearer_metrics_collector&     metrics_coll_,
                 rlc_pcap&                         pcap_,
                 task_executor&                    ue_executor_,
-                timer_manager&                    timers) :
-    logger("RLC", {gnb_du_id, ue_index, rb_id, "UL"}),
+                timer_manager&                    timers,
+                rlc_entity_role                   role) :
+    logger("RLC", {gnb_du_id, ue_index, rb_id, is_uplink(role) ? "UL" : "DL", role}),
     upper_dn(upper_dn_),
     metrics(metrics_coll_.get_metrics_period().count()),
     pcap(pcap_),

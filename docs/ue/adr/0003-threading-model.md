@@ -110,11 +110,12 @@ sub-millisecond remainder is dropped, introducing less than 1 ms of error per re
 
 **Open point.** The UE stack and L1 interface maintainers own the discontinuity signal. Decide the new L1 notifier
 method before #92 and before Phase 2b synchronisation work. The extension leaves existing callers unchanged. The same
-decision covers MAC: an absolute slot deadline has no meaning across a renumbering. The discontinuities named above
-coincide with a MAC reset (TS 38.331 §5.3.5.5.2 and §5.3.7.2). A later numerology change without a reset, such as a BWP
-switch, needs its own rule.
+decision covers MAC: an absolute slot deadline has no meaning across a renumbering. For the procedures in scope, a
+discontinuity either precedes any MAC deadline (first synchronisation) or coincides with a MAC reset (reconfiguration
+with sync and re-establishment, TS 38.331 §5.3.5.5.2 and §5.3.7.2). A later numerology change without a reset, such as a
+BWP switch, needs its own rule.
 
-Use each upper-side `unique_timer` only from the UE strand and bind its expiry to a strand lane. The manager defers
+Use each upper-side `unique_timer` only from the UE strand and bind its expiry to the `ctrl` lane. The manager defers
 expiry to the timer's bound executor and retries rejected expiry submissions on later ticks. RLC RX owns `t-Reassembly`
 and `t-StatusProhibit` on `ctrl`, and RLC lower owns `t-PollRetransmit` on `rt`. For an RT-bound timer, `ctrl` posts
 start/stop work to `rt`. `timer_manager` serves RLC, PDCP, RRC and NAS. With 1 ms ticks, a timer configured for D ms

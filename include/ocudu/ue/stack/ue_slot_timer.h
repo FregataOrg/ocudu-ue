@@ -28,7 +28,7 @@ public:
   ue_slot_timer& operator=(const ue_slot_timer&) = delete;
 
   /// Sets a new epoch at any numerology and keeps counted ticks. Drops the old sub-millisecond remainder.
-  /// The re-epoch introduces less than one millisecond of error.
+  /// With the slot preceding the first indication of the new epoch, the error is less than one millisecond.
   void reset_epoch(slot_point slot)
   {
     ocudu_assert(slot.valid(), "The timer epoch requires a valid slot");

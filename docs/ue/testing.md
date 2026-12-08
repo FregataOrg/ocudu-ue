@@ -158,5 +158,5 @@ expiry and stop, and PDCP crypto drain during DRB teardown and re-keying. Use th
 
 Synchronise on completion events such as futures without a timeout or worker joins. Avoid sleeps and bounded waits.
 CTest's timeout is the watchdog. Assert invariants that hold for every legal interleaving. An assertion may rely on an
-ordering only when a completion event or the executor contract establishes it, such as FIFO order within one lane and
-lane priority within one strand.
+ordering only when a completion event or the executor contract establishes it. The real-thread mapper keeps FIFO order
+within one lane, and lane priority orders only the tasks already queued when the strand takes its next task.

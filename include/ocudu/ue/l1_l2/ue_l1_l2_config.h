@@ -26,20 +26,29 @@
 
 namespace ocudu::oue {
 
-/// UE-local cell handle.
+/// UE-local cell handle assigned by RRC at cell selection.
 using ue_cell_id_t = uint8_t;
 
-/// [Implementation-defined] Default handle for the primary cell.
+/// [Implementation-defined] Handle for the selected cell in single-cell operation.
 inline constexpr ue_cell_id_t UE_PCELL_ID = 0;
 
 /// [Implementation-defined] Maximum number of cells in one search result.
 inline constexpr unsigned UE_MAX_CELL_SEARCH_RESULTS = 8;
 
+/// RNTI category for PDCCH monitoring.
+enum class ue_rnti_type : uint8_t { si, p, ra, tc, c };
+
+/// RNTI and its DCI interpretation.
+struct ue_monitored_rnti {
+  rnti_t       value = rnti_t::INVALID_RNTI;
+  ue_rnti_type type  = ue_rnti_type::c;
+};
+
 /// [Implementation-defined] Maximum number of RNTIs monitored per cell.
 inline constexpr unsigned UE_MAX_MONITORED_RNTIS = 8;
 
 /// Fixed-capacity storage for a cell's monitored RNTIs.
-using ue_monitored_rnti_list = static_vector<rnti_t, UE_MAX_MONITORED_RNTIS>;
+using ue_monitored_rnti_list = static_vector<ue_monitored_rnti, UE_MAX_MONITORED_RNTIS>;
 
 /// Slot count in the serving-cell numerology.
 using ue_slot_count = strong_type<unsigned, struct ue_slot_count_tag, strong_equality>;
@@ -48,7 +57,7 @@ using ue_slot_count = strong_type<unsigned, struct ue_slot_count_tag, strong_equ
 struct ue_l1_timing_info {
   /// Minimum number of slots between a TX request and its air-interface TX slot.
   ue_slot_count min_tx_lead_slots{0};
-  /// Maximum RT delivery delay after the reception slot. Virtual L1 reports zero.
+  /// Maximum RT delivery delay in slots for PDSCH results and UL grants, measured from their reception slots.
   ue_slot_count max_dl_result_delay_slots{0};
 };
 
@@ -61,6 +70,7 @@ struct ue_cell_search_request {
 
 /// Detected cell and its SSB signal strength.
 struct ue_cell_search_candidate {
+  /// Default placeholder before cell selection.
   ue_cell_id_t       cell_id     = UE_PCELL_ID;
   pci_t              pci         = INVALID_PCI;
   arfcn_t            ssb_arfcn   = 0;
@@ -115,6 +125,11 @@ struct ue_cell_dedicated_config {
   /// Feedback offsets in UL slots, as per TS 38.331, Section 6.3.2.
   static_vector<ue_slot_count, 8>                                         dl_data_to_ul_ack;
   static_vector<scheduling_request_resource_config, MAX_NOF_SR_RESOURCES> sr_resources;
+  /// Format-wide PUCCH configuration, as per TS 38.331, Section 6.3.2.
+  std::optional<pucch_common_all_formats> pucch_format_1;
+  std::optional<pucch_common_all_formats> pucch_format_2;
+  std::optional<pucch_common_all_formats> pucch_format_3;
+  std::optional<pucch_common_all_formats> pucch_format_4;
 };
 
 } // namespace ocudu::oue

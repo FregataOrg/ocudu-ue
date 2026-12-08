@@ -17,7 +17,6 @@
 #include "ocudu/ran/sch/sch_mcs.h"
 #include "ocudu/ran/slot_point.h"
 #include "ocudu/ran/ssb/ssb_configuration.h"
-#include "ocudu/ran/ssb/ssb_properties.h"
 #include "ocudu/ran/time_alignment_config.h"
 #include "ocudu/support/rtsan.h"
 #include "ocudu/support/units.h"
@@ -79,7 +78,8 @@ struct ue_ul_grant_info {
 struct ue_msg3_parameters {
   /// Encoded three-bit TPC command from the RAR grant.
   bounded_integer<uint8_t, 0, 7> tpc{0};
-  bool                           csi_request = false;
+  /// Reserved CSI request bit from the RAR grant.
+  bool csi_request = false;
 };
 
 /// Scheduled PUSCH transmission.
@@ -136,9 +136,6 @@ struct ue_sr_request {
   unsigned sr_resource_id = 0;
 };
 
-/// Reserved CSI report. The optional report stays disengaged in v1.
-struct ue_csi_report {};
-
 /// UCI for an absolute feedback slot, potentially multiplexed onto PUSCH by L1.
 struct ue_pucch_tx_request {
   ue_cell_id_t cell_id = UE_PCELL_ID;
@@ -147,7 +144,6 @@ struct ue_pucch_tx_request {
   /// Per-TB bits in any order. Omit suppressed feedback.
   static_vector<ue_harq_ack_bit, UE_MAX_HARQ_ACK_BITS> harq_ack;
   std::optional<ue_sr_request>                         sr;
-  std::optional<ue_csi_report>                         csi;
 };
 
 /// Absolute timing advance from RAR, as per TS 38.213, Section 4.2.
@@ -176,9 +172,10 @@ struct ue_mib_indication {
   ssb_id_t                           ssb_index{0};
   bool                               half_frame_bit = false;
   bounded_integer<uint16_t, 0, 1023> sfn{0};
-  ssb_subcarrier_offset              k_ssb{0};
-  float                              ss_rsrp_dbm = 0;
-  float                              cfo_hz      = 0;
+  /// Decoded k_SSB, including values without an associated Type0-PDCCH CORESET, as per TS 38.213, Section 4.1.
+  bounded_integer<uint8_t, 0, 31> k_ssb{0};
+  float                           ss_rsrp_dbm = 0;
+  float                           cfo_hz      = 0;
 };
 
 /// SSB measurements for radio resource management.
@@ -198,7 +195,8 @@ enum class ue_sync_status : uint8_t { in_sync, out_of_sync };
 /// \brief Gateway from UE MAC and RRC to L1.
 ///
 /// Reserved extensions cover BWP switching in cell configuration, paging occasions and DRX in monitoring,
-/// search cancellation, and PHR, P_CMAX, TPC and TAG-scoped UL stopping in uplink control.
+/// search cancellation, neighbour measurement configuration, and PHR, P_CMAX, TPC and TAG-scoped UL stopping in
+/// uplink control.
 class ue_l1_gateway
 {
 public:
@@ -210,14 +208,17 @@ public:
   virtual void configure_cell_common(const ue_cell_common_config& config) = 0;
   /// Applies the dedicated cell snapshot on ctrl. L1 publishes prepared configuration at a slot boundary.
   virtual void configure_cell_dedicated(const ue_cell_dedicated_config& config) = 0;
-  /// Replaces the cell's monitored RNTIs on ctrl. Copies the input into a ue_monitored_rnti_list before returning.
-  /// The input size is at most UE_MAX_MONITORED_RNTIS.
-  virtual void set_monitored_rntis(ue_cell_id_t cell_id, span<const rnti_t> rntis) = 0;
-  /// Returns the timing limits on ctrl before slot processing starts for the configured numerology.
+  /// Returns the timing limits for the configured serving-cell numerology on ctrl.
   virtual ue_l1_timing_info get_timing_info(ue_cell_id_t cell_id = UE_PCELL_ID) const = 0;
   /// Resets the full L1 on ctrl.
   virtual void reset_l1() = 0;
 
+  /// Replaces the cell's monitored RNTIs on rt for all PDCCH occasions from first_slot onward.
+  /// MAC owns the set, including SI and paging monitoring requested by RRC, and submits it before first_slot.
+  /// L1 copies the set into fixed-capacity storage before returning. An empty set disables monitoring.
+  virtual void set_monitored_rntis(ue_cell_id_t                  cell_id,
+                                   slot_point                    first_slot,
+                                   const ue_monitored_rnti_list& rntis) OCUDU_RTSAN_NONBLOCKING = 0;
   /// Schedules PRACH on rt, subject to the TX lead time.
   virtual void send_prach_tx(const ue_prach_tx_request& request) OCUDU_RTSAN_NONBLOCKING = 0;
   /// Schedules PUSCH on rt. L1 finishes reading the borrowed TB by the end of its TX slot.
@@ -236,18 +237,14 @@ public:
 ///
 /// L1 marshals RT calls onto rt and sends slot n before any RT indication with reception slot n. It delivers all DL
 /// results and UL grants for reception slot n before the slot indication for n + max_dl_result_delay_slots + 1.
-/// MAC uses reception slots for its random access windows and waits for the result bound before expiring them.
-/// L1 reports air time. The stack owns timer ticks.
-///
-/// Virtual L1 starts the NDI bit at zero per (cell, RNTI, direction, HARQ ID) and flips it on every new-data PDU
-/// before applying the drop model. Virtual L1 obtains k1 from PDSCH metadata under single-SCS terrestrial timing,
-/// with HARQ feedback enabled and without PDSCH repetition.
 class ue_l1_notifier
 {
 public:
   virtual ~ue_l1_notifier() = default;
 
-  /// Reports the current air slot on rt.
+  /// Reports every slot of the local L1 clock on rt from stack clock startup, including before synchronisation,
+  /// during cell search, radio-link-failure recovery and handover. Slot numbering is local to L1 before
+  /// synchronisation and discontinuous on re-timing at first synchronisation, serving cell or numerology changes.
   virtual void on_slot_indication(slot_point slot) OCUDU_RTSAN_NONBLOCKING = 0;
   /// Reports a DCI-scheduled PUSCH on rt in time for the TX lead requirement.
   virtual void on_ul_grant(const ue_ul_grant_info& grant) OCUDU_RTSAN_NONBLOCKING = 0;

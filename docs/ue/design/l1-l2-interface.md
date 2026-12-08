@@ -40,12 +40,14 @@ into fixed-capacity storage before returning. The set applies to all PDCCH monit
 slot and remains in effect until another set takes effect. An empty set disables monitoring.
 
 L1 holds at most one set that has not yet taken effect, and a new call replaces it. A first slot that is not in the
-future applies from the next slot L1 processes. Each call therefore carries the complete set wanted from its first slot,
-and MAC reissues a later change that the call displaced.
+future applies from the next slot L1 processes. Each call therefore carries the complete set wanted from its first slot.
+MAC does not issue a set with a later first slot while an earlier one is pending, and it reissues a displaced later
+change once the replacing set has taken effect.
 
 L1 monitors and descrambles PDCCH only for entries of this set. The C-RNTI in the dedicated snapshot never starts or
 stops monitoring. It names the RNTI the dedicated configuration applies to: L1 uses that configuration for a type-C
-entry whose value equals it, and the common configuration for any other entry.
+entry whose value equals it, and the common configuration for any other entry. A snapshot without a valid C-RNTI
+releases the dedicated configuration.
 
 Q10-B retains persistent updates on state transitions. The review replaces its untyped span with fixed-capacity entries
 tagged SI, P, RA, TC or C, moves the call from `ctrl` to `rt`, and gives MAC sole ownership and a defined activation
@@ -134,8 +136,9 @@ structs would affect only the common and dedicated snapshot converters and the L
   Codebook ordering and overlap handling are L1 work ([#115], [#117]). Q8 proposed reserving a CSI report field. The
   review removes it because L1 produces CSI under A3. The Msg3 request retains the encoded RAR CSI request bit, which is
   reserved in TS 38.213 §8.2.
-- **A4 · RX deadlines.** `on_slot_indication(n)` precedes RT indications with reception slot `n`. With an advertised
-  result delay bound `d`, L1 delivers all PDSCH results for air slot `n` and UL grants for PDCCH slot `n` before
+- **A4 · RX deadlines.** L1 sends `on_slot_indication(n)` before RT indications with reception slot `n`. ADR 0003 covers
+  an indication lost at admission, so MAC does not rely on having seen slot `n`. With an advertised result delay bound
+  `d`, L1 delivers all PDSCH results for air slot `n` and UL grants for PDCCH slot `n` before
   `on_slot_indication(n + d + 1)`. MAC uses `rx_slot` for TS 38.321 §5.1.4 and §5.1.5, including the PDCCH reception
   slot on a DCI UL grant. If the last eligible reception slot is `w`, MAC can expire at the first slot indication after
   `w + d`. A UL grant must also arrive in time to meet the TX lead for its `tx_slot`.

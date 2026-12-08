@@ -213,9 +213,10 @@ public:
   /// Resets the full L1 on ctrl.
   virtual void reset_l1() = 0;
 
-  /// Replaces the cell's monitored RNTIs on rt for all PDCCH occasions from first_slot onward.
-  /// MAC owns the set, including SI and paging monitoring requested by RRC, and submits it before first_slot.
-  /// L1 copies the set into fixed-capacity storage before returning. An empty set disables monitoring.
+  /// Replaces the cell's monitored RNTIs on rt for all PDCCH occasions from first_slot onward. L1 monitors PDCCH only
+  /// for RNTIs in this set. A call replaces a set that has not yet taken effect, and a first_slot that is not in the
+  /// future applies from the next slot L1 processes. L1 copies the set into fixed-capacity storage before returning.
+  /// An empty set disables monitoring.
   virtual void set_monitored_rntis(ue_cell_id_t                  cell_id,
                                    slot_point                    first_slot,
                                    const ue_monitored_rnti_list& rntis) OCUDU_RTSAN_NONBLOCKING = 0;

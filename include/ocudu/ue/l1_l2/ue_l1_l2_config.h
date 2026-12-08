@@ -26,7 +26,7 @@
 
 namespace ocudu::oue {
 
-/// UE-local cell handle assigned by RRC at cell selection.
+/// UE-local cell handle.
 using ue_cell_id_t = uint8_t;
 
 /// [Implementation-defined] Handle for the selected cell in single-cell operation.
@@ -113,8 +113,9 @@ struct ue_pucch_resource_set {
 
 /// Dedicated cell snapshot from RRCReconfiguration, as per TS 38.331, Sections 5.3.5 and 6.3.2.
 struct ue_cell_dedicated_config {
-  ue_cell_id_t                cell_id = UE_PCELL_ID;
-  rnti_t                      c_rnti  = rnti_t::INVALID_RNTI;
+  ue_cell_id_t cell_id = UE_PCELL_ID;
+  /// C-RNTI this snapshot applies to. PDCCH monitoring follows the monitored set only.
+  rnti_t                      c_rnti = rnti_t::INVALID_RNTI;
   bwp_downlink_dedicated      downlink;
   std::optional<pusch_config> pusch;
   /// Dedicated PUCCH resources, indexed by their local dedicated IDs.

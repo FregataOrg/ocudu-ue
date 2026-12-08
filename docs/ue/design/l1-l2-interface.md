@@ -28,12 +28,24 @@ note records the subsequent review corrections.
 | Q13 · FAPI               | Hook at `phy_fapi_adaptor`. FAPI types stay inside the virtual L1 adaptor.               |
 | Q14 · Delivery           | An umbrella header, INTERFACE target, this note and a standalone include test.           |
 
+Reasons not stated elsewhere in this note: the two class names carry the direction, which keeps `link_direction` free
+(Q1). The bounded search result keeps its storage predictable (Q3). RRC uses the PBCH timing without parsing PHY bits
+(Q4). The RAR grant has one decoder, MAC (Q7).
+
 ### RNTI monitoring and cell handles
 
 MAC owns the monitored set and issues every change on `rt`. RRC requests SI and paging monitoring through MAC. TS 38.321
 §5.3.1 and §5.5 assign MAC responsibility for receiving BCCH on DL-SCH and for paging. L1 copies up to eight entries
 into fixed-capacity storage before returning. The set applies to all PDCCH monitoring occasions from the specified first
 slot and remains in effect until another set takes effect. An empty set disables monitoring.
+
+L1 holds at most one set that has not yet taken effect, and a new call replaces it. A first slot that is not in the
+future applies from the next slot L1 processes. Each call therefore carries the complete set wanted from its first slot,
+and MAC reissues a later change that the call displaced.
+
+L1 monitors and descrambles PDCCH only for entries of this set. The C-RNTI in the dedicated snapshot never starts or
+stops monitoring. It names the RNTI the dedicated configuration applies to: L1 uses that configuration for a type-C
+entry whose value equals it, and the common configuration for any other entry.
 
 Q10-B retains persistent updates on state transitions. The review replaces its untyped span with fixed-capacity entries
 tagged SI, P, RA, TC or C, moves the call from `ctrl` to `rt`, and gives MAC sole ownership and a defined activation
@@ -81,8 +93,10 @@ relations, the multi-CSI PUCCH resource list, SPS-specific feedback resources an
 configurations, including separate priority-specific code rates. CSI measurements and report configuration also remain
 future extensions.
 
-The `configure_cell_*` calls run on `ctrl`. Prepare and reclaim snapshots off `rt` and publish a complete prepared
-snapshot at a slot boundary through the asynchronous handoff in [#37]. Activation notification remains open.
+The `configure_cell_*` calls run on `ctrl` and return without waiting. L1 prepares the snapshot off its real-time path,
+publishes the complete snapshot at one of its own slot boundaries and reclaims the replaced one off `rt`. The stack does
+not post L1 configuration to `rt`, and the `ctrl` to `rt` handoff in [#37] does not carry it. How the stack learns that
+a snapshot became active is an open point.
 
 #### Scheduler configuration dependency
 
@@ -116,8 +130,8 @@ structs would affect only the common and dedicated snapshot converters and the L
 - **A3 · UCI.** MAC tags each TB decision with its reception slot and HARQ process, omits suppressed feedback and
   requests positive SR (TS 38.321 §5.4.4). L1 uses retained DCI context such as DAI, PRI and first CCE for codebook
   order and resource selection (TS 38.213 §9.1.2, §9.1.3 and §9.2.1). L1 handles symbol overlap and the processing
-  timeline for PUCCH and PUSCH (TS 38.213 §9.2.5 and §9.3). [#50] must submit tagged decisions by the TX deadline, with
-  codebook ordering and overlap handling in L1 for [#115] and [#117]. Q8 proposed reserving a CSI report field. The
+  timeline for PUCCH and PUSCH (TS 38.213 §9.2.5 and §9.3). MAC submits tagged decisions by the TX deadline ([#50]).
+  Codebook ordering and overlap handling are L1 work ([#115], [#117]). Q8 proposed reserving a CSI report field. The
   review removes it because L1 produces CSI under A3. The Msg3 request retains the encoded RAR CSI request bit, which is
   reserved in TS 38.213 §8.2.
 - **A4 · RX deadlines.** `on_slot_indication(n)` precedes RT indications with reception slot `n`. With an advertised
@@ -149,37 +163,39 @@ structs would affect only the common and dedicated snapshot converters and the L
 The FAPI hook reuses the gNB DU-high/CU topology with a manual clock. UL PUSCH data supplies HARQ ID, RV, new-data flag
 and TBS. The DL PDSCH codeword supplies RV/TBS and its optional context supplies HARQ ID and the new-data flag for
 unicast. Virtual L1 starts the raw NDI bit at zero per `(cell, RNTI, direction, HARQ ID)` and flips it whenever a PDU
-signals new data. [#43] must update NDI before applying the drop model and report a dropped TB with `crc_ok = false` and
-an empty buffer.
+signals new data. The drop model ([#43]) runs after the NDI update and reports a dropped TB with `crc_ok = false` and an
+empty buffer.
 
-For each cell and RNTI, [#41] must match UL DCIs in PDCCH-slot order to dynamically granted PUSCH PDUs in PUSCH-slot
-order, using the air slot of `UL_DCI.request` for `rx_slot`. This is a one-to-one match under the in-order scheduling
-rule in TS 38.214 §6.1 (the rule precedes §6.1.1), within Phase 1's single-carrier scope with at most one dynamic grant
-per RNTI per PDCCH slot and one PUSCH per RNTI per PUSCH slot. This excludes configured grants, repetitions and the
-different-CORESET-pool out-of-order exceptions. Match the scheduler output before applying monitoring or loss filters so
-both streams stay aligned.
+For each cell and RNTI, virtual L1 matches UL DCIs in PDCCH-slot order to dynamically granted PUSCH PDUs in PUSCH-slot
+order and uses the air slot of `UL_DCI.request` for `rx_slot` ([#41]). This is a one-to-one match under the in-order
+scheduling rule in TS 38.214 §6.1 (the rule precedes §6.1.1), within Phase 1's single-carrier scope with at most one
+dynamic grant per RNTI per PDCCH slot and one PUSCH per RNTI per PUSCH slot. This excludes configured grants,
+repetitions and the different-CORESET-pool out-of-order exceptions. The match runs on the scheduler output, before
+monitoring or loss filters, so both streams stay aligned.
 
 The initial RAR-granted Msg3 has no UL DCI and must bypass matching. The current FAPI translator omits the scheduler's
-`msg3_delay` marker. It forwards `rapid` only when provided, and the four-step RAR path does not set it. In this tree,
-track the TC-RNTI from the RAR at the adaptor and use its first new-data PUSCH to identify initial Msg3 (TS 38.321
-§6.1.5 and §6.2.3). Clear that pending entry once matched to the initial PUSCH. TC-RNTI retransmissions carry a DCI and
-stay in the matching stream. MAC still decodes the RAR for its TX request. DCI bit unpacking remains deferred to [#110].
+`msg3_delay` marker. It forwards `rapid` only when provided, and the four-step RAR path does not set it. Virtual L1
+therefore treats a dynamically granted PUSCH PDU that finds no pending UL DCI for its cell and RNTI as the initial Msg3,
+after it has read every FAPI message of that slot. The gNB emits `UL_DCI.request` for the PDCCH slot and the PUSCH PDU
+for a slot that is not earlier, so a DCI-scheduled PUSCH always finds its DCI pending. TC-RNTI retransmissions carry a
+DCI and stay in the matching stream. MAC still decodes the RAR for its TX request. DCI bit unpacking remains deferred to
+[#110].
 
 The gNB MAC emits the PUSCH PDU in `UL_TTI.request` when it processes the PUSCH slot. For single-SCS Phase 1 timing,
 reporting the paired grant in its PDCCH air slot requires effective gNB L2 lead at the adaptor of at least the largest
-configured `k2` in use, with same-slot input available before grant delivery. [#39] must provide and account for that
-lead using the shared slot clock. The dummy PHY config defaults to a six-slot advance for its gNB slot notifications.
-That is a configured lead, not a guarantee of FAPI completion by air time. The scheduler cap `SCHEDULER_MAX_K2` is 11
-slots. For example, if a configuration uses k2 = 11 and delivers FAPI results six slots ahead, the shortfall is five
-slots. Report at least the shortfall in `max_dl_result_delay_slots` and include any additional processing and handoff
-delay needed for the A4 bound. [#41] must hold early grants until `on_slot_indication(rx_slot)` and deliver delayed
-grants within A4 and in time for the TX lead. A configuration must satisfy both deadlines.
+configured `k2` in use, with same-slot input available before grant delivery. The shared slot clock ([#39]) provides
+that lead. The dummy PHY config defaults to a six-slot advance for its gNB slot notifications. That is a configured
+lead, not a guarantee of FAPI completion by air time. The scheduler cap `SCHEDULER_MAX_K2` is 11 slots. For example, if
+a configuration uses k2 = 11 and delivers FAPI results six slots ahead, the shortfall is five slots. Virtual L1 reports
+at least the shortfall in `max_dl_result_delay_slots` and includes any additional processing and handoff delay needed
+for the A4 bound. It holds early grants until `on_slot_indication(rx_slot)` and delivers delayed grants within A4 and in
+time for the TX lead. A configuration must satisfy both deadlines.
 
-[#40] must supply optional unicast HARQ metadata, the decoded MIB fields and the `ctrl` MIB callback, and honour the
-monitored set. It obtains `k1` through `pdsch_context::get_k1()`, the isolated `type:upstream` getter agreed in [#36].
-Virtual L1 sets `harq_feedback_slot = rx_slot + k1` from PDSCH metadata with HARQ feedback enabled, single SCS,
-terrestrial timing and no PDSCH repetition. [#41] must cross-check the later UL allocation for HARQ-ACK on PUCCH or UCI
-on PUSCH. PRI remains optional.
+The DL path ([#40]) supplies optional unicast HARQ metadata, the decoded MIB fields and the `ctrl` MIB callback, and
+honours the monitored set. It obtains `k1` through `pdsch_context::get_k1()`, the isolated `type:upstream` getter agreed
+in [#36]. Virtual L1 sets `harq_feedback_slot = rx_slot + k1` from PDSCH metadata with HARQ feedback enabled, single
+SCS, terrestrial timing and no PDSCH repetition. The UL path ([#41]) cross-checks the later UL allocation for HARQ-ACK
+on PUCCH or UCI on PUSCH. PRI remains optional.
 
 ## Alternatives considered
 
@@ -203,11 +219,14 @@ on PUSCH. PRI remains optional.
   PCell role or a persistent handle after handover, and how RRC configures neighbour frequencies and PCIs.
 - **Configuration activation, [#38] and [#46].** Decide how the stack learns that a `configure_cell_*` snapshot became
   active at the slot boundary.
+- **L1 clock lifecycle, [#38].** Decide how the stack starts and stops the L1 clock and which numerology the clock uses
+  before synchronisation.
 
 ## Evolution
 
 Give new fields defaults and new methods default bodies so existing implementations keep compiling. Changing an existing
-signature or the meaning of a field requires a maintainer decision and a new interface version.
+signature or the meaning of a field requires a maintainer decision and a new interface version. A new enumerator, such
+as a further RNTI type, is an extension, and an implementation rejects or ignores a value it does not handle.
 
 Reserved extensions include neighbour measurement configuration, cell search cancellation, paging occasions for P-RNTI
 monitoring, DRX monitoring gates, BWP switching, CSI and SRS configuration, PHR/`P_CMAX`, TPC and a TAG-scoped stop-UL
@@ -215,8 +234,8 @@ operation for `timeAlignmentTimer` expiry. The v1 RAR TPC field carries the init
 
 ## References consulted
 
-- Issue [#36] and its approved decisions, the local PR #200 description and both review reports, and the companion PR
-  #201 version of ADR 0003 for the [#37] executor contract.
+- Issue [#36] and its approved decisions, the review of PR #200, and ADR 0003 as proposed in PR #201 for the [#37]
+  executor contract.
 - The in-tree RAN and scheduler configuration headers; gNB MAC slot results in `lib/mac/mac_dl/mac_cell_processor.cpp`;
   RA scheduling in `lib/scheduler/common_scheduling/ra_scheduler.cpp`; the FAPI P7 PDCCH/PUSCH headers and PUSCH
   translator; the dummy PHY adaptor configuration and implementation; and `include/ocudu/scheduler/sched_consts.h`.

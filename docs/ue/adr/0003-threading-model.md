@@ -1,6 +1,6 @@
 # ADR 0003: UE executor and threading model
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-07
 - Issue: #37
 
@@ -11,8 +11,8 @@ UE MAC builds the UL transport block within the slot budget. It needs the result
 TX and RX state using `pcell_executor` and `ue_executor`. RX PDU handling, RX timer callbacks and `rlc_entity::stop()`
 need the same serialization domain. DU-high achieves this with priority lanes of one `priority_task_strand`.
 
-Phase 0 loopback and stress tests ran on manual workers on one thread. They verified protocol behavior and provided no
-evidence of synchronization across real threads.
+Phase 0 loopback and stress tests used manual workers on one thread to verify protocol behavior. The shared executor
+boundaries also need tests that run on real threads.
 
 ## Decision
 
@@ -20,106 +20,138 @@ evidence of synchronization across real threads.
 
 [`ue_executor_mapper`](../../../include/ocudu/ue/stack/ue_executor_mapper.h) exposes these executor roles.
 
-| Role          | Work                                                                                                                                                                                  |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rt`          | Slot indications, MAC DL demux, MAC UL mux and synchronous `pull_pdu()`, HARQ, RA timing and RLC lower-side TX (`pcell_executor`).                                                    |
-| `ctrl`        | RRC, NAS, bearer management, RLC upper-side control and timers, PDCP timers and SRB PDCP processing. Maps to `ue_rlc_entity_creation_message::ctrl_executor` for RLC's `ue_executor`. |
-| `ul_data`     | DRB PDCP TX and RLC upper-side TX data.                                                                                                                                               |
-| `dl_data`     | RLC RX PDU processing and DRB PDCP RX.                                                                                                                                                |
-| `crypto`      | DRB PDCP security workers. The UE PDCP factory defaults `max_nof_crypto_workers` to 1.                                                                                                |
-| `io`          | TUN reads and writes.                                                                                                                                                                 |
-| `rlc_cleanup` | Serialized, non-RT PDU recycling. A single UE may use `ctrl` for this role.                                                                                                           |
+| Role          | Work                                                                                    |
+| ------------- | --------------------------------------------------------------------------------------- |
+| `rt`          | Slot indications, MAC DL demux, UL mux and `pull_pdu()`, HARQ, RA timing, RLC lower TX. |
+| `ctrl`        | RRC, NAS, bearer management, timers, RLC upper control and SRB RLC upper/PDCP.          |
+| `ul_data`     | DRB PDCP TX and RLC upper TX data.                                                      |
+| `dl_data`     | DRB RLC RX and PDCP RX.                                                                 |
+| `crypto`      | DRB PDCP security workers. The UE PDCP factory defaults `max_nof_crypto_workers` to 1.  |
+| `io`          | TUN reads and writes.                                                                   |
+| `rlc_cleanup` | Serialized, non-RT PDU recycling. A single UE may use `ctrl` for this role.             |
 
 `ctrl`, `ul_data` and `dl_data` are lanes of one UE strand, in descending priority order. The whole strand is the RLC
-upper-side serialization domain. Use the `ctrl` lane handle where RLC accepts a single `ue_executor`. MAC defers
-`byte_buffer_slice` PDUs to RLC RX on `dl_data`. For an SRB, deliver the resulting SDU from RLC to PDCP on `ctrl` and
-admit SRB TX on `ctrl` too. RLC timers and bearer stop remain serialized with both data lanes. Direct calls within an
-owning context include MAC's `pull_pdu()` and the RLC/PDCP data interfaces when the two layers share a lane.
+upper-side serialization domain. Pass the `ctrl` lane to `ue_rlc_entity_creation_message::ctrl_executor` for RLC's
+`ue_executor` and `rt` for its `pcell_executor`. MAC defers SRB `byte_buffer_slice` PDUs to RLC RX on `ctrl` and DRB
+PDUs to RLC RX on `dl_data`. SRB TX and both SRB PDCP directions run on `ctrl`. RLC timers and bearer stop remain
+serialized with both data lanes. Direct calls within an owning context include MAC's `pull_pdu()` and the RLC/PDCP data
+interfaces when the two layers share a lane. SDAP runs UL on `ul_data` and DL on `dl_data`.
 
-Phase 1a uses the following initial queue capacities. They are implementation defaults in units of pending tasks per
-queue and can be tuned when the production stack is wired. Allocate the queues before starting the slot path. All task
-handoffs between the roles use bounded enqueueing via `defer`. Shared RLC and PDCP also call `execute` on some edges.
-Back those edges with enqueueing across execution domains and permit inline execution only within the owning domain.
+The table gives initial queue defaults for the production mapper in #82, in pending tasks per queue. The mapper
+allocates the queues before starting the slot path. Handoffs use bounded enqueueing via `defer`. Shared RLC and PDCP
+also call `execute` on some edges. Those edges enqueue across execution domains and may run inline within the owning
+domain.
 
-| Handoff                                             | Destination queue                                                                                                 | Behaviour at capacity                                                                                                                                                                                                            |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| L1 → `rt`, `ctrl` → `rt`, RLC upper → lower         | `rt`, lock-free MPMC, 256                                                                                         | Keep mandatory slot/control/stop work admissible. Reject a new config before applying it, or asynchronously retry pending state changes. A lost slot indication is an overrun and the next indication accounts for elapsed time. |
-| `rt` → `ctrl`, data lanes → `ctrl`                  | `ctrl` lane, lock-free MPMC, 256                                                                                  | Retain pending completion and timer-tick state and retry asynchronously. Never silently drop lifecycle work.                                                                                                                     |
-| `io` → `ul_data`                                    | `ul_data` lane, lock-free MPMC, 1024                                                                              | Drop an unadmitted SDU and account for it.                                                                                                                                                                                       |
-| `rt` → `dl_data`                                    | `dl_data` lane, lock-free MPMC, 1024                                                                              | Drop an unadmitted DL PDU and account for it. Use RT-safe buffer ownership on both success and rejection.                                                                                                                        |
-| `ul_data` / `dl_data` → `crypto` → originating lane | `crypto`, lock-free MPMC, 1024. Return queues are the corresponding UE strand lanes.                              | Reject unadmitted DRB work. Reserve return capacity for admitted crypto work so the final token can be released on the UE strand.                                                                                                |
-| `dl_data` → `io`                                    | `io`, lock-free MPMC, 1024                                                                                        | Drop an unadmitted output SDU and account for it.                                                                                                                                                                                |
-| RLC lower → `rlc_cleanup`                           | Serialized lock-free MPMC, 256, or the `ctrl` lane if shared. The recycler itself uses a bounded SPSC buffer bin. | Retain buffers in the bin on a failed flush submission. Provide enough bin capacity and drain opportunities for the admitted RLC window and queued discards.                                                                     |
+| Handoff                                  | Destination   | Default | Policy at capacity                          |
+| ---------------------------------------- | ------------- | ------- | ------------------------------------------- |
+| L1 → `rt`                                | `rt`          | 256     | Count slot overruns and reception failures. |
+| `ctrl` → `rt`, RLC upper → lower         | `rt`          | Shared  | Reject new config or retry changes.         |
+| L1 control indications → `ctrl`          | `ctrl`        | 256     | Surface any failed sync-status delivery.    |
+| `rt` → `ctrl`, data lanes → `ctrl`       | `ctrl`        | Shared  | Retry lifecycle work asynchronously.        |
+| MAC SRB RX                               | `ctrl`        | Shared  | Count an unadmitted PDU as dropped.         |
+| MAC DRB RX                               | `dl_data`     | 1024    | Count an unadmitted PDU as dropped.         |
+| `io` → `ul_data`                         | `ul_data`     | 1024    | Count an unadmitted SDU as dropped.         |
+| Data lanes → `crypto` → originating lane | `crypto`      | 1024    | Reject excess work and guarantee return.    |
+| `dl_data` → `io`                         | `io`          | 1024    | Count an unadmitted output SDU as dropped.  |
+| RLC lower → `rlc_cleanup`                | `rlc_cleanup` | 256     | Retain buffers on rejected flush.           |
 
-Give the UE strand a backing executor with guaranteed space for its dequeue task. The in-tree strand discards queued
-work if it cannot schedule that task, so a lane enqueue alone cannot guarantee delivery on a saturated shared backing
-executor. Reserve admission for mandatory work where data and control producers share a destination. The RT path never
-waits for queue space, takes a mutex or invokes an allocating log path. RLC's own upper-to-lower SDU queue remains a
-bounded lock-free SPSC queue with RLC's configured capacity and discard rules.
+The destination queues are bounded lock-free MPMC queues. Crypto returns use the corresponding UE data lanes. When
+`rlc_cleanup` aliases `ctrl`, it shares that lane's capacity. The recycler itself uses a bounded SPSC buffer bin. RLC's
+own upper-to-lower SDU queue remains bounded lock-free SPSC, with RLC's configured capacity and discard rules.
 
-The stack supplies an explicit `pdu_recycler` backed by `rlc_cleanup_executor()`. Size each recycler bin for its
-single RT producer and keep it alive through the last cleanup. The UE RLC factory's inline fallback frees buffers on
-`rt`, and the shared recycler also frees inline if its bin overflows. The stack budget must cover the backlog so the
-bin stays below that fallback. Also budget for `pull_pdu()`, processing incoming RLC STATUS PDUs, and expiry of
-`t-PollRetransmit` on `rt` (TS 38.322 §5.3.3.3 and §5.3.3.4). `pull_pdu()` is mutex-free and already marked
-`OCUDU_RTSAN_NONBLOCKING`. Issue #64 annotates the UE stack's allocation-free RT entry points and checks the full path.
+- L1 sends cell search results, MIB, sync status and RRM measurements to `ctrl`. Never drop a sync-status report
+  silently. Report any delivery failure to the control side because a missing report affects RRC's N310/N311 counting.
+- A lost slot indication is an overrun. The next indication accounts for elapsed time. Rejecting a PDSCH result or UL
+  grant at `rt` admission counts as a reception failure. Release any associated buffer in an RT-safe way. MAC RX
+  handoffs likewise use RT-safe buffer ownership on success and rejection.
+- Keep pending completions and timer ticks for retry. Never silently drop lifecycle work. A new configuration whose
+  admission fails can be rejected before application.
+
+The production mapper in #82 must guarantee space for the strand dequeue task. The in-tree strand can discard queued
+work when its backing executor rejects that task. The mapper must also reserve admission for mandatory slot, control and
+stop work where producers share a destination, and reserve return capacity for admitted crypto work so the strand can
+release the final token. The RT path never waits for queue space, takes a mutex or invokes an allocating log path.
+
+The stack supplies an explicit `pdu_recycler` backed by `rlc_cleanup_executor()`. Size each recycler bin for its single
+RT producer, its admitted RLC window and queued discards. Provide drain opportunities and keep the bin alive through the
+last cleanup. The UE RLC factory's inline fallback frees buffers on `rt`, and the shared recycler also frees inline if
+its bin overflows. The stack budget must keep the bin below that fallback. Also budget for `pull_pdu()`, processing RLC
+STATUS PDUs and expiry of `t-PollRetransmit` on `rt` (TS 38.322 §5.3.3.3 and §5.3.3.4). `pull_pdu()` is mutex-free and
+already marked `OCUDU_RTSAN_NONBLOCKING`. Issue #64 covers MAC, HARQ, UL mux and virtual L1 calls, and owns the
+slot-path annotation of `ue_slot_timer`.
 
 ### Slot clock and timers (Q3)
 
-Under #36 Q11, L1 marshals RT indications onto `rt` and `on_slot_indication` names the current air-interface slot.
-L1 applies k0/k1/k2 and provides absolute `slot_point`s. MAC uses the L1 TX lead-time and DL result-delay bounds.
-The serving cell's slot clock drives one `timer_manager`, with a tick per 1 ms subframe. TS 38.211 §4.3.1 and
-Table 4.3.2-1 give one slot per subframe at 15 kHz and two at 30 kHz.
+Under #36 Q11, L1 marshals RT indications onto `rt` and `on_slot_indication` names the current slot. L1 applies k0/k1/k2
+and provides absolute `slot_point`s. MAC uses the L1 TX lead-time and DL result-delay bounds.
 
-`rt` counts subframe boundaries crossed since the last slot indication, including boundaries in skipped slots.
-[`ue_slot_timer`](../../../include/ocudu/ue/stack/ue_slot_timer.h) starts from a slot epoch and uses the elapsed slot
-distance plus the previous position within the subframe. For example, 30 kHz slot 1 → slot 3 crosses one boundary.
-This also works across SFN wrap for successive indications within half an SFN cycle at a fixed numerology. Set a new
-epoch when restarting the slot clock or changing numerology. To count from the first indication, initialize the
-epoch to the preceding slot. Defer a batch of ticks to `ctrl` and carry rejected tick counts into the next attempt,
-as in the DU-high clock controller. `timer_manager::tick()` can allocate when growing its timer or deferred-expiry
-deques. Run it on the same control thread throughout the manager's lifetime.
+From the moment the stack starts the L1 clock, L1 issues an indication for every slot of its local slot clock. This
+continues before synchronisation, during cell search, radio-link-failure recovery and handover, so RRC timers such as
+T311 and T304 and NAS timers keep running. Before synchronisation, L1 numbers slots locally. Phase 1 uses one continuous
+clock shared with the gNB at a fixed numerology, so its slot numbering has no discontinuity.
 
-Use each `unique_timer` from one owning thread. The manager defers expiry to the timer's bound executor and retries
-rejected expiry submissions on later ticks. RLC RX owns `t-Reassembly` and `t-StatusProhibit` on the UE strand, and
-RLC lower owns `t-PollRetransmit` on `rt`. For an RT-bound timer, `ctrl` posts start/stop work to `rt`.
-`timer_manager` serves RLC, PDCP, RRC and NAS. With 1 ms ticks a timer configured for D ms reaches logical expiry after
+The stack's L1 notifier fan-out calls
+[`ue_slot_timer::on_slot_indication`](../../../include/ocudu/ue/stack/ue_slot_timer.h) on `rt` and also forwards the
+slot to MAC. This is the stack's single source of ticks for `timer_manager`. The clock counts each 1 ms subframe
+boundary crossed since the last indication, including skipped slots. It uses elapsed slot distance and the previous
+slot's position in the subframe. For example, at 30 kHz, slot 1 → slot 3 crosses one boundary. The arithmetic handles
+SFN wrap for successive indications less than half an SFN cycle apart at a fixed numerology. To count from the first
+indication, initialize the epoch to the preceding slot. Defer batches of ticks to `ctrl` and carry rejected counts into
+the next attempt, as in the DU-high clock controller. `timer_manager::tick()` can allocate when growing its timer or
+deferred expiry deques. Run ticks in one serialized context (the `ctrl` lane). The current `timer_manager` API requires
+calls to `tick()` on one worker, so the mapper must preserve that affinity.
+
+When L1 re-times at first synchronisation, a change of serving cell or a numerology change, slot numbering is
+discontinuous. The stack calls `ue_slot_timer::reset_epoch()` on `rt` with the new slot reference before processing
+indications in that epoch. Queued and pending ticks are kept. The old sub-millisecond remainder is dropped, introducing
+less than 1 ms of error per re-epoch.
+
+**Open point.** The UE stack and L1 interface maintainers own the discontinuity signal. Decide the new L1 notifier
+method before #92 and before Phase 2b synchronisation work. The extension leaves existing callers unchanged.
+
+Use each upper-side `unique_timer` in one serialized context (the `ctrl` lane). The manager defers expiry to the timer's
+bound executor and retries rejected expiry submissions on later ticks. RLC RX owns `t-Reassembly` and `t-StatusProhibit`
+on `ctrl`, and RLC lower owns `t-PollRetransmit` on `rt`. For an RT-bound timer, `ctrl` posts start/stop work to `rt`.
+`timer_manager` serves RLC, PDCP, RRC and NAS. With 1 ms ticks, a timer configured for D ms reaches logical expiry after
 roughly D−1 to D ms from the start, before any executor dispatch delay.
 
-MAC owns slot counters on `rt` and compares deadlines in `on_slot_indication`. These include `ra-ResponseWindow`
-(`sl1` is 0.5 ms at 30 kHz), `ra-ContentionResolutionTimer`, `timeAlignmentTimer`, `sr-ProhibitTimer`, the BSR timers
-and HARQ RTT deadlines. Preserve the procedure's reference slot and any specified symbol offset when deriving a
-deadline. Judge DL reception windows by the L1 reception slot and allow for the configured DL result delay before
-declaring expiry.
+MAC stores deadlines as absolute `slot_point`s and checks whether the current slot has reached or passed each deadline
+in `on_slot_indication` on `rt`. A lost indication therefore cannot stretch the deadline. These deadlines include
+`ra-ResponseWindow` (`sl1` is 0.5 ms at 30 kHz), `ra-ContentionResolutionTimer`, `timeAlignmentTimer`,
+`sr-ProhibitTimer`, the BSR timers and HARQ RTT deadlines. Preserve the procedure's reference slot and any specified
+symbol offset when deriving a deadline. Judge DL reception windows by the L1 reception slot and allow for the configured
+DL result delay before declaring expiry.
 
 ### Reconfiguration, AS security and lifetime (Q4)
 
-Prepare changes to MAC logical-channel tables and RLC lower state on `ctrl`. Post the prepared change to `rt` and post
-completion back to `ctrl`. Use an `async_task<void>` that suspends or a completion callback. Both lanes must keep
-running while the operation is pending. A blocking dispatch-and-wait would deadlock on the manual fixture's one thread
-and creates priority inversion on real threads.
+Prepare changes to MAC logical-channel tables and RLC lower state on `ctrl`. Apply the same asynchronous contract to L1
+configuration snapshots, prepared on `ctrl` and published at a slot boundary as described in #36. Post the prepared
+change to `rt`, then post completion and hand any replaced state back to `ctrl` for reclamation. Use an
+`async_task<void>` that suspends or a completion callback so both executors keep running while the operation is pending.
+RNTI monitoring changes do not use this handoff. Under #36, MAC issues them to L1 directly on `rt` with the first slot
+they apply to, so they take effect by the first relevant PDCCH occasion.
 
-For SRBs, run AS security activation synchronously on `ctrl` with inline crypto. Verify `SecurityModeCommand` using
-the hook in #57. On success, enable integrity, submit `SecurityModeComplete` to PDCP while TX ciphering is disabled,
-then enable ciphering before admitting the next SRB PDU. On failure, retain the prior security state and send
-`SecurityModeFailure`. The in-tree PDCP RX submits crypto during `handle_pdu()` and both directions clear and rebuild
-their engine pools without a lock in `configure_security()`. Keep SRB crypto and its PDCP continuations on the inline
-control path. The priority strand's `execute()` always enqueues, so passing the lane as a PDCP return executor can let
-a queued SRB RX PDU reach crypto before the security transition. Gate entry on `ctrl` and use inline executors for those
-continuations. Bind timers to the real control lane. The transition requires no `rt` hop.
+For SRBs, run AS security activation synchronously on `ctrl` with inline crypto. #57 implements verification of
+`SecurityModeCommand`. On success, enable integrity and RX deciphering, submit `SecurityModeComplete` to PDCP with TX
+ciphering disabled, then enable TX ciphering before admitting the next SRB PDU. On failure, retain the prior security
+state and send `SecurityModeFailure`. The in-tree PDCP RX submits crypto during `handle_pdu()` and both directions clear
+and rebuild their engine pools without a lock in `configure_security()`. Keep SRB crypto and its PDCP continuations on
+the inline control path. The priority strand's `execute()` always enqueues, so passing the lane as a PDCP return
+executor can let a queued SRB RX PDU reach crypto before the security transition. Gate entry on `ctrl` and use inline
+executors for those continuations. Bind timers to the `ctrl` lane. The transition requires no `rt` hop.
 
 For DRB re-keying, close admission to PDCP on the UE strand before calling `notify_pdu_processing_stopped()` on TX and
-RX. That call adjusts token accounting. The admission gate prevents the data lanes from creating more tokens while
-the control task is suspended. Await both `tx_crypto_awaitable()` and `rx_crypto_awaitable()`, configure both directions,
-then call `restart_pdu_processing()` and reopen admission. The underlying `manual_event_flag` resumes on the thread
-that sets it. Reserve the crypto return dispatches so token release and the security transition stay on the UE strand.
+RX. That call adjusts token accounting. The admission gate prevents the data lanes from creating more tokens while the
+control task is suspended. Await both `tx_crypto_awaitable()` and `rx_crypto_awaitable()`, configure both directions,
+then call `restart_pdu_processing()` and reopen admission. The underlying `manual_event_flag` resumes on the thread that
+sets it. Release the last token on the UE strand so the security transition resumes there.
 
 For bearer teardown, complete these steps in order.
 
 1. Remove the logical channel from MAC on `rt` and close bearer ingress from adjacent layers. Guard queued work on
    `ul_data` and `dl_data` so it cannot reach the retired bearer after a higher-priority stop task overtakes it.
-2. Stop RLC and PDCP on the UE strand. RLC AM's `stop()` posts the lower-side timer stop to `rt`. PDCP `stop()`
-   closes its token epoch, so teardown awaits the tokens without separately calling `notify_pdu_processing_stopped()`.
+2. Stop RLC and PDCP on the UE strand. RLC AM's `stop()` posts the lower-side timer stop to `rt`. PDCP `stop()` closes
+   its token epoch, so teardown awaits the tokens without separately calling `notify_pdu_processing_stopped()`.
 3. Await both directions' crypto tokens on the UE strand.
 4. Complete one more `rt` round trip after the lower-side stop, ordered behind its work on `rt`. This drains tasks
    holding `this`, including RLC TX AM STATUS handling and MAC buffer-state updates. Account for their return
@@ -128,18 +160,38 @@ For bearer teardown, complete these steps in order.
 
 ### Verification and integration (Q5 and Q6)
 
-The manual mapper borrows the `rt_worker` and `ctrl_worker` from `ue_deterministic_test`, preserving their timer
-factory bindings. It runs the UE strand on `ctrl_worker` and registers extra workers with `add_worker()`. The fixture
-calls `stop_workers()` before derived teardown. Standalone tests verify routing, asynchronous reconfiguration, and
-15 kHz and 30 kHz tick accounting with skipped slots and enqueue rejection. A `tsan`-labelled test uses real workers
-and the three UE strand lanes for cross-thread synchronization in the nightly `ue-tsan` preset.
+The manual mapper borrows the `rt_worker` and `ctrl_worker` from `ue_deterministic_test`, preserving their timer factory
+bindings. It runs the UE strand on `ctrl_worker` and registers extra workers with `add_worker()`. The fixture calls
+`stop_workers()` before derived teardown. Standalone tests verify priority routing, asynchronous reconfiguration, and 15
+kHz and 30 kHz clock accounting with skipped, repeated and backward indications, SFN wrap, enqueue rejection, epoch
+changes and deferred ticks that outlive the clock.
 
-#45 integrates the mapper and clock with `ue_virtual_slot_test`. It advances by slots, catches up elapsed subframes
-on `ctrl` and drives the fixture through the normal slot path. #46 wires the MAC RT and RLC boundaries. #54 owns the
-bearer lifetime contract, #57 the SRB security transition and #59 bearer reconfiguration. These bearer integrations
-must add real-thread tests for RLC RX PDU handling concurrent with timer expiry and stop requests, and for PDCP crypto
-drain during re-keying and teardown. #64 verifies the RT safety budget and #65 uses the shared slot clock for the
-virtual L1 integration test.
+The real-thread mapper runs one worker for `rt`, one for the UE strand, one for `crypto` and one for `io`. Tests
+labelled `tsan` verify RT-to-strand dispatch and slot-driven ticks, then exercise RLC AM RX, reassembly expiry and stop
+requests with RX and slot indications in flight. The RLC test checks the expiry-generated STATUS report, ordered and
+intact at-most-once delivery for the chosen input, closed ingress after `stop()` and completion of queued work before
+shutdown. These tests run under ASan in PR CI and under the nightly `ue-tsan` preset.
+
+Issue #45 integrates the mapper and clock with `ue_virtual_slot_test` and drives the fixture through the normal slot
+path. #46 wires the MAC RT and RLC boundaries. Layer factories take one `task_executor&` per role. The stack uses the
+mapper to supply those dependencies. #54 owns the bearer lifetime contract and #57 the SRB security transition. The
+inline SRB crypto in #57 needs no drain. Real-thread PDCP crypto-drain tests belong to #59 for DRB teardown, and #60
+(re-establishment) and #96 for DRB re-keying. #65 uses the shared slot clock for the virtual L1 integration test.
+
+## Alternatives considered
+
+- **Blocking dispatch-and-wait.** Waiting for `rt` deadlocks on a single-threaded manual fixture and risks priority
+  inversion on real threads.
+- **`tick()` inline on `rt`.** The timer manager can allocate on a tick and exceeds the allowed RT work.
+- **Ticking only when `subframe_slot_index() == 0`.** The slot stream can skip that indication and lose a millisecond.
+- **Separate unsynchronised `ctrl`, `ul_data` and `dl_data` executors.** RLC RX, timer callbacks and stop share mutable
+  state and can race across those executors.
+- **A strand per bearer.** Bearer-local strands would require extra handoffs for cross-bearer control operations and a
+  separate scheduling rule to prioritize SRBs over DRBs.
+- **SPSC rings for executor handoffs.** Several destinations have multiple producers. A ring per producer would add
+  arbitration and separate wake-up logic to the existing executor interface.
+- **`unique_timer` for MAC deadlines.** Millisecond granularity cannot represent single-slot windows at 30 kHz, and a
+  deferred expiry introduces queue delay on top of the radio deadline.
 
 ## Consequences
 
@@ -147,28 +199,35 @@ virtual L1 integration test.
 - Upper-side concurrency comes from offloading crypto and TUN I/O. The three UE lanes serialize bearer state while
   controlling which queued work runs first.
 - #37 proves the mapper and clock standalone. #45 supplies integration evidence once its dependencies land.
-- The production stack supplies the strand backing executor, admission guarantees and recycler capacity described
-  here when it wires the shared OCUDU primitives.
+- #82 builds the production mapper with the strand backing executor, admission guarantees and recycler capacity
+  described here.
 
 ## Spec interpretation notes
 
-- TS 38.211 §4.3.1 and Table 4.3.2-1 define the slot-to-subframe relationship. Counting crossed subframe boundaries
-  preserves the elapsed radio time when an indication is skipped.
-- TS 38.321 §5.1.4, §5.1.5, §5.2, §5.4.4, §5.4.5 and §5.7 place radio deadlines in MAC procedures. TS 38.331
-  §6.3.2 (`RACH-ConfigGeneric`) expresses `ra-ResponseWindow` in slots. A millisecond queue tick cannot track a
-  single 30 kHz slot. TS 38.322 §5.2.3.2 and §5.3.3 put receive and poll timers with the respective RLC state.
-- TS 38.331 §5.3.4.3 and TS 33.501 §6.7.4 require the UE to verify the command and protect `SecurityModeComplete`
-  with integrity while leaving that message unciphered. Serializing the transition with SRB PDCP on `ctrl` preserves
-  the security state seen by the first subsequent ciphered message.
+- TS 38.211 §4.3.1, §4.3.2 and Table 4.3.2-1 give one slot per subframe at 15 kHz and two at 30 kHz. Counting crossed
+  subframe boundaries preserves elapsed radio time when an indication is skipped. Clock continuity and re-epoching are
+  stack design rules that let RRC and NAS timers advance across serving-cell changes and outages.
+- TS 38.331 §5.3.5.5.2 starts T304 during reconfiguration with sync, and §5.3.7.2 and §5.3.7.3 cover T311 across RLF
+  recovery and cell selection. TS 24.501 §10.2 lists the 5GMM timers. None of these procedures can rely on indications
+  from a continuously available serving cell.
+- TS 38.321 §5.1.4, §5.1.5, §5.2, §5.4.4, §5.4.5 and §5.7 place radio deadlines in MAC procedures. TS 38.331 §6.3.2
+  (`RACH-ConfigGeneric`) expresses `ra-ResponseWindow` in slots. A millisecond queue tick cannot track a single 30 kHz
+  slot.
+- TS 38.322 §5.2.3.2 and §5.3.3 tie receive and poll timers to their respective RLC state. In AM, a sequence-number gap
+  starts `t-Reassembly` even when later complete SDUs can be delivered. Expiry advances the reporting boundary and
+  triggers a STATUS report for the missing data (§5.2.3.2.4 and §5.3.4).
+- TS 38.331 §5.3.4.3 and TS 33.501 §6.7.4 require command verification before RX deciphering and integrity protection of
+  the unciphered `SecurityModeComplete`. The UE enables TX ciphering after that message. Serializing the transition with
+  SRB PDCP on `ctrl` preserves the security state seen by the first subsequent ciphered message.
 
 ## References consulted
 
-- Design and approval threads [#37](https://github.com/FregataOrg/ocudu-ue/issues/37) and
-  [#36](https://github.com/FregataOrg/ocudu-ue/issues/36).
-- Context [#11](https://github.com/FregataOrg/ocudu-ue/issues/11), [#22](https://github.com/FregataOrg/ocudu-ue/issues/22)
-  and [#14](https://github.com/FregataOrg/ocudu-ue/issues/14).
-- Follow-ups [#45](https://github.com/FregataOrg/ocudu-ue/issues/45), [#46](https://github.com/FregataOrg/ocudu-ue/issues/46),
-  [#54](https://github.com/FregataOrg/ocudu-ue/issues/54), [#57](https://github.com/FregataOrg/ocudu-ue/issues/57),
-  [#59](https://github.com/FregataOrg/ocudu-ue/issues/59), [#64](https://github.com/FregataOrg/ocudu-ue/issues/64)
-  and [#65](https://github.com/FregataOrg/ocudu-ue/issues/65).
-- The [pinned specification revisions](../spec-baseline.md) in `ocudu-ue-specs` at `90d6483`.
+- The [#37 decision and approval thread](https://github.com/FregataOrg/ocudu-ue/issues/37) and the two review reports
+  for PR #201.
+- The [#36 design](https://github.com/FregataOrg/ocudu-ue/issues/36) through the companion PR #200 design note
+  `docs/ue/design/l1-l2-interface.md`.
+- Context from [#11](https://github.com/FregataOrg/ocudu-ue/issues/11),
+  [#22](https://github.com/FregataOrg/ocudu-ue/issues/22) and [#14](https://github.com/FregataOrg/ocudu-ue/issues/14),
+  recorded in the #37 thread.
+- The pinned TS 38.211, TS 38.321, TS 38.322, TS 38.331, TS 24.501 and TS 33.501 text extracts in `ocudu-ue-specs` at
+  `90d6483`. See the [specification baseline](../spec-baseline.md).

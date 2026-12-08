@@ -8,10 +8,10 @@ developer implements it in one pull request, which is reviewed and merged with a
 
 ## Architecture decision records
 
-| ADR                                | Title                                                |
-| ---------------------------------- | ---------------------------------------------------- |
-| [0001](adr/0001-ocudu-baseline.md) | OCUDU baseline and upstream synchronisation          |
-| [0002](adr/0002-repo-layout.md)    | Repository layout, namespaces and naming for UE code |
+| ADR                                 | Title                                                |
+| ----------------------------------- | ---------------------------------------------------- |
+| [0001](adr/0001-ocudu-baseline.md)  | OCUDU baseline and upstream synchronisation          |
+| [0002](adr/0002-repo-layout.md)     | Repository layout, namespaces and naming for UE code |
 | [0003](adr/0003-threading-model.md) | UE executor and threading model                      |
 
 ## Roadmap
@@ -34,9 +34,8 @@ carrier aggregation, NTN, SDAP with multiple QoS flows and reflective QoS, OFH/e
 
 The shared security library requires MbedTLS development headers and libraries through `find_package(MbedTLS REQUIRED)`.
 Phase 0 verified MbedTLS 2.28.8 (system package on Ubuntu 24.04) in CI and in `ocudu-ue-dev:local`; Ubuntu 22.04
-(MbedTLS 2.28.0) and optional IPsec-MB auto-detection (`find_package(IPSecMB)`) were not tested in Phase 0.
-See the [security build definition](../../lib/security/CMakeLists.txt#L9), the
-[MbedTLS license note](third-party.md), and the
+(MbedTLS 2.28.0) and optional IPsec-MB auto-detection (`find_package(IPSecMB)`) were not tested in Phase 0. See the
+[security build definition](../../lib/security/CMakeLists.txt#L9), the [MbedTLS license note](third-party.md), and the
 [native dependency instructions](dev-environment.md#install-native-build-dependencies).
 
 ## Other documents

@@ -36,7 +36,7 @@ Every UE test has the label `ue`, exactly one area label, and optionally extra l
 
 | Extra label | When                                                                                               |
 | ----------- | -------------------------------------------------------------------------------------------------- |
-| `tsan`      | Runs work on multiple executors. The nightly `ue-tsan` preset runs all UE tests (`-L '^ue$'`).     |
+| `tsan`      | Cross-executor work on real threads. The nightly `ue-tsan` preset runs all UE tests (`-L '^ue$'`). |
 | `ue_rtsan`  | The test exercises a real-time path; RealtimeSanitizer jobs run `ctest -L rtsan`, which matches it |
 
 The area labels and the extra labels are listed in `tests/unittests/ue/CMakeLists.txt` (`UE_TEST_AREA_LABELS`,
@@ -66,8 +66,8 @@ It creates the executable, links `GTest::gtest` and `ocudu_gtest_main` (which se
 sets the labels and adds the executable to `ue_all`. Configuring fails if `LABELS` holds an unknown label or not exactly
 one area label.
 
-Put pairwise UE/gNB L2 loopback tests in [`tests/unittests/ue/loopback/`](../../tests/unittests/ue/loopback/) and
-label them `ue_loopback`.
+Put pairwise UE/gNB L2 loopback tests in [`tests/unittests/ue/loopback/`](../../tests/unittests/ue/loopback/) and label
+them `ue_loopback`.
 
 The labels are set through a separate CTest include file because the top-level wrapper of `gtest_discover_tests` cannot
 pass a list of labels. The wrapper also forces `NO_PRETTY_VALUES` and discovery before the test run (`PRE_TEST`).
@@ -96,7 +96,8 @@ cmake --build --preset ue-asan        # builds ue_all
 ctest --preset ue-asan                # runs the tests labelled ue
 ```
 
-The UE test presets fail if no tests match. `ue-rtsan` allows an empty selection until [#64] adds `ue_rtsan` tests.
+The UE test presets fail if no tests match, with `ue-rtsan` allowing an empty selection. The slot clock tests have the
+`ue_rtsan` label. Slot-path annotations are tracked in [#64].
 
 [#64]: https://github.com/FregataOrg/ocudu-ue/issues/64
 
@@ -148,3 +149,13 @@ TEST(ue_version_test, app_name_is_ocudu_ue)
   repository-relative source path. See [CI](ci.md#ue-checks-on-pull-requests) for the checker scope and commands.
 - Random inputs come from `test_rng`. `ocudu_gtest_main` seeds it, prints the seed when a test fails, and takes
   `--gtest_random_seed=<seed>` to reproduce a run.
+
+### Real-thread tests
+
+[ADR 0003](adr/0003-threading-model.md) requires real-thread tests for the UE executor handoffs, RLC RX with timer
+expiry and stop, and PDCP crypto drain during DRB teardown and re-keying. Use the
+[real-thread mapper](../../tests/test_doubles/ue/ue_thread_executor_mapper.h) and add the `tsan` label.
+
+Synchronise on completion events such as futures without a timeout or worker joins. Avoid sleeps and bounded waits.
+CTest's timeout is the watchdog. Assert invariants that hold for every legal interleaving, and use explicit completion
+events to establish any ordering an assertion requires.

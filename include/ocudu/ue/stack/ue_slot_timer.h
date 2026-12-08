@@ -12,9 +12,9 @@ namespace ocudu::oue {
 
 /// \brief Slot-driven source of millisecond timer ticks.
 ///
-/// The initial slot sets the clock epoch. Only forward indications advance the clock. Indications run on the slot
-/// executor at a fixed numerology with a gap of less than half an SFN cycle. The timer manager outlives all deferred
-/// ticks on the control executor.
+/// Only forward indications advance the clock. Indications and epoch changes run on the slot executor. Between epoch
+/// changes, indications have the same numerology and a gap of less than half an SFN cycle. The timer manager outlives
+/// all deferred ticks on the control executor.
 class ue_slot_timer
 {
 public:
@@ -26,6 +26,14 @@ public:
 
   ue_slot_timer(const ue_slot_timer&)            = delete;
   ue_slot_timer& operator=(const ue_slot_timer&) = delete;
+
+  /// Sets a new epoch at any numerology and keeps counted ticks. Drops the old sub-millisecond remainder.
+  /// The re-epoch introduces less than one millisecond of error.
+  void reset_epoch(slot_point slot)
+  {
+    ocudu_assert(slot.valid(), "The timer epoch requires a valid slot");
+    last_slot = slot;
+  }
 
   /// Defers ticks for crossed subframe boundaries and retries any pending ticks.
   void on_slot_indication(slot_point slot)

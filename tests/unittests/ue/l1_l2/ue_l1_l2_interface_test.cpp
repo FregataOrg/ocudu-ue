@@ -59,6 +59,7 @@ static_assert(std::is_same_v<decltype(ue_pusch_tx_request::transport_block), spa
 static_assert(
     std::is_same_v<decltype(ue_pucch_tx_request::harq_ack), static_vector<ue_harq_ack_bit, UE_MAX_HARQ_ACK_BITS>>);
 static_assert(std::is_same_v<decltype(ue_pucch_tx_request::sr), std::optional<ue_sr_request>>);
+static_assert(std::is_same_v<decltype(ue_sr_request::sr_resource_id), ue_sr_resource_config::resource_id>);
 
 } // namespace
 

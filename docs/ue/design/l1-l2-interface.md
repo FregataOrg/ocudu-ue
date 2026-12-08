@@ -93,8 +93,11 @@ non-interleaved mapping, one transmission and two PRBs for an unspecified bundle
 to type 1, position 2 and one front-loaded symbol. An unset scrambling identity uses the serving-cell PCI where
 applicable (TS 38.211 §7.3.1.1 and §7.4.1.1.1). An unset dedicated DM-RS entry and an empty dedicated time-domain list
 leave the applicable fallback to TS 38.214 §5.1.6.2 and Table 5.1.2.1.1-1, respectively. The v1 snapshot omits TCI
-states, rate-match patterns, ZP CSI-RS, two-codeword scheduling, DCI 1_2 fields, PT-RS and later DM-RS extensions.
-Dedicated radio link monitoring configuration is also outside v1.
+states, rate-match patterns, ZP CSI-RS, two-codeword scheduling, DCI 1_2 fields, PT-RS and later DM-RS extensions. It
+also omits the `PDSCH-ServingCellConfig` parameters (`xOverhead`, CBG transmission, the number of HARQ processes and the
+maximum number of MIMO layers) and the Release 16 and 17 additions to `PDSCH-Config`, including the repetition scheme
+that gives the reused time-domain allocation type its repetition number. Dedicated radio link monitoring configuration
+is also outside v1.
 
 The PUCCH snapshot includes ordered resource sets and their payload limits, individual resource parameters,
 `dl-DataToUL-ACK`, a list of up to eight `ue_sr_resource_config` entries, and an optional `ue_pucch_format_config` for
@@ -125,16 +128,20 @@ The control-side snapshots retain transitional reuse of `dl_config_common` and `
 `scheduler/config/bwp_configuration.h` (including `frequency_info_dl`, `frequency_info_ul`, `freq_band_indicator`,
 `bcch_config`, `bwp_downlink_common`, `bwp_uplink_common`, `pdcch_config_common`, `pdsch_config_common`,
 `pusch_config_common` and `pucch_config_common`), `pdcch_config` from `scheduler/config/serving_cell_config.h`, and
-`pusch_config` from `ran/pusch/pusch_configuration.h`. The RBG size is a value enum from
-`scheduler/result/resource_block_group.h`. The `ocudu_ue_l1_l2` target is an INTERFACE library with header dependencies.
-Under [ADR 0001](../adr/0001-ocudu-baseline.md), an upstream sync touching the reused headers must state the impact on
-the UE and identify the UE code it adapts. Replacement of the transitional aggregates is decided with the upstream sync
+`pusch_config` from `ran/pusch/pusch_configuration.h`. These aggregates carry the gNB subset only, and `pdcch_config`
+and `frequency_info_ul` have TODO gaps. The RBG size is a value enum from `scheduler/result/resource_block_group.h`,
+reused as a value type although it sits in a scheduler header. PUCCH resource IDs use `pucch_res_id_t`, which the gNB
+reads as a cell-wide index. The UE reads its dedicated part as the resource ID signalled in RRC
+(`pucch_res_id_t::make_ded`). The `ocudu_ue_l1_l2` target is an INTERFACE library with header dependencies. Under
+[ADR 0001](../adr/0001-ocudu-baseline.md), an upstream sync touching any of these headers must state the impact on the
+UE and identify the UE code it adapts. Replacement of the transitional aggregates is decided with the upstream sync
 plan.
 
-The RRC-to-snapshot converter is tracked in [#55]. It follows these rules.
+The converters are tracked in [#55] (common snapshot from MIB/SIB1) and in [#56] and [#59] (dedicated snapshot from
+RRCSetup and RRCReconfiguration). They follow these rules.
 
-- Split the snapshots by source. Common values come from MIB/SIB1 and dedicated values from dedicated RRC. A value
-  stored once per cell by the gNB belongs in the dedicated snapshot when it arrives in dedicated RRC.
+- Split the snapshots by source. In v1, common values come from MIB/SIB1 and dedicated values from dedicated RRC. A
+  value stored once per cell by the gNB belongs in the dedicated snapshot when it arrives in dedicated RRC.
 - For every unsupported or out-of-range value, explicitly decide whether the applicable RRC rules permit ignoring the
   field or require rejecting the message. Publish only values L1 can represent. For v1 NR SA, when the UE cannot comply
   with a reconfiguration on SRB1, it keeps the prior configuration and applies none of the rejected update. It enters
@@ -288,6 +295,8 @@ operation for `timeAlignmentTimer` expiry. The v1 RAR TPC field carries the init
 [#46]: https://github.com/FregataOrg/ocudu-ue/issues/46
 [#50]: https://github.com/FregataOrg/ocudu-ue/issues/50
 [#55]: https://github.com/FregataOrg/ocudu-ue/issues/55
+[#56]: https://github.com/FregataOrg/ocudu-ue/issues/56
+[#59]: https://github.com/FregataOrg/ocudu-ue/issues/59
 [#92]: https://github.com/FregataOrg/ocudu-ue/issues/92
 [#110]: https://github.com/FregataOrg/ocudu-ue/issues/110
 [#115]: https://github.com/FregataOrg/ocudu-ue/issues/115

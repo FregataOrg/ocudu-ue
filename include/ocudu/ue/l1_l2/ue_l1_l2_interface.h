@@ -133,7 +133,7 @@ struct ue_harq_ack_bit {
 
 /// Positive SR for a configured SchedulingRequestResourceConfig.
 struct ue_sr_request {
-  unsigned sr_resource_id = 0;
+  ue_sr_resource_config::resource_id sr_resource_id{1};
 };
 
 /// UCI for an absolute feedback slot, potentially multiplexed onto PUSCH by L1.

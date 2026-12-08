@@ -17,7 +17,7 @@ note records the subsequent review corrections.
 | Q2 · DL HARQ             | One post-decode `on_dl_pdsch` carries the CRC result and optional HARQ metadata.         |
 | Q3 · Search              | A `ctrl` result reports found, not found, timeout or aborted. Only found has candidates. |
 | Q4 · MIB                 | Report the 24-bit MIB, SSB index, half-frame bit, 10-bit SFN and decoded `k_SSB`.        |
-| Q5 · Configuration       | Common snapshots come from MIB/SIB1 and dedicated snapshots from RRCReconfiguration.     |
+| Q5 · Configuration       | UE-owned snapshots use common values from MIB/SIB1 and dedicated values from RRC.        |
 | Q6 · PRACH               | Use the RAN PRACH types and name the selected PRACH occasion in the TX request.          |
 | Q7 · Msg3                | MAC decodes the RAR grant and requests initial Msg3. L1 reports DCI-scheduled grants.    |
 | Q8 · UCI                 | MAC submits tagged ACK/NACK and positive SR. L1 builds and places the UCI.               |
@@ -85,40 +85,68 @@ The MIB-only snapshot carries the common SCS, DMRS-TypeA position and CORESET#0/
 carrier and initial DL/UL BWPs, common time-domain allocations, PRACH, PUCCH and any TDD pattern. The dedicated snapshot
 contains C-RNTI, PDCCH (CORESETs and search spaces), PDSCH/PUSCH, the HARQ-ACK codebook, and dedicated PUCCH.
 
+The dedicated snapshot carries one `ue_pdsch_config` for C-RNTI reception when RRC configures PDSCH for the BWP. It
+includes the MCS table, VRB-to-PRB interleaver, resource allocation type, RBG size, DM-RS for mapping types A and B,
+data scrambling identity, time-domain allocation list, aggregation factor and PRB bundling. TS 38.331 §6.3.2 requires
+resource allocation type, RBG size and the bundling mode in `PDSCH-Config`. The absent-field values are 64QAM,
+non-interleaved mapping, one transmission and two PRBs for an unspecified bundle size. A configured DM-RS entry defaults
+to type 1, position 2 and one front-loaded symbol. An unset scrambling identity uses the serving-cell PCI where
+applicable (TS 38.211 §7.3.1.1 and §7.4.1.1.1). An unset dedicated DM-RS entry and an empty dedicated time-domain list
+leave the applicable fallback to TS 38.214 §5.1.6.2 and Table 5.1.2.1.1-1, respectively. The v1 snapshot omits TCI
+states, rate-match patterns, ZP CSI-RS, two-codeword scheduling, DCI 1_2 fields, PT-RS and later DM-RS extensions.
+Dedicated radio link monitoring configuration is also outside v1.
+
 The PUCCH snapshot includes ordered resource sets and their payload limits, individual resource parameters,
-`dl-DataToUL-ACK`, SR resources, and the shared `pucch_common_all_formats` for each of formats 1 to 4. L1 uses the set
-limits and resource parameters for selection and the format's `maxCodeRate` to size the transmission for formats 2 to 4
-(TS 38.213 §9.2.1 and §9.2.5, TS 38.331 §6.3.2). The format settings also carry repetition and inter-slot hopping,
-additional DMRS, π/2-BPSK and simultaneous HARQ-ACK/CSI where applicable. Converters keep overlapping fields in the
-format and resource configuration consistent. The v1 snapshot leaves out dedicated PUCCH power control and spatial
-relations, the multi-CSI PUCCH resource list, SPS-specific feedback resources and extensions for multiple PUCCH
-configurations, including separate priority-specific code rates. CSI measurements and report configuration also remain
-future extensions.
+`dl-DataToUL-ACK`, a list of up to eight `ue_sr_resource_config` entries, and an optional `ue_pucch_format_config` for
+each of formats 1 to 4. L1 uses the set limits and resource parameters for selection and the format's `maxCodeRate` to
+size the transmission for formats 2 to 4 (TS 38.213 §9.2.1 and §9.2.5, TS 38.331 §6.3.2). The format settings also carry
+repetition, inter-slot hopping, additional DMRS, π/2-BPSK and simultaneous HARQ-ACK/CSI where applicable. Converters
+keep overlapping fields in the format and resource configuration consistent. The v1 snapshot leaves out dedicated PUCCH
+power control and spatial relations, the multi-CSI PUCCH resource list, SPS-specific feedback resources and extensions
+for multiple PUCCH configurations, including separate priority-specific code rates. CSI measurements and report
+configuration also remain future extensions.
 
 The `configure_cell_*` calls run on `ctrl` and return without waiting. L1 prepares the snapshot off its real-time path,
 publishes the complete snapshot at one of its own slot boundaries and reclaims the replaced one off `rt`. The stack does
 not post L1 configuration to `rt`, and the `ctrl` to `rt` handoff in [#37] does not carry it. How the stack learns that
 a snapshot became active is an open point.
 
-#### Scheduler configuration dependency
+#### UE snapshot ownership and upstream sync
 
-Q5 named `include/ocudu/ran/**` as the source of reused types. This note extends the reuse to scheduler configuration
-headers, and PR #200 lists that as a deviation for the maintainer to decide. The common BWP/carrier aggregates and
-dedicated DL BWP configuration come from `include/ocudu/scheduler/config/` in this tree, and `ran/pdcch/search_space.h`
-also includes `scheduler/sched_consts.h`. The alternative of UE-owned snapshots composed from `include/ocudu/ran/**`
-would separate the UE schema from gNB configuration changes, at the cost of duplicating the aggregates and maintaining
-parallel mappings. Reuse is the v1 choice because the existing public aggregates cover the initial use cases.
+On 2026-12-08 the maintainer decided in PR #200 to follow the upstream configuration split, replacing the configuration
+reuse recommended in Q5. Upstream work item 213 narrows gNB structures to the configurations the gNB supports and stores
+values shared by UEs once per cell. Commit `3673045152` moves dedicated PDSCH out of `serving_cell_config` and commit
+`6d15adff18` removes the RRC-shaped PUCCH format and SR resource structures. The gNB builds over-the-air RRC from its
+internal configuration. The UE takes received RRC as input and builds an L1-ready snapshot. The UE owns its snapshot
+types and reuses RAN value types where their meaning matches. gNB scheduler aggregates and RRM structures are excluded
+from new snapshot types.
 
-The UE inherits the gNB subset. `pucch_res_set_id` exposes two IDs, while TS 38.331 §6.4 allows four. The reused
-`pdcch_config`, `bwp_downlink_dedicated` and `frequency_info_ul` have TODO gaps. Msg1 SCS appears both in the common
+The control-side snapshots retain transitional reuse of `dl_config_common` and `ul_config_common` from
+`scheduler/config/bwp_configuration.h` (including `frequency_info_dl`, `frequency_info_ul`, `freq_band_indicator`,
+`bcch_config`, `bwp_downlink_common`, `bwp_uplink_common`, `pdcch_config_common`, `pdsch_config_common`,
+`pusch_config_common` and `pucch_config_common`), `pdcch_config` from `scheduler/config/serving_cell_config.h`, and
+`pusch_config` from `ran/pusch/pusch_configuration.h`. The RBG size is a value enum from
+`scheduler/result/resource_block_group.h`. The `ocudu_ue_l1_l2` target is an INTERFACE library with header dependencies.
+Under [ADR 0001](../adr/0001-ocudu-baseline.md), an upstream sync touching the reused headers must state the impact on
+the UE and identify the UE code it adapts. Replacement of the transitional aggregates is decided with the upstream sync
+plan.
+
+The RRC-to-snapshot converter is tracked in [#55]. It follows these rules.
+
+- Split the snapshots by source. Common values come from MIB/SIB1 and dedicated values from dedicated RRC. A value
+  stored once per cell by the gNB belongs in the dedicated snapshot when it arrives in dedicated RRC.
+- For every unsupported or out-of-range value, explicitly decide whether the applicable RRC rules permit ignoring the
+  field or require rejecting the message. Publish only values L1 can represent. For v1 NR SA, when the UE cannot comply
+  with a reconfiguration on SRB1, it keeps the prior configuration and applies none of the rejected update. It enters
+  RRC_IDLE or starts connection re-establishment according to its security and bearer state (TS 38.331 §5.3.5.8.2).
+- Build a complete snapshot by applying the received delta to the stored configuration. Apply field and parent presence
+  rules and need codes from TS 38.331 §6.1.2, including retention, release and field-specific handling of omissions.
+- Test that a signalled non-default value such as the 256QAM MCS table reaches L1. The interface test verifies that the
+  snapshot preserves the selected table.
+
+`pucch_res_set_id` exposes two IDs within the four allowed by TS 38.331 §6.4. Msg1 SCS appears both in the common
 snapshot and in the embedded `rach_config_common`. The snapshot's PRACH-specific `msg1_scs` carries the resolved value,
 including 1.25/5 kHz, and the converter keeps the two fields consistent where the shared type can represent it.
-
-The reused scheduler configuration types appear only in the two control-side snapshots. RT messages use RAN and UE
-types. These are header dependencies and `ocudu_ue_l1_l2` links no libraries. Under
-[ADR 0001](../adr/0001-ocudu-baseline.md), an upstream sync touching the reused headers changes the UE configuration
-seam. The sync PR must state the impact and identify any UE code it adapts. Replacing the dependency with UE-owned
-structs would affect only the common and dedicated snapshot converters and the L1 config consumers.
 
 ## Spec interpretation notes
 
@@ -204,6 +232,9 @@ on PUCCH or UCI on PUSCH. PRI remains optional.
 
 - **Q2-A, separate DL assignment and decode callbacks.** A combined result avoids cross-callback correlation in both L1
   backends and keeps assignment metadata with the CRC decision.
+- **Q5, reuse gNB scheduler aggregates.** Their supported subset and cell-level storage follow the gNB's scheduling
+  needs. The UE needs to represent the configuration it receives in RRC, including dedicated values stored at cell level
+  in the gNB. The aggregates' upstream removal also makes them unsuitable as the UE interface schema.
 - **Q10-A, per-slot RX request.** Persistent updates avoid resending the same RNTIs each slot and avoid the heap
   allocation of a vector on `rt`.
 - **Q12-A, omit cell handles until handover.** Carrying the handle in v1 keeps the cell-scoped signatures usable as
@@ -242,6 +273,8 @@ operation for `timeAlignmentTimer` expiry. The v1 RAR TPC field carries the init
 - The in-tree RAN and scheduler configuration headers; gNB MAC slot results in `lib/mac/mac_dl/mac_cell_processor.cpp`;
   RA scheduling in `lib/scheduler/common_scheduling/ra_scheduler.cpp`; the FAPI P7 PDCCH/PUSCH headers and PUSCH
   translator; the dummy PHY adaptor configuration and implementation; and `include/ocudu/scheduler/sched_consts.h`.
+- Upstream `origin/dev` (`24ba176906`), `lib/scheduler/config_refactor.md` for work item 213, and commits `3673045152`
+  and `6d15adff18` for the PDSCH, PUCCH format and SR resource changes.
 - Private pinned TS 38.211, TS 38.212, TS 38.213, TS 38.214, TS 38.321 and TS 38.331 from the
   [specification baseline](../spec-baseline.md). No external implementation files were consulted.
 
@@ -254,6 +287,7 @@ operation for `timeAlignmentTimer` expiry. The v1 RAR TPC field carries the init
 [#43]: https://github.com/FregataOrg/ocudu-ue/issues/43
 [#46]: https://github.com/FregataOrg/ocudu-ue/issues/46
 [#50]: https://github.com/FregataOrg/ocudu-ue/issues/50
+[#55]: https://github.com/FregataOrg/ocudu-ue/issues/55
 [#92]: https://github.com/FregataOrg/ocudu-ue/issues/92
 [#110]: https://github.com/FregataOrg/ocudu-ue/issues/110
 [#115]: https://github.com/FregataOrg/ocudu-ue/issues/115

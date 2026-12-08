@@ -102,7 +102,7 @@ TEST(ue_l1_l2_interface_test, cell_search_and_uci_have_fixed_capacity)
   EXPECT_EQ(uci.harq_ack.capacity(), 16U);
   EXPECT_FALSE(uci.sr.has_value());
   EXPECT_EQ(ue_cell_dedicated_config{}.dl_data_to_ul_ack.capacity(), 8U);
-  EXPECT_EQ(ue_cell_dedicated_config{}.sr_resources.capacity(), MAX_NOF_SR_RESOURCES);
+  EXPECT_EQ(ue_cell_dedicated_config{}.sr_resources.capacity(), 8U);
 }
 
 TEST(ue_l1_l2_interface_test, monitored_rntis_preserve_types_for_overlapping_values)
@@ -128,12 +128,102 @@ TEST(ue_l1_l2_interface_test, dedicated_pucch_keeps_format_configuration_separat
   EXPECT_FALSE(config.pucch_format_4.has_value());
 
   // TS 38.331, Section 6.3.2 carries maxCodeRate in the configuration of each applicable format.
+  EXPECT_EQ(config.pucch_format_1.emplace().nof_slots, pucch_repetition_factor::n1);
+  config.pucch_format_1->nof_slots           = pucch_repetition_factor::n4;
   config.pucch_format_2.emplace().max_c_rate = max_pucch_code_rate::dot_25;
   config.pucch_format_3.emplace().max_c_rate = max_pucch_code_rate::dot_35;
   config.pucch_format_4.emplace().max_c_rate = max_pucch_code_rate::dot_45;
+  EXPECT_EQ(config.pucch_format_1->nof_slots, pucch_repetition_factor::n4);
+  EXPECT_EQ(config.pucch_format_1->max_c_rate, max_pucch_code_rate::not_set);
+  EXPECT_EQ(config.pucch_format_3->nof_slots, pucch_repetition_factor::n1);
   EXPECT_EQ(config.pucch_format_2->max_c_rate, max_pucch_code_rate::dot_25);
   EXPECT_EQ(config.pucch_format_3->max_c_rate, max_pucch_code_rate::dot_35);
   EXPECT_EQ(config.pucch_format_4->max_c_rate, max_pucch_code_rate::dot_45);
+}
+
+TEST(ue_l1_l2_interface_test, dedicated_pdsch_applies_absent_field_defaults)
+{
+  OCUDU_TEST_REQUIREMENTS("UE-P1A-01");
+  ue_cell_dedicated_config config;
+  EXPECT_FALSE(config.pdsch.has_value());
+
+  // TS 38.331, Section 6.3.2 requires the allocation type, RBG size and bundling mode.
+  const auto& pdsch = config.pdsch.emplace(
+      resource_allocation::resource_allocation_type_1, rbg_size::config1, ue_pdsch_config::static_bundling{});
+  EXPECT_EQ(pdsch.mcs_table, pdsch_mcs_table::qam64);
+  EXPECT_EQ(pdsch.vrb_prb_mapping, vrb_to_prb::mapping_type::non_interleaved);
+  EXPECT_EQ(pdsch.aggregation, ue_pdsch_config::aggregation_factor::n1);
+  EXPECT_FALSE(pdsch.data_scrambling_id.has_value());
+  EXPECT_FALSE(pdsch.dmrs_mapping_type_a.has_value());
+  EXPECT_FALSE(pdsch.dmrs_mapping_type_b.has_value());
+  EXPECT_TRUE(pdsch.time_domain_allocations.empty());
+
+  const auto* bundling = std::get_if<ue_pdsch_config::static_bundling>(&pdsch.prb_bundle);
+  ASSERT_NE(bundling, nullptr);
+  EXPECT_EQ(bundling->size, ue_pdsch_config::bundle_size::n2);
+  const ue_pdsch_config::dynamic_bundling dynamic_bundling;
+  EXPECT_EQ(dynamic_bundling.set1, ue_pdsch_config::dynamic_bundling::set1_size::n2);
+  EXPECT_EQ(dynamic_bundling.set2, ue_pdsch_config::bundle_size::n2);
+
+  const ue_pdsch_dmrs_config dmrs;
+  EXPECT_EQ(dmrs.type, dmrs_config_type::type1);
+  EXPECT_EQ(dmrs.additional_positions, dmrs_additional_positions::pos2);
+  EXPECT_EQ(dmrs.max_length, dmrs_max_length::len1);
+  EXPECT_FALSE(dmrs.scrambling_id0.has_value());
+  EXPECT_FALSE(dmrs.scrambling_id1.has_value());
+}
+
+TEST(ue_l1_l2_interface_test, dedicated_pdsch_preserves_nondefault_configuration)
+{
+  OCUDU_TEST_REQUIREMENTS("UE-P1A-01");
+  // TS 38.331, Section 6.3.2 signals these choices in dedicated PDSCH-Config.
+  ue_pdsch_config pdsch(resource_allocation::dynamic_switch,
+                        rbg_size::config2,
+                        ue_pdsch_config::dynamic_bundling{ue_pdsch_config::dynamic_bundling::set1_size::n4_wideband,
+                                                          ue_pdsch_config::bundle_size::n4});
+  pdsch.mcs_table          = pdsch_mcs_table::qam256;
+  pdsch.vrb_prb_mapping    = vrb_to_prb::mapping_type::interleaved_n4;
+  pdsch.aggregation        = ue_pdsch_config::aggregation_factor::n2;
+  pdsch.data_scrambling_id = 37;
+  pdsch.dmrs_mapping_type_a =
+      ue_pdsch_dmrs_config{dmrs_config_type::type2, dmrs_additional_positions::pos1, dmrs_max_length::len2, 1234, 4321};
+  pdsch.dmrs_mapping_type_b =
+      ue_pdsch_dmrs_config{dmrs_config_type::type1, dmrs_additional_positions::pos0, dmrs_max_length::len1, 1234, 4321};
+  const pdsch_time_domain_resource_allocation allocation{
+      1, sch_mapping_type::typeA, ofdm_symbol_range::start_and_len(2, 10), std::nullopt};
+  pdsch.time_domain_allocations.push_back(allocation);
+
+  ue_cell_dedicated_config config;
+  config.c_rnti = rnti_t::MIN_CRNTI;
+  config.pdsch  = pdsch;
+
+  ASSERT_TRUE(config.pdsch.has_value());
+  const auto& snapshot = *config.pdsch;
+  EXPECT_EQ(snapshot.resource_alloc, resource_allocation::dynamic_switch);
+  EXPECT_EQ(snapshot.rbg_size_config, rbg_size::config2);
+  EXPECT_EQ(snapshot.mcs_table, pdsch_mcs_table::qam256);
+  EXPECT_EQ(snapshot.vrb_prb_mapping, vrb_to_prb::mapping_type::interleaved_n4);
+  EXPECT_EQ(snapshot.aggregation, ue_pdsch_config::aggregation_factor::n2);
+  ASSERT_TRUE(snapshot.data_scrambling_id.has_value());
+  EXPECT_EQ(snapshot.data_scrambling_id->value(), 37);
+  const auto* bundling = std::get_if<ue_pdsch_config::dynamic_bundling>(&snapshot.prb_bundle);
+  ASSERT_NE(bundling, nullptr);
+  EXPECT_EQ(bundling->set1, ue_pdsch_config::dynamic_bundling::set1_size::n4_wideband);
+  EXPECT_EQ(bundling->set2, ue_pdsch_config::bundle_size::n4);
+  ASSERT_TRUE(snapshot.dmrs_mapping_type_a.has_value());
+  EXPECT_EQ(snapshot.dmrs_mapping_type_a->type, dmrs_config_type::type2);
+  EXPECT_EQ(snapshot.dmrs_mapping_type_a->additional_positions, dmrs_additional_positions::pos1);
+  EXPECT_EQ(snapshot.dmrs_mapping_type_a->max_length, dmrs_max_length::len2);
+  EXPECT_EQ(snapshot.dmrs_mapping_type_a->scrambling_id0, 1234);
+  EXPECT_EQ(snapshot.dmrs_mapping_type_a->scrambling_id1, 4321);
+  ASSERT_TRUE(snapshot.dmrs_mapping_type_b.has_value());
+  EXPECT_EQ(snapshot.dmrs_mapping_type_b->type, dmrs_config_type::type1);
+  EXPECT_EQ(snapshot.dmrs_mapping_type_b->additional_positions, dmrs_additional_positions::pos0);
+  EXPECT_EQ(snapshot.dmrs_mapping_type_b->max_length, dmrs_max_length::len1);
+  EXPECT_EQ(snapshot.dmrs_mapping_type_b->scrambling_id0, 1234);
+  EXPECT_EQ(snapshot.dmrs_mapping_type_b->scrambling_id1, 4321);
+  ASSERT_EQ(snapshot.time_domain_allocations.size(), 1U);
+  EXPECT_EQ(snapshot.time_domain_allocations.front(), allocation);
 }
 
 TEST(ue_l1_l2_interface_test, slot_timing_and_command_widths_are_explicit)

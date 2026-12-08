@@ -157,5 +157,6 @@ expiry and stop, and PDCP crypto drain during DRB teardown and re-keying. Use th
 [real-thread mapper](../../tests/test_doubles/ue/ue_thread_executor_mapper.h) and add the `tsan` label.
 
 Synchronise on completion events such as futures without a timeout or worker joins. Avoid sleeps and bounded waits.
-CTest's timeout is the watchdog. Assert invariants that hold for every legal interleaving, and use explicit completion
-events to establish any ordering an assertion requires.
+CTest's timeout is the watchdog. Assert invariants that hold for every legal interleaving. An assertion may rely on an
+ordering only when a completion event or the executor contract establishes it, such as FIFO order within one lane and
+lane priority within one strand.

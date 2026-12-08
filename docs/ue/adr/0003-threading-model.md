@@ -46,7 +46,7 @@ domain.
 | ---------------------------------------- | ------------- | ------- | ------------------------------------------- |
 | L1 → `rt`                                | `rt`          | 256     | Count slot overruns and reception failures. |
 | `ctrl` → `rt`, RLC upper → lower         | `rt`          | Shared  | Reject new config or retry changes.         |
-| L1 control indications → `ctrl`          | `ctrl`        | 256     | Surface any failed sync-status delivery.    |
+| L1 control indications → `ctrl`          | `ctrl`        | 256     | Keep and retry a sync-status report.        |
 | `rt` → `ctrl`, data lanes → `ctrl`       | `ctrl`        | Shared  | Retry lifecycle work asynchronously.        |
 | MAC SRB RX                               | `ctrl`        | Shared  | Count an unadmitted PDU as dropped.         |
 | MAC DRB RX                               | `dl_data`     | 1024    | Count an unadmitted PDU as dropped.         |
@@ -60,10 +60,12 @@ The destination queues are bounded lock-free MPMC queues. Crypto returns use the
 own upper-to-lower SDU queue remains bounded lock-free SPSC, with RLC's configured capacity and discard rules.
 
 - L1 sends cell search results, MIB, sync status and RRM measurements to `ctrl`. Never drop a sync-status report
-  silently. Report any delivery failure to the control side because a missing report affects RRC's N310/N311 counting.
-- A lost slot indication is an overrun. The next indication accounts for elapsed time. Rejecting a PDSCH result or UL
-  grant at `rt` admission counts as a reception failure. Release any associated buffer in an RT-safe way. MAC RX
-  handoffs likewise use RT-safe buffer ownership on success and rejection.
+  silently, because a missing report affects RRC's N310/N311 counting. The sender keeps a report that `ctrl` did not
+  admit and retries it in order.
+- A lost slot indication is an overrun. The next indication accounts for elapsed time, so MAC cannot rely on having seen
+  the slot of a result it receives. Rejecting a PDSCH result or UL grant at `rt` admission counts as a reception
+  failure. Release any associated buffer in an RT-safe way. MAC RX handoffs likewise use RT-safe buffer ownership on
+  success and rejection.
 - Keep pending completions and timer ticks for retry. Never silently drop lifecycle work. A new configuration whose
   admission fails can be rejected before application.
 
@@ -102,18 +104,21 @@ deferred expiry deques. Run ticks in one serialized context (the `ctrl` lane). T
 calls to `tick()` on one worker, so the mapper must preserve that affinity.
 
 When L1 re-times at first synchronisation, a change of serving cell or a numerology change, slot numbering is
-discontinuous. The stack calls `ue_slot_timer::reset_epoch()` on `rt` with the new slot reference before processing
-indications in that epoch. Queued and pending ticks are kept. The old sub-millisecond remainder is dropped, introducing
-less than 1 ms of error per re-epoch.
+discontinuous. The stack calls `ue_slot_timer::reset_epoch()` on `rt` before processing indications in that epoch, with
+the slot preceding the first indication of the new epoch as the reference. Queued and pending ticks are kept. The old
+sub-millisecond remainder is dropped, introducing less than 1 ms of error per re-epoch.
 
 **Open point.** The UE stack and L1 interface maintainers own the discontinuity signal. Decide the new L1 notifier
-method before #92 and before Phase 2b synchronisation work. The extension leaves existing callers unchanged.
+method before #92 and before Phase 2b synchronisation work. The extension leaves existing callers unchanged. The same
+decision covers MAC: an absolute slot deadline has no meaning across a renumbering. The discontinuities named above
+coincide with a MAC reset (TS 38.331 §5.3.5.5.2 and §5.3.7.2). A later numerology change without a reset, such as a BWP
+switch, needs its own rule.
 
-Use each upper-side `unique_timer` in one serialized context (the `ctrl` lane). The manager defers expiry to the timer's
-bound executor and retries rejected expiry submissions on later ticks. RLC RX owns `t-Reassembly` and `t-StatusProhibit`
-on `ctrl`, and RLC lower owns `t-PollRetransmit` on `rt`. For an RT-bound timer, `ctrl` posts start/stop work to `rt`.
-`timer_manager` serves RLC, PDCP, RRC and NAS. With 1 ms ticks, a timer configured for D ms reaches logical expiry after
-roughly D−1 to D ms from the start, before any executor dispatch delay.
+Use each upper-side `unique_timer` only from the UE strand and bind its expiry to a strand lane. The manager defers
+expiry to the timer's bound executor and retries rejected expiry submissions on later ticks. RLC RX owns `t-Reassembly`
+and `t-StatusProhibit` on `ctrl`, and RLC lower owns `t-PollRetransmit` on `rt`. For an RT-bound timer, `ctrl` posts
+start/stop work to `rt`. `timer_manager` serves RLC, PDCP, RRC and NAS. With 1 ms ticks, a timer configured for D ms
+reaches logical expiry after roughly D−1 to D ms from the start, before any executor dispatch delay.
 
 MAC stores deadlines as absolute `slot_point`s and checks whether the current slot has reached or passed each deadline
 in `on_slot_indication` on `rt`. A lost indication therefore cannot stretch the deadline. These deadlines include
@@ -124,12 +129,14 @@ DL result delay before declaring expiry.
 
 ### Reconfiguration, AS security and lifetime (Q4)
 
-Prepare changes to MAC logical-channel tables and RLC lower state on `ctrl`. Apply the same asynchronous contract to L1
-configuration snapshots, prepared on `ctrl` and published at a slot boundary as described in #36. Post the prepared
-change to `rt`, then post completion and hand any replaced state back to `ctrl` for reclamation. Use an
-`async_task<void>` that suspends or a completion callback so both executors keep running while the operation is pending.
-RNTI monitoring changes do not use this handoff. Under #36, MAC issues them to L1 directly on `rt` with the first slot
-they apply to, so they take effect by the first relevant PDCCH occasion.
+Prepare changes to MAC logical-channel tables and RLC lower state on `ctrl`. Post the prepared change to `rt`, then post
+completion and hand any replaced state back to `ctrl` for reclamation. Use an `async_task<void>` that suspends or a
+completion callback so both executors keep running while the operation is pending.
+
+Two L1 operations do not use this handoff. RRC passes an L1 configuration snapshot to L1 on `ctrl`, and L1 publishes it
+at one of its own slot boundaries (#36). How the stack learns that a snapshot became active is an open point of the
+L1/L2 interface. MAC issues RNTI monitoring changes to L1 directly on `rt` with the first slot they apply to, so they
+take effect by the first relevant PDCCH occasion.
 
 For SRBs, run AS security activation synchronously on `ctrl` with inline crypto. #57 implements verification of
 `SecurityModeCommand`. On success, enable integrity and RX deciphering, submit `SecurityModeComplete` to PDCP with TX
@@ -175,8 +182,8 @@ shutdown. These tests run under ASan in PR CI and under the nightly `ue-tsan` pr
 Issue #45 integrates the mapper and clock with `ue_virtual_slot_test` and drives the fixture through the normal slot
 path. #46 wires the MAC RT and RLC boundaries. Layer factories take one `task_executor&` per role. The stack uses the
 mapper to supply those dependencies. #54 owns the bearer lifetime contract and #57 the SRB security transition. The
-inline SRB crypto in #57 needs no drain. Real-thread PDCP crypto-drain tests belong to #59 for DRB teardown, and #60
-(re-establishment) and #96 for DRB re-keying. #65 uses the shared slot clock for the virtual L1 integration test.
+inline SRB crypto in #57 needs no drain. Real-thread PDCP crypto-drain tests belong to #59 for DRB teardown and to #96
+for DRB re-keying. #65 uses the shared slot clock for the virtual L1 integration test.
 
 ## Alternatives considered
 
@@ -222,8 +229,7 @@ inline SRB crypto in #57 needs no drain. Real-thread PDCP crypto-drain tests bel
 
 ## References consulted
 
-- The [#37 decision and approval thread](https://github.com/FregataOrg/ocudu-ue/issues/37) and the two review reports
-  for PR #201.
+- The [#37 decision and approval thread](https://github.com/FregataOrg/ocudu-ue/issues/37) and the review of PR #201.
 - The [#36 design](https://github.com/FregataOrg/ocudu-ue/issues/36) through the companion PR #200 design note
   `docs/ue/design/l1-l2-interface.md`.
 - Context from [#11](https://github.com/FregataOrg/ocudu-ue/issues/11),

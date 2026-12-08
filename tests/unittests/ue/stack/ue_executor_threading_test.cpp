@@ -1,6 +1,5 @@
 // SPDX-FileCopyrightText: Copyright (C) 2026 OCUDU contributors
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
-// Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "tests/ocudu_test_requirements.h"
 #include "tests/test_doubles/ue/ue_thread_executor_mapper.h"
